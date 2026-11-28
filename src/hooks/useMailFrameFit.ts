@@ -56,7 +56,9 @@ export function useMailFrameFit(iframeRef: React.RefObject<HTMLIFrameElement | n
       if (available <= 0) return;
       lastWidth.current = available;
 
-      const natural = Math.max(body.scrollWidth, doc.documentElement.scrollWidth);
+      // The root's scrollWidth never drops below the frame width, which would read as overflow once the body is narrowed for textScale.
+      const rootWidth = doc.documentElement.scrollWidth;
+      const natural = Math.max(body.scrollWidth, rootWidth > available ? rootWidth : 0);
       const scale = textScale * fitScale(available / textScale, natural);
 
       if (scale !== 1) {
