@@ -859,14 +859,14 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
           bricht dieselbe Zeile um und Cc kommt dazu — nichts wird
           doppelt gezeigt und nichts dauerhaft versteckt. */}
       <details className="group">
-        <summary className="flex items-start gap-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:text-text-secondary">
-          <ChevronRight className="w-3 h-3 mt-0.5 shrink-0 transition-transform group-open:rotate-90" />
+        <summary className="flex items-start gap-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:text-text">
+          <ChevronRight className="w-3.5 h-3.5 mt-0.5 shrink-0 transition-transform group-open:rotate-90" />
           <span className="truncate group-open:whitespace-normal select-text">
             {t("mailDetail.toLabel")}: {recipients}
           </span>
         </summary>
         {ccRecipients && (
-          <div className="ml-4 mt-0.5 select-text">
+          <div className="ml-[18px] mt-0.5 select-text">
             {t("mailDetail.ccLabel")}: {ccRecipients}
           </div>
         )}
@@ -875,8 +875,8 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
   );
 
   const viewToggleClass = (active: boolean) =>
-    `flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-      active ? "bg-accent-soft text-accent" : "text-text-tertiary hover:text-text-secondary hover:bg-hover"
+    `flex items-center gap-1.5 px-2.5 py-1 rounded text-[13px] font-medium transition-colors ${
+      active ? "bg-accent-soft text-text font-semibold [&>svg]:text-accent" : "text-text-tertiary hover:text-text-secondary hover:bg-hover"
     }`;
 
   const viewToggles = (
@@ -1273,7 +1273,7 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
         style={singleMail ? undefined : { maxHeight: expanded ? "none" : 0 }}
       >
         <div className="px-4 pb-4 border-t border-border-light">
-          <div className="py-2 text-xs text-text-tertiary">{senderLines}</div>
+          <div className="py-2 text-[13px] text-text-secondary">{senderLines}</div>
 
           {showAttachments && (
             <AttachmentList mailId={displayMail.id} bodyHtml={displayMail.body_html} className="mb-3 pb-3 border-b border-border-light" />
