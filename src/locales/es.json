@@ -1577,18 +1577,14 @@
     "title": "Novedades de Prudii {{version}}",
     "subtitle": "Esto es lo que ha cambiado desde tu última actualización.",
     "done": "Entendido",
-    "v1_9_4": {
-      "accounts": {
-        "title": "Cuentas por POP3",
-        "text": "Al añadir una cuenta ahora puedes elegir POP3. Solo se descarga la bandeja de entrada y el inicio de sesión funciona únicamente con contraseña. Las cuentas de Microsoft no se pueden configurar así."
+    "v1_9_5": {
+      "textSize": {
+        "title": "Tamaño del texto de los correos",
+        "text": "En los ajustes, junto a Densidad, puedes poner el texto del contenido en 100, 115, 130 o 150 %. Vale tanto para correos HTML como de texto sin formato."
       },
-      "serverRule": {
-        "title": "Correos en el servidor",
-        "text": "En cada cuenta POP3 decides si los correos se quedan en el servidor o se eliminan allí justo después de la descarga o tras unos días."
-      },
-      "serverDelete": {
-        "title": "Eliminación definitiva",
-        "text": "Si quieres, los correos que eliminas definitivamente en Prudii también se eliminan del servidor. Al principio está desactivado y Prudii pregunta antes."
+      "readability": {
+        "title": "Más fácil de leer",
+        "text": "La línea de vista previa, la línea «Para» y el selector HTML / Texto sin formato son algo más grandes y tienen más contraste."
       }
     }
   },

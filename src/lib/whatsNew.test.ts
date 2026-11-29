@@ -66,13 +66,12 @@ describe("pendingRelease", () => {
 });
 
 describe("RELEASES", () => {
-  it("shows 1.9.4 with only its own highlights", () => {
-    expect(RELEASES.map((r) => r.version)).toEqual(["1.9.4"]);
+  it("shows 1.9.5 with only its own highlights", () => {
+    expect(RELEASES.map((r) => r.version)).toEqual(["1.9.5"]);
     expect(RELEASES[0].items.map((i) => i.key)).toEqual([
-      "whatsNew.v1_9_4.accounts",
-      "whatsNew.v1_9_4.serverRule",
-      "whatsNew.v1_9_4.serverDelete",
+      "whatsNew.v1_9_5.textSize",
+      "whatsNew.v1_9_5.readability",
     ]);
-    expect(RELEASES[0].items.map((i) => i.icon)).toEqual(["mail", "sync", "trash"]);
+    expect(RELEASES[0].items.map((i) => i.icon)).toEqual(["type", "sparkles"]);
   });
 });
