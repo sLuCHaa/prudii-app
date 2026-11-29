@@ -1038,7 +1038,7 @@ function VirtualMailList({
                         )}
                       </div>
 
-                      <div className="mt-0.5 truncate text-[13px] text-text-secondary">{mail.snippet}</div>
+                      <div className="mt-0.5 truncate text-[13px] leading-4 text-text-secondary">{mail.snippet}</div>
                     </div>
                   </div>
                   </div>

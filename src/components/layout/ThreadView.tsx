@@ -1135,7 +1135,7 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
               )}
 
               {showDetails && (
-                <div className={`mt-2.5 pt-2.5 border-t text-xs text-text-tertiary ${divider}`}>
+                <div className={`mt-2.5 pt-2.5 border-t text-[13px] text-text-secondary ${divider}`}>
                   {fromLine}
                   <div className="select-text">{t("mailDetail.toLabel")}: {recipients}</div>
                   {ccRecipients && (
