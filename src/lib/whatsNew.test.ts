@@ -1,4 +1,11 @@
 import { describe, it, expect } from "vitest";
+import de from "../locales/de.json";
+import en from "../locales/en.json";
+import es from "../locales/es.json";
+import fr from "../locales/fr.json";
+import pt from "../locales/pt.json";
+import ru from "../locales/ru.json";
+import zh from "../locales/zh.json";
 import { compareVersions, displayVersion, pendingRelease, readSeen, RELEASES, SEEN_KEY, type WhatsNewRelease } from "./whatsNew";
 
 const rel = (version: string): WhatsNewRelease => ({ version, items: [{ icon: "calendar", tone: "blue", key: `whatsNew.v${version.replace(/\./g, "_")}.x` }] });
@@ -66,12 +73,27 @@ describe("pendingRelease", () => {
 });
 
 describe("RELEASES", () => {
-  it("shows 1.9.6 with only its own highlights", () => {
-    expect(RELEASES.map((r) => r.version)).toEqual(["1.9.6"]);
+  it("shows 1.9.7 with only its own highlights", () => {
+    expect(RELEASES.map((r) => r.version)).toEqual(["1.9.7"]);
     expect(RELEASES[0].items.map((i) => i.key)).toEqual([
       "whatsNew.v1_9_6.warning",
       "whatsNew.v1_9_6.control",
+      "whatsNew.v1_9_7.security",
     ]);
-    expect(RELEASES[0].items.map((i) => i.icon)).toEqual(["shield", "star"]);
+    expect(RELEASES[0].items.map((i) => i.icon)).toEqual(["shield", "star", "shield"]);
+  });
+});
+
+describe("locale texts", () => {
+  it("has title and text for every RELEASES item in all seven locales", () => {
+    const locales: Record<string, { whatsNew: Record<string, unknown> }> = { de, en, es, fr, pt, ru, zh };
+    for (const [name, data] of Object.entries(locales)) {
+      for (const item of RELEASES.flatMap((r) => r.items)) {
+        const [, version, id] = item.key.split(".");
+        const entry = (data.whatsNew[version] as Record<string, { title?: string; text?: string }> | undefined)?.[id];
+        expect(entry?.title, `${name} ${item.key}.title`).toBeTruthy();
+        expect(entry?.text, `${name} ${item.key}.text`).toBeTruthy();
+      }
+    }
   });
 });

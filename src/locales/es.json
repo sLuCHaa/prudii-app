@@ -1586,6 +1586,12 @@
         "title": "Tú decides",
         "text": "Nada se mueve, se elimina ni se bloquea automáticamente. La comprobación se hace en local, sin red y sin IA. Puedes mover el correo a spam o elegir «Está bien»."
       }
+    },
+    "v1_9_7": {
+      "security": {
+        "title": "Actualización de seguridad",
+        "text": "El contenido de los correos se muestra con una limpieza actualizada."
+      }
     }
   },
   "calendar": {

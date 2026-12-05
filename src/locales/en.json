@@ -1586,6 +1586,12 @@
         "title": "You decide",
         "text": "Nothing is moved, deleted or blocked automatically. The check runs locally, with no network and no AI. You can move the mail to spam or choose “It’s fine”."
       }
+    },
+    "v1_9_7": {
+      "security": {
+        "title": "Security update",
+        "text": "Mail content is shown with an updated cleanup."
+      }
     }
   },
   "calendar": {

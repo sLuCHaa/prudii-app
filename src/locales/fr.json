@@ -1586,6 +1586,12 @@
         "title": "Vous décidez",
         "text": "Rien n’est déplacé, supprimé ou bloqué automatiquement. La vérification se fait en local, sans réseau et sans IA. Vous pouvez déplacer le mail dans les indésirables ou choisir « C’est bon »."
       }
+    },
+    "v1_9_7": {
+      "security": {
+        "title": "Mise à jour de sécurité",
+        "text": "Le contenu des mails s’affiche avec un nettoyage mis à jour."
+      }
     }
   },
   "calendar": {

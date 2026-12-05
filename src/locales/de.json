@@ -1586,6 +1586,12 @@
         "title": "Du entscheidest",
         "text": "Nichts wird automatisch verschoben, gelöscht oder blockiert. Die Prüfung läuft lokal, ohne Netzwerk und ohne KI. Du kannst die Mail in den Spam verschieben oder „Ist in Ordnung“ wählen."
       }
+    },
+    "v1_9_7": {
+      "security": {
+        "title": "Sicherheitsupdate",
+        "text": "Mail-Inhalte werden mit einer aktualisierten Bereinigung angezeigt."
+      }
     }
   },
   "calendar": {
