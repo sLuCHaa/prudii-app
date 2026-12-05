@@ -20,6 +20,8 @@ export const RELEASES: WhatsNewRelease[] = [
   {
     version: "1.9.7",
     items: [
+      { icon: "shield", tone: "amber", key: "whatsNew.v1_9_6.warning" },
+      { icon: "star", tone: "green", key: "whatsNew.v1_9_6.control" },
       { icon: "shield", tone: "green", key: "whatsNew.v1_9_7.security" },
     ],
   },

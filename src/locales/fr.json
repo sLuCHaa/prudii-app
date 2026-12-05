@@ -1577,6 +1577,16 @@
     "title": "Nouveautés de Prudii {{version}}",
     "subtitle": "Voici ce qui a changé depuis votre dernière mise à jour.",
     "done": "Compris",
+    "v1_9_6": {
+      "warning": {
+        "title": "Alerte arnaque",
+        "text": "En cas d’hameçonnage ou d’expéditeur usurpé, Prudii affiche au-dessus du mail une bannière avec les raisons en langage simple. Dans la liste, les mails suspects sont signalés."
+      },
+      "control": {
+        "title": "Vous décidez",
+        "text": "Rien n’est déplacé, supprimé ou bloqué automatiquement. La vérification se fait en local, sans réseau et sans IA. Vous pouvez déplacer le mail dans les indésirables ou choisir « C’est bon »."
+      }
+    },
     "v1_9_7": {
       "security": {
         "title": "Mise à jour de sécurité",
