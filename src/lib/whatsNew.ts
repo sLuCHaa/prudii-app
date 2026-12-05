@@ -18,10 +18,10 @@ export interface WhatsNewRelease {
 // Only the newest entry is ever shown, so each lists just its own highlights.
 export const RELEASES: WhatsNewRelease[] = [
   {
-    version: "1.9.5",
+    version: "1.9.6",
     items: [
-      { icon: "type", tone: "blue", key: "whatsNew.v1_9_5.textSize" },
-      { icon: "sparkles", tone: "green", key: "whatsNew.v1_9_5.readability" },
+      { icon: "shield", tone: "amber", key: "whatsNew.v1_9_6.warning" },
+      { icon: "star", tone: "green", key: "whatsNew.v1_9_6.control" },
     ],
   },
 ];
