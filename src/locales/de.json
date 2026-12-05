@@ -1577,14 +1577,14 @@
     "title": "Neu in Prudii {{version}}",
     "subtitle": "Das hat sich seit deinem letzten Update getan.",
     "done": "Verstanden",
-    "v1_9_5": {
-      "textSize": {
-        "title": "Textgröße für Mails",
-        "text": "In den Einstellungen neben „Dichte“ stellst du die Schrift im Mail-Inhalt auf 100, 115, 130 oder 150 % ein. Das gilt für HTML- und Nur-Text-Mails."
+    "v1_9_6": {
+      "warning": {
+        "title": "Warnung vor Betrug",
+        "text": "Bei Phishing oder gefälschtem Absender zeigt Prudii über der Mail ein Banner mit den Gründen in einfacher Sprache. In der Liste sind verdächtige Mails gekennzeichnet."
       },
-      "readability": {
-        "title": "Besser lesbar",
-        "text": "Vorschauzeile, „An“-Zeile und der Umschalter HTML / Nur Text sind etwas größer und kontrastreicher."
+      "control": {
+        "title": "Du entscheidest",
+        "text": "Nichts wird automatisch verschoben, gelöscht oder blockiert. Die Prüfung läuft lokal, ohne Netzwerk und ohne KI. Du kannst die Mail in den Spam verschieben oder „Ist in Ordnung“ wählen."
       }
     }
   },

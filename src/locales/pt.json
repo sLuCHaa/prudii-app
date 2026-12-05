@@ -1577,14 +1577,14 @@
     "title": "Novidades do Prudii {{version}}",
     "subtitle": "Veja o que mudou desde a sua última atualização.",
     "done": "Entendi",
-    "v1_9_5": {
-      "textSize": {
-        "title": "Tamanho do texto dos e-mails",
-        "text": "Nas configurações, ao lado de Densidade, você ajusta o texto do conteúdo para 100, 115, 130 ou 150 %. Vale para e-mails em HTML e em texto simples."
+    "v1_9_6": {
+      "warning": {
+        "title": "Aviso de golpe",
+        "text": "Em caso de phishing ou remetente falsificado, o Prudii mostra acima do e-mail um aviso com os motivos em linguagem simples. Na lista, os e-mails suspeitos ficam marcados."
       },
-      "readability": {
-        "title": "Mais fácil de ler",
-        "text": "A linha de pré-visualização, a linha «Para» e o seletor HTML / Texto simples ficaram um pouco maiores e com mais contraste."
+      "control": {
+        "title": "Você decide",
+        "text": "Nada é movido, excluído ou bloqueado automaticamente. A verificação roda localmente, sem rede e sem IA. Você pode mover o e-mail para o spam ou escolher «Está tudo certo»."
       }
     }
   },
