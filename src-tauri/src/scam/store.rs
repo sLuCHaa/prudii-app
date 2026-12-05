@@ -109,16 +109,17 @@ fn reasons_json(reasons: &[Reason]) -> String {
     serde_json::to_string(reasons).unwrap_or_else(|_| "[]".into())
 }
 
-fn assess_rows(conn: &Connection, ctx: &Context, limit: usize, only: Option<&str>) -> rusqlite::Result<usize> {
+fn assess_rows(conn: &Connection, ctx: &Context, limit: usize, only: Option<&str>, sender: Option<&str>) -> rusqlite::Result<usize> {
     let pending: Vec<Pending> = conn
         .prepare(
             "SELECT m.id, COALESCE(m.from_name, ''), COALESCE(m.from_email, ''), COALESCE(m.reply_to_json, '[]'),
                     COALESCE(m.signal_headers, ''), COALESCE(m.list_unsubscribe, '')
              FROM mails m JOIN folders f ON m.folder_id = f.id
              WHERE f.folder_type = 'inbox' AND m.scam_level IS NULL AND (?2 IS NULL OR m.id = ?2)
+                   AND (?3 IS NULL OR lower(trim(m.from_email)) = ?3)
              ORDER BY m.date DESC LIMIT ?1",
         )?
-        .query_map(params![limit as i64, only], |r| {
+        .query_map(params![limit as i64, only, sender], |r| {
             Ok(Pending {
                 id: r.get(0)?,
                 from_name: r.get(1)?,
@@ -153,7 +154,11 @@ fn assess_rows(conn: &Connection, ctx: &Context, limit: usize, only: Option<&str
 }
 
 pub fn assess_batch(conn: &Connection, ctx: &Context, limit: usize) -> rusqlite::Result<usize> {
-    assess_rows(conn, ctx, limit, None)
+    assess_rows(conn, ctx, limit, None, None)
+}
+
+pub fn assess_sender_batch(conn: &Connection, ctx: &Context, sender: &str, limit: usize) -> rusqlite::Result<usize> {
+    assess_rows(conn, ctx, limit, None, Some(sender))
 }
 
 fn has_pending(conn: &Connection) -> bool {
@@ -218,7 +223,7 @@ pub fn info(conn: &Connection, mail_id: &str) -> rusqlite::Result<Option<ScamInf
     }))
 }
 
-pub fn allow_sender(conn: &Connection, mail_id: &str) -> Result<(), String> {
+pub fn allow_sender(conn: &Connection, mail_id: &str) -> Result<String, String> {
     let err = |e: rusqlite::Error| e.to_string();
     let sender: String = conn
         .query_row("SELECT lower(trim(COALESCE(from_email, ''))) FROM mails WHERE id = ?1", params![mail_id], |r| r.get(0))
@@ -233,7 +238,8 @@ pub fn allow_sender(conn: &Connection, mail_id: &str) -> Result<(), String> {
         params![sender],
     )
     .map_err(err)?;
-    tx.commit().map_err(err)
+    tx.commit().map_err(err)?;
+    Ok(sender)
 }
 
 fn stored_assessment(conn: &Connection, mail_id: &str) -> Result<(Option<String>, Vec<Reason>), String> {
@@ -246,16 +252,28 @@ fn stored_assessment(conn: &Connection, mail_id: &str) -> Result<(Option<String>
 }
 
 pub fn add_reasons(conn: &Connection, mail_id: &str, reasons: &[Reason]) -> Result<(), String> {
+    let in_inbox: bool = conn
+        .query_row(
+            "SELECT COALESCE(f.folder_type, '') = 'inbox' FROM mails m JOIN folders f ON m.folder_id = f.id WHERE m.id = ?1",
+            params![mail_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let reasons: Vec<&Reason> = reasons.iter().filter(|r| r.code == "link_mismatch").collect();
+    if !in_inbox || reasons.is_empty() {
+        return Ok(());
+    }
+
     let (mut level, mut stored) = stored_assessment(conn, mail_id)?;
     if level.is_none() {
-        assess_rows(conn, &load_context(conn), 1, Some(mail_id)).map_err(|e| e.to_string())?;
+        assess_rows(conn, &load_context(conn), 1, Some(mail_id), None).map_err(|e| e.to_string())?;
         (level, stored) = stored_assessment(conn, mail_id)?;
     }
 
     let mut added = Vec::new();
     for reason in reasons {
         if !stored.contains(reason) {
-            stored.push(reason.clone());
+            stored.push((*reason).clone());
             added.push(reason);
         }
     }
@@ -484,6 +502,35 @@ mod tests {
         add_reasons(&conn, &id, &[Reason::new("link_mismatch").with("target", "evil.invalid")]).unwrap();
         let got = info(&conn, &id).unwrap().unwrap();
         assert_eq!(got.reasons.len(), 2);
+    }
+
+    #[test]
+    fn only_link_mismatch_reasons_are_accepted() {
+        let f = fixture();
+        let conn = f.db.lock_db();
+        let id = seed_mail(&conn, &SeedMail { signal_headers: "{}", ..inbox_mail(&f, "anna.weber@partner.example") });
+        run_all(&conn);
+
+        add_reasons(&conn, &id, &[Reason::new("auth_fail"), Reason::new("made_up")]).unwrap();
+        let got = info(&conn, &id).unwrap().unwrap();
+        assert_eq!(got.level, "none");
+        assert!(got.reasons.is_empty());
+
+        add_reasons(&conn, &id, &[Reason::new("made_up"), Reason::new("link_mismatch").with("target", "evil.invalid")]).unwrap();
+        let got = info(&conn, &id).unwrap().unwrap();
+        assert_eq!(got.level, "warning");
+        assert_eq!(got.reasons.iter().map(|r| r.code.as_str()).collect::<Vec<_>>(), ["link_mismatch"]);
+    }
+
+    #[test]
+    fn reasons_for_mails_outside_the_inbox_are_ignored() {
+        let f = fixture();
+        let conn = f.db.lock_db();
+        let sent = seed_folder(&conn, &f.account, "sent");
+        let id = seed_mail(&conn, &SeedMail { folder_id: &sent, signal_headers: "{}", ..inbox_mail(&f, "me@studio-halde.example") });
+
+        add_reasons(&conn, &id, &[Reason::new("link_mismatch").with("target", "evil.invalid")]).unwrap();
+        assert_eq!(stored(&conn, &id), (None, None));
     }
 
     #[test]

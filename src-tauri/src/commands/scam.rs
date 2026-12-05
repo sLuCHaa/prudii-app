@@ -15,9 +15,9 @@ pub fn get_scam_info(db: State<'_, Database>, mail_id: String) -> Result<Option<
 }
 
 pub(crate) fn allow_sender_and_reassess(conn: &Connection, mail_id: &str) -> Result<(), String> {
-    store::allow_sender(conn, mail_id)?;
+    let sender = store::allow_sender(conn, mail_id)?;
     let ctx = store::load_context(conn);
-    while store::assess_batch(conn, &ctx, store::BATCH).map_err(|e| e.to_string())? > 0 {}
+    while store::assess_sender_batch(conn, &ctx, &sender, store::BATCH).map_err(|e| e.to_string())? > 0 {}
     Ok(())
 }
 
@@ -35,6 +35,23 @@ pub fn add_scam_reasons(db: State<'_, Database>, mail_id: String, reasons: Vec<R
 mod tests {
     use super::*;
     use crate::test_support::*;
+
+    #[test]
+    fn allowing_a_sender_leaves_other_pending_mails_alone() {
+        let db = temp_db();
+        let conn = db.lock_db();
+        let account = seed_account(&conn, "me@studio-halde.example");
+        let inbox = seed_folder(&conn, &account, "inbox");
+        let mail = |from: &'static str| SeedMail { account_id: &account, folder_id: &inbox, from_email: from, ..Default::default() };
+        let a = seed_mail(&conn, &mail("service@paypa1.com"));
+        let pending = seed_mail(&conn, &mail("anna.weber@partner.example"));
+
+        allow_sender_and_reassess(&conn, &a).unwrap();
+
+        assert_eq!(store::info(&conn, &a).unwrap().unwrap().level, "none");
+        let level: Option<String> = conn.query_row("SELECT scam_level FROM mails WHERE id = ?1", [&pending], |r| r.get(0)).unwrap();
+        assert_eq!(level, None);
+    }
 
     #[test]
     fn allowing_a_sender_reassesses_its_mails_at_once() {
