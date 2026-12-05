@@ -1,3 +1,4 @@
+use crate::scam::auth::{parse_auth_results, AuthResults};
 use serde_json::{Map, Value};
 
 pub const SIGNAL_HEADERS: &[&str] = &[
@@ -16,6 +17,8 @@ pub const SIGNAL_HEADERS: &[&str] = &[
 
 pub const GMAIL_CATEGORY_KEY: &str = "x-gmail-category";
 
+const AUTH_KEY: &str = "auth";
+
 const MAX_VALUE_CHARS: usize = 200;
 
 pub fn signal_headers_json(lookup: impl Fn(&str) -> Option<String>, gmail_category: Option<&str>) -> String {
@@ -30,6 +33,9 @@ pub fn signal_headers_json(lookup: impl Fn(&str) -> Option<String>, gmail_catego
     }
     if let Some(category) = gmail_category {
         map.insert(GMAIL_CATEGORY_KEY.to_string(), Value::String(category.to_string()));
+    }
+    if let Some(auth) = lookup("Authentication-Results").and_then(|v| parse_auth_results(&v)) {
+        map.insert(AUTH_KEY.to_string(), auth.to_json());
     }
     Value::Object(map).to_string()
 }
@@ -54,6 +60,7 @@ pub struct HeaderSignals {
     pub feedback_id: bool,
     pub esp: Option<&'static str>,
     pub gmail_category: Option<String>,
+    pub auth: Option<AuthResults>,
 }
 
 const ESP_HEADERS: &[(&str, &str)] = &[
@@ -101,6 +108,7 @@ impl HeaderSignals {
             feedback_id: !get("feedback-id").is_empty(),
             esp,
             gmail_category: Some(get(GMAIL_CATEGORY_KEY)).filter(|c| !c.is_empty()).map(str::to_string),
+            auth: map.get(AUTH_KEY).and_then(AuthResults::from_json),
         }
     }
 
@@ -177,6 +185,26 @@ mod tests {
     #[test]
     fn garbage_json_is_empty() {
         assert_eq!(HeaderSignals::parse("not json", ""), HeaderSignals::default());
+    }
+
+    #[test]
+    fn auth_is_read_from_json() {
+        use crate::scam::auth::Verdict;
+        let s = HeaderSignals::parse(r#"{"auth":{"spf":"pass","dkim":"fail","dmarc":"fail"}}"#, "");
+        let auth = s.auth.unwrap();
+        assert_eq!(auth.spf, Some(Verdict::Pass));
+        assert_eq!(auth.dkim, Some(Verdict::Fail));
+        assert_eq!(HeaderSignals::parse("{}", "").auth, None);
+    }
+
+    #[test]
+    fn auth_results_header_is_stored_untruncated() {
+        let long = format!("mx.example.net; {} spf=pass; dmarc=fail", "(x)".repeat(120));
+        let lookup = |name: &str| (name == "Authentication-Results").then(|| long.clone());
+        let v: Value = serde_json::from_str(&signal_headers_json(lookup, None)).unwrap();
+        assert_eq!(v["auth"]["spf"], "pass");
+        assert_eq!(v["auth"]["dmarc"], "fail");
+        assert_eq!(signal_headers_json(|n| (n == "Authentication-Results").then(|| "quatsch".to_string()), None), "{}");
     }
 
     #[test]
