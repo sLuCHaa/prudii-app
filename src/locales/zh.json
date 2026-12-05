@@ -693,6 +693,10 @@
       "comfortable": "适中",
       "spacious": "宽松"
     },
+    "mailTextSize": {
+      "title": "邮件正文字号",
+      "description": "阅读邮件时放大文字。"
+    },
     "threadView": {
       "title": "会话视图",
       "description": "多封邮件的会话如何显示。",
@@ -1571,18 +1575,14 @@
     "title": "Prudii {{version}} 新功能",
     "subtitle": "自上次更新以来的新变化。",
     "done": "知道了",
-    "v1_9_4": {
-      "accounts": {
-        "title": "支持 POP3 账户",
-        "text": "添加账户时现在可以选择 POP3。仅下载收件箱，且只能用密码登录。Microsoft 账户无法以这种方式设置。"
+    "v1_9_5": {
+      "textSize": {
+        "title": "邮件文字大小",
+        "text": "在设置中“密度”旁边，可以把邮件正文的文字设为 100%、115%、130% 或 150%。HTML 邮件和纯文本邮件都适用。"
       },
-      "serverRule": {
-        "title": "服务器上的邮件",
-        "text": "每个 POP3 账户都可以单独设置：邮件保留在服务器上，或在下载后立即删除，或几天后删除。"
-      },
-      "serverDelete": {
-        "title": "永久删除",
-        "text": "如有需要，在 Prudii 中永久删除的邮件也会从服务器上删除。此功能默认关闭，删除前 Prudii 会先询问。"
+      "readability": {
+        "title": "更易阅读",
+        "text": "预览行、“收件人”行以及 HTML / 纯文本切换按钮略微放大，对比度也更高。"
       }
     }
   },

@@ -64,6 +64,7 @@ import { useTranslation } from "react-i18next";
 import { ImageLightbox, type ImageLightboxItem } from "./ImageLightbox";
 import { formatFileSize } from "../../lib/fileSize";
 import { useMailFrameFit } from "../../hooks/useMailFrameFit";
+import { mailTextScale } from "../../lib/mailTextSize";
 import { useLoadingHold } from "../../hooks/useLoadingHold";
 import { landSubjectFly } from "../motion/subjectFly";
 import { prefersReducedMotion } from "../motion/tokens";
@@ -411,7 +412,8 @@ const PendingFrameContext = createContext<(() => () => void) | null>(null);
 const HtmlMailFrame = memo(function HtmlMailFrame({ mailId, html, tight = false, allowExternalImages = true, showTrackedImages = false, onIframeRef, onTrackersDetected, onHeldBack, onLinkClick, onImageClick }: { mailId: string; html: string; tight?: boolean; allowExternalImages?: boolean; showTrackedImages?: boolean; onIframeRef?: (el: HTMLIFrameElement | null) => void; onTrackersDetected?: (trackers: TrackerInfo[]) => void; onHeldBack?: (mailId: string) => void; onLinkClick?: (href: string) => void; onImageClick?: (src: string) => void }) {
   const darkMode = useAppStore((s) => s.darkMode);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const { height, refit, fitted } = useMailFrameFit(iframeRef);
+  const textScale = useAppStore((s) => mailTextScale(s.appSettings.mail_text_size));
+  const { height, refit, fitted } = useMailFrameFit(iframeRef, textScale);
   const pendingFrame = useContext(PendingFrameContext);
   const { data: attachments, isPending: attachmentsPending } = useAttachments(mailId);
   // Inline images resolve against the attachment list; rendering before it arrives means a reload that resizes the frame.
@@ -759,6 +761,7 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
   const [allowImagesOverride, setAllowImagesOverride] = useState(false);
   const hasBody = displayMail.body_html || displayMail.body_text;
   const hasBothFormats = !!displayMail.body_html && !!displayMail.body_text;
+  const textScale = mailTextScale(appSettings.mail_text_size);
   const showsHtml = !!displayMail.body_html && !viewPlainText;
   const plainText = useMemo(() => stripMmlTags(displayMail.body_text ?? ""), [displayMail.body_text]);
 
@@ -876,14 +879,14 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
           bricht dieselbe Zeile um und Cc kommt dazu — nichts wird
           doppelt gezeigt und nichts dauerhaft versteckt. */}
       <details className="group">
-        <summary className="flex items-start gap-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:text-text-secondary">
-          <ChevronRight className="w-3 h-3 mt-0.5 shrink-0 transition-transform group-open:rotate-90" />
+        <summary className="flex items-start gap-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:text-text">
+          <ChevronRight className="w-3.5 h-3.5 mt-0.5 shrink-0 transition-transform group-open:rotate-90" />
           <span className="truncate group-open:whitespace-normal select-text">
             {t("mailDetail.toLabel")}: {recipients}
           </span>
         </summary>
         {ccRecipients && (
-          <div className="ml-4 mt-0.5 select-text">
+          <div className="ml-[18px] mt-0.5 select-text">
             {t("mailDetail.ccLabel")}: {ccRecipients}
           </div>
         )}
@@ -892,8 +895,8 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
   );
 
   const viewToggleClass = (active: boolean) =>
-    `flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-      active ? "bg-accent-soft text-accent" : "text-text-tertiary hover:text-text-secondary hover:bg-hover"
+    `flex items-center gap-1.5 px-2.5 py-1 rounded text-[13px] font-medium transition-colors ${
+      active ? "bg-accent-soft text-text font-semibold [&>svg]:text-accent" : "text-text-tertiary hover:text-text-secondary hover:bg-hover"
     }`;
 
   const viewToggles = (
@@ -1038,7 +1041,7 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
       <SignatureFold html={(hideQuotes && htmlWithoutQuotes) || displayMail.body_html || ""} render={(html, main) => frame(html, main ? mainFrameRef : undefined)} />
     </>
   ) : (
-    <pre className="text-sm text-text-secondary whitespace-pre-wrap font-sans leading-relaxed select-text">
+    <pre className="text-sm text-text-secondary whitespace-pre-wrap font-sans leading-relaxed select-text" style={textScale === 1 ? undefined : { fontSize: `${14 * textScale}px` }}>
       <MarkedText text={hideQuotes && textWithoutQuotes !== null ? textWithoutQuotes : plainText} pattern={highlight} />
     </pre>
   );
@@ -1153,7 +1156,7 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
               )}
 
               {showDetails && (
-                <div className={`mt-2.5 pt-2.5 border-t text-xs text-text-tertiary ${divider}`}>
+                <div className={`mt-2.5 pt-2.5 border-t text-[13px] text-text-secondary ${divider}`}>
                   {fromLine}
                   <div className="select-text">{t("mailDetail.toLabel")}: {recipients}</div>
                   {ccRecipients && (
@@ -1291,7 +1294,7 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
         style={singleMail ? undefined : { maxHeight: expanded ? "none" : 0 }}
       >
         <div className="px-4 pb-4 border-t border-border-light">
-          <div className="py-2 text-xs text-text-tertiary">{senderLines}</div>
+          <div className="py-2 text-[13px] text-text-secondary">{senderLines}</div>
 
           {showAttachments && (
             <AttachmentList mailId={displayMail.id} bodyHtml={displayMail.body_html} className="mb-3 pb-3 border-b border-border-light" />

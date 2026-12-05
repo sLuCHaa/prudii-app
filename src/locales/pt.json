@@ -694,6 +694,10 @@
       "comfortable": "Normal",
       "spacious": "Espaçoso"
     },
+    "mailTextSize": {
+      "title": "Tamanho do texto do e-mail",
+      "description": "Aumenta o texto ao ler e-mails."
+    },
     "threadView": {
       "title": "Exibição de conversas",
       "description": "Como as conversas com várias mensagens são exibidas.",
@@ -1573,18 +1577,14 @@
     "title": "Novidades do Prudii {{version}}",
     "subtitle": "Veja o que mudou desde a sua última atualização.",
     "done": "Entendi",
-    "v1_9_4": {
-      "accounts": {
-        "title": "Contas por POP3",
-        "text": "Ao adicionar uma conta, agora você pode escolher POP3. Só a caixa de entrada é baixada e o login funciona apenas com senha. Contas Microsoft não podem ser configuradas assim."
+    "v1_9_5": {
+      "textSize": {
+        "title": "Tamanho do texto dos e-mails",
+        "text": "Nas configurações, ao lado de Densidade, você ajusta o texto do conteúdo para 100, 115, 130 ou 150 %. Vale para e-mails em HTML e em texto simples."
       },
-      "serverRule": {
-        "title": "E-mails no servidor",
-        "text": "Em cada conta POP3 você decide se os e-mails ficam no servidor ou são excluídos dele logo após o download ou depois de alguns dias."
-      },
-      "serverDelete": {
-        "title": "Exclusão definitiva",
-        "text": "Se quiser, os e-mails que você exclui definitivamente no Prudii também são excluídos do servidor. Isso vem desativado, e o Prudii pergunta antes."
+      "readability": {
+        "title": "Mais fácil de ler",
+        "text": "A linha de pré-visualização, a linha «Para» e o seletor HTML / Texto simples ficaram um pouco maiores e com mais contraste."
       }
     }
   },
