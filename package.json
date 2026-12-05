@@ -37,7 +37,7 @@
     "@tiptap/react": "^3.32.2",
     "@tiptap/starter-kit": "^3.32.2",
     "date-fns": "^4.4.0",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "gsap": "^3.15.0",
     "i18next": "^26.5.12",
     "motion": "^13.5.1",
