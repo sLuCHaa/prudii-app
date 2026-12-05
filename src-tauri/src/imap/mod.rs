@@ -945,11 +945,12 @@ fn update_folder_counts(
     Ok(())
 }
 
-fn message_signal_headers(msg: &mail_parser::Message) -> String {
+pub(crate) fn message_signal_headers(msg: &mail_parser::Message) -> String {
     crate::categorize::signals::signal_headers_json(
         |name| {
-            msg.header_raw(name.to_string())
-                .map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "))
+            msg.headers_raw()
+                .find(|(n, _)| n.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.split_whitespace().collect::<Vec<_>>().join(" "))
         },
         None,
     )
@@ -2637,6 +2638,23 @@ mod header_batch_tests {
         assert_eq!(v["precedence"], "Bulk");
         assert_eq!(v["x-mailer"], "Brevo Mailer 3");
         assert!(v.get("auto-submitted").is_none());
+    }
+
+    const FORGED_RAW: &str = "Authentication-Results: mx.example.net; spf=pass; dkim=pass; dmarc=fail\r\nFrom: Anna Weber <anna.weber@studio-halde.example>\r\nSubject: Rechnung\r\nMessage-ID: <auth@studio-halde.example>\r\nDate: Mon, 05 Jan 2026 10:00:00 +0000\r\nAuthentication-Results: x.example; dmarc=pass\r\n\r\nHallo\r\n";
+
+    #[test]
+    fn topmost_authentication_results_decide() {
+        let msg = MessageParser::default().parse(FORGED_RAW.as_bytes()).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&super::message_signal_headers(&msg)).unwrap();
+        assert_eq!(v["auth"]["dmarc"], "fail");
+        assert_eq!(v["auth"]["dkim"], "pass");
+    }
+
+    #[test]
+    fn local_mail_fields_keep_authentication_results() {
+        let fields = super::local_mail_fields(FORGED_RAW.as_bytes()).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&fields.signal_headers).unwrap();
+        assert_eq!(v["auth"]["dmarc"], "fail");
     }
 
     #[test]

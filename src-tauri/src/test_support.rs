@@ -38,6 +38,9 @@ pub struct SeedMail<'a> {
     pub date: &'a str,
     pub category: Option<&'a str>,
     pub category_source: Option<&'a str>,
+    pub from_name: &'a str,
+    pub reply_to_json: &'a str,
+    pub scam_level: Option<&'a str>,
 }
 
 pub fn seed_mail(conn: &Connection, m: &SeedMail) -> String {
@@ -45,11 +48,12 @@ pub fn seed_mail(conn: &Connection, m: &SeedMail) -> String {
     let to_json = if m.to_json.is_empty() { "[]" } else { m.to_json };
     let date = if m.date.is_empty() { "2026-01-01 00:00:00" } else { m.date };
     conn.execute(
-        "INSERT INTO mails (id, account_id, folder_id, from_email, subject, to_json, list_unsubscribe, signal_headers, thread_id, date, category, category_source)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULLIF(?7, ''), NULLIF(?8, ''), ?9, ?10, ?11, ?12)",
+        "INSERT INTO mails (id, account_id, folder_id, from_email, subject, to_json, list_unsubscribe, signal_headers, thread_id, date, category, category_source, from_name, reply_to_json, scam_level)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULLIF(?7, ''), NULLIF(?8, ''), ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         rusqlite::params![
             id, m.account_id, m.folder_id, m.from_email, m.subject, to_json,
-            m.list_unsubscribe, m.signal_headers, m.thread_id, date, m.category, m.category_source
+            m.list_unsubscribe, m.signal_headers, m.thread_id, date, m.category, m.category_source,
+            m.from_name, if m.reply_to_json.is_empty() { "[]" } else { m.reply_to_json }, m.scam_level
         ],
     )
     .unwrap();

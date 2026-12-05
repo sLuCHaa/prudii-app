@@ -158,6 +158,8 @@ pub struct Mail {
     pub category: Option<String>,
     #[serde(default)]
     pub high_priority: bool,
+    #[serde(default)]
+    pub scam_level: Option<String>,
 }
 
 fn default_true() -> bool {

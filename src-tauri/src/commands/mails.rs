@@ -311,7 +311,7 @@ pub(crate) fn mail_columns(prefix: &str, with_body: bool) -> String {
         "'' as body_text, '' as body_html".to_string()
     };
     format!(
-        "{p}id, {p}account_id, {p}folder_id, {p}message_id, {p}uid, {p}subject, {p}from_name, {p}from_email, {p}to_json, {p}cc_json, {p}bcc_json, {p}date, {p}snippet, {body}, {p}is_read, {p}is_starred, {p}is_flagged, {p}is_replied, {p}is_forwarded, {p}has_attachments, {p}thread_id, {p}in_reply_to, {p}size_bytes, COALESCE({p}flags, ''), COALESCE({p}list_unsubscribe, ''), COALESCE({p}is_pinned, 0), COALESCE({p}snoozed_until, ''), COALESCE({p}reply_to_json, '[]'), COALESCE({p}category, ''), COALESCE({p}\"references\", ''), COALESCE({p}high_priority, 0)"
+        "{p}id, {p}account_id, {p}folder_id, {p}message_id, {p}uid, {p}subject, {p}from_name, {p}from_email, {p}to_json, {p}cc_json, {p}bcc_json, {p}date, {p}snippet, {body}, {p}is_read, {p}is_starred, {p}is_flagged, {p}is_replied, {p}is_forwarded, {p}has_attachments, {p}thread_id, {p}in_reply_to, {p}size_bytes, COALESCE({p}flags, ''), COALESCE({p}list_unsubscribe, ''), COALESCE({p}is_pinned, 0), COALESCE({p}snoozed_until, ''), COALESCE({p}reply_to_json, '[]'), COALESCE({p}category, ''), COALESCE({p}\"references\", ''), COALESCE({p}high_priority, 0), COALESCE({p}scam_level, '')"
     )
 }
 
@@ -324,6 +324,7 @@ pub(crate) fn map_mail_row(row: &rusqlite::Row) -> rusqlite::Result<Mail> {
     let snoozed_str: String = row.get(27)?;
     let reply_to_json: String = row.get(28)?;
     let category: String = row.get(29)?;
+    let scam_level: String = row.get(32)?;
 
     Ok(Mail {
         id: row.get(0)?,
@@ -360,6 +361,7 @@ pub(crate) fn map_mail_row(row: &rusqlite::Row) -> rusqlite::Result<Mail> {
         snoozed_until: if snoozed_str.is_empty() { None } else { Some(snoozed_str) },
         category: if category.is_empty() { None } else { Some(category) },
         high_priority: row.get::<_, i32>(31)? != 0,
+        scam_level: Some(scam_level).filter(|l| !l.is_empty() && l != "none"),
     })
 }
 
@@ -5088,6 +5090,7 @@ mod list_tests {
             snoozed_until: None,
             category: None,
             high_priority: false,
+            scam_level: None,
         }
     }
 
@@ -5273,6 +5276,28 @@ mod category_column_tests {
         let by_subject = |s: &str| mails.iter().find(|m| m.subject == s).unwrap().category.clone();
         assert_eq!(by_subject("Wochenrückblick"), Some("newsletters".to_string()));
         assert_eq!(by_subject("Unsicher"), None);
+        assert_eq!(by_subject("Neu"), None);
+    }
+}
+
+#[cfg(test)]
+mod scam_column_tests {
+    use crate::test_support::*;
+
+    #[test]
+    fn mail_rows_carry_scam_level() {
+        let db = temp_db();
+        let conn = db.lock_db();
+        let acc = seed_account(&conn, "anna.weber@studio-halde.example");
+        let inbox = seed_folder(&conn, &acc, "inbox");
+        for (subject, level) in [("Warnung", Some("warning")), ("Vorsicht", Some("caution")), ("Sauber", Some("none")), ("Neu", None)] {
+            seed_mail(&conn, &SeedMail { account_id: &acc, folder_id: &inbox, subject, scam_level: level, ..Default::default() });
+        }
+        let mails = super::list_mails_inner(&conn, &inbox, None, None, &None, None).unwrap();
+        let by_subject = |s: &str| mails.iter().find(|m| m.subject == s).unwrap().scam_level.clone();
+        assert_eq!(by_subject("Warnung").as_deref(), Some("warning"));
+        assert_eq!(by_subject("Vorsicht").as_deref(), Some("caution"));
+        assert_eq!(by_subject("Sauber"), None);
         assert_eq!(by_subject("Neu"), None);
     }
 }

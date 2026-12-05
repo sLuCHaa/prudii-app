@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
-pub(crate) const SCHEMA_VERSION: u32 = 50;
+pub(crate) const SCHEMA_VERSION: u32 = 51;
 
 pub struct Database {
     pub conn: Mutex<Connection>,
@@ -780,6 +780,16 @@ impl Database {
         for sql in [
             "ALTER TABLE mails ADD COLUMN high_priority INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE drafts ADD COLUMN high_priority INTEGER NOT NULL DEFAULT 0",
+        ] {
+            let _ = conn.execute_batch(sql);
+        }
+
+        // Scam warnings (schema 51); "duplicate column" on re-runs is expected.
+        for sql in [
+            "ALTER TABLE mails ADD COLUMN scam_level TEXT",
+            "ALTER TABLE mails ADD COLUMN scam_reasons TEXT",
+            "CREATE TABLE IF NOT EXISTS scam_allowlist (email TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
+            "CREATE INDEX IF NOT EXISTS idx_mails_scam_pending ON mails(folder_id) WHERE scam_level IS NULL",
         ] {
             let _ = conn.execute_batch(sql);
         }

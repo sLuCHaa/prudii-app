@@ -19,7 +19,7 @@ impl Drop for RunGuard {
     }
 }
 
-fn addresses(json: &str) -> Vec<String> {
+pub(crate) fn addresses(json: &str) -> Vec<String> {
     serde_json::from_str::<Vec<serde_json::Value>>(json)
         .unwrap_or_default()
         .iter()

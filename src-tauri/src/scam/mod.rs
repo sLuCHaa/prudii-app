@@ -2,6 +2,7 @@ pub mod auth;
 pub mod brands;
 pub mod domain;
 pub mod rules;
+pub mod store;
 
 pub use crate::categorize::Reason;
 

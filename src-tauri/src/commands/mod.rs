@@ -15,6 +15,7 @@ pub mod mailto;
 pub mod native;
 pub mod remote_search;
 pub mod rules;
+pub mod scam;
 pub mod send;
 pub mod settings;
 pub mod sieve;

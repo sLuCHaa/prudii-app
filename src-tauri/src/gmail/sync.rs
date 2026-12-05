@@ -896,3 +896,49 @@ fn addresses_to_json(raw: &str) -> String {
 }
 
 use anyhow::bail;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::*;
+
+    #[test]
+    fn authentication_results_reach_signal_headers() {
+        let db = temp_db();
+        let conn = db.lock_db();
+        let account = seed_account(&conn, "me@studio-halde.example");
+        let folder_id = seed_folder(&conn, &account, "inbox");
+        let folder = Folder {
+            id: folder_id.clone(),
+            account_id: account.clone(),
+            name: "INBOX".into(),
+            folder_type: "inbox".into(),
+            path: "INBOX".into(),
+            unread_count: 0,
+            total_count: 0,
+            is_local: false,
+            color: String::new(),
+        };
+        let msg: GmailMessage = serde_json::from_value(serde_json::json!({
+            "id": "g1",
+            "threadId": "t1",
+            "labelIds": ["INBOX"],
+            "internalDate": "1767607200000",
+            "payload": {
+                "headers": [
+                    {"name": "Authentication-Results", "value": "mx.example.net; spf=pass; dmarc=fail"},
+                    {"name": "From", "value": "Anna Weber <anna.weber@studio-halde.example>"},
+                    {"name": "Subject", "value": "Rechnung"},
+                    {"name": "Authentication-Results", "value": "x.example; dmarc=pass"}
+                ]
+            }
+        }))
+        .unwrap();
+
+        assert!(insert_message_from_metadata(&conn, &msg, &folder, &account).unwrap());
+        let stored: String = conn.query_row("SELECT signal_headers FROM mails WHERE message_id = 'g1'", [], |r| r.get(0)).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&stored).unwrap();
+        assert_eq!(v["auth"]["dmarc"], "fail");
+        assert_eq!(v["auth"]["spf"], "pass");
+    }
+}
