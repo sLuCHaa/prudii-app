@@ -1577,14 +1577,10 @@
     "title": "Neu in Prudii {{version}}",
     "subtitle": "Das hat sich seit deinem letzten Update getan.",
     "done": "Verstanden",
-    "v1_9_6": {
-      "warning": {
-        "title": "Warnung vor Betrug",
-        "text": "Bei Phishing oder gefälschtem Absender zeigt Prudii über der Mail ein Banner mit den Gründen in einfacher Sprache. In der Liste sind verdächtige Mails gekennzeichnet."
-      },
-      "control": {
-        "title": "Du entscheidest",
-        "text": "Nichts wird automatisch verschoben, gelöscht oder blockiert. Die Prüfung läuft lokal, ohne Netzwerk und ohne KI. Du kannst die Mail in den Spam verschieben oder „Ist in Ordnung“ wählen."
+    "v1_9_7": {
+      "security": {
+        "title": "Sicherheitsupdate",
+        "text": "Mail-Inhalte werden mit einer aktualisierten Bereinigung angezeigt."
       }
     }
   },

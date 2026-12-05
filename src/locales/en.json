@@ -1577,14 +1577,10 @@
     "title": "New in Prudii {{version}}",
     "subtitle": "Here’s what changed since your last update.",
     "done": "Got it",
-    "v1_9_6": {
-      "warning": {
-        "title": "Scam warning",
-        "text": "For phishing or a spoofed sender, Prudii shows a banner above the mail with the reasons in plain language. Suspicious mail is marked in the list."
-      },
-      "control": {
-        "title": "You decide",
-        "text": "Nothing is moved, deleted or blocked automatically. The check runs locally, with no network and no AI. You can move the mail to spam or choose “It’s fine”."
+    "v1_9_7": {
+      "security": {
+        "title": "Security update",
+        "text": "Mail content is shown with an updated cleanup."
       }
     }
   },
