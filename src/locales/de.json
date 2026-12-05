@@ -1916,5 +1916,25 @@
       "accountExists": "Für {{email}} gibt es bereits ein POP3-Konto. Ändere es in den Einstellungen. Beim Entfernen würden lokale Mails gelöscht.",
       "protocolChange": "Das Protokoll eines Kontos lässt sich nicht ändern."
     }
+  },
+  "scam": {
+    "banner": {
+      "warningTitle": "Vorsicht: Diese Mail sieht nach Betrug aus",
+      "cautionTitle": "Diese Mail wirkt ungewöhnlich",
+      "allow": "Das ist in Ordnung",
+      "moveToSpam": "In Spam verschieben"
+    },
+    "badge": "Warnung: möglicher Betrug",
+    "moved": "In Spam verschoben",
+    "reasons": {
+      "name_has_other_address": "Im Namen steht die Adresse {{address}}, die Mail kommt aber von {{domain}}",
+      "auth_fail": "Die Prüfung des Absenders ({{failed}}) ist für {{domain}} fehlgeschlagen",
+      "lookalike_domain": "Die Domain {{domain}} sieht aus wie {{similar_to}}",
+      "link_mismatch": "Ein Link zeigt {{shown}}, führt aber zu {{real}}",
+      "name_brand_mismatch": "Der Name nennt {{brand}}, die Adresse gehört aber zu {{domain}}",
+      "reply_to_differs": "Antworten gehen an eine andere Adresse bei {{domain}}",
+      "new_address_on_known_domain": "Neue Adresse auf {{domain}}, die du bisher nicht kennst",
+      "punycode_domain": "Die Domain {{domain}} nutzt Sonderzeichen, die täuschen können"
+    }
   }
 }

@@ -30,7 +30,8 @@ import { AddressName } from "./AddressName";
 import { stripQuotedHtml, stripQuotedText, isForwardSubject } from "../../lib/quotedHistory";
 import { makeIsOutgoing } from "../../lib/outgoing";
 import { recipientSummary } from "../../lib/recipientSummary";
-import { searchContacts, openAttachment, startAttachmentDrag, quickLookAttachment, saveAttachment, fetchMailBody, trashMail, archiveMail, getThreadMails, markAsRead, getListStatus } from "../../lib/tauri";
+import { searchContacts, openAttachment, startAttachmentDrag, quickLookAttachment, saveAttachment, fetchMailBody, trashMail, archiveMail, getThreadMails, markAsRead, getListStatus, addScamReasons } from "../../lib/tauri";
+import { findLinkMismatches } from "../../lib/linkMismatch";
 import { revealLabelKey, revealAttachment } from "../../lib/attachmentActions";
 import { isMacOS, isWindows } from "../../lib/platform";
 import { MAIL_LINK_BRIDGE, MAIL_LINK_BRIDGE_CSP_HASH, relayBridgeKey, parseBridgeContextMenu, type BridgeContextMenu } from "../../lib/mailLinkBridge";
@@ -44,6 +45,7 @@ import { formatDateTime, formatMailDate } from "../../lib/dateUtils";
 import { sanitizeEmailHtml, escapeHtml, type TrackerInfo } from "../../lib/sanitize";
 import { decodeFileUrl } from "../../lib/outgoingHtml";
 import { TrackingIndicator } from "./TrackingIndicator";
+import { ScamBanner } from "../scam/ScamBanner";
 import { MailSourceView } from "./MailSourceView";
 import { AiSummaryButton, AiSummaryPanel } from "../ai/AiSummary";
 import { AiReplyButton, AiReplySuggestionsPanel } from "../ai/AiReplySuggestions";
@@ -626,6 +628,8 @@ function AccountChip({ account }: { account: AccountT }) {
   );
 }
 
+const linkCheckedMailIds = new Set<string>();
+
 const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defaultExpanded, chat, own, fromAccount, onCollapse, onReply, onReplyAll, onForward, onIframeRef, onLinkClick, onUpdateMail }: MessageCardProps) {
   const { t } = useTranslation();
   const highlight = useContext(SearchHighlightContext);
@@ -659,6 +663,22 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
 
   const displayMail = loadedMail ?? mail;
   const bodyEmpty = !mail.body_html && !mail.body_text;
+
+  const linkCheckId = displayMail.id;
+  const linkCheckHtml = displayMail.body_html;
+  const linkCheckBulk = !!displayMail.list_unsubscribe;
+  useEffect(() => {
+    if (!linkCheckHtml || linkCheckedMailIds.has(linkCheckId)) return;
+    linkCheckedMailIds.add(linkCheckId);
+    const reasons = findLinkMismatches(linkCheckHtml, { bulk: linkCheckBulk });
+    if (reasons.length === 0) return;
+    addScamReasons(linkCheckId, reasons)
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ["scam-info"] });
+        invalidateMailListQueries(queryClient);
+      })
+      .catch(() => {});
+  }, [linkCheckId, linkCheckHtml, linkCheckBulk, queryClient]);
 
   const [bodyError, setBodyError] = useState<string | null>(null);
 
@@ -937,6 +957,7 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
   const notices = (
     <>
       {/* A finished fetch counts too: an invitation can come without any text. */}
+      <ScamBanner mail={displayMail} />
       <InvitationCard mailId={displayMail.id} enabled={!!hasBody || !!loadedMail} />
       {hasExternalImages && !allowExternalImages && (
         <div className="flex items-center justify-between gap-3 px-4 py-2 mb-2 bg-bg-secondary border border-border rounded-lg text-xs text-text-secondary">

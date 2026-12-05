@@ -1916,5 +1916,25 @@
       "accountExists": "Ya existe una cuenta POP3 para {{email}}. Modifícala en la configuración. Si la eliminas, se borrarán los correos locales.",
       "protocolChange": "El protocolo de una cuenta no se puede cambiar."
     }
+  },
+  "scam": {
+    "banner": {
+      "warningTitle": "Cuidado: este correo parece una estafa",
+      "cautionTitle": "Este correo parece inusual",
+      "allow": "Esto está bien",
+      "moveToSpam": "Mover a Spam"
+    },
+    "badge": "Aviso: posible estafa",
+    "moved": "Movido a Spam",
+    "reasons": {
+      "name_has_other_address": "El nombre contiene la dirección {{address}}, pero el correo viene de {{domain}}",
+      "auth_fail": "La comprobación del remitente ({{failed}}) ha fallado para {{domain}}",
+      "lookalike_domain": "El dominio {{domain}} se parece a {{similar_to}}",
+      "link_mismatch": "Un enlace muestra {{shown}} pero lleva a {{real}}",
+      "name_brand_mismatch": "El nombre menciona {{brand}}, pero la dirección pertenece a {{domain}}",
+      "reply_to_differs": "Las respuestas van a otra dirección de {{domain}}",
+      "new_address_on_known_domain": "Una dirección nueva en {{domain}} que no conocías",
+      "punycode_domain": "El dominio {{domain}} usa caracteres especiales que pueden engañar"
+    }
   }
 }

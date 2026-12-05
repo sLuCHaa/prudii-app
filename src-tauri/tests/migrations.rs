@@ -213,7 +213,7 @@ fn calendar_tables_exist_with_unique_slots_and_cascade() {
     let conn = db.lock_db();
 
     let version: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    assert_eq!(version, 50);
+    assert_eq!(version, 51);
 
     conn.execute("INSERT INTO calendars (id, name, color) VALUES ('c1', 'Cal', '#3b82f6')", []).unwrap();
     let insert = |id: &str, rid: Option<&str>| {
@@ -253,7 +253,7 @@ fn subscription_columns_are_added_to_existing_calendars() {
     let db = Database::new(dir.clone()).unwrap();
     let conn = db.lock_db();
     let version: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    assert_eq!(version, 50);
+    assert_eq!(version, 51);
     let (muted, refresh): (i64, Option<i64>) =
         conn.query_row("SELECT reminders_muted, refresh_minutes FROM calendars WHERE id = 'c1'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
     assert_eq!((muted, refresh), (0, None));
@@ -274,7 +274,7 @@ fn priority_columns_are_added_to_existing_mails_and_drafts() {
     let db = Database::new(dir.clone()).unwrap();
     let conn = db.lock_db();
     let version: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    assert_eq!(version, 50);
+    assert_eq!(version, 51);
     for table in ["mails", "drafts"] {
         let has: bool = conn
             .query_row(&format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = 'high_priority'"), [], |r| r.get::<_, i64>(0))
@@ -301,7 +301,7 @@ fn invite_columns_are_added_to_existing_mails() {
     let db = Database::new(dir.clone()).unwrap();
     let conn = db.lock_db();
     let version: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    assert_eq!(version, 50);
+    assert_eq!(version, 51);
     let cols: Vec<String> = conn
         .prepare("SELECT name FROM pragma_table_info('mails')")
         .unwrap()
@@ -524,7 +524,7 @@ fn migration_adds_pop3_columns_with_defaults() {
         let state: String = conn.query_row("SELECT state FROM pop3_uidls WHERE uidl = 'u1'", [], |r| r.get(0)).unwrap();
         assert_eq!(state, "stored");
         let version: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(version, 50);
+        assert_eq!(version, 51);
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -549,5 +549,38 @@ fn migration_adds_pop3_uidl_server_column() {
         let server: Option<String> = conn.query_row("SELECT server FROM pop3_uidls WHERE uidl = 'u1'", [], |r| r.get(0)).unwrap();
         assert_eq!(server, None);
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn scam_columns_table_and_index_are_added_to_existing_mails() {
+    let dir = temp_dir("scam-columns");
+    {
+        let db = Database::new(dir.clone()).unwrap();
+        let conn = db.lock_db();
+        conn.execute_batch("DROP INDEX idx_mails_scam_pending").unwrap();
+        conn.execute_batch("DROP TABLE scam_allowlist").unwrap();
+        for col in ["scam_level", "scam_reasons"] {
+            conn.execute_batch(&format!("ALTER TABLE mails DROP COLUMN {}", col)).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 50).unwrap();
+    }
+    let db = Database::new(dir.clone()).unwrap();
+    let conn = db.lock_db();
+    let version: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    assert_eq!(version, 51);
+    for col in ["scam_level", "scam_reasons"] {
+        let has: i64 = conn
+            .query_row("SELECT COUNT(*) FROM pragma_table_info('mails') WHERE name = ?1", [col], |r| r.get(0))
+            .unwrap();
+        assert_eq!(has, 1, "mails.{col} missing");
+    }
+    for (kind, name) in [("table", "scam_allowlist"), ("index", "idx_mails_scam_pending")] {
+        let has: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type = ?1 AND name = ?2", [kind, name], |r| r.get(0))
+            .unwrap();
+        assert_eq!(has, 1, "{name} missing");
+    }
+    drop(conn);
     let _ = std::fs::remove_dir_all(&dir);
 }

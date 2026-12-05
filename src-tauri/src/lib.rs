@@ -24,6 +24,7 @@ pub mod pop3;
 pub mod priority;
 pub mod rules;
 mod safe_path;
+pub mod scam;
 pub mod sieve;
 pub mod smtp;
 pub mod system_accent;
@@ -1274,6 +1275,10 @@ pub fn run() {
             commands::categories::list_sender_categories,
             commands::categories::delete_sender_category,
             commands::categories::reset_categories,
+            commands::scam::assess_pending_scam_mails,
+            commands::scam::get_scam_info,
+            commands::scam::allow_scam_sender,
+            commands::scam::add_scam_reasons,
             commands::mails::search_attachments,
             commands::mails::count_attachments,
             commands::mails::bulk_save_attachments,

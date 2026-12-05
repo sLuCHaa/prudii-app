@@ -141,7 +141,7 @@ fn is_automated_local(local: &str) -> bool {
         || AUTOMATED_LOCAL_MARKERS.iter().any(|m| local.contains(m))
 }
 
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.to_lowercase().chars() {
         match c {

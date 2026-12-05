@@ -19,6 +19,7 @@ import { MailTaskChip } from "../tasks/MailTaskChip";
 import { TaskPickerDialog } from "../tasks/TaskPickerDialog";
 import { CreateTaskFromMail } from "../tasks/CreateTaskFromMail";
 import { CategoryChip } from "../categories/CategoryChip";
+import { ScamBadge } from "../scam/ScamBadge";
 import { useCategoryMails, useSetMailCategory } from "../../hooks/useCategories";
 import { useMails, useFilteredMails, useAllInboxMails, useCombinedFolderMails, useSnoozedMails, useToggleStar, useTogglePin, useToggleMailFlag, useFolders, starLeavesCurrentView } from "../../hooks/useAccounts";
 import { useTeamSnapshot, useTeamAssignments, useAssignedMails, useAssignMail, useSetAssignmentStatus, useUnassignMail } from "../../hooks/useTeam";
@@ -1005,6 +1006,7 @@ function VirtualMailList({
                             : mail.from.name || mail.from.email}
                         </span>
                         {/* Not on the subject line: the hover actions cover its right end. */}
+                        <ScamBadge mail={mail} />
                         <CategoryChip mail={mail} />
                         <span className="shrink-0 text-xs text-text-tertiary tabular-nums">
                           {formatMailDate(mail.date, appSettings.use_24h_clock)}

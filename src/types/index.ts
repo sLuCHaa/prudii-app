@@ -112,6 +112,7 @@ export interface Mail {
   is_pinned: boolean;
   snoozed_until: string | null;
   category: string | null;
+  scam_level: string | null;
   high_priority: boolean;
 }
 
@@ -168,6 +169,18 @@ export interface AppSettings {
 export interface CategoryReason {
   code: string;
   params: Record<string, string>;
+}
+
+export interface ScamReason {
+  code: string;
+  params: Record<string, string>;
+}
+
+export interface ScamInfo {
+  level: string;
+  reasons: ScamReason[];
+  sender: string;
+  allowed: boolean;
 }
 
 export interface MailCategoryInfo {
