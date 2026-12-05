@@ -28,6 +28,7 @@ import { invalidateTaskQueries } from "./hooks/useTasks";
 import { invalidateCalendarQueries } from "./hooks/useCalendar";
 import { useSyncAll, useSyncAutomatic } from "./hooks/useSync";
 import { runCategorization } from "./hooks/useCategories";
+import { runScamAssessment } from "./hooks/useScam";
 import { useAutoSync } from "./hooks/useAutoSync";
 import { useFocusSync } from "./hooks/useFocusSync";
 import { useConnectivity } from "./hooks/useConnectivity";
@@ -110,6 +111,7 @@ function AppInner() {
     getAppSettings().then((s) => {
       setAppSettings(s);
       if (s.sorting_enabled) runCategorization(queryClient).catch(() => {});
+      runScamAssessment(queryClient).catch(() => {});
       // Theme boots from localStorage (no flash); once the DB value is known
       // it wins, so a backup restore brings the theme back. setThemeMode
       // also re-syncs localStorage.
@@ -195,6 +197,7 @@ function AppInner() {
         if (useAppStore.getState().appSettings.sorting_enabled) {
           runCategorization(queryClient).catch(() => {});
         }
+        runScamAssessment(queryClient).catch(() => {});
         const newMails = typeof progress.new_mails === "number" ? progress.new_mails : 0;
         if (newMails > 0) {
           useAppStore.getState().addToast(
@@ -253,6 +256,7 @@ function AppInner() {
         invalidateRestoredData(queryClient);
         getAppSettings()
           .then((s) => {
+            runScamAssessment(queryClient).catch(() => {});
             if (s.sorting_enabled) return runCategorization(queryClient);
           })
           .catch(() => {});

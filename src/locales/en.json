@@ -1916,5 +1916,25 @@
       "accountExists": "There is already a POP3 account for {{email}}. Change it in settings. Removing it would delete local mail.",
       "protocolChange": "The protocol of an account cannot be changed."
     }
+  },
+  "scam": {
+    "banner": {
+      "warningTitle": "Careful: this mail looks like a scam",
+      "cautionTitle": "This mail looks unusual",
+      "allow": "This is fine",
+      "moveToSpam": "Move to Spam"
+    },
+    "badge": "Warning: possible scam",
+    "moved": "Moved to Spam",
+    "reasons": {
+      "name_has_other_address": "The name contains the address {{address}}, but the mail comes from {{domain}}",
+      "auth_fail": "The sender check ({{failed}}) failed for {{domain}}",
+      "lookalike_domain": "The domain {{domain}} looks like {{similar_to}}",
+      "link_mismatch": "A link shows {{shown}} but leads to {{real}}",
+      "name_brand_mismatch": "The name mentions {{brand}}, but the address belongs to {{domain}}",
+      "reply_to_differs": "Replies go to a different address at {{domain}}",
+      "new_address_on_known_domain": "A new address on {{domain}} that you haven't seen before",
+      "punycode_domain": "The domain {{domain}} uses special characters that can deceive"
+    }
   }
 }

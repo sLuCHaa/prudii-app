@@ -1910,5 +1910,25 @@
       "accountExists": "{{email}} 已有一个 POP3 账户。请在设置中修改。移除该账户会删除本地邮件。",
       "protocolChange": "账户的协议无法更改。"
     }
+  },
+  "scam": {
+    "banner": {
+      "warningTitle": "当心：这封邮件看起来像诈骗",
+      "cautionTitle": "这封邮件看起来不寻常",
+      "allow": "没问题",
+      "moveToSpam": "移到垃圾邮件"
+    },
+    "badge": "警告：可能是诈骗",
+    "moved": "已移到垃圾邮件",
+    "reasons": {
+      "name_has_other_address": "名称中含有地址 {{address}}，但邮件来自 {{domain}}",
+      "auth_fail": "{{domain}} 的发件人验证（{{failed}}）未通过",
+      "lookalike_domain": "域名 {{domain}} 看起来像 {{similar_to}}",
+      "link_mismatch": "链接显示 {{shown}}，实际指向 {{real}}",
+      "name_brand_mismatch": "名称提到 {{brand}}，但地址属于 {{domain}}",
+      "reply_to_differs": "回复会发送到 {{domain}} 上的另一个地址",
+      "new_address_on_known_domain": "{{domain}} 上出现了你以前没见过的新地址",
+      "punycode_domain": "域名 {{domain}} 使用了可能造成误导的特殊字符"
+    }
   }
 }

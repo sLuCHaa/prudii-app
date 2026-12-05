@@ -44,6 +44,7 @@ import { formatDateTime, formatMailDate } from "../../lib/dateUtils";
 import { sanitizeEmailHtml, escapeHtml, type TrackerInfo } from "../../lib/sanitize";
 import { decodeFileUrl } from "../../lib/outgoingHtml";
 import { TrackingIndicator } from "./TrackingIndicator";
+import { ScamBanner } from "../scam/ScamBanner";
 import { MailSourceView } from "./MailSourceView";
 import { AiSummaryButton, AiSummaryPanel } from "../ai/AiSummary";
 import { AiReplyButton, AiReplySuggestionsPanel } from "../ai/AiReplySuggestions";
@@ -934,6 +935,7 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
   const notices = (
     <>
       {/* A finished fetch counts too: an invitation can come without any text. */}
+      <ScamBanner mail={displayMail} />
       <InvitationCard mailId={displayMail.id} enabled={!!hasBody || !!loadedMail} />
       {hasExternalImages && !allowExternalImages && (
         <div className="flex items-center justify-between gap-3 px-4 py-2 mb-2 bg-bg-secondary border border-border rounded-lg text-xs text-text-secondary">

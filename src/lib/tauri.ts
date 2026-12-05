@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { BundleImportResult, Calendar, CalendarPatch, CalendarSettings, EditScope, EventDetail, EventInput, EventPatch, EventTimes, ImportResult, InvitationView, Occurrence, RespondInvitationArgs, SubscribeResult } from "../types/calendar";
-import type { Account, AiResponse, Assignment, Attachment, AttachmentWithContext, AppConfig, AppSettings, BackupOptions, BulkSaveResult, CategoryCount, ChecklistItem, Contact, ContactDomain, CreateAccountRequest, CreateRuleRequest, CreateTaskInput, EmailTemplate, ExportLabels, ExportOptions, Folder, IncomingSecurity, IncomingSettings, LicenseInfo, ListStatus, Mail, NewsletterOverview, MailCategoryInfo, MailRule, OAuthResult, OllamaStatus, RestorePreview, ScheduledMail, SearchResult, SenderRule, SendMailRequest, SieveSupport, Signature, Task, TaskAttachment, TaskDetail, StoredBody, TaskStatus, TeamSnapshot, TrackerRecord, TrackerReport, UnsubscribeOutcome, UpdateTaskPatch, VacationSettings, VacationState } from "../types";
+import type { Account, AiResponse, Assignment, Attachment, AttachmentWithContext, AppConfig, AppSettings, BackupOptions, BulkSaveResult, CategoryCount, ChecklistItem, Contact, ContactDomain, CreateAccountRequest, CreateRuleRequest, CreateTaskInput, EmailTemplate, ExportLabels, ExportOptions, Folder, IncomingSecurity, IncomingSettings, LicenseInfo, ListStatus, Mail, NewsletterOverview, MailCategoryInfo, MailRule, OAuthResult, OllamaStatus, RestorePreview, ScamInfo, ScamReason, ScheduledMail, SearchResult, SenderRule, SendMailRequest, SieveSupport, Signature, Task, TaskAttachment, TaskDetail, StoredBody, TaskStatus, TeamSnapshot, TrackerRecord, TrackerReport, UnsubscribeOutcome, UpdateTaskPatch, VacationSettings, VacationState } from "../types";
 import { prefers24HourClock } from "./localeDefaults";
 
 export async function listAccounts(): Promise<Account[]> {
@@ -986,4 +986,20 @@ export async function updateSubscriptionUrl(id: string, url: string): Promise<Ca
 
 export async function tasksInRange(from: string, to: string): Promise<Task[]> {
   return invoke("tasks_in_range", { from, to });
+}
+
+export async function assessPendingScamMails(): Promise<number> {
+  return invoke("assess_pending_scam_mails");
+}
+
+export async function getScamInfo(mailId: string): Promise<ScamInfo | null> {
+  return invoke("get_scam_info", { mailId });
+}
+
+export async function allowScamSender(mailId: string): Promise<void> {
+  return invoke("allow_scam_sender", { mailId });
+}
+
+export async function addScamReasons(mailId: string, reasons: ScamReason[]): Promise<void> {
+  return invoke("add_scam_reasons", { mailId, reasons });
 }
