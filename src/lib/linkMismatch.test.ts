@@ -67,6 +67,37 @@ describe("findLinkMismatches", () => {
     expect(findLinkMismatches(link("https://sendgrid.net/ls/abc", "www.sparkasse.de"), opts)).toEqual([]);
   });
 
+  it("ignores targets on link protection hosts", () => {
+    const text = "https://shop.example/angebot";
+    expect(findLinkMismatches(link("https://eur01.safelinks.protection.outlook.com/?url=x", text), opts)).toEqual([]);
+    expect(findLinkMismatches(link("https://urldefense.com/v3/__x__", text), opts)).toEqual([]);
+    expect(findLinkMismatches(link("https://urldefense.proofpoint.com/v2/url?u=x", text), opts)).toEqual([]);
+    expect(findLinkMismatches(link("https://protect-de.mimecast.com/s/abc", text), opts)).toEqual([]);
+    expect(findLinkMismatches(link("https://mimecast.com/s/abc", text), opts)).toEqual([]);
+    expect(findLinkMismatches(link("https://secure-web.sophos.com/x", text), opts)).toEqual([]);
+  });
+
+  it("still flags look-alike hosts of link protection services", () => {
+    const text = "https://shop.example/angebot";
+    expect(findLinkMismatches(link("https://safelinks.protection.outlook.com.evil.example/x", text), opts)).toHaveLength(1);
+    expect(findLinkMismatches(link("https://notmimecast.com/x", text), opts)).toHaveLength(1);
+  });
+
+  it("ignores file names as link text", () => {
+    for (const name of ["README.md", "main.py", "app.js", "build.sh", "lib.rs", "index.ts", "Main.hs"]) {
+      expect(findLinkMismatches(link("http://evil.example/x", name), opts)).toEqual([]);
+    }
+  });
+
+  it("still treats file-like text with scheme or www as an address", () => {
+    expect(findLinkMismatches(link("http://evil.example/x", "https://shop.md/a"), opts)).toHaveLength(1);
+    expect(findLinkMismatches(link("http://evil.example/x", "www.shop.py"), opts)).toHaveLength(1);
+  });
+
+  it("still treats other two-letter tlds without scheme as an address", () => {
+    expect(findLinkMismatches(link("http://evil.example/x", "sparkasse.de"), opts)).toHaveLength(1);
+  });
+
   it("reports nothing for bulk mail", () => {
     expect(findLinkMismatches(link("http://evil.example/x", "www.sparkasse.de"), { bulk: true })).toEqual([]);
     expect(findLinkMismatches(link("http://192.0.2.7/x", "Hier klicken"), { bulk: true })).toEqual([]);

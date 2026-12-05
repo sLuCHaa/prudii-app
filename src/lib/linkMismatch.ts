@@ -10,6 +10,14 @@ const TRACKER_DOMAINS = new Set(Object.keys(trackerDomains));
 const COMMON_TLDS = new Set([
   "com", "net", "org", "info", "biz", "edu", "gov", "app", "dev", "online", "shop", "site", "xyz", "top",
 ]);
+const FILE_EXTENSIONS = new Set(["js", "py", "md", "sh", "ts", "rs", "cc", "rb", "pl", "ps", "cs", "pm", "so", "sc", "vb", "rc", "ml", "hs"]);
+const PROTECTION_HOSTS = [
+  "safelinks.protection.outlook.com",
+  "urldefense.com",
+  "urldefense.proofpoint.com",
+  "mimecast.com",
+  "sophos.com",
+];
 
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const IP_TEXT = /^(?:https?:\/\/)?(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:[/?#]\S*)?$/i;
@@ -26,6 +34,10 @@ function isTrackerHost(host: string): boolean {
     if (TRACKER_DOMAINS.has(labels.slice(i).join("."))) return true;
   }
   return false;
+}
+
+function isProtectionHost(host: string): boolean {
+  return PROTECTION_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
 function targetHost(href: string): string | null {
@@ -45,7 +57,10 @@ function shownHost(text: string): string | null {
   const match = ADDRESS_TEXT.exec(text);
   if (!match) return null;
   const [, scheme, www, host, tld] = match;
-  if (!scheme && !www && tld.length > 2 && !COMMON_TLDS.has(tld.toLowerCase())) return null;
+  if (!scheme && !www) {
+    const t = tld.toLowerCase();
+    if (FILE_EXTENSIONS.has(t) || (t.length > 2 && !COMMON_TLDS.has(t))) return null;
+  }
   try {
     return new URL(`http://${host}`).hostname.toLowerCase() || null;
   } catch {
@@ -67,7 +82,7 @@ export function findLinkMismatches(html: string, opts: { bulk: boolean }): ScamR
   const seen = new Set<string>();
   for (const a of anchors) {
     const host = targetHost(a.getAttribute("href") ?? "");
-    if (!host || isTrackerHost(host)) continue;
+    if (!host || isTrackerHost(host) || isProtectionHost(host)) continue;
     const text = (a.textContent ?? "").replace(/\s+/g, " ").trim();
     const shown = shownHost(text);
     const realIsIp = isIp(host);
