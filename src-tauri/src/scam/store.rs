@@ -1,5 +1,5 @@
 use super::domain::{domain_of, registrable_domain};
-use super::rules::{assess, ScamInput};
+use super::rules::{assess, is_bulk_sender, ScamInput};
 use super::{Level, Reason};
 use crate::categorize::signals::HeaderSignals;
 use crate::categorize::store::{addresses, load_correspondents};
@@ -261,6 +261,20 @@ pub fn add_reasons(conn: &Connection, mail_id: &str, reasons: &[Reason]) -> Resu
         .map_err(|e| e.to_string())?;
     let reasons: Vec<&Reason> = reasons.iter().filter(|r| r.code == "link_mismatch").collect();
     if !in_inbox || reasons.is_empty() {
+        return Ok(());
+    }
+
+    let (sender, signal_headers, list_unsubscribe): (String, String, String) = conn
+        .query_row(
+            "SELECT lower(trim(COALESCE(from_email, ''))), COALESCE(signal_headers, ''), COALESCE(list_unsubscribe, '') FROM mails WHERE id = ?1",
+            params![mail_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .map_err(|e| e.to_string())?;
+    let allowed = conn
+        .query_row("SELECT EXISTS(SELECT 1 FROM scam_allowlist WHERE email = ?1)", params![sender], |r| r.get::<_, bool>(0))
+        .map_err(|e| e.to_string())?;
+    if allowed || is_bulk_sender(&HeaderSignals::parse(&signal_headers, &list_unsubscribe)) {
         return Ok(());
     }
 
@@ -531,6 +545,34 @@ mod tests {
 
         add_reasons(&conn, &id, &[Reason::new("link_mismatch").with("target", "evil.invalid")]).unwrap();
         assert_eq!(stored(&conn, &id), (None, None));
+    }
+
+    #[test]
+    fn allowed_sender_gets_no_added_reasons() {
+        let f = fixture();
+        let conn = f.db.lock_db();
+        let id = seed_mail(&conn, &SeedMail { signal_headers: "{}", ..inbox_mail(&f, "Service@Fremd.example") });
+        allow_sender(&conn, &id).unwrap();
+        add_reasons(&conn, &id, &[Reason::new("link_mismatch").with("target", "evil.invalid")]).unwrap();
+        assert_eq!(stored(&conn, &id), (None, None));
+    }
+
+    #[test]
+    fn bulk_mail_gets_no_link_mismatch() {
+        let f = fixture();
+        let conn = f.db.lock_db();
+        let link = [Reason::new("link_mismatch").with("target", "evil.invalid")];
+        let list = seed_mail(&conn, &SeedMail { signal_headers: r#"{"list-id":"<news.fremd.example>"}"#, ..inbox_mail(&f, "news@fremd.example") });
+        let esp = seed_mail(&conn, &SeedMail { signal_headers: r#"{"x-mailgun-sid":"abc"}"#, ..inbox_mail(&f, "news@fremd.example") });
+        let unsub = seed_mail(&conn, &SeedMail { signal_headers: "{}", list_unsubscribe: "<mailto:u@fremd.example>", ..inbox_mail(&f, "news@fremd.example") });
+        let plain = seed_mail(&conn, &SeedMail { signal_headers: "{}", ..inbox_mail(&f, "news@fremd.example") });
+        for id in [&list, &esp, &unsub, &plain] {
+            add_reasons(&conn, id, &link).unwrap();
+        }
+        for id in [&list, &esp, &unsub] {
+            assert!(!info(&conn, id).unwrap().unwrap().reasons.iter().any(|r| r.code == "link_mismatch"));
+        }
+        assert_eq!(stored(&conn, &plain).0.as_deref(), Some("warning"));
     }
 
     #[test]

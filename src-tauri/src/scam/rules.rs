@@ -23,6 +23,15 @@ struct Found {
     strong: bool,
 }
 
+const FREEMAIL: &[&str] = &[
+    "gmail.com", "outlook.com", "hotmail.com", "live.com", "web.de", "gmx.de", "gmx.net", "gmx.com", "gmx.at", "yahoo.com",
+    "icloud.com", "me.com", "proton.me", "protonmail.com", "t-online.de", "aol.com", "freenet.de", "posteo.de", "mailbox.org",
+];
+
+pub fn is_bulk_sender(signals: &HeaderSignals) -> bool {
+    signals.is_bulk() || signals.esp.is_some()
+}
+
 fn contains_domain(set: &HashSet<String>, host: &str, reg: &str) -> bool {
     set.contains(host) || set.contains(reg)
 }
@@ -47,7 +56,8 @@ pub fn assess(input: &ScamInput) -> Assessment {
     let reg = registrable_domain(&domain);
     let is_own = contains_domain(input.own_domains, &domain, &reg);
     let is_known = is_own || contains_domain(input.known_domains, &domain, &reg);
-    let bulk = input.signals.is_bulk() || input.signals.esp.is_some();
+    let bulk = is_bulk_sender(input.signals);
+    let brand_known = is_known && !FREEMAIL.contains(&reg.as_str());
     let mut found: Vec<Found> = Vec::new();
 
     if let Some(addr) = address_in_text(input.from_name) {
@@ -77,7 +87,7 @@ pub fn assess(input: &ScamInput) -> Assessment {
     }
 
     let brand_domains: Vec<&str> = BRANDS.iter().flat_map(|(_, d)| d.iter().copied()).collect();
-    if !is_known && !brand_domains.contains(&reg.as_str()) {
+    if !brand_known && !brand_domains.contains(&reg.as_str()) {
         let mut similar: Vec<&str> = brand_domains.iter().copied().filter(|b| is_lookalike(&reg, b)).collect();
         similar.extend(input.own_domains.iter().map(String::as_str).filter(|k| is_lookalike(&reg, k)));
         similar.extend(
@@ -89,11 +99,11 @@ pub fn assess(input: &ScamInput) -> Assessment {
         }
     }
 
-    if domain.split('.').any(|label| label.starts_with("xn--")) {
+    if !is_known && domain.split('.').any(|label| label.starts_with("xn--")) {
         found.push(Found { reason: Reason::new("punycode_domain").with("domain", &domain), strong: false });
     }
 
-    if !is_known {
+    if !brand_known {
         if let Some((brand, domains)) = brand_in_name(input.from_name) {
             if !domains.contains(&reg.as_str()) {
                 found.push(Found { reason: Reason::new("name_brand_mismatch").with("brand", brand).with("domain", &domain), strong: false });
@@ -306,6 +316,45 @@ mod tests {
         let s = with_auth(auth(None, None, Some(Verdict::Fail)));
         assert_eq!(run_with("", "finanzen@firma.example", &[], s.clone(), true).level, Level::Warning);
         assert_eq!(run_with("", "a@fremd.example", &[], s, true).level, Level::None);
+    }
+
+    fn run_known(name: &str, email: &str, known: &[&str], signals: HeaderSignals) -> Assessment {
+        let own = set(&["firma.example"]);
+        let known = set(known);
+        let addresses = HashSet::new();
+        assess(&ScamInput {
+            from_name: name,
+            from_email: email,
+            reply_to: &[],
+            signals: &signals,
+            own_domains: &own,
+            known_domains: &known,
+            known_addresses: &addresses,
+            allowed: false,
+        })
+    }
+
+    #[test]
+    fn freemail_domain_never_excuses_a_brand_name() {
+        let freemail = ["gmail.com", "outlook.com", "web.de", "gmx.de", "icloud.com", "t-online.de", "posteo.de"];
+        for domain in freemail {
+            let a = run_known("PayPal Service", &format!("x@{domain}"), &freemail, HeaderSignals::default());
+            assert_eq!(codes(&a), ["name_brand_mismatch"], "{domain}");
+        }
+    }
+
+    #[test]
+    fn freemail_in_known_domains_still_counts_for_auth_fail() {
+        let s = with_auth(auth(None, None, Some(Verdict::Fail)));
+        assert_eq!(run_known("", "a@gmail.com", &["gmail.com"], s).level, Level::Warning);
+    }
+
+    #[test]
+    fn known_domain_is_not_flagged_for_punycode() {
+        let a = run_known("", "anna@xn--mller-kva.example", &["xn--mller-kva.example"], HeaderSignals::default());
+        assert_eq!(a.level, Level::None);
+        let a = run_known("", "anna@xn--mller-kva.example", &[], HeaderSignals::default());
+        assert_eq!(codes(&a), ["punycode_domain"]);
     }
 
     #[test]

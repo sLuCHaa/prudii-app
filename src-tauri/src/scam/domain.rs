@@ -58,7 +58,12 @@ pub fn is_confusable(candidate: &str, known: &str) -> bool {
     ct == kt && cn != kn && confusable_fold(&cn) == confusable_fold(&kn)
 }
 
+const LEGIT_NEIGHBOURS: &[&str] = &["mail.com", "email.com", "cloud.com", "alster.de", "offices.com"];
+
 pub fn is_lookalike(candidate: &str, known: &str) -> bool {
+    if LEGIT_NEIGHBOURS.contains(&registrable_domain(candidate).as_str()) {
+        return false;
+    }
     let (Some((cn, ct)), Some((kn, kt))) = (split_name(candidate), split_name(known)) else { return false };
     if ct != kt || cn == kn || cn.chars().count().abs_diff(kn.chars().count()) > 2 {
         return false;
@@ -68,7 +73,8 @@ pub fn is_lookalike(candidate: &str, known: &str) -> bool {
         return true;
     }
     let max = if kn.chars().count() >= 10 { 2 } else { 1 };
-    kn.chars().count() >= 5 && distance(&cf, &kf) <= max
+    let same_length = cf.chars().count() == kf.chars().count();
+    kn.chars().count() >= 5 && (same_length || kn.chars().count() >= 7) && distance(&cf, &kf) <= max
 }
 
 pub fn address_in_text(text: &str) -> Option<String> {
@@ -112,10 +118,32 @@ mod tests {
     fn lookalikes_are_detected() {
         assert!(is_lookalike("paypa1.com", "paypal.com"));
         assert!(is_lookalike("rnicrosoft.com", "microsoft.com"));
-        assert!(is_lookalike("paypall.com", "paypal.com"));
+        assert!(is_lookalike("microsooft.com", "microsoft.com"));
         assert!(!is_lookalike("paypal.com", "paypal.com"));
         assert!(!is_lookalike("sparkasse.example", "paypal.com"));
         assert!(!is_lookalike("paypa1.de", "paypal.com"));
+    }
+
+    #[test]
+    fn legitimate_neighbours_of_brand_domains_are_no_lookalikes() {
+        for (candidate, known) in [
+            ("mail.com", "gmail.com"),
+            ("email.com", "gmail.com"),
+            ("cloud.com", "icloud.com"),
+            ("offices.com", "office.com"),
+            ("alster.de", "elster.de"),
+        ] {
+            assert!(!is_lookalike(candidate, known), "{candidate}");
+        }
+    }
+
+    #[test]
+    fn insertion_or_deletion_needs_a_long_brand_name() {
+        assert!(!is_lookalike("paypall.com", "paypal.com"));
+        assert!(!is_lookalike("gmai.com", "gmail.com"));
+        assert!(is_lookalike("microsoftt.com", "microsoft.com"));
+        assert!(!is_lookalike("amazn.de", "amazon.de"));
+        assert!(is_lookalike("paypat.com", "paypal.com"));
     }
 
     #[test]
