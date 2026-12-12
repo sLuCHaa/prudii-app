@@ -14,6 +14,16 @@ pub(crate) trait VaultBackend: Send + Sync {
     fn save(&self, data: &VaultData) -> bool;
 }
 
+static UPDATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Process-wide serialized read-modify-write of the vault. Returns save() result.
+pub(crate) fn update(vault: &dyn VaultBackend, f: impl FnOnce(&mut VaultData)) -> bool {
+    let _guard = UPDATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut data = vault.load().unwrap_or_default();
+    f(&mut data);
+    vault.save(&data)
+}
+
 #[cfg(not(target_os = "macos"))]
 struct FileVault {
     path: std::path::PathBuf,
@@ -139,6 +149,32 @@ mod tests {
         assert_eq!(vault.load(), None);
         assert!(vault.save(&sample()));
         assert_eq!(vault.load(), Some(sample()));
+    }
+
+    #[test]
+    fn update_serializes_concurrent_writers() {
+        let vault = std::sync::Arc::new(MemoryVault(std::sync::Mutex::new(Some(sample()))));
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let vault = vault.clone();
+                std::thread::spawn(move || {
+                    for _ in 0..25 {
+                        if i % 2 == 0 {
+                            assert!(update(vault.as_ref(), |d| d.seq += 1));
+                        } else {
+                            assert!(update(vault.as_ref(), |d| d.last_seen += 1));
+                        }
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        let data = vault.load().unwrap();
+        assert_eq!(data.seq, 7 + 100);
+        assert_eq!(data.last_seen, 1_800_000_000 + 100);
+        assert_eq!(data.auth_token, "token-example");
     }
 
     #[test]

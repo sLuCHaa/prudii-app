@@ -50,9 +50,9 @@ pub(crate) fn record_last_seen(
         "UPDATE license_cache SET last_seen = MAX(last_seen, ?1) WHERE id = 1"
     };
     let _ = conn.execute(sql, [value]);
-    let mut data = vault.load().unwrap_or_default();
-    data.last_seen = if online { value } else { data.last_seen.max(value) };
-    vault.save(&data);
+    super::vault::update(vault, |data| {
+        data.last_seen = if online { value } else { data.last_seen.max(value) };
+    });
 }
 
 #[cfg(test)]

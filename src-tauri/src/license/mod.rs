@@ -1,8 +1,12 @@
 pub(crate) mod clock;
+pub(crate) mod token;
 pub(crate) mod vault;
 
+use ed25519_dalek::SigningKey;
+use rand::TryRng;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use zeroize::Zeroizing;
 
 pub(crate) const CLOCK_TOLERANCE_SECS: i64 = 300;
 pub(crate) const OFFLINE_GRACE_DAYS: i64 = 14;
@@ -69,9 +73,77 @@ pub(crate) fn entitlement_v1(
     Entitlement { plan: "team", features: features.to_vec() }
 }
 
+fn hex_encode(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push(DIGITS[(b >> 4) as usize] as char);
+        out.push(DIGITS[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn hex_decode_32(hex: &str) -> Option<Zeroizing<[u8; 32]>> {
+    let raw = hex.as_bytes();
+    if raw.len() != 64 {
+        return None;
+    }
+    let mut out = Zeroizing::new([0u8; 32]);
+    for (slot, [hi, lo]) in out.iter_mut().zip(raw.as_chunks::<2>().0) {
+        let hi = (*hi as char).to_digit(16)?;
+        let lo = (*lo as char).to_digit(16)?;
+        *slot = (hi * 16 + lo) as u8;
+    }
+    Some(out)
+}
+
+fn parse_device_key(data: &vault::VaultData) -> Option<SigningKey> {
+    hex_decode_32(&data.device_sk_hex).map(|seed| SigningKey::from_bytes(&seed))
+}
+
+/// Loads the device key; never creates one (offline decisions use this).
+#[allow(dead_code)]
+pub(crate) fn load_device_key(vault: &dyn vault::VaultBackend) -> Option<SigningKey> {
+    parse_device_key(&vault.load()?)
+}
+
+/// Loads or creates the device key. None only when the vault cannot be written.
+#[allow(dead_code)]
+pub(crate) fn device_key(vault: &dyn vault::VaultBackend) -> Option<SigningKey> {
+    if let Some(key) = load_device_key(vault) {
+        return Some(key);
+    }
+    let mut key = None;
+    let mut rng_failed = false;
+    let saved = vault::update(vault, |data| {
+        if let Some(existing) = parse_device_key(data) {
+            key = Some(existing);
+            return;
+        }
+        let mut seed = Zeroizing::new([0u8; 32]);
+        if rand::rngs::SysRng.try_fill_bytes(&mut seed[..]).is_err() {
+            rng_failed = true;
+            return;
+        }
+        let created = SigningKey::from_bytes(&seed);
+        data.device_sk_hex = hex_encode(&*Zeroizing::new(created.to_bytes()));
+        key = Some(created);
+    });
+    if !saved || rng_failed {
+        return None;
+    }
+    key
+}
+
+#[allow(dead_code)]
+pub(crate) fn device_sig_message(device_id: &str, nonce: &str, seq: u64) -> String {
+    format!("prudii-license-v2|{device_id}|{nonce}|{seq}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vault::VaultBackend;
 
     const VERIFIED: &str = "2026-12-01T00:00:00Z";
 
@@ -125,5 +197,96 @@ mod tests {
         let e = entitlement_v1("team", &feats(), "", "not a date", verified_ts());
         assert_eq!(e.plan, "free");
         assert!(e.features.is_empty());
+    }
+
+    struct CountingVault {
+        inner: vault::MemoryVault,
+        saves: std::sync::atomic::AtomicUsize,
+    }
+
+    impl vault::VaultBackend for CountingVault {
+        fn load(&self) -> Option<vault::VaultData> {
+            self.inner.load()
+        }
+        fn save(&self, data: &vault::VaultData) -> bool {
+            self.saves.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.inner.save(data)
+        }
+    }
+
+    fn counting_vault(data: Option<vault::VaultData>) -> CountingVault {
+        CountingVault {
+            inner: vault::MemoryVault(std::sync::Mutex::new(data)),
+            saves: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    #[test]
+    fn device_key_is_stable_across_loads() {
+        let v = counting_vault(None);
+        assert!(load_device_key(&v).is_none());
+        assert_eq!(v.inner.load(), None);
+        let created = device_key(&v).unwrap();
+        let loaded = load_device_key(&v).unwrap();
+        assert_eq!(created.verifying_key(), loaded.verifying_key());
+        assert_eq!(device_key(&v).unwrap().verifying_key(), created.verifying_key());
+    }
+
+    #[test]
+    fn device_key_created_once() {
+        let v = counting_vault(Some(vault::VaultData {
+            last_seen: 1_800_000_000,
+            seq: 3,
+            auth_token: "token-example".to_string(),
+            ..Default::default()
+        }));
+        let first = device_key(&v).unwrap();
+        let second = device_key(&v).unwrap();
+        assert_eq!(first.verifying_key(), second.verifying_key());
+        assert_eq!(v.saves.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let data = v.inner.load().unwrap();
+        assert_eq!(data.device_sk_hex.len(), 64);
+        assert_eq!(data.last_seen, 1_800_000_000);
+        assert_eq!(data.seq, 3);
+        assert_eq!(data.auth_token, "token-example");
+    }
+
+    #[test]
+    fn device_key_replaces_malformed_hex() {
+        for bad in ["", "zz".repeat(32).as_str(), "ab".repeat(31).as_str(), "ab".repeat(33).as_str()] {
+            let v = counting_vault(Some(vault::VaultData {
+                device_sk_hex: bad.to_string(),
+                ..Default::default()
+            }));
+            assert!(load_device_key(&v).is_none());
+            let key = device_key(&v).unwrap();
+            assert_eq!(load_device_key(&v).unwrap().verifying_key(), key.verifying_key());
+        }
+    }
+
+    #[test]
+    fn device_key_loads_stored_seed() {
+        let v = counting_vault(Some(vault::VaultData {
+            device_sk_hex: "07".repeat(32),
+            ..Default::default()
+        }));
+        let expected = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]).verifying_key();
+        assert_eq!(load_device_key(&v).unwrap().verifying_key(), expected);
+        assert_eq!(device_key(&v).unwrap().verifying_key(), expected);
+        assert_eq!(v.saves.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn device_key_none_when_vault_unwritable() {
+        assert!(device_key(&NullVault).is_none());
+        assert!(load_device_key(&NullVault).is_none());
+    }
+
+    #[test]
+    fn device_sig_message_format() {
+        assert_eq!(
+            device_sig_message("0123456789abcdef", "00112233445566778899aabbccddeeff", 17),
+            "prudii-license-v2|0123456789abcdef|00112233445566778899aabbccddeeff|17"
+        );
     }
 }

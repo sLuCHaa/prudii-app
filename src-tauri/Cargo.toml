@@ -71,6 +71,7 @@ semver = "1"
 sha2 = "0.10"
 ed25519-dalek = "2"
 rand = "0.10"
+zeroize = "1"
 open = "5"
 
 log = "0.4"
