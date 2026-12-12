@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 #[derive(Default, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub(crate) struct VaultData {
     pub last_seen: i64,
     pub seq: u64,
@@ -20,17 +21,42 @@ impl std::fmt::Debug for VaultData {
     }
 }
 
+pub(crate) enum VaultRead {
+    Missing,
+    Data(VaultData),
+    Unreadable,
+}
+
+fn parse_entry(bytes: &[u8]) -> VaultRead {
+    match serde_json::from_slice(bytes) {
+        Ok(data) => VaultRead::Data(data),
+        Err(_) => VaultRead::Unreadable,
+    }
+}
+
 pub(crate) trait VaultBackend: Send + Sync {
     fn load(&self) -> Option<VaultData>;
+    /// Tells "nothing stored" apart from "stored but not readable".
+    fn read(&self) -> VaultRead {
+        match self.load() {
+            Some(data) => VaultRead::Data(data),
+            None => VaultRead::Missing,
+        }
+    }
     fn save(&self, data: &VaultData) -> bool;
 }
 
 static UPDATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// Process-wide serialized read-modify-write of the vault. Returns save() result.
+/// Process-wide serialized read-modify-write of the vault. Returns save() result;
+/// an entry that exists but cannot be read is never overwritten.
 pub(crate) fn update(vault: &dyn VaultBackend, f: impl FnOnce(&mut VaultData)) -> bool {
     let _guard = UPDATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut data = vault.load().unwrap_or_default();
+    let mut data = match vault.read() {
+        VaultRead::Data(data) => data,
+        VaultRead::Missing => VaultData::default(),
+        VaultRead::Unreadable => return false,
+    };
     f(&mut data);
     vault.save(&data)
 }
@@ -43,12 +69,28 @@ struct FileVault {
 #[cfg(not(target_os = "macos"))]
 impl VaultBackend for FileVault {
     fn load(&self) -> Option<VaultData> {
-        let raw = std::fs::read_to_string(&self.path).ok()?;
+        match self.read() {
+            VaultRead::Data(data) => Some(data),
+            _ => None,
+        }
+    }
+
+    fn read(&self) -> VaultRead {
+        let raw = match std::fs::read_to_string(&self.path) {
+            Ok(raw) => raw,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return VaultRead::Missing,
+            Err(_) => return VaultRead::Unreadable,
+        };
+        if raw.trim().is_empty() {
+            return VaultRead::Missing;
+        }
         #[cfg(windows)]
-        let json = crate::credentials::dpapi::decrypt(raw.trim())?;
+        let Some(json) = crate::credentials::dpapi::decrypt(raw.trim()) else {
+            return VaultRead::Unreadable;
+        };
         #[cfg(not(windows))]
         let json = raw;
-        serde_json::from_str(&json).ok()
+        parse_entry(json.as_bytes())
     }
 
     fn save(&self, data: &VaultData) -> bool {
@@ -93,12 +135,22 @@ struct KeychainVault;
 #[cfg(target_os = "macos")]
 impl VaultBackend for KeychainVault {
     fn load(&self) -> Option<VaultData> {
-        let bytes = security_framework::passwords::get_generic_password(
+        match self.read() {
+            VaultRead::Data(data) => Some(data),
+            _ => None,
+        }
+    }
+
+    fn read(&self) -> VaultRead {
+        const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+        match security_framework::passwords::get_generic_password(
             "com.prudii.mail.license",
             "vault",
-        )
-        .ok()?;
-        serde_json::from_slice(&bytes).ok()
+        ) {
+            Ok(bytes) => parse_entry(&bytes),
+            Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => VaultRead::Missing,
+            Err(_) => VaultRead::Unreadable,
+        }
     }
 
     fn save(&self, data: &VaultData) -> bool {
@@ -209,6 +261,48 @@ mod tests {
 
         std::fs::write(dir.join("license.vault"), b"not a vault").unwrap();
         assert_eq!(vault.load(), None);
+        assert!(matches!(vault.read(), VaultRead::Unreadable));
+        assert!(!update(vault.as_ref(), |d| d.seq = 1));
+        assert_eq!(std::fs::read(dir.join("license.vault")).unwrap(), b"not a vault");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct Unreadable;
+
+    impl VaultBackend for Unreadable {
+        fn load(&self) -> Option<VaultData> {
+            None
+        }
+        fn read(&self) -> VaultRead {
+            VaultRead::Unreadable
+        }
+        fn save(&self, _data: &VaultData) -> bool {
+            panic!("an unreadable vault must not be written");
+        }
+    }
+
+    #[test]
+    fn update_does_not_overwrite_an_unreadable_entry() {
+        assert!(!update(&Unreadable, |d| d.seq = 1));
+    }
+
+    #[test]
+    fn update_starts_fresh_when_nothing_is_stored() {
+        let vault = MemoryVault(std::sync::Mutex::new(None));
+        assert!(update(&vault, |d| d.seq = 3));
+        assert_eq!(vault.load().unwrap().seq, 3);
+    }
+
+    #[test]
+    fn parse_tolerates_missing_and_unknown_fields() {
+        match parse_entry(br#"{"seq":5,"added_later":true}"#) {
+            VaultRead::Data(d) => {
+                assert_eq!(d.seq, 5);
+                assert_eq!(d.auth_token, "");
+            }
+            _ => panic!("expected data"),
+        }
+        assert!(matches!(parse_entry(b"{\"seq\":\"x\"}"), VaultRead::Unreadable));
+        assert!(matches!(parse_entry(b"garbage"), VaultRead::Unreadable));
     }
 }

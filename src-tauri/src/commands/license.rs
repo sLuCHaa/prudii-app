@@ -344,6 +344,7 @@ fn store_token_in_db(conn: &rusqlite::Connection, token: &str) {
 }
 
 /// Read PB auth token from license_cache (DPAPI decrypted on Windows).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(super) fn read_token(conn: &rusqlite::Connection) -> Option<String> {
     #[cfg(target_os = "macos")]
     {
@@ -407,21 +408,77 @@ fn store_token_in_vault(conn: &rusqlite::Connection, vault: &dyn VaultBackend, t
     }
 }
 
+enum DbTokenAction {
+    Keep,
+    Clear,
+    Placeholder,
+}
+
+/// Decides the token and the follow-up for the database column from the stored
+/// value; touches only the vault, never the database.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn read_token_from_vault(conn: &rusqlite::Connection, vault: &dyn VaultBackend) -> Option<String> {
-    let stored: String = conn
-        .query_row("SELECT pb_auth_token FROM license_cache WHERE id = 1", [], |row| row.get(0))
-        .ok()?;
+fn resolve_vault_token(stored: &str, vault: &dyn VaultBackend) -> (Option<String>, DbTokenAction) {
     if stored.is_empty() {
-        return None;
+        return (None, DbTokenAction::Keep);
     }
     if stored == VAULT_PLACEHOLDER {
-        return vault.load().map(|d| d.auth_token).filter(|t| !t.is_empty());
+        return match vault.load().map(|d| d.auth_token).filter(|t| !t.is_empty()) {
+            Some(token) => (Some(token), DbTokenAction::Keep),
+            // Marked as vaulted but nothing there: sign out so the user can log in again.
+            None => (None, DbTokenAction::Clear),
+        };
     }
-    if vault::update(vault, |d| d.auth_token = stored.clone()) {
-        set_db_token(conn, VAULT_PLACEHOLDER);
+    let action = if vault::update(vault, |d| d.auth_token = stored.to_string()) {
+        DbTokenAction::Placeholder
+    } else {
+        DbTokenAction::Keep
+    };
+    (Some(stored.to_string()), action)
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn apply_db_token_action(conn: &rusqlite::Connection, action: DbTokenAction) {
+    match action {
+        DbTokenAction::Keep => {}
+        DbTokenAction::Clear => set_db_token(conn, ""),
+        DbTokenAction::Placeholder => set_db_token(conn, VAULT_PLACEHOLDER),
     }
-    Some(stored)
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn stored_db_token(conn: &rusqlite::Connection) -> Option<String> {
+    conn.query_row("SELECT pb_auth_token FROM license_cache WHERE id = 1", [], |row| row.get(0))
+        .ok()
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn read_token_from_vault(conn: &rusqlite::Connection, vault: &dyn VaultBackend) -> Option<String> {
+    let stored = stored_db_token(conn)?;
+    let (token, action) = resolve_vault_token(&stored, vault);
+    apply_db_token_action(conn, action);
+    token
+}
+
+/// Like `read_token`, but the keychain is touched without holding the database lock.
+pub(super) fn read_token_unlocked(db: &Database) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let stored = {
+            let conn = db.lock_db();
+            stored_db_token(&conn)?
+        };
+        let (token, action) = resolve_vault_token(&stored, vault_or_null().as_ref());
+        {
+            let conn = db.lock_db();
+            apply_db_token_action(&conn, action);
+        }
+        return token;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let conn = db.lock_db();
+        read_token(&conn)
+    }
 }
 
 /// Empties the token in the database and in the vault.
@@ -551,10 +608,7 @@ pub(super) async fn pb_request(
     path: &str,
     body: Option<serde_json::Value>,
 ) -> Result<Option<serde_json::Value>, String> {
-    let token = {
-        let conn = db.lock_db();
-        read_token(&conn)
-    };
+    let token = read_token_unlocked(db);
     let Some(token) = token else {
         return Ok(None);
     };
@@ -972,10 +1026,7 @@ pub async fn verify_license(db: State<'_, Database>) -> Result<LicenseInfo, Stri
     let device_id = compute_device_id();
     let device_name = get_device_name();
 
-    let token = {
-        let conn = db.lock_db();
-        read_token(&conn)
-    };
+    let token = read_token_unlocked(&db);
 
     let Some(token) = token else {
         return Err("Not logged in".to_string());
@@ -1063,10 +1114,7 @@ pub async fn check_license_startup(db: State<'_, Database>) -> Result<LicenseInf
         let device_id = compute_device_id();
         let device_name = get_device_name();
 
-        let token = {
-            let conn = db.lock_db();
-            read_token(&conn)
-        };
+        let token = read_token_unlocked(&db);
 
         if let Some(token) = token {
             let client = reqwest::Client::new();
@@ -1776,6 +1824,67 @@ mod tests {
             Some("auth-token-example")
         );
         assert_eq!(db_token(&legacy), "auth-token-example");
+    }
+
+    struct UnreadableVault;
+
+    impl VaultBackend for UnreadableVault {
+        fn load(&self) -> Option<VaultData> {
+            None
+        }
+        fn read(&self) -> vault::VaultRead {
+            vault::VaultRead::Unreadable
+        }
+        fn save(&self, _data: &VaultData) -> bool {
+            panic!("an unreadable vault must not be written");
+        }
+    }
+
+    fn cache_with_user(stored: &str) -> rusqlite::Connection {
+        let conn = cache_db();
+        conn.execute(
+            "UPDATE license_cache SET user_email = 'anna.weber@studio-halde.example', pb_auth_token = ?1 WHERE id = 1",
+            rusqlite::params![stored],
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn placeholder_without_vault_content_counts_as_signed_out() {
+        let conn = cache_with_user("vault");
+        assert!(!read_cache(&conn).session_expired);
+        assert_eq!(read_token_from_vault(&conn, &memory_vault()), None);
+        assert_eq!(db_token(&conn), "");
+        let info = read_cache(&conn);
+        assert!(info.session_expired);
+        assert_eq!(info.plan, "free");
+    }
+
+    #[test]
+    fn placeholder_with_unreadable_vault_counts_as_signed_out_without_writing() {
+        let conn = cache_with_user("vault");
+        assert_eq!(read_token_from_vault(&conn, &UnreadableVault), None);
+        assert_eq!(db_token(&conn), "");
+    }
+
+    #[test]
+    fn legacy_token_stays_in_db_when_vault_is_unreadable() {
+        let conn = token_conn("auth-token-example");
+        assert_eq!(
+            read_token_from_vault(&conn, &UnreadableVault).as_deref(),
+            Some("auth-token-example")
+        );
+        assert_eq!(db_token(&conn), "auth-token-example");
+    }
+
+    #[test]
+    fn placeholder_with_vault_content_is_kept() {
+        let conn = token_conn("vault");
+        let vault = memory_vault();
+        vault.save(&VaultData { auth_token: "auth-token-example".into(), ..Default::default() });
+        assert_eq!(read_token_from_vault(&conn, &vault).as_deref(), Some("auth-token-example"));
+        assert_eq!(db_token(&conn), "vault");
     }
 
     #[test]
