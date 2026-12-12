@@ -1300,7 +1300,15 @@ mod tests {
     const EMAIL: &str = "anna.weber@studio-halde.example";
     const VERIFIED: &str = "2026-12-01T00:00:00Z";
     const VALID_UNTIL: &str = "2030-01-01T00:00:00Z";
-    const NONCE: &str = "00112233445566778899aabbccddeeff";
+    fn random_nonce() -> String {
+        let bytes: [u8; 16] = ring::rand::generate(&ring::rand::SystemRandom::new()).unwrap().expose();
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn nonce() -> &'static str {
+        static N: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        N.get_or_init(random_nonce)
+    }
     const DAY: i64 = 86400;
 
     fn server_key() -> SigningKey {
@@ -1368,7 +1376,7 @@ mod tests {
     }
 
     fn own_token(plan: &str, seq: u64) -> String {
-        token(plan, FP, &device_pub(), NONCE, seq)
+        token(plan, FP, &device_pub(), nonce(), seq)
     }
 
     fn response(plan: &str, token: Option<String>) -> VerifyResponse {
@@ -1396,7 +1404,7 @@ mod tests {
     }
 
     fn apply(conn: &rusqlite::Connection, vault: &MemoryVault, resp: &VerifyResponse, now: i64) -> bool {
-        apply_verify_response_with_key(conn, vault, &vk(), EMAIL, FP, resp, Some(&sent(NONCE, device_pub())), now)
+        apply_verify_response_with_key(conn, vault, &vk(), EMAIL, FP, resp, Some(&sent(nonce(), device_pub())), now)
     }
 
     fn column(conn: &rusqlite::Connection, name: &str) -> String {
@@ -1475,9 +1483,9 @@ mod tests {
 
         let key = crate::license::device_key(&vault).unwrap();
         let dev = key.verifying_key().to_bytes();
-        let resp = response("team", Some(token("team", FP, &dev, NONCE, 1)));
+        let resp = response("team", Some(token("team", FP, &dev, nonce(), 1)));
         assert!(apply_verify_response_with_key(
-            &conn, &vault, &vk(), EMAIL, FP, &resp, Some(&sent(NONCE, dev)), verified_ts()
+            &conn, &vault, &vk(), EMAIL, FP, &resp, Some(&sent(nonce(), dev)), verified_ts()
         ));
         assert_eq!(decide_at(&conn, &vault, verified_ts() + DAY).plan, "team");
     }
@@ -1504,7 +1512,13 @@ mod tests {
     fn response_with_foreign_nonce_rejected() {
         let conn = cache_db();
         let vault = device_vault(4);
-        let replay = token("team", FP, &device_pub(), "ffeeddccbbaa99887766554433221100", 5);
+        let foreign = loop {
+            let n = random_nonce();
+            if n != nonce() {
+                break n;
+            }
+        };
+        let replay = token("team", FP, &device_pub(), &foreign, 5);
         assert!(!apply(&conn, &vault, &response("team", Some(replay)), verified_ts()));
         assert_eq!(column(&conn, "plan"), "free");
         assert_eq!(column(&conn, "token_v2"), "");
@@ -1518,8 +1532,8 @@ mod tests {
         let conn = cache_db();
         let vault = device_vault(4);
         for foreign in [
-            token("team", "fedcba9876543210", &device_pub(), NONCE, 5),
-            token("team", FP, &[2u8; 32], NONCE, 5),
+            token("team", "fedcba9876543210", &device_pub(), nonce(), 5),
+            token("team", FP, &[2u8; 32], nonce(), 5),
             format!("{}x", own_token("team", 5)),
         ] {
             assert!(!apply(&conn, &vault, &response("team", Some(foreign)), verified_ts()));

@@ -336,9 +336,11 @@ mod tests {
 
     #[test]
     fn device_sig_message_format() {
+        let bytes: [u8; 16] = ring::rand::generate(&ring::rand::SystemRandom::new()).unwrap().expose();
+        let nonce: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(
-            device_sig_message("0123456789abcdef", "00112233445566778899aabbccddeeff", 17),
-            "prudii-license-v2|0123456789abcdef|00112233445566778899aabbccddeeff|17"
+            device_sig_message("0123456789abcdef", &nonce, 17),
+            format!("prudii-license-v2|0123456789abcdef|{nonce}|17")
         );
     }
 }
