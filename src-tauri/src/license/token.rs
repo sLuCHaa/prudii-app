@@ -4,7 +4,6 @@ use base64::Engine;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
 
-#[allow(dead_code)]
 pub(crate) struct TokenV2 {
     pub plan: String,
     pub features: Vec<String>,
@@ -42,7 +41,6 @@ struct RawPayload {
 }
 
 /// Verifies the signature over the raw payload bytes before any JSON parse; only v 2 is accepted.
-#[allow(dead_code)]
 pub(crate) fn verify_token(vk: &VerifyingKey, token: &str) -> Result<TokenV2, TokenError> {
     let mut parts = token.split('.');
     let (Some(payload_b64), Some(sig_b64), None) = (parts.next(), parts.next(), parts.next()) else {
@@ -75,13 +73,12 @@ pub(crate) fn verify_token(vk: &VerifyingKey, token: &str) -> Result<TokenV2, To
     })
 }
 
-#[allow(dead_code)]
 pub(crate) fn entitlement_v2(t: &TokenV2, own_fp: &str, own_dev: &[u8; 32], now: i64) -> Entitlement {
     let free = Entitlement { plan: "free", features: Vec::new() };
     if t.fp != own_fp || t.dev != *own_dev {
         return free;
     }
-    if now >= t.iat + OFFLINE_GRACE_DAYS * 86400 {
+    if now >= t.iat.saturating_add(OFFLINE_GRACE_DAYS * 86400) {
         return free;
     }
     if t.lic_until != 0 && now >= t.lic_until {
@@ -252,6 +249,12 @@ mod tests {
         let e = entitlement_v2(&t, FP, &DEV, 1_796_000_000 + DAY);
         assert_eq!(e.plan, "free");
         assert!(e.features.is_empty());
+    }
+
+    #[test]
+    fn huge_iat_does_not_overflow() {
+        let t = TokenV2 { iat: i64::MAX - 10, ..vector() };
+        assert_eq!(entitlement_v2(&t, FP, &DEV, 1_796_000_000 + DAY).plan, "team");
     }
 
     #[test]

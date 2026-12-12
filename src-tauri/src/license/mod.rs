@@ -2,7 +2,9 @@ pub(crate) mod clock;
 pub(crate) mod token;
 pub(crate) mod vault;
 
-use ed25519_dalek::SigningKey;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use ed25519_dalek::{Signer, SigningKey};
 use rand::TryRng;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -102,13 +104,11 @@ fn parse_device_key(data: &vault::VaultData) -> Option<SigningKey> {
 }
 
 /// Loads the device key; never creates one (offline decisions use this).
-#[allow(dead_code)]
 pub(crate) fn load_device_key(vault: &dyn vault::VaultBackend) -> Option<SigningKey> {
     parse_device_key(&vault.load()?)
 }
 
 /// Loads or creates the device key. None only when the vault cannot be written.
-#[allow(dead_code)]
 pub(crate) fn device_key(vault: &dyn vault::VaultBackend) -> Option<SigningKey> {
     if let Some(key) = load_device_key(vault) {
         return Some(key);
@@ -135,9 +135,34 @@ pub(crate) fn device_key(vault: &dyn vault::VaultBackend) -> Option<SigningKey> 
     key
 }
 
-#[allow(dead_code)]
 pub(crate) fn device_sig_message(device_id: &str, nonce: &str, seq: u64) -> String {
     format!("prudii-license-v2|{device_id}|{nonce}|{seq}")
+}
+
+pub(crate) struct DeviceProof {
+    pub device_pub: String,
+    pub nonce: String,
+    pub seq: u64,
+    pub device_sig: String,
+    pub dev: [u8; 32],
+}
+
+/// None means a plain v1 request: no device key can be kept or the OS RNG failed.
+pub(crate) fn device_proof(vault: &dyn vault::VaultBackend, device_id: &str) -> Option<DeviceProof> {
+    let key = device_key(vault)?;
+    let mut raw = [0u8; 16];
+    rand::rngs::SysRng.try_fill_bytes(&mut raw).ok()?;
+    let nonce = hex_encode(&raw);
+    let seq = vault.load().map(|d| d.seq).unwrap_or(0);
+    let dev = key.verifying_key().to_bytes();
+    let sig = key.sign(device_sig_message(device_id, &nonce, seq).as_bytes());
+    Some(DeviceProof {
+        device_pub: STANDARD.encode(dev),
+        nonce,
+        seq,
+        device_sig: STANDARD.encode(sig.to_bytes()),
+        dev,
+    })
 }
 
 #[cfg(test)]
@@ -280,6 +305,33 @@ mod tests {
     fn device_key_none_when_vault_unwritable() {
         assert!(device_key(&NullVault).is_none());
         assert!(load_device_key(&NullVault).is_none());
+    }
+
+    #[test]
+    fn device_proof_signed_by_device_key() {
+        use base64::engine::general_purpose::STANDARD;
+        use base64::Engine;
+        let v = counting_vault(Some(vault::VaultData {
+            device_sk_hex: "09".repeat(32),
+            seq: 17,
+            ..Default::default()
+        }));
+        let p = device_proof(&v, "0123456789abcdef").unwrap();
+        let vk = SigningKey::from_bytes(&[9u8; 32]).verifying_key();
+        assert_eq!(p.dev, vk.to_bytes());
+        assert_eq!(STANDARD.decode(&p.device_pub).unwrap(), p.dev.to_vec());
+        assert_eq!(p.seq, 17);
+        assert_eq!(p.nonce.len(), 32);
+        assert!(p.nonce.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
+        let sig = ed25519_dalek::Signature::from_slice(&STANDARD.decode(&p.device_sig).unwrap()).unwrap();
+        vk.verify_strict(device_sig_message("0123456789abcdef", &p.nonce, 17).as_bytes(), &sig)
+            .unwrap();
+        assert_ne!(device_proof(&v, "0123456789abcdef").unwrap().nonce, p.nonce);
+    }
+
+    #[test]
+    fn device_proof_none_without_writable_vault() {
+        assert!(device_proof(&NullVault, "0123456789abcdef").is_none());
     }
 
     #[test]

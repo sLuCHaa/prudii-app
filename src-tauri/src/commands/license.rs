@@ -3,8 +3,14 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use crate::license::clock::{last_seen_after_online, record_last_seen, trusted_now};
-use crate::license::vault::VaultBackend;
-use crate::license::{entitlement_v1, parse_rfc3339, vault_or_null};
+use crate::license::token::{entitlement_v2, verify_token};
+use crate::license::vault::{self, VaultBackend};
+use crate::license::{
+    device_proof, entitlement_v1, load_device_key, parse_rfc3339, vault_or_null, DeviceProof,
+    Entitlement,
+};
+use std::sync::OnceLock;
+use std::time::Duration;
 use tauri::State;
 
 pub(super) const PB_URL: &str = "https://api.prudii.com";
@@ -64,20 +70,16 @@ struct VerifyResponse {
     license_key: String,
     signature: String,
     verified_at: String,
+    #[serde(default)]
+    token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct ActivateResponse {
-    #[allow(dead_code)]
-    valid: bool,
-    plan: String,
-    features: Vec<String>,
-    valid_until: String,
-    license_key: String,
-    signature: String,
+    #[serde(flatten)]
+    license: VerifyResponse,
     auth_token: String,
     user_email: String,
-    verified_at: String,
 }
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -95,18 +97,16 @@ fn hex_to_bytes(s: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// Verify the Ed25519 signature the server produced over
-/// JSON.stringify({valid: true, plan, valid_until, verified_at}).
-fn verify_signature(plan: &str, valid_until: &str, verified_at: &str, signature: &str) -> bool {
-    match license_public_key() {
-        Some(vk) => verify_with_key(&vk, plan, valid_until, verified_at, signature),
-        None => {
-            log::error!("[license] embedded license public key is invalid");
-            false
-        }
+fn embedded_key() -> Option<VerifyingKey> {
+    let vk = license_public_key();
+    if vk.is_none() {
+        log::error!("[license] embedded license public key is invalid");
     }
+    vk
 }
 
+/// Verify the Ed25519 signature the server produced over
+/// JSON.stringify({valid: true, plan, valid_until, verified_at}).
 fn verify_with_key(
     vk: &VerifyingKey,
     plan: &str,
@@ -134,31 +134,49 @@ fn verify_with_key(
         .is_ok()
 }
 
-/// Verify a cached license's HMAC signature (includes last_verified = verified_at).
+/// Verify a cached license's v1 signature (includes last_verified = verified_at).
 /// Returns false if the cache has been tampered with.
 fn verify_cache_integrity(conn: &rusqlite::Connection) -> bool {
-    let result: Result<(String, String, String, String), _> = conn.query_row(
-        "SELECT plan, valid_until, signature, last_verified FROM license_cache WHERE id = 1",
+    embedded_key().is_some_and(|vk| verify_cache_integrity_with_key(conn, &vk))
+}
+
+fn verify_cache_integrity_with_key(conn: &rusqlite::Connection, vk: &VerifyingKey) -> bool {
+    type Row = (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
+    let result: Result<Row, _> = conn.query_row(
+        "SELECT plan, valid_until, signature, last_verified, token_v2 FROM license_cache WHERE id = 1",
         [],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
     );
 
     match result {
-        Ok((plan, valid_until, sig, last_verified)) => {
+        Ok((Some(plan), Some(valid_until), Some(sig), Some(last_verified), Some(token_v2))) => {
+            // A device-bound token is verified by itself in decide_with_key.
+            if !token_v2.is_empty() {
+                return true;
+            }
             if plan == "free" && sig.is_empty() {
                 return true; // Free plan doesn't need a signature
             }
-            verify_signature(&plan, &valid_until, &last_verified, &sig)
+            verify_with_key(vk, &plan, &valid_until, &last_verified, &sig)
         }
-        Err(_) => true, // No cache yet
+        // NULL or unreadable values only come from a hand-edited database.
+        Ok(_) => false,
+        Err(rusqlite::Error::QueryReturnedNoRows) => true, // No cache yet
+        Err(_) => false,
     }
+}
+
+/// Memoized: the macOS lookup spawns `ioreg` and `check_feature` runs often.
+fn compute_device_id() -> String {
+    static DEVICE_ID: OnceLock<String> = OnceLock::new();
+    DEVICE_ID.get_or_init(compute_device_id_uncached).clone()
 }
 
 /// Get a stable device ID using SHA-256 of a platform-specific machine identifier.
 /// - Windows: Registry MachineGuid
 /// - macOS: IOPlatformUUID from ioreg
 /// - Linux: /etc/machine-id
-fn compute_device_id() -> String {
+fn compute_device_id_uncached() -> String {
     use sha2::Digest;
 
     let raw_id = get_raw_machine_id();
@@ -378,21 +396,81 @@ pub(super) async fn try_refresh_token(client: &reqwest::Client, old_token: &str)
     Some(body.token)
 }
 
+struct HttpAnswer {
+    status: reqwest::StatusCode,
+    body: String,
+}
+
+/// A v2 request rejected as malformed or with a bad device signature is resent once as v1.
+fn needs_v1_retry(status: u16, body: &str) -> bool {
+    match status {
+        400 => true,
+        401 => serde_json::from_str::<serde_json::Value>(body)
+            .ok()
+            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(|e| e == "device_signature_invalid"))
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
+fn with_device_proof(mut body: serde_json::Value, proof: Option<&DeviceProof>) -> serde_json::Value {
+    if let (Some(p), Some(obj)) = (proof, body.as_object_mut()) {
+        obj.insert("device_pub".into(), p.device_pub.clone().into());
+        obj.insert("nonce".into(), p.nonce.clone().into());
+        obj.insert("seq".into(), p.seq.into());
+        obj.insert("device_sig".into(), p.device_sig.clone().into());
+    }
+    body
+}
+
+/// Returns the answer and the device proof it answers (None when it answers a v1 request).
+async fn post_license(
+    client: &reqwest::Client,
+    path: &str,
+    auth_token: Option<&str>,
+    body: serde_json::Value,
+    device_id: &str,
+    timeout: Option<Duration>,
+) -> Result<(HttpAnswer, Option<DeviceProof>), reqwest::Error> {
+    let proof = device_proof(vault_or_null().as_ref(), device_id);
+    let send = |proof: Option<&DeviceProof>| {
+        let mut req = client
+            .post(format!("{}{}", PB_URL, path))
+            .json(&with_device_proof(body.clone(), proof));
+        if let Some(tok) = auth_token {
+            req = req.header("Authorization", format!("Bearer {}", tok));
+        }
+        if let Some(t) = timeout {
+            req = req.timeout(t);
+        }
+        async move {
+            let resp = req.send().await?;
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            Ok::<_, reqwest::Error>(HttpAnswer { status, body })
+        }
+    };
+
+    let answer = send(proof.as_ref()).await?;
+    if proof.is_some() && needs_v1_retry(answer.status.as_u16(), &answer.body) {
+        log::info!("[license] device proof not accepted ({}), retrying without", answer.status.as_u16());
+        return Ok((send(None).await?, None));
+    }
+    Ok((answer, proof))
+}
+
 async fn call_verify(
     client: &reqwest::Client,
     token: &str,
     device_id: &str,
     device_name: &str,
-) -> Result<reqwest::Response, reqwest::Error> {
-    client
-        .post(format!("{}/api/license/verify", PB_URL))
-        .header("Authorization", format!("Bearer {}", token))
-        .json(&serde_json::json!({
-            "device_id": device_id,
-            "device_name": device_name,
-        }))
-        .send()
-        .await
+    timeout: Option<Duration>,
+) -> Result<(HttpAnswer, Option<DeviceProof>), reqwest::Error> {
+    let body = serde_json::json!({
+        "device_id": device_id,
+        "device_name": device_name,
+    });
+    post_license(client, "/api/license/verify", Some(token), body, device_id, timeout).await
 }
 
 /// Authenticated JSON call to the license server. `Ok(None)` when nobody is
@@ -523,12 +601,13 @@ fn update_cache(
     signature: &str,
     verified_at: &str,
     device_id: &str,
+    token_v2: &str,
 ) {
     let features_json = serde_json::to_string(features).unwrap_or_else(|_| "[]".to_string());
 
     let _ = conn.execute(
-        "UPDATE license_cache SET user_email = ?1, plan = ?2, license_key = ?3, valid_until = ?4, features = ?5, signature = ?6, last_verified = ?7, device_id = ?8 WHERE id = 1",
-        rusqlite::params![email, plan, key, valid_until, features_json, signature, verified_at, device_id],
+        "UPDATE license_cache SET user_email = ?1, plan = ?2, license_key = ?3, valid_until = ?4, features = ?5, signature = ?6, last_verified = ?7, device_id = ?8, token_v2 = ?9 WHERE id = 1",
+        rusqlite::params![email, plan, key, valid_until, features_json, signature, verified_at, device_id, token_v2],
     );
 }
 
@@ -549,6 +628,70 @@ fn read_db_last_seen(conn: &rusqlite::Connection) -> i64 {
         .unwrap_or(0)
 }
 
+fn free_entitlement() -> Entitlement {
+    Entitlement { plan: "free", features: Vec::new() }
+}
+
+/// None when the column is NULL or unreadable, which the offline decision treats as tampering.
+fn read_token_v2(conn: &rusqlite::Connection) -> Option<String> {
+    match conn.query_row("SELECT token_v2 FROM license_cache WHERE id = 1", [], |r| {
+        r.get::<_, Option<String>>(0)
+    }) {
+        Ok(token) => token,
+        Err(rusqlite::Error::QueryReturnedNoRows) => Some(String::new()),
+        Err(_) => None,
+    }
+}
+
+/// Offline decision. A stored device-bound token is the only source when present;
+/// otherwise the signed v1 cache applies.
+fn decide_with_key(
+    conn: &rusqlite::Connection,
+    vault: &dyn VaultBackend,
+    vk: &VerifyingKey,
+    own_fp: &str,
+    system_now: i64,
+) -> (Entitlement, bool) {
+    let info = read_cache(conn);
+    let trusted = trusted_now(
+        system_now,
+        read_db_last_seen(conn),
+        vault.load().map(|d| d.last_seen),
+    );
+    record_last_seen(conn, vault, trusted.now, false);
+    // Old builds never cleared token_v2 on logout, so nobody logged in means free.
+    if info.user_email.is_empty() {
+        return (free_entitlement(), trusted.rolled_back);
+    }
+    let ent = match read_token_v2(conn) {
+        None => free_entitlement(),
+        Some(token_v2) if !token_v2.is_empty() => {
+            match (verify_token(vk, &token_v2), load_device_key(vault)) {
+                (Ok(t), Some(key)) => {
+                    entitlement_v2(&t, own_fp, &key.verifying_key().to_bytes(), trusted.now)
+                }
+                _ => free_entitlement(),
+            }
+        }
+        Some(_) if verify_cache_integrity_with_key(conn, vk) => entitlement_v1(
+            &info.plan,
+            &info.features,
+            &info.valid_until,
+            &info.last_verified,
+            trusted.now,
+        ),
+        Some(_) => free_entitlement(),
+    };
+    (ent, trusted.rolled_back)
+}
+
+fn decide(conn: &rusqlite::Connection, vault: &dyn VaultBackend, system_now: i64) -> (Entitlement, bool) {
+    match embedded_key() {
+        Some(vk) => decide_with_key(conn, vault, &vk, &compute_device_id(), system_now),
+        None => (free_entitlement(), false),
+    }
+}
+
 /// Applies the offline grace and clock rules to the cached license.
 /// `session_expired` (a dead auth token) is deliberately not a reason to lock
 /// features; it is only a soft re-authentication hint for the UI.
@@ -558,23 +701,11 @@ fn resolve_license(
     system_now: i64,
 ) -> LicenseInfo {
     let info = read_cache(conn);
-    let trusted = trusted_now(
-        system_now,
-        read_db_last_seen(conn),
-        vault.load().map(|d| d.last_seen),
-    );
-    record_last_seen(conn, vault, trusted.now, false);
-    let ent = entitlement_v1(
-        &info.plan,
-        &info.features,
-        &info.valid_until,
-        &info.last_verified,
-        trusted.now,
-    );
+    let (ent, clock_warning) = decide(conn, vault, system_now);
     LicenseInfo {
         plan: ent.plan.to_string(),
         features: ent.features,
-        clock_warning: trusted.rolled_back,
+        clock_warning,
         ..info
     }
 }
@@ -585,19 +716,85 @@ fn feature_allowed(
     feature: &str,
     system_now: i64,
 ) -> bool {
-    let licensed = if verify_cache_integrity(conn) {
-        resolve_license(conn, vault, system_now).features
-    } else {
-        Vec::new()
-    };
-    feature_enabled(&licensed, feature)
+    feature_enabled(&decide(conn, vault, system_now).0.features, feature)
 }
 
-fn note_online_success(conn: &rusqlite::Connection, verified_at: &str) {
-    let sys = system_now();
-    let server_time = parse_rfc3339(verified_at).unwrap_or(sys);
-    let vault = vault_or_null();
-    record_last_seen(conn, vault.as_ref(), last_seen_after_online(server_time, sys), true);
+fn note_online_success(conn: &rusqlite::Connection, vault: &dyn VaultBackend, server_time: i64, system_now: i64) {
+    record_last_seen(conn, vault, last_seen_after_online(server_time, system_now), true);
+}
+
+/// Checks a verify/activate answer and writes it to the cache. False (nothing written)
+/// when the v1 signature or the device-bound token does not hold.
+fn apply_verify_response_with_key(
+    conn: &rusqlite::Connection,
+    vault: &dyn VaultBackend,
+    vk: &VerifyingKey,
+    email: &str,
+    device_id: &str,
+    resp: &VerifyResponse,
+    sent: Option<&DeviceProof>,
+    system_now: i64,
+) -> bool {
+    if resp.plan != "free"
+        && !verify_with_key(vk, &resp.plan, &resp.valid_until, &resp.verified_at, &resp.signature)
+    {
+        return false;
+    }
+    let token = resp.token.as_deref().filter(|t| !t.is_empty());
+    if let (Some(raw), Some(sent)) = (token, sent) {
+        let Ok(t) = verify_token(vk, raw) else {
+            return false;
+        };
+        if t.nonce != sent.nonce || t.fp != device_id || t.dev != sent.dev {
+            return false;
+        }
+        update_cache(
+            conn,
+            email,
+            &resp.plan,
+            &resp.license_key,
+            &resp.valid_until,
+            &resp.features,
+            "",
+            &resp.verified_at,
+            device_id,
+            raw,
+        );
+        // Free tokens carry seq 0 and must not reset the counter.
+        if t.plan != "free" {
+            vault::update(vault, |d| d.seq = t.seq);
+        }
+        note_online_success(conn, vault, t.iat, system_now);
+        return true;
+    }
+    update_cache(
+        conn,
+        email,
+        &resp.plan,
+        &resp.license_key,
+        &resp.valid_until,
+        &resp.features,
+        &resp.signature,
+        &resp.verified_at,
+        device_id,
+        "",
+    );
+    let server_time = parse_rfc3339(&resp.verified_at).unwrap_or(system_now);
+    note_online_success(conn, vault, server_time, system_now);
+    true
+}
+
+fn apply_verify_response(
+    conn: &rusqlite::Connection,
+    vault: &dyn VaultBackend,
+    email: &str,
+    device_id: &str,
+    resp: &VerifyResponse,
+    sent: Option<&DeviceProof>,
+) -> bool {
+    embedded_key().is_some_and(|vk| {
+        apply_verify_response_with_key(conn, vault, &vk, email, device_id, resp, sent, system_now())
+    })
 }
 
 #[tauri::command]
@@ -639,18 +836,11 @@ pub async fn license_login(
         store_token(&conn, &auth.token);
     }
 
-    let verify_resp = client
-        .post(format!("{}/api/license/verify", PB_URL))
-        .header("Authorization", format!("Bearer {}", auth.token))
-        .json(&serde_json::json!({
-            "device_id": device_id,
-            "device_name": device_name,
-        }))
-        .send()
+    let (answer, sent) = call_verify(&client, &auth.token, &device_id, &device_name, None)
         .await
         .map_err(|e| format!("Verify failed: {}", e))?;
 
-    if !verify_resp.status().is_success() {
+    if !answer.status.is_success() {
         // Login succeeded but no license — store as free user
         let conn = db.lock_db();
         update_cache(
@@ -663,37 +853,22 @@ pub async fn license_login(
             "",
             "",
             &device_id,
+            "",
         );
         return Ok(read_cache(&conn));
     }
 
-    let verify: VerifyResponse = verify_resp
-        .json()
-        .await
+    let verify: VerifyResponse = serde_json::from_str(&answer.body)
         .map_err(|e| format!("Invalid verify response: {}", e))?;
 
-    if verify.plan != "free"
-        && !verify_signature(&verify.plan, &verify.valid_until, &verify.verified_at, &verify.signature)
-    {
+    let conn = db.lock_db();
+    let vault = vault_or_null();
+    if !apply_verify_response(&conn, vault.as_ref(), &auth.record.email, &device_id, &verify, sent.as_ref()) {
         log::error!("[license] signature mismatch — possible tampering");
         return Err("License verification failed: invalid signature".to_string());
     }
 
-    let conn = db.lock_db();
-    update_cache(
-        &conn,
-        &auth.record.email,
-        &verify.plan,
-        &verify.license_key,
-        &verify.valid_until,
-        &verify.features,
-        &verify.signature,
-        &verify.verified_at,
-        &device_id,
-    );
-    note_online_success(&conn, &verify.verified_at);
-
-    Ok(resolve_license(&conn, vault_or_null().as_ref(), system_now()))
+    Ok(resolve_license(&conn, vault.as_ref(), system_now()))
 }
 
 #[tauri::command(async)]
@@ -701,7 +876,7 @@ pub fn license_logout(db: State<'_, Database>) -> Result<(), String> {
     super::catch_panic(|| {
         let conn = db.lock_db();
         let _ = conn.execute(
-            "UPDATE license_cache SET user_email = '', plan = 'free', license_key = '', valid_until = '', features = '[]', signature = '', last_verified = '', device_id = '', pb_auth_token = '' WHERE id = 1",
+            "UPDATE license_cache SET user_email = '', plan = 'free', license_key = '', valid_until = '', features = '[]', signature = '', last_verified = '', device_id = '', pb_auth_token = '', token_v2 = '' WHERE id = 1",
             [],
         );
         Ok(())
@@ -737,26 +912,26 @@ pub async fn verify_license(db: State<'_, Database>) -> Result<LicenseInfo, Stri
     };
 
     let client = reqwest::Client::new();
-    let mut resp = call_verify(&client, &token, &device_id, &device_name)
+    let (mut answer, mut sent) = call_verify(&client, &token, &device_id, &device_name, None)
         .await
         .map_err(|e| format!("Verify failed: {}", e))?;
 
     // On 401, try a single auth-refresh + retry before giving up.
-    if resp.status().as_u16() == 401 {
+    if answer.status.as_u16() == 401 {
         if let Some(new_token) = try_refresh_token(&client, &token).await {
             {
                 let conn = db.lock_db();
                 store_token(&conn, &new_token);
             }
-            resp = call_verify(&client, &new_token, &device_id, &device_name)
+            (answer, sent) = call_verify(&client, &new_token, &device_id, &device_name, None)
                 .await
                 .map_err(|e| format!("Verify failed: {}", e))?;
         }
     }
 
-    if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
+    if !answer.status.is_success() {
+        let status = answer.status;
+        let body = answer.body;
         if status.as_u16() == 401 {
             let conn = db.lock_db();
             let _ = conn.execute(
@@ -772,17 +947,8 @@ pub async fn verify_license(db: State<'_, Database>) -> Result<LicenseInfo, Stri
         return Err(format!("Verify failed ({}): {}", status, body));
     }
 
-    let verify: VerifyResponse = resp
-        .json()
-        .await
+    let verify: VerifyResponse = serde_json::from_str(&answer.body)
         .map_err(|e| format!("Invalid response: {}", e))?;
-
-    if verify.plan != "free"
-        && !verify_signature(&verify.plan, &verify.valid_until, &verify.verified_at, &verify.signature)
-    {
-        log::error!("[license] signature mismatch on verify");
-        return Err("License verification failed: invalid signature".to_string());
-    }
 
     let conn = db.lock_db();
     let email: String = conn
@@ -793,20 +959,13 @@ pub async fn verify_license(db: State<'_, Database>) -> Result<LicenseInfo, Stri
         )
         .unwrap_or_default();
 
-    update_cache(
-        &conn,
-        &email,
-        &verify.plan,
-        &verify.license_key,
-        &verify.valid_until,
-        &verify.features,
-        &verify.signature,
-        &verify.verified_at,
-        &device_id,
-    );
-    note_online_success(&conn, &verify.verified_at);
+    let vault = vault_or_null();
+    if !apply_verify_response(&conn, vault.as_ref(), &email, &device_id, &verify, sent.as_ref()) {
+        log::error!("[license] signature mismatch on verify");
+        return Err("License verification failed: invalid signature".to_string());
+    }
 
-    Ok(resolve_license(&conn, vault_or_null().as_ref(), system_now()))
+    Ok(resolve_license(&conn, vault.as_ref(), system_now()))
 }
 
 /// Startup license check: applies grace period, re-verifies if stale (>7 days).
@@ -848,20 +1007,12 @@ pub async fn check_license_startup(db: State<'_, Database>) -> Result<LicenseInf
             // so we can proactively roll its window forward on success (below).
             let mut active_token = token.clone();
             let mut refreshed_during_retry = false;
-            let mut startup_resp = client
-                .post(format!("{}/api/license/verify", PB_URL))
-                .header("Authorization", format!("Bearer {}", token))
-                .json(&serde_json::json!({
-                    "device_id": device_id,
-                    "device_name": device_name,
-                }))
-                .timeout(std::time::Duration::from_secs(10))
-                .send()
-                .await;
+            let timeout = Some(Duration::from_secs(10));
+            let mut startup_resp = call_verify(&client, &token, &device_id, &device_name, timeout).await;
 
             // On 401, try a single auth-refresh + retry before giving up.
-            if let Ok(ref r) = startup_resp {
-                if r.status().as_u16() == 401 {
+            if let Ok((ref r, _)) = startup_resp {
+                if r.status.as_u16() == 401 {
                     if let Some(new_token) = try_refresh_token(&client, &token).await {
                         {
                             let conn = db.lock_db();
@@ -869,46 +1020,28 @@ pub async fn check_license_startup(db: State<'_, Database>) -> Result<LicenseInf
                         }
                         active_token = new_token.clone();
                         refreshed_during_retry = true;
-                        startup_resp = client
-                            .post(format!("{}/api/license/verify", PB_URL))
-                            .header("Authorization", format!("Bearer {}", new_token))
-                            .json(&serde_json::json!({
-                                "device_id": device_id,
-                                "device_name": device_name,
-                            }))
-                            .timeout(std::time::Duration::from_secs(10))
-                            .send()
-                            .await;
+                        startup_resp =
+                            call_verify(&client, &new_token, &device_id, &device_name, timeout).await;
                     }
                 }
             }
 
             match startup_resp {
-                Ok(resp) if resp.status().is_success() => {
-                    if let Ok(verify) = resp.json::<VerifyResponse>().await {
-                        if verify.plan == "free"
-                            || verify_signature(
-                                &verify.plan,
-                                &verify.valid_until,
-                                &verify.verified_at,
-                                &verify.signature,
+                Ok((answer, sent)) if answer.status.is_success() => {
+                    if let Ok(verify) = serde_json::from_str::<VerifyResponse>(&answer.body) {
+                        let accepted = {
+                            let conn = db.lock_db();
+                            let vault = vault_or_null();
+                            apply_verify_response(
+                                &conn,
+                                vault.as_ref(),
+                                &info.user_email,
+                                &device_id,
+                                &verify,
+                                sent.as_ref(),
                             )
-                        {
-                            {
-                                let conn = db.lock_db();
-                                update_cache(
-                                    &conn,
-                                    &info.user_email,
-                                    &verify.plan,
-                                    &verify.license_key,
-                                    &verify.valid_until,
-                                    &verify.features,
-                                    &verify.signature,
-                                    &verify.verified_at,
-                                    &device_id,
-                                );
-                                note_online_success(&conn, &verify.verified_at);
-                            }
+                        };
+                        if accepted {
                             // Proactively roll the auth-token window forward while it
                             // is still valid, so a regularly-active user never hits
                             // token expiry. auth-refresh needs a live token — which we
@@ -924,9 +1057,10 @@ pub async fn check_license_startup(db: State<'_, Database>) -> Result<LicenseInf
                             log::info!("[license] Online verification succeeded: plan={}", verify.plan);
                             return Ok(resolve_license(&conn, vault_or_null().as_ref(), system_now()));
                         }
+                        log::warn!("[license] Online answer failed verification — using cached license");
                     }
                 }
-                Ok(resp) if resp.status().as_u16() == 401 => {
+                Ok((answer, _)) if answer.status.as_u16() == 401 => {
                     // Token is dead (expired, or JWT secret rotated after a PB update)
                     // and refresh could not salvage it. This is NOT grounds to lock the
                     // user out: the cached license is signed and still governs
@@ -969,50 +1103,38 @@ pub async fn activate_license_key(
     let device_name = get_device_name();
 
     let client = reqwest::Client::new();
-    let resp = client
-        .post(format!("{}/api/license/activate", PB_URL))
-        .json(&serde_json::json!({
-            "key": key,
-            "email": email,
-            "device_id": device_id,
-            "device_name": device_name,
-        }))
-        .send()
+    let body = serde_json::json!({
+        "key": key,
+        "email": email,
+        "device_id": device_id,
+        "device_name": device_name,
+    });
+    let (answer, sent) = post_license(&client, "/api/license/activate", None, body, &device_id, None)
         .await
         .map_err(|e| format!("Activation failed: {}", e))?;
 
-    if !resp.status().is_success() {
-        let body = resp.text().await.unwrap_or_default();
-        return Err(format!("Activation failed: {}", body));
+    if !answer.status.is_success() {
+        return Err(format!("Activation failed: {}", answer.body));
     }
 
-    let activate: ActivateResponse = resp
-        .json()
-        .await
+    let activate: ActivateResponse = serde_json::from_str(&answer.body)
         .map_err(|e| format!("Invalid response: {}", e))?;
 
-    if activate.plan != "free"
-        && !verify_signature(&activate.plan, &activate.valid_until, &activate.verified_at, &activate.signature)
-    {
+    let conn = db.lock_db();
+    let vault = vault_or_null();
+    if !apply_verify_response(
+        &conn,
+        vault.as_ref(),
+        &activate.user_email,
+        &device_id,
+        &activate.license,
+        sent.as_ref(),
+    ) {
         return Err("Activation failed: invalid signature".to_string());
     }
-
-    let conn = db.lock_db();
     store_token(&conn, &activate.auth_token);
-    update_cache(
-        &conn,
-        &activate.user_email,
-        &activate.plan,
-        &activate.license_key,
-        &activate.valid_until,
-        &activate.features,
-        &activate.signature,
-        &activate.verified_at,
-        &device_id,
-    );
-    note_online_success(&conn, &activate.verified_at);
 
-    Ok(resolve_license(&conn, vault_or_null().as_ref(), system_now()))
+    Ok(resolve_license(&conn, vault.as_ref(), system_now()))
 }
 
 #[tauri::command(async)]
@@ -1086,7 +1208,7 @@ mod tests {
                 valid_until TEXT NOT NULL DEFAULT '', features TEXT NOT NULL DEFAULT '[]',
                 signature TEXT NOT NULL DEFAULT '', last_verified TEXT NOT NULL DEFAULT '',
                 device_id TEXT NOT NULL DEFAULT '', pb_auth_token TEXT NOT NULL DEFAULT '',
-                last_seen INTEGER NOT NULL DEFAULT 0
+                last_seen INTEGER NOT NULL DEFAULT 0, token_v2 TEXT NOT NULL DEFAULT ''
             );
             INSERT INTO license_cache (id, plan, signature, features)
             VALUES (1, 'free', '', '[\"shared_inbox\"]');",
@@ -1103,5 +1225,400 @@ mod tests {
         assert_eq!(effective_plan("premium"), "free");
         assert_eq!(effective_plan("free"), "free");
         assert_eq!(effective_plan(""), "free");
+    }
+
+    use crate::license::vault::{MemoryVault, VaultData};
+    use crate::license::{DeviceProof, Entitlement, OFFLINE_GRACE_DAYS};
+    use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+    use base64::Engine;
+
+    const FP: &str = "0123456789abcdef";
+    const EMAIL: &str = "anna.weber@studio-halde.example";
+    const VERIFIED: &str = "2026-12-01T00:00:00Z";
+    const VALID_UNTIL: &str = "2030-01-01T00:00:00Z";
+    const NONCE: &str = "00112233445566778899aabbccddeeff";
+    const DAY: i64 = 86400;
+
+    fn server_key() -> SigningKey {
+        SigningKey::from_bytes(&[7u8; 32])
+    }
+
+    fn vk() -> VerifyingKey {
+        server_key().verifying_key()
+    }
+
+    fn device_pub() -> [u8; 32] {
+        SigningKey::from_bytes(&[9u8; 32]).verifying_key().to_bytes()
+    }
+
+    fn verified_ts() -> i64 {
+        parse_rfc3339(VERIFIED).unwrap()
+    }
+
+    fn feats() -> Vec<String> {
+        vec!["shared_inbox".to_string()]
+    }
+
+    fn cache_db() -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE license_cache (
+                id INTEGER PRIMARY KEY CHECK (id = 1), user_email TEXT NOT NULL DEFAULT '',
+                plan TEXT NOT NULL DEFAULT 'free', license_key TEXT NOT NULL DEFAULT '',
+                valid_until TEXT NOT NULL DEFAULT '', features TEXT NOT NULL DEFAULT '[]',
+                signature TEXT NOT NULL DEFAULT '', last_verified TEXT NOT NULL DEFAULT '',
+                device_id TEXT NOT NULL DEFAULT '', pb_auth_token TEXT NOT NULL DEFAULT '',
+                last_seen INTEGER NOT NULL DEFAULT 0, token_v2 TEXT NOT NULL DEFAULT ''
+            );
+            INSERT INTO license_cache (id) VALUES (1);",
+        )
+        .unwrap();
+        conn
+    }
+
+    fn device_vault(seq: u64) -> MemoryVault {
+        MemoryVault(std::sync::Mutex::new(Some(VaultData {
+            device_sk_hex: "09".repeat(32),
+            seq,
+            ..Default::default()
+        })))
+    }
+
+    fn v1_sig(plan: &str) -> String {
+        let payload = format!(
+            r#"{{"valid":true,"plan":"{plan}","valid_until":"{VALID_UNTIL}","verified_at":"{VERIFIED}"}}"#
+        );
+        to_hex(&server_key().sign(payload.as_bytes()).to_bytes())
+    }
+
+    fn token(plan: &str, fp: &str, dev: &[u8; 32], nonce: &str, seq: u64) -> String {
+        let features: Vec<String> = if plan == "team" { feats() } else { Vec::new() };
+        let payload = serde_json::json!({
+            "v": 2, "plan": plan, "features": features, "lic_until": 0,
+            "iat": verified_ts(), "fp": fp, "dev": STANDARD.encode(dev),
+            "nonce": nonce, "seq": seq,
+        })
+        .to_string();
+        let sig = server_key().sign(payload.as_bytes());
+        format!("{}.{}", URL_SAFE_NO_PAD.encode(&payload), URL_SAFE_NO_PAD.encode(sig.to_bytes()))
+    }
+
+    fn own_token(plan: &str, seq: u64) -> String {
+        token(plan, FP, &device_pub(), NONCE, seq)
+    }
+
+    fn response(plan: &str, token: Option<String>) -> VerifyResponse {
+        let team = plan == "team";
+        VerifyResponse {
+            valid: true,
+            plan: plan.to_string(),
+            features: if team { feats() } else { Vec::new() },
+            valid_until: if team { VALID_UNTIL.to_string() } else { String::new() },
+            license_key: if team { "KEY-EXAMPLE-0001".to_string() } else { String::new() },
+            signature: if team { v1_sig(plan) } else { String::new() },
+            verified_at: VERIFIED.to_string(),
+            token,
+        }
+    }
+
+    fn sent(nonce: &str, dev: [u8; 32]) -> DeviceProof {
+        DeviceProof {
+            device_pub: String::new(),
+            nonce: nonce.to_string(),
+            seq: 0,
+            device_sig: String::new(),
+            dev,
+        }
+    }
+
+    fn apply(conn: &rusqlite::Connection, vault: &MemoryVault, resp: &VerifyResponse, now: i64) -> bool {
+        apply_verify_response_with_key(conn, vault, &vk(), EMAIL, FP, resp, Some(&sent(NONCE, device_pub())), now)
+    }
+
+    fn column(conn: &rusqlite::Connection, name: &str) -> String {
+        conn.query_row(&format!("SELECT {name} FROM license_cache WHERE id = 1"), [], |r| r.get(0))
+            .unwrap()
+    }
+
+    fn decide_at(conn: &rusqlite::Connection, vault: &MemoryVault, now: i64) -> Entitlement {
+        decide_with_key(conn, vault, &vk(), FP, now).0
+    }
+
+    fn seed_v1_team(conn: &rusqlite::Connection) {
+        update_cache(conn, EMAIL, "team", "KEY-EXAMPLE-0001", VALID_UNTIL, &feats(), &v1_sig("team"), VERIFIED, FP, "");
+    }
+
+    fn seed_v2_team(conn: &rusqlite::Connection) {
+        update_cache(conn, EMAIL, "team", "KEY-EXAMPLE-0001", VALID_UNTIL, &feats(), "", VERIFIED, FP, &own_token("team", 1));
+    }
+
+    #[test]
+    fn legacy_v1_cache_honoured_within_grace() {
+        let conn = cache_db();
+        seed_v1_team(&conn);
+        let (e, clock_warning) = decide_with_key(&conn, &device_vault(0), &vk(), FP, verified_ts() + DAY);
+        assert_eq!(e.plan, "team");
+        assert_eq!(e.features, feats());
+        assert!(!clock_warning);
+    }
+
+    #[test]
+    fn legacy_v1_cache_expires_after_grace() {
+        let conn = cache_db();
+        seed_v1_team(&conn);
+        let e = decide_at(&conn, &device_vault(0), verified_ts() + OFFLINE_GRACE_DAYS * DAY);
+        assert_eq!(e.plan, "free");
+        assert!(e.features.is_empty());
+    }
+
+    #[test]
+    fn v2_token_overrides_legacy_fields() {
+        let conn = cache_db();
+        seed_v1_team(&conn);
+        conn.execute("UPDATE license_cache SET token_v2 = ?1 WHERE id = 1", [own_token("free", 0)])
+            .unwrap();
+        let e = decide_at(&conn, &device_vault(0), verified_ts() + DAY);
+        assert_eq!(e.plan, "free");
+        assert!(e.features.is_empty());
+    }
+
+    #[test]
+    fn copied_v2_token_without_device_key_is_free() {
+        let conn = cache_db();
+        seed_v2_team(&conn);
+        let empty = MemoryVault(std::sync::Mutex::new(None));
+        assert_eq!(decide_at(&conn, &empty, verified_ts() + DAY).plan, "free");
+        let foreign = MemoryVault(std::sync::Mutex::new(Some(VaultData {
+            device_sk_hex: "05".repeat(32),
+            ..Default::default()
+        })));
+        assert_eq!(decide_at(&conn, &foreign, verified_ts() + DAY).plan, "free");
+        let (e, _) = decide_with_key(&conn, &device_vault(0), &vk(), "fedcba9876543210", verified_ts() + DAY);
+        assert_eq!(e.plan, "free");
+        assert_eq!(decide_at(&conn, &device_vault(0), verified_ts() + DAY).plan, "team");
+    }
+
+    #[test]
+    fn missing_device_key_is_not_entitled_until_online() {
+        let conn = cache_db();
+        seed_v2_team(&conn);
+        let vault = MemoryVault(std::sync::Mutex::new(Some(VaultData {
+            last_seen: verified_ts(),
+            ..Default::default()
+        })));
+        assert_eq!(decide_at(&conn, &vault, verified_ts() + DAY).plan, "free");
+        assert!(crate::license::load_device_key(&vault).is_none());
+
+        let key = crate::license::device_key(&vault).unwrap();
+        let dev = key.verifying_key().to_bytes();
+        let resp = response("team", Some(token("team", FP, &dev, NONCE, 1)));
+        assert!(apply_verify_response_with_key(
+            &conn, &vault, &vk(), EMAIL, FP, &resp, Some(&sent(NONCE, dev)), verified_ts()
+        ));
+        assert_eq!(decide_at(&conn, &vault, verified_ts() + DAY).plan, "team");
+    }
+
+    #[test]
+    fn response_without_token_uses_v1_path() {
+        let conn = cache_db();
+        seed_v2_team(&conn);
+        let vault = device_vault(3);
+        let resp = response("team", None);
+        assert!(apply(&conn, &vault, &resp, verified_ts()));
+        assert_eq!(column(&conn, "signature"), resp.signature);
+        assert_eq!(column(&conn, "token_v2"), "");
+        assert_eq!(column(&conn, "plan"), "team");
+        assert_eq!(column(&conn, "user_email"), EMAIL);
+        assert_eq!(vault.load().unwrap().seq, 3);
+        assert!(verify_cache_integrity_with_key(&conn, &vk()));
+        let e = decide_at(&conn, &vault, verified_ts() + DAY);
+        assert_eq!(e.plan, "team");
+        assert_eq!(e.features, feats());
+    }
+
+    #[test]
+    fn response_with_foreign_nonce_rejected() {
+        let conn = cache_db();
+        let vault = device_vault(4);
+        let replay = token("team", FP, &device_pub(), "ffeeddccbbaa99887766554433221100", 5);
+        assert!(!apply(&conn, &vault, &response("team", Some(replay)), verified_ts()));
+        assert_eq!(column(&conn, "plan"), "free");
+        assert_eq!(column(&conn, "token_v2"), "");
+        assert_eq!(column(&conn, "user_email"), "");
+        assert_eq!(vault.load().unwrap().seq, 4);
+        assert_eq!(decide_at(&conn, &vault, verified_ts() + DAY).plan, "free");
+    }
+
+    #[test]
+    fn response_with_foreign_fingerprint_rejected() {
+        let conn = cache_db();
+        let vault = device_vault(4);
+        for foreign in [
+            token("team", "fedcba9876543210", &device_pub(), NONCE, 5),
+            token("team", FP, &[2u8; 32], NONCE, 5),
+            format!("{}x", own_token("team", 5)),
+        ] {
+            assert!(!apply(&conn, &vault, &response("team", Some(foreign)), verified_ts()));
+            assert_eq!(column(&conn, "plan"), "free");
+            assert_eq!(column(&conn, "token_v2"), "");
+            assert_eq!(vault.load().unwrap().seq, 4);
+        }
+    }
+
+    #[test]
+    fn valid_token_response_stores_token_and_seq() {
+        let conn = cache_db();
+        let vault = device_vault(4);
+        let tok = own_token("team", 5);
+        assert!(apply(&conn, &vault, &response("team", Some(tok.clone())), verified_ts() + 2 * DAY));
+        assert_eq!(column(&conn, "token_v2"), tok);
+        assert_eq!(column(&conn, "signature"), "");
+        assert_eq!(column(&conn, "plan"), "team");
+        assert_eq!(column(&conn, "user_email"), EMAIL);
+        assert_eq!(column(&conn, "device_id"), FP);
+        let data = vault.load().unwrap();
+        assert_eq!(data.seq, 5);
+        assert_eq!(data.last_seen, verified_ts());
+        assert_eq!(read_db_last_seen(&conn), verified_ts());
+        assert!(verify_cache_integrity_with_key(&conn, &vk()));
+        let e = decide_at(&conn, &vault, verified_ts() + DAY);
+        assert_eq!(e.plan, "team");
+        assert_eq!(e.features, feats());
+    }
+
+    #[test]
+    fn free_token_does_not_reset_seq() {
+        let conn = cache_db();
+        let vault = device_vault(5);
+        let tok = own_token("free", 0);
+        assert!(apply(&conn, &vault, &response("free", Some(tok.clone())), verified_ts()));
+        assert_eq!(column(&conn, "token_v2"), tok);
+        assert_eq!(vault.load().unwrap().seq, 5);
+        assert_eq!(decide_at(&conn, &vault, verified_ts() + DAY).plan, "free");
+    }
+
+    #[test]
+    fn blanked_token_v2_with_v2_cache_is_free() {
+        let conn = cache_db();
+        let vault = device_vault(4);
+        assert!(apply(&conn, &vault, &response("team", Some(own_token("team", 5))), verified_ts()));
+        assert_eq!(decide_at(&conn, &vault, verified_ts() + DAY).plan, "team");
+        conn.execute("UPDATE license_cache SET token_v2 = '' WHERE id = 1", []).unwrap();
+        assert!(!verify_cache_integrity_with_key(&conn, &vk()));
+        let e = decide_at(&conn, &vault, verified_ts() + DAY);
+        assert_eq!(e.plan, "free");
+        assert!(e.features.is_empty());
+    }
+
+    #[test]
+    fn unsigned_v1_team_answer_rejected_even_with_token() {
+        let conn = cache_db();
+        let vault = device_vault(4);
+        let mut resp = response("team", Some(own_token("team", 5)));
+        resp.signature = String::new();
+        assert!(!apply(&conn, &vault, &resp, verified_ts()));
+        assert_eq!(column(&conn, "token_v2"), "");
+    }
+
+    #[test]
+    fn token_ignored_when_no_device_proof_was_sent() {
+        let conn = cache_db();
+        let vault = device_vault(4);
+        let resp = response("team", Some(own_token("team", 5)));
+        assert!(apply_verify_response_with_key(&conn, &vault, &vk(), EMAIL, FP, &resp, None, verified_ts()));
+        assert_eq!(column(&conn, "token_v2"), "");
+        assert_eq!(column(&conn, "signature"), resp.signature);
+        assert_eq!(vault.load().unwrap().seq, 4);
+    }
+
+    fn loose_cache_db() -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE license_cache (
+                id INTEGER PRIMARY KEY, user_email TEXT, plan TEXT, license_key TEXT,
+                valid_until TEXT, features TEXT, signature TEXT, last_verified TEXT,
+                device_id TEXT, pb_auth_token TEXT, last_seen INTEGER NOT NULL DEFAULT 0, token_v2
+            );",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO license_cache (id, user_email, plan, license_key, valid_until, features, signature, last_verified, device_id, pb_auth_token, token_v2)
+             VALUES (1, ?1, 'team', 'KEY-EXAMPLE-0001', ?2, '[\"shared_inbox\"]', '', ?3, ?4, '', '')",
+            [EMAIL, VALID_UNTIL, VERIFIED, FP],
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn null_token_v2_column_is_not_trusted() {
+        let conn = loose_cache_db();
+        conn.execute("UPDATE license_cache SET token_v2 = NULL WHERE id = 1", []).unwrap();
+        assert!(!verify_cache_integrity_with_key(&conn, &vk()));
+        assert_eq!(decide_at(&conn, &device_vault(0), verified_ts() + DAY).plan, "free");
+
+        let conn = loose_cache_db();
+        conn.execute("UPDATE license_cache SET signature = NULL WHERE id = 1", []).unwrap();
+        assert!(!verify_cache_integrity_with_key(&conn, &vk()));
+        assert_eq!(decide_at(&conn, &device_vault(0), verified_ts() + DAY).plan, "free");
+    }
+
+    #[test]
+    fn integrity_read_error_is_tampering() {
+        let conn = loose_cache_db();
+        conn.execute("UPDATE license_cache SET signature = ?1 WHERE id = 1", [v1_sig("team")])
+            .unwrap();
+        assert!(verify_cache_integrity_with_key(&conn, &vk()));
+        assert_eq!(decide_at(&conn, &device_vault(0), verified_ts() + DAY).plan, "team");
+
+        conn.execute("UPDATE license_cache SET token_v2 = 5 WHERE id = 1", []).unwrap();
+        assert!(!verify_cache_integrity_with_key(&conn, &vk()));
+        assert_eq!(decide_at(&conn, &device_vault(0), verified_ts() + DAY).plan, "free");
+
+        let conn = cache_db();
+        conn.execute("DELETE FROM license_cache", []).unwrap();
+        assert!(verify_cache_integrity_with_key(&conn, &vk()));
+        assert_eq!(decide_at(&conn, &device_vault(0), verified_ts() + DAY).plan, "free");
+    }
+
+    #[test]
+    fn token_v2_without_logged_in_user_is_free() {
+        let conn = cache_db();
+        seed_v2_team(&conn);
+        assert_eq!(decide_at(&conn, &device_vault(0), verified_ts() + DAY).plan, "team");
+        conn.execute("UPDATE license_cache SET user_email = '' WHERE id = 1", []).unwrap();
+        let e = decide_at(&conn, &device_vault(0), verified_ts() + DAY);
+        assert_eq!(e.plan, "free");
+        assert!(e.features.is_empty());
+    }
+
+    #[test]
+    fn needs_v1_retry_cases() {
+        assert!(needs_v1_retry(400, ""));
+        assert!(needs_v1_retry(400, r#"{"error":"bad_request"}"#));
+        assert!(needs_v1_retry(401, r#"{"error":"device_signature_invalid"}"#));
+        assert!(!needs_v1_retry(401, r#"{"error":"unauthorized"}"#));
+        assert!(!needs_v1_retry(401, ""));
+        assert!(!needs_v1_retry(401, "device_signature_invalid"));
+        assert!(!needs_v1_retry(403, r#"{"error":"device_signature_invalid"}"#));
+        assert!(!needs_v1_retry(200, r#"{"error":"device_signature_invalid"}"#));
+        assert!(!needs_v1_retry(500, ""));
+    }
+
+    #[test]
+    fn activate_response_reads_token() {
+        let body = serde_json::json!({
+            "valid": true, "plan": "team", "features": ["shared_inbox"],
+            "valid_until": VALID_UNTIL, "license_key": "KEY-EXAMPLE-0001", "signature": "ab",
+            "auth_token": "session-example", "user_email": EMAIL, "verified_at": VERIFIED,
+            "token": "a.b",
+        });
+        let parsed: ActivateResponse = serde_json::from_value(body.clone()).unwrap();
+        assert_eq!(parsed.license.token.as_deref(), Some("a.b"));
+        assert_eq!(parsed.user_email, EMAIL);
+        let mut old = body;
+        old.as_object_mut().unwrap().remove("token");
+        let parsed: ActivateResponse = serde_json::from_value(old).unwrap();
+        assert!(parsed.license.token.is_none());
     }
 }

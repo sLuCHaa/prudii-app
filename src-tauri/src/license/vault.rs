@@ -1,12 +1,23 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-#[derive(Default, Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[derive(Default, Clone, Serialize, Deserialize, PartialEq)]
 pub(crate) struct VaultData {
     pub last_seen: i64,
     pub seq: u64,
     pub device_sk_hex: String,
     pub auth_token: String,
+}
+
+impl std::fmt::Debug for VaultData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VaultData")
+            .field("last_seen", &self.last_seen)
+            .field("seq", &self.seq)
+            .field("device_sk_hex", &"<redacted>")
+            .field("auth_token", &"<redacted>")
+            .finish()
+    }
 }
 
 pub(crate) trait VaultBackend: Send + Sync {
@@ -141,6 +152,15 @@ mod tests {
             device_sk_hex: "ab".repeat(32),
             auth_token: "token-example".to_string(),
         }
+    }
+
+    #[test]
+    fn debug_redacts_secrets() {
+        let out = format!("{:?}", sample());
+        assert!(!out.contains(&"ab".repeat(32)));
+        assert!(!out.contains("token-example"));
+        assert!(out.contains("1800000000"));
+        assert!(out.contains('7'));
     }
 
     #[test]
