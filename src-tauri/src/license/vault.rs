@@ -198,6 +198,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "macos"))]
     fn file_vault_roundtrip_in_tempdir() {
         let dir = std::env::temp_dir().join(format!("prudii-vault-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();

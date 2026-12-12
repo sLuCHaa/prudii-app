@@ -60,7 +60,7 @@ struct PbUserRecord {
     email: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 struct VerifyResponse {
     #[allow(dead_code)]
     valid: bool,
@@ -74,7 +74,7 @@ struct VerifyResponse {
     token: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 struct ActivateResponse {
     #[serde(flatten)]
     license: VerifyResponse,
@@ -311,8 +311,19 @@ pub(super) fn get_device_name() -> String {
     "Unknown Device".to_string()
 }
 
-/// Store PB auth token in license_cache (DPAPI encrypted on Windows).
+/// Store PB auth token in license_cache (DPAPI on Windows, keychain vault on macOS).
 pub(super) fn store_token(conn: &rusqlite::Connection, token: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        store_token_in_vault(conn, vault_or_null().as_ref(), token);
+        return;
+    }
+    #[cfg(not(target_os = "macos"))]
+    store_token_in_db(conn, token);
+}
+
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn store_token_in_db(conn: &rusqlite::Connection, token: &str) {
     let value: String;
     #[cfg(windows)]
     {
@@ -334,6 +345,16 @@ pub(super) fn store_token(conn: &rusqlite::Connection, token: &str) {
 
 /// Read PB auth token from license_cache (DPAPI decrypted on Windows).
 pub(super) fn read_token(conn: &rusqlite::Connection) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        return read_token_from_vault(conn, vault_or_null().as_ref());
+    }
+    #[cfg(not(target_os = "macos"))]
+    read_token_from_db(conn)
+}
+
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn read_token_from_db(conn: &rusqlite::Connection) -> Option<String> {
     let stored: String = conn
         .query_row(
             "SELECT pb_auth_token FROM license_cache WHERE id = 1",
@@ -364,6 +385,54 @@ pub(super) fn read_token(conn: &rusqlite::Connection) -> Option<String> {
     #[cfg(not(windows))]
     {
         Some(stored)
+    }
+}
+
+const VAULT_PLACEHOLDER: &str = "vault";
+
+fn set_db_token(conn: &rusqlite::Connection, value: &str) {
+    let _ = conn.execute(
+        "UPDATE license_cache SET pb_auth_token = ?1 WHERE id = 1",
+        rusqlite::params![value],
+    );
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn store_token_in_vault(conn: &rusqlite::Connection, vault: &dyn VaultBackend, token: &str) {
+    if vault::update(vault, |d| d.auth_token = token.to_string()) {
+        set_db_token(conn, VAULT_PLACEHOLDER);
+    } else {
+        log::error!("[license] vault write failed for auth token, keeping it in the database");
+        set_db_token(conn, token);
+    }
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn read_token_from_vault(conn: &rusqlite::Connection, vault: &dyn VaultBackend) -> Option<String> {
+    let stored: String = conn
+        .query_row("SELECT pb_auth_token FROM license_cache WHERE id = 1", [], |row| row.get(0))
+        .ok()?;
+    if stored.is_empty() {
+        return None;
+    }
+    if stored == VAULT_PLACEHOLDER {
+        return vault.load().map(|d| d.auth_token).filter(|t| !t.is_empty());
+    }
+    if vault::update(vault, |d| d.auth_token = stored.clone()) {
+        set_db_token(conn, VAULT_PLACEHOLDER);
+    }
+    Some(stored)
+}
+
+/// Empties the token in the database and in the vault.
+fn clear_token(conn: &rusqlite::Connection) {
+    clear_token_with(conn, vault_or_null().as_ref());
+}
+
+fn clear_token_with(conn: &rusqlite::Connection, vault: &dyn VaultBackend) {
+    set_db_token(conn, "");
+    if vault.load().is_some_and(|d| !d.auth_token.is_empty()) {
+        vault::update(vault, |d| d.auth_token.clear());
     }
 }
 
@@ -520,7 +589,7 @@ pub(super) async fn pb_request(
     let status = resp.status();
     if status.as_u16() == 401 {
         let conn = db.lock_db();
-        let _ = conn.execute("UPDATE license_cache SET pb_auth_token = '' WHERE id = 1", []);
+        clear_token(&conn);
         return Err("Session expired. Please log in again.".to_string());
     }
     let value: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
@@ -876,9 +945,10 @@ pub fn license_logout(db: State<'_, Database>) -> Result<(), String> {
     super::catch_panic(|| {
         let conn = db.lock_db();
         let _ = conn.execute(
-            "UPDATE license_cache SET user_email = '', plan = 'free', license_key = '', valid_until = '', features = '[]', signature = '', last_verified = '', device_id = '', pb_auth_token = '', token_v2 = '' WHERE id = 1",
+            "UPDATE license_cache SET user_email = '', plan = 'free', license_key = '', valid_until = '', features = '[]', signature = '', last_verified = '', device_id = '', token_v2 = '' WHERE id = 1",
             [],
         );
+        clear_token(&conn);
         Ok(())
     })
 }
@@ -934,10 +1004,7 @@ pub async fn verify_license(db: State<'_, Database>) -> Result<LicenseInfo, Stri
         let body = answer.body;
         if status.as_u16() == 401 {
             let conn = db.lock_db();
-            let _ = conn.execute(
-                "UPDATE license_cache SET pb_auth_token = '' WHERE id = 1",
-                [],
-            );
+            clear_token(&conn);
             // Clear the dead token so the UI shows a soft re-auth hint, but do NOT
             // downgrade: the signed cache still governs entitlement via the grace
             // period (valid_until + offline grace). Return an error so the manual
@@ -1070,10 +1137,7 @@ pub async fn check_license_startup(db: State<'_, Database>) -> Result<LicenseInf
                     // the grace period instead of downgrading to free.
                     {
                         let conn = db.lock_db();
-                        let _ = conn.execute(
-                            "UPDATE license_cache SET pb_auth_token = '' WHERE id = 1",
-                            [],
-                        );
+                        clear_token(&conn);
                     }
                     let graced = {
                         let conn = db.lock_db();
@@ -1620,5 +1684,91 @@ mod tests {
         old.as_object_mut().unwrap().remove("token");
         let parsed: ActivateResponse = serde_json::from_value(old).unwrap();
         assert!(parsed.license.token.is_none());
+    }
+
+    struct FailingVault;
+
+    impl VaultBackend for FailingVault {
+        fn load(&self) -> Option<VaultData> {
+            None
+        }
+        fn save(&self, _data: &VaultData) -> bool {
+            false
+        }
+    }
+
+    fn token_conn(stored: &str) -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE license_cache (id INTEGER PRIMARY KEY, pb_auth_token TEXT NOT NULL DEFAULT '');",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO license_cache (id, pb_auth_token) VALUES (1, ?1)",
+            rusqlite::params![stored],
+        )
+        .unwrap();
+        conn
+    }
+
+    fn db_token(conn: &rusqlite::Connection) -> String {
+        conn.query_row("SELECT pb_auth_token FROM license_cache WHERE id = 1", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    fn memory_vault() -> MemoryVault {
+        MemoryVault(std::sync::Mutex::new(None))
+    }
+
+    #[test]
+    fn token_roundtrip_via_vault_backend() {
+        let conn = token_conn("");
+        let vault = memory_vault();
+        store_token_in_vault(&conn, &vault, "auth-token-example");
+        assert_eq!(db_token(&conn), "vault");
+        assert_eq!(vault.load().unwrap().auth_token, "auth-token-example");
+        assert_eq!(read_token_from_vault(&conn, &vault).as_deref(), Some("auth-token-example"));
+    }
+
+    #[test]
+    fn clear_token_empties_vault_and_db() {
+        let conn = token_conn("");
+        let vault = memory_vault();
+        store_token_in_vault(&conn, &vault, "auth-token-example");
+        clear_token_with(&conn, &vault);
+        assert_eq!(db_token(&conn), "");
+        assert_eq!(vault.load().unwrap().auth_token, "");
+        assert_eq!(read_token_from_vault(&conn, &vault), None);
+    }
+
+    #[test]
+    fn legacy_plaintext_token_moves_into_vault() {
+        let conn = token_conn("auth-token-example");
+        let vault = memory_vault();
+        assert_eq!(read_token_from_vault(&conn, &vault).as_deref(), Some("auth-token-example"));
+        assert_eq!(db_token(&conn), "vault");
+        assert_eq!(vault.load().unwrap().auth_token, "auth-token-example");
+    }
+
+    #[test]
+    fn vault_write_failure_keeps_token_in_db() {
+        let conn = token_conn("");
+        store_token_in_vault(&conn, &FailingVault, "auth-token-example");
+        assert_eq!(db_token(&conn), "auth-token-example");
+
+        let legacy = token_conn("auth-token-example");
+        assert_eq!(
+            read_token_from_vault(&legacy, &FailingVault).as_deref(),
+            Some("auth-token-example")
+        );
+        assert_eq!(db_token(&legacy), "auth-token-example");
+    }
+
+    #[test]
+    fn placeholder_without_vault_entry_reads_none() {
+        let conn = token_conn("vault");
+        assert_eq!(read_token_from_vault(&conn, &memory_vault()), None);
+        assert_eq!(read_token_from_vault(&conn, &FailingVault), None);
+        assert_eq!(read_token_from_vault(&token_conn(""), &memory_vault()), None);
     }
 }
