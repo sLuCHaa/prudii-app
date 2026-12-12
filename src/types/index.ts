@@ -466,6 +466,8 @@ export interface LicenseInfo {
   /** True when the user is still known locally but the auth token was rejected by
    * the server (e.g. after a PocketBase update). The UI prompts a re-login. */
   session_expired?: boolean;
+  /** The system clock is behind the last time the app saw. */
+  clock_warning?: boolean;
 }
 
 export interface TeamMember {

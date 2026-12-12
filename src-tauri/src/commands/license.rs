@@ -2,6 +2,9 @@ use crate::db::Database;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
+use crate::license::clock::{last_seen_after_online, record_last_seen, trusted_now};
+use crate::license::vault::VaultBackend;
+use crate::license::{entitlement_v1, parse_rfc3339, vault_or_null};
 use tauri::State;
 
 pub(super) const PB_URL: &str = "https://api.prudii.com";
@@ -31,10 +34,13 @@ pub struct LicenseInfo {
     /// True when the user is still known locally (email cached) but the auth token
     /// is gone — it expired or was rejected by a reachable server. This is a SOFT
     /// hint only: paid features stay available under the grace period (server-signed
-    /// `valid_until` + 30-day staleness), and the UI shows a gentle "sign in again to
+    /// `valid_until` + offline grace), and the UI shows a gentle "sign in again to
     /// keep your license in sync" prompt. It does NOT lock features on its own.
     #[serde(default)]
     pub session_expired: bool,
+    /// The system clock is behind the last time the app saw.
+    #[serde(default)]
+    pub clock_warning: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -487,6 +493,7 @@ fn read_cache(conn: &rusqlite::Connection) -> LicenseInfo {
                 features,
                 last_verified: row.get(5)?,
                 device_id: row.get(6)?,
+                clock_warning: false,
             })
         },
     )
@@ -500,6 +507,7 @@ fn read_cache(conn: &rusqlite::Connection) -> LicenseInfo {
         device_id: String::new(),
         logged_in: false,
         session_expired: false,
+        clock_warning: false,
     })
 }
 
@@ -532,54 +540,64 @@ fn downgrade_to_free(conn: &rusqlite::Connection) {
     );
 }
 
-/// Apply offline grace period rules to cached license.
-/// Returns a (possibly downgraded) LicenseInfo.
-///
-/// Note: `session_expired` (a dead auth token) is deliberately NOT a reason to
-/// lock features here. The auth token's lifetime is unrelated to the license's
-/// validity — the token expires routinely (~weekly) while a paid license stays
-/// valid for months. Entitlement is governed purely by the server-signed
-/// `valid_until` and the 30-day `last_verified` staleness budget below; the
-/// signature integrity check (see `verify_cache_integrity`) guards against tampering.
-/// `session_expired` is passed through only as a soft "please re-authenticate"
-/// hint for the UI.
-fn apply_grace_period(info: &LicenseInfo) -> LicenseInfo {
-    if !info.logged_in || info.plan == "free" {
-        return info.clone();
+fn system_now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+fn read_db_last_seen(conn: &rusqlite::Connection) -> i64 {
+    conn.query_row("SELECT last_seen FROM license_cache WHERE id = 1", [], |r| r.get(0))
+        .unwrap_or(0)
+}
+
+/// Applies the offline grace and clock rules to the cached license.
+/// `session_expired` (a dead auth token) is deliberately not a reason to lock
+/// features; it is only a soft re-authentication hint for the UI.
+fn resolve_license(
+    conn: &rusqlite::Connection,
+    vault: &dyn VaultBackend,
+    system_now: i64,
+) -> LicenseInfo {
+    let info = read_cache(conn);
+    let trusted = trusted_now(
+        system_now,
+        read_db_last_seen(conn),
+        vault.load().map(|d| d.last_seen),
+    );
+    record_last_seen(conn, vault, trusted.now, false);
+    let ent = entitlement_v1(
+        &info.plan,
+        &info.features,
+        &info.valid_until,
+        &info.last_verified,
+        trusted.now,
+    );
+    LicenseInfo {
+        plan: ent.plan.to_string(),
+        features: ent.features,
+        clock_warning: trusted.rolled_back,
+        ..info
     }
+}
 
-    if !info.valid_until.is_empty() {
-        if let Ok(valid_until) = chrono::DateTime::parse_from_rfc3339(&info.valid_until) {
-            if valid_until.with_timezone(&chrono::Utc) < chrono::Utc::now() {
-                log::info!("[license] License expired (valid_until passed)");
-                return LicenseInfo {
-                    plan: "free".to_string(),
-                    features: vec![],
-                    ..info.clone()
-                };
-            }
-        }
-    }
+fn feature_allowed(
+    conn: &rusqlite::Connection,
+    vault: &dyn VaultBackend,
+    feature: &str,
+    system_now: i64,
+) -> bool {
+    let licensed = if verify_cache_integrity(conn) {
+        resolve_license(conn, vault, system_now).features
+    } else {
+        Vec::new()
+    };
+    feature_enabled(&licensed, feature)
+}
 
-    if !info.last_verified.is_empty() {
-        if let Ok(last_verified) = chrono::DateTime::parse_from_rfc3339(&info.last_verified) {
-            let days_since = (chrono::Utc::now() - last_verified.with_timezone(&chrono::Utc)).num_days();
-
-            if days_since > 30 {
-                log::warn!(
-                    "[license] Last verified {} days ago — exceeds 30-day grace period",
-                    days_since
-                );
-                return LicenseInfo {
-                    plan: "free".to_string(),
-                    features: vec![],
-                    ..info.clone()
-                };
-            }
-        }
-    }
-
-    info.clone()
+fn note_online_success(conn: &rusqlite::Connection, verified_at: &str) {
+    let sys = system_now();
+    let server_time = parse_rfc3339(verified_at).unwrap_or(sys);
+    let vault = vault_or_null();
+    record_last_seen(conn, vault.as_ref(), last_seen_after_online(server_time, sys), true);
 }
 
 #[tauri::command]
@@ -673,8 +691,9 @@ pub async fn license_login(
         &verify.verified_at,
         &device_id,
     );
+    note_online_success(&conn, &verify.verified_at);
 
-    Ok(read_cache(&conn))
+    Ok(resolve_license(&conn, vault_or_null().as_ref(), system_now()))
 }
 
 #[tauri::command(async)]
@@ -699,8 +718,7 @@ pub fn get_license_info(db: State<'_, Database>) -> Result<LicenseInfo, String> 
             downgrade_to_free(&conn);
         }
 
-        let info = read_cache(&conn);
-        Ok(apply_grace_period(&info))
+        Ok(resolve_license(&conn, vault_or_null().as_ref(), system_now()))
     })
 }
 
@@ -747,7 +765,7 @@ pub async fn verify_license(db: State<'_, Database>) -> Result<LicenseInfo, Stri
             );
             // Clear the dead token so the UI shows a soft re-auth hint, but do NOT
             // downgrade: the signed cache still governs entitlement via the grace
-            // period (valid_until + 30-day staleness). Return an error so the manual
+            // period (valid_until + offline grace). Return an error so the manual
             // "Verify" action gives the user clear feedback that re-login is needed.
             return Err("Session expired. Please log in again.".to_string());
         }
@@ -786,8 +804,9 @@ pub async fn verify_license(db: State<'_, Database>) -> Result<LicenseInfo, Stri
         &verify.verified_at,
         &device_id,
     );
+    note_online_success(&conn, &verify.verified_at);
 
-    Ok(read_cache(&conn))
+    Ok(resolve_license(&conn, vault_or_null().as_ref(), system_now()))
 }
 
 /// Startup license check: applies grace period, re-verifies if stale (>7 days).
@@ -888,6 +907,7 @@ pub async fn check_license_startup(db: State<'_, Database>) -> Result<LicenseInf
                                     &verify.verified_at,
                                     &device_id,
                                 );
+                                note_online_success(&conn, &verify.verified_at);
                             }
                             // Proactively roll the auth-token window forward while it
                             // is still valid, so a regularly-active user never hits
@@ -902,7 +922,7 @@ pub async fn check_license_startup(db: State<'_, Database>) -> Result<LicenseInf
                             }
                             let conn = db.lock_db();
                             log::info!("[license] Online verification succeeded: plan={}", verify.plan);
-                            return Ok(read_cache(&conn));
+                            return Ok(resolve_license(&conn, vault_or_null().as_ref(), system_now()));
                         }
                     }
                 }
@@ -910,7 +930,7 @@ pub async fn check_license_startup(db: State<'_, Database>) -> Result<LicenseInf
                     // Token is dead (expired, or JWT secret rotated after a PB update)
                     // and refresh could not salvage it. This is NOT grounds to lock the
                     // user out: the cached license is signed and still governs
-                    // entitlement via its own valid_until + 30-day staleness budget.
+                    // entitlement via its own valid_until + offline grace.
                     // Clear the dead token (so read_cache reports session_expired = a
                     // soft "re-authenticate" hint) but keep the signed cache and ride
                     // the grace period instead of downgrading to free.
@@ -923,7 +943,7 @@ pub async fn check_license_startup(db: State<'_, Database>) -> Result<LicenseInf
                     }
                     let graced = {
                         let conn = db.lock_db();
-                        apply_grace_period(&read_cache(&conn))
+                        resolve_license(&conn, vault_or_null().as_ref(), system_now())
                     };
                     log::info!("[license] Auth token expired/rejected — riding grace period on signed cache (re-auth prompt shown)");
                     return Ok(graced);
@@ -935,7 +955,8 @@ pub async fn check_license_startup(db: State<'_, Database>) -> Result<LicenseInf
         }
     }
 
-    Ok(apply_grace_period(&info))
+    let conn = db.lock_db();
+    Ok(resolve_license(&conn, vault_or_null().as_ref(), system_now()))
 }
 
 #[tauri::command]
@@ -989,20 +1010,16 @@ pub async fn activate_license_key(
         &activate.verified_at,
         &device_id,
     );
+    note_online_success(&conn, &activate.verified_at);
 
-    Ok(read_cache(&conn))
+    Ok(resolve_license(&conn, vault_or_null().as_ref(), system_now()))
 }
 
 #[tauri::command(async)]
 pub fn check_feature(db: State<'_, Database>, feature: String) -> Result<bool, String> {
     super::catch_panic(|| {
         let conn = db.lock_db();
-        let licensed = if verify_cache_integrity(&conn) {
-            apply_grace_period(&read_cache(&conn)).features
-        } else {
-            Vec::new()
-        };
-        Ok(feature_enabled(&licensed, &feature))
+        Ok(feature_allowed(&conn, vault_or_null().as_ref(), &feature, system_now()))
     })
 }
 
@@ -1057,6 +1074,27 @@ mod tests {
         assert!(feature_enabled(&[], "unlimited_accounts"));
         assert!(!feature_enabled(&[], "shared_inbox"));
         assert!(feature_enabled(&["shared_inbox".to_string()], "shared_inbox"));
+    }
+
+    #[test]
+    fn check_feature_rejects_injected_feature_on_free_cache() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE license_cache (
+                id INTEGER PRIMARY KEY, user_email TEXT NOT NULL DEFAULT '',
+                plan TEXT NOT NULL DEFAULT 'free', license_key TEXT NOT NULL DEFAULT '',
+                valid_until TEXT NOT NULL DEFAULT '', features TEXT NOT NULL DEFAULT '[]',
+                signature TEXT NOT NULL DEFAULT '', last_verified TEXT NOT NULL DEFAULT '',
+                device_id TEXT NOT NULL DEFAULT '', pb_auth_token TEXT NOT NULL DEFAULT '',
+                last_seen INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT INTO license_cache (id, plan, signature, features)
+            VALUES (1, 'free', '', '[\"shared_inbox\"]');",
+        )
+        .unwrap();
+        let vault = crate::license::vault_or_null();
+        assert!(!feature_allowed(&conn, vault.as_ref(), "shared_inbox", 1_800_000_000));
+        assert!(feature_allowed(&conn, vault.as_ref(), "search", 1_800_000_000));
     }
 
     #[test]

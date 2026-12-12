@@ -3493,6 +3493,7 @@ dependencies = [
  "rrule",
  "rusqlite",
  "rustls",
+ "security-framework",
  "semver",
  "serde",
  "serde_json",

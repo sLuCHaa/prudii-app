@@ -185,6 +185,12 @@ export function LicenseSettings() {
               <p className="text-xs text-warning">{t("settings.license.sessionExpired")}</p>
             </div>
           )}
+          {license?.clock_warning && (
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-warning/10">
+              <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
+              <p className="text-xs text-warning">{t("settings.license.clockWarning")}</p>
+            </div>
+          )}
 
           {error && (
             <div className="flex items-center gap-2 p-3 rounded-lg bg-danger/10">

@@ -14,6 +14,7 @@ pub mod gmail;
 pub mod idle;
 pub mod imap;
 pub mod inbox_view;
+mod license;
 pub mod menu_labels;
 pub mod models;
 pub mod notifications;
@@ -834,6 +835,7 @@ pub fn run() {
 
             // Initialize credentials with DB path for fallback password storage
             credentials::init(app_data_dir.join("prudii.db"));
+            license::init(&app_data_dir.join("prudii.db"));
 
             // Read language setting from DB for tray menu labels
             let lang = {

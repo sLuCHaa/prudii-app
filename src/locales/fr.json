@@ -651,7 +651,8 @@
       "expiringSoon": "Votre licence expire dans {{days}} jours.",
       "offlineGrace": "Vérification en attente. Licence en cache utilisée.",
       "tamperDetected": "Vérification de licence échouée. Veuillez vérifier votre licence.",
-      "sessionExpired": "Votre session a expiré. Reconnectez-vous pour synchroniser votre licence — vos fonctionnalités restent disponibles entre-temps."
+      "sessionExpired": "Votre session a expiré. Reconnectez-vous pour synchroniser votre licence — vos fonctionnalités restent disponibles entre-temps.",
+      "clockWarning": "L'horloge du système a été reculée. Vérifiez la date et l'heure, puis connectez-vous brièvement à internet."
     },
     "info": {
       "title": "À propos",
