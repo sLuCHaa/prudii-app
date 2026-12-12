@@ -1593,6 +1593,16 @@
         "title": "Mise à jour de sécurité",
         "text": "Le contenu des mails s’affiche avec un nettoyage mis à jour."
       }
+    },
+    "v1_9_8": {
+      "license": {
+        "title": "Vérification de licence plus robuste",
+        "text": "Ta licence reste désormais valable jusqu’à 14 jours sans internet, contre 30 auparavant. Prudii la vérifie à chaque démarrage et toutes les 12 heures en arrière-plan. Si l’horloge du système est reculée, Prudii le remarque et affiche un avertissement. Les fonctions de messagerie restent toujours gratuites."
+      },
+      "keychain": {
+        "title": "Accès plus sûr sur Mac",
+        "text": "Sur macOS, le jeton de connexion est désormais enregistré dans l’app Trousseau d’accès (Keychain) au lieu de la base de données."
+      }
     }
   },
   "calendar": {

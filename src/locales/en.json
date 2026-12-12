@@ -1593,6 +1593,16 @@
         "title": "Security update",
         "text": "Mail content is shown with an updated cleanup."
       }
+    },
+    "v1_9_8": {
+      "license": {
+        "title": "More robust license check",
+        "text": "Your license now stays valid for up to 14 days without internet, down from 30. Prudii checks it on every start and every 12 hours in the background. If the system clock is set back, Prudii notices and shows a notice. The mail features always stay free."
+      },
+      "keychain": {
+        "title": "Safer sign-in on the Mac",
+        "text": "On macOS, the sign-in token is now stored in the Keychain app instead of in the database."
+      }
     }
   },
   "calendar": {
