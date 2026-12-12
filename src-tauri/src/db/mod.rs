@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
-pub(crate) const SCHEMA_VERSION: u32 = 51;
+pub(crate) const SCHEMA_VERSION: u32 = 52;
 
 pub struct Database {
     pub conn: Mutex<Connection>,
@@ -173,6 +173,8 @@ impl Database {
         let _ = conn.execute_batch(
             "INSERT OR IGNORE INTO license_cache (id) VALUES (1);"
         );
+        let _ = conn.execute_batch("ALTER TABLE license_cache ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0;");
+        let _ = conn.execute_batch("ALTER TABLE license_cache ADD COLUMN token_v2 TEXT NOT NULL DEFAULT '';");
 
         // Reply-To header support (RFC 2822)
         let _ = conn.execute_batch("ALTER TABLE mails ADD COLUMN reply_to_json TEXT DEFAULT '[]';");

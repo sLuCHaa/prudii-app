@@ -651,7 +651,8 @@
       "expiringSoon": "Tu licencia expira en {{days}} días.",
       "offlineGrace": "Verificación pendiente. Usando licencia almacenada.",
       "tamperDetected": "Verificación de licencia fallida. Por favor verifique su licencia.",
-      "sessionExpired": "Tu sesión ha caducado. Inicia sesión de nuevo para sincronizar tu licencia; tus funciones seguirán disponibles mientras tanto."
+      "sessionExpired": "Tu sesión ha caducado. Inicia sesión de nuevo para sincronizar tu licencia; tus funciones seguirán disponibles mientras tanto.",
+      "clockWarning": "El reloj del sistema se ha atrasado. Comprueba la fecha y la hora y conéctate brevemente a internet."
     },
     "info": {
       "title": "Acerca de",

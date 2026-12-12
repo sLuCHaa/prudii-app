@@ -660,7 +660,8 @@
       "expiringSoon": "Your license expires in {{days}} days.",
       "offlineGrace": "License verification pending. Using cached license.",
       "tamperDetected": "License integrity check failed. Please verify your license.",
-      "sessionExpired": "Your session has expired. Sign in again to keep your license in sync — your features stay available in the meantime."
+      "sessionExpired": "Your session has expired. Sign in again to keep your license in sync — your features stay available in the meantime.",
+      "clockWarning": "The system clock was set back. Check the date and time and connect to the internet briefly."
     },
     "deleteAccountConfirm": {
       "title": "Delete account?",

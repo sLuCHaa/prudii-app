@@ -71,6 +71,7 @@ semver = "1"
 sha2 = "0.10"
 ed25519-dalek = "2"
 rand = "0.10"
+zeroize = "1"
 open = "5"
 
 log = "0.4"
@@ -107,3 +108,4 @@ tauri-winrt-notification = "0.7"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", features = ["NSColor", "NSColorSpace", "objc2-core-foundation"] }
+security-framework = "3"

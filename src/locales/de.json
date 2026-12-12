@@ -651,7 +651,8 @@
       "expiringSoon": "Deine Lizenz läuft in {{days}} Tagen ab.",
       "offlineGrace": "Lizenzprüfung ausstehend. Gespeicherte Lizenz wird verwendet.",
       "tamperDetected": "Lizenzprüfung fehlgeschlagen. Bitte Lizenz verifizieren.",
-      "sessionExpired": "Deine Sitzung ist abgelaufen. Melde dich erneut an, um deine Lizenz zu synchronisieren — deine Funktionen bleiben vorerst erhalten."
+      "sessionExpired": "Deine Sitzung ist abgelaufen. Melde dich erneut an, um deine Lizenz zu synchronisieren — deine Funktionen bleiben vorerst erhalten.",
+      "clockWarning": "Die Systemuhr wurde zurückgestellt. Prüfe Datum und Uhrzeit und verbinde dich kurz mit dem Internet."
     },
     "info": {
       "title": "Über",

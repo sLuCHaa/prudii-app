@@ -660,7 +660,8 @@
       "expiringSoon": "Sua licença expira em {{days}} dias.",
       "offlineGrace": "Verificação pendente. Usando licença em cache.",
       "tamperDetected": "Verificação de licença falhou. Verifique sua licença.",
-      "sessionExpired": "Sua sessão expirou. Entre novamente para sincronizar sua licença — seus recursos continuam disponíveis nesse meio-tempo."
+      "sessionExpired": "Sua sessão expirou. Entre novamente para sincronizar sua licença — seus recursos continuam disponíveis nesse meio-tempo.",
+      "clockWarning": "O relógio do sistema foi atrasado. Verifique a data e a hora e conecte-se brevemente à internet."
     },
     "info": {
       "title": "Sobre",
