@@ -1593,6 +1593,16 @@
         "title": "Atualização de segurança",
         "text": "O conteúdo dos e-mails é exibido com uma limpeza atualizada."
       }
+    },
+    "v1_9_8": {
+      "license": {
+        "title": "Verificação de licença mais robusta",
+        "text": "Sua licença agora continua válida por até 14 dias sem internet, antes eram 30. O Prudii a verifica a cada início e a cada 12 horas em segundo plano. Se o relógio do sistema for atrasado, o Prudii percebe e mostra um aviso. As funções de e-mail continuam sempre gratuitas."
+      },
+      "keychain": {
+        "title": "Acesso mais seguro no Mac",
+        "text": "No macOS, o token de login agora é guardado no app Chaves (Keychain) em vez de no banco de dados."
+      }
     }
   },
   "calendar": {

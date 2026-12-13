@@ -1593,6 +1593,16 @@
         "title": "Sicherheitsupdate",
         "text": "Mail-Inhalte werden mit einer aktualisierten Bereinigung angezeigt."
       }
+    },
+    "v1_9_8": {
+      "license": {
+        "title": "Sicherere Lizenzprüfung",
+        "text": "Deine Lizenz bleibt jetzt bis zu 14 Tage ohne Internet gültig, vorher waren es 30. Prudii prüft sie bei jedem Start und alle 12 Stunden im Hintergrund. Wird die Systemuhr zurückgestellt, merkt Prudii das und zeigt einen Hinweis. Die Mail-Funktionen bleiben immer frei."
+      },
+      "keychain": {
+        "title": "Sicherer Zugang auf dem Mac",
+        "text": "Auf macOS wird das Anmelde-Token jetzt in der Schlüsselbund-App (Keychain) gespeichert statt in der Datenbank."
+      }
     }
   },
   "calendar": {

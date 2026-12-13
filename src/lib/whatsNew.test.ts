@@ -73,14 +73,10 @@ describe("pendingRelease", () => {
 });
 
 describe("RELEASES", () => {
-  it("shows 1.9.7 with only its own highlights", () => {
-    expect(RELEASES.map((r) => r.version)).toEqual(["1.9.7"]);
-    expect(RELEASES[0].items.map((i) => i.key)).toEqual([
-      "whatsNew.v1_9_6.warning",
-      "whatsNew.v1_9_6.control",
-      "whatsNew.v1_9_7.security",
-    ]);
-    expect(RELEASES[0].items.map((i) => i.icon)).toEqual(["shield", "star", "shield"]);
+  it("shows 1.9.8 with only its own highlights", () => {
+    expect(RELEASES.map((r) => r.version)).toEqual(["1.9.8"]);
+    expect(RELEASES[0].items.map((i) => i.key)).toEqual(["whatsNew.v1_9_8.license", "whatsNew.v1_9_8.keychain"]);
+    expect(RELEASES[0].items.map((i) => i.icon)).toEqual(["shield", "shield"]);
   });
 });
 

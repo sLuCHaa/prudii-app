@@ -1593,6 +1593,16 @@
         "title": "Actualización de seguridad",
         "text": "El contenido de los correos se muestra con una limpieza actualizada."
       }
+    },
+    "v1_9_8": {
+      "license": {
+        "title": "Comprobación de licencia más robusta",
+        "text": "Tu licencia ahora sigue siendo válida hasta 14 días sin internet, antes eran 30. Prudii la comprueba en cada inicio y cada 12 horas en segundo plano. Si se atrasa el reloj del sistema, Prudii lo detecta y muestra un aviso. Las funciones de correo siempre siguen siendo gratuitas."
+      },
+      "keychain": {
+        "title": "Acceso más seguro en Mac",
+        "text": "En macOS, el token de inicio de sesión ahora se guarda en la app Llavero (Keychain) en lugar de en la base de datos."
+      }
     }
   },
   "calendar": {
