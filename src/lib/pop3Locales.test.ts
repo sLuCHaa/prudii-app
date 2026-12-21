@@ -8,7 +8,7 @@ import ru from "../locales/ru.json";
 import zh from "../locales/zh.json";
 
 const KEYS = [
-  "protocol", "host", "security", "ruleTitle", "mode.keep", "mode.afterFetch", "mode.afterDays", "days", "withLocal",
+  "protocol", "host", "security", "ruleTitle", "mode.keep", "mode.afterFetch", "days", "withLocal",
   "rule.keep", "rule.afterFetch", "rule.withLocal", "rule.withoutLocal", "rule.localOnly",
   "appPasswordGmail", "appPasswordFastmail", "enableHint", "enableLink", "testing",
   "serverSettingsDesc", "serverChangeHint", "deleteAccountBody", "ruleChange.sooner", "ruleChange.withLocal",
@@ -43,7 +43,7 @@ const read = (block: unknown, path: string) =>
 describe("POP3 translations", () => {
   for (const [lang, data] of Object.entries({ en, de, es, fr, pt, ru, zh })) {
     const block = (data as Record<string, unknown>).pop3;
-    const plurals = ["rule.afterDays", "deleteWarning.mails"].flatMap((k) => PLURALS[lang].map((s) => `${k}_${s}`));
+    const plurals = ["mode.afterDays", "rule.afterDays", "rule.localOnlyDays", "deleteWarning.mails"].flatMap((k) => PLURALS[lang].map((s) => `${k}_${s}`));
 
     it(`${lang} has every POP3 text`, () => {
       const missing = [...KEYS, ...plurals].filter((k) => {
