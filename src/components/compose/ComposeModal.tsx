@@ -1,3 +1,4 @@
+import { sendErrorMessage } from "./sendError";
 import { useState, useEffect, useMemo, useRef, useCallback, useImperativeHandle, forwardRef } from "react";
 import type { ReactNode } from "react";
 import { format, formatDistanceToNowStrict } from "date-fns";
@@ -1897,8 +1898,9 @@ export const ComposeForm = forwardRef<ComposeFormHandle, ComposeFormProps>(funct
 
         <div className="border-t border-border bg-bg-secondary">
           {sendError && (
-            <div className="px-4 py-2 bg-danger/10 text-danger text-sm">
-              {sendError}
+            <div role="alert" className="px-4 py-2 bg-danger/10 text-danger text-sm">
+              {sendErrorMessage(t, sendError).text}
+              {sendError && <div className="mt-0.5 text-xs opacity-70 break-words">{sendError}</div>}
             </div>
           )}
           <div className="flex items-center justify-between px-4 py-3">

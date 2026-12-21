@@ -1050,7 +1050,7 @@ function VirtualMailList({
                       dann für die Dauer der Transition unscharf. */}
                   {!multiSelectMode && (
                     <div
-                      className="absolute right-2 top-1/2 -translate-y-1/2 flex gap-1 opacity-0 group-hover/mail:opacity-100 pointer-events-none group-hover/mail:pointer-events-auto"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 flex gap-1 opacity-0 group-hover/mail:opacity-100 pointer-events-none group-hover/mail:pointer-events-auto group-focus-within/mail:opacity-100 group-focus-within/mail:pointer-events-auto"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <Tooltip label={t("mailDetail.archive")}>

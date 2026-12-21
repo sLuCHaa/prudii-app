@@ -135,6 +135,7 @@
     "aiError": "Pesquisa IA falhou"
   },
   "compose": {
+    "sendError": { "connect": "Não foi possível conectar ao servidor de e-mail. Verifique sua conexão e tente novamente.", "tooLarge": "A mensagem ou um anexo é grande demais para este servidor.", "rejected": "O servidor recusou o remetente ou a mensagem. Verifique o endereço do remetente e as configurações da conta.", "generic": "Não foi possível enviar a mensagem." },
     "highPriority": "Prioridade alta",
     "highPriorityOn": "Será enviado com prioridade alta",
     "compose": "Escrever",

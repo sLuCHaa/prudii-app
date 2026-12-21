@@ -135,6 +135,7 @@
     "aiError": "AI 搜索失败"
   },
   "compose": {
+    "sendError": { "connect": "无法连接到邮件服务器。请检查网络连接后重试。", "tooLarge": "邮件或附件对此服务器来说太大。", "rejected": "服务器拒绝了发件人或邮件。请检查发件人地址和账户设置。", "generic": "邮件无法发送。" },
     "highPriority": "高优先级",
     "highPriorityOn": "将以高优先级发送",
     "compose": "撰写",

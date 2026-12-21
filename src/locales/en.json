@@ -135,6 +135,7 @@
     "aiError": "AI search failed"
   },
   "compose": {
+    "sendError": { "connect": "Could not reach the mail server. Check your connection and try again.", "tooLarge": "The message or an attachment is too large for this server.", "rejected": "The server rejected the sender or the message. Check the sender address and account settings.", "generic": "The message could not be sent." },
     "highPriority": "High priority",
     "highPriorityOn": "Sending with high priority",
     "compose": "Compose",
