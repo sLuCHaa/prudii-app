@@ -1878,7 +1878,8 @@
     "mode": {
       "keep": "Leave on the server",
       "afterFetch": "Delete from the server after download",
-      "afterDays": "Delete from the server after some days"
+      "afterDays_one": "Delete from the server after {{count}} day",
+      "afterDays_other": "Delete from the server after {{count}} days"
     },
     "days": "Days after download",
     "withLocal": "Also delete permanently deleted mails on the server",
@@ -1889,7 +1890,9 @@
       "afterDays_other": "Mails are deleted from the server {{count}} days after download.",
       "withLocal": "Permanently deleted mails are also deleted on the server immediately.",
       "withoutLocal": "Deleting a mail permanently here does not trigger a deletion on the server.",
-      "localOnly": "Mails deleted from the server exist only on this device. Back them up regularly."
+      "localOnly": "Mails deleted from the server exist only on this device. Back them up regularly.",
+      "localOnlyDays_one": "Mails deleted from the server after <b>{{count}} day</b> exist only on this device. Back them up regularly.",
+      "localOnlyDays_other": "Mails deleted from the server after <b>{{count}} days</b> exist only on this device. Back them up regularly."
     },
     "ruleChange": {
       "sooner": "This also applies to mails already downloaded: whatever is due under the new rule is deleted from the server at the next sync.",

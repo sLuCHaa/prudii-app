@@ -1878,7 +1878,8 @@
     "mode": {
       "keep": "Laisser sur le serveur",
       "afterFetch": "Supprimer du serveur après le téléchargement",
-      "afterDays": "Supprimer du serveur après quelques jours"
+      "afterDays_one": "Supprimer du serveur après {{count}} jour",
+      "afterDays_other": "Supprimer du serveur après {{count}} jours"
     },
     "days": "Jours après le téléchargement",
     "withLocal": "Supprimer aussi sur le serveur les e-mails effacés définitivement",
@@ -1889,7 +1890,9 @@
       "afterDays_other": "Les e-mails sont supprimés du serveur {{count}} jours après le téléchargement.",
       "withLocal": "Les e-mails effacés définitivement sont aussi supprimés immédiatement du serveur.",
       "withoutLocal": "Effacer définitivement un e-mail ici ne déclenche aucune suppression sur le serveur.",
-      "localOnly": "Les e-mails supprimés du serveur n'existent plus que sur cet appareil. Sauvegarde-les régulièrement."
+      "localOnly": "Les e-mails supprimés du serveur n'existent plus que sur cet appareil. Sauvegarde-les régulièrement.",
+      "localOnlyDays_one": "Les e-mails supprimés du serveur après <b>{{count}} jour</b> n'existent plus que sur cet appareil. Sauvegarde-les régulièrement.",
+      "localOnlyDays_other": "Les e-mails supprimés du serveur après <b>{{count}} jours</b> n'existent plus que sur cet appareil. Sauvegarde-les régulièrement."
     },
     "ruleChange": {
       "sooner": "S’applique aussi aux e-mails déjà relevés : tout ce qui arrive à échéance selon la nouvelle règle sera supprimé du serveur à la prochaine synchronisation.",
