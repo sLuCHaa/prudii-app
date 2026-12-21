@@ -135,6 +135,7 @@
     "aiError": "KI-Suche fehlgeschlagen"
   },
   "compose": {
+    "sendError": { "connect": "Der Mailserver ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.", "tooLarge": "Die Nachricht oder ein Anhang ist für diesen Server zu groß.", "rejected": "Der Server hat den Absender oder die Nachricht abgelehnt. Prüfe Absenderadresse und Kontoeinstellungen.", "generic": "Die Nachricht konnte nicht gesendet werden." },
     "highPriority": "Hohe Priorität",
     "highPriorityOn": "Wird mit hoher Priorität gesendet",
     "compose": "Verfassen",

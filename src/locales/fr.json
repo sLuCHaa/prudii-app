@@ -135,6 +135,7 @@
     "aiError": "Échec de la recherche IA"
   },
   "compose": {
+    "sendError": { "connect": "Impossible de joindre le serveur de messagerie. Vérifiez votre connexion et réessayez.", "tooLarge": "Le message ou une pièce jointe est trop volumineux pour ce serveur.", "rejected": "Le serveur a refusé l'expéditeur ou le message. Vérifiez l'adresse de l'expéditeur et les paramètres du compte.", "generic": "Le message n'a pas pu être envoyé." },
     "highPriority": "Priorité haute",
     "highPriorityOn": "Envoi avec priorité haute",
     "compose": "Rédiger",

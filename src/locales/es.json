@@ -135,6 +135,7 @@
     "aiError": "Búsqueda IA fallida"
   },
   "compose": {
+    "sendError": { "connect": "No se pudo conectar con el servidor de correo. Comprueba tu conexión e inténtalo de nuevo.", "tooLarge": "El mensaje o un adjunto es demasiado grande para este servidor.", "rejected": "El servidor rechazó el remitente o el mensaje. Revisa la dirección del remitente y los ajustes de la cuenta.", "generic": "No se pudo enviar el mensaje." },
     "highPriority": "Prioridad alta",
     "highPriorityOn": "Se enviará con prioridad alta",
     "compose": "Redactar",

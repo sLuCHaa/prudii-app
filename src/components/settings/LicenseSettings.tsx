@@ -193,26 +193,30 @@ export function LicenseSettings() {
           )}
 
           {error && (
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-danger/10">
+            <div role="alert" className="flex items-center gap-2 p-3 rounded-lg bg-danger/10">
               <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
               <p className="text-xs text-danger">{error}</p>
             </div>
           )}
 
           <div>
-            <label className="text-xs text-text-tertiary mb-1 block">{t("settings.license.email")}</label>
+            <label htmlFor="license-login-email" className="text-xs text-text-tertiary mb-1 block">{t("settings.license.email")}</label>
             <input
+              id="license-login-email"
+              autoComplete="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder="name@example.com"
               className="w-full px-3 py-2 rounded-control inset-shadow-field border border-border bg-bg-secondary text-text text-sm focus:border-accent"
               onKeyDown={(e) => e.key === "Enter" && handleLogin()}
             />
           </div>
           <div>
-            <label className="text-xs text-text-tertiary mb-1 block">{t("settings.license.password")}</label>
+            <label htmlFor="license-login-password" className="text-xs text-text-tertiary mb-1 block">{t("settings.license.password")}</label>
             <input
+              id="license-login-password"
+              autoComplete="current-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -258,15 +262,17 @@ export function LicenseSettings() {
 
         <SettingsBlock className="space-y-3">
           {error && (
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-danger/10">
+            <div role="alert" className="flex items-center gap-2 p-3 rounded-lg bg-danger/10">
               <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
               <p className="text-xs text-danger">{error}</p>
             </div>
           )}
 
           <div>
-            <label className="text-xs text-text-tertiary mb-1 block">{t("settings.license.licenseKey")}</label>
+            <label htmlFor="license-activate-key" className="text-xs text-text-tertiary mb-1 block">{t("settings.license.licenseKey")}</label>
             <input
+              id="license-activate-key"
+              autoComplete="off"
               type="text"
               value={licenseKey}
               onChange={(e) => setLicenseKey(e.target.value.toUpperCase())}
@@ -275,12 +281,14 @@ export function LicenseSettings() {
             />
           </div>
           <div>
-            <label className="text-xs text-text-tertiary mb-1 block">{t("settings.license.email")}</label>
+            <label htmlFor="license-activate-email" className="text-xs text-text-tertiary mb-1 block">{t("settings.license.email")}</label>
             <input
+              id="license-activate-email"
+              autoComplete="email"
               type="email"
               value={activateEmail}
               onChange={(e) => setActivateEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder="name@example.com"
               className="w-full px-3 py-2 rounded-control inset-shadow-field border border-border bg-bg-secondary text-text text-sm focus:border-accent"
             />
           </div>
@@ -451,7 +459,7 @@ export function LicenseSettings() {
                 </span>
               </div>
               {error && (
-                <div className="flex items-center gap-2 p-2 rounded bg-danger/10">
+                <div role="alert" className="flex items-center gap-2 p-2 rounded bg-danger/10">
                   <AlertTriangle className="w-3 h-3 text-danger shrink-0" />
                   <p className="text-xs text-danger">{error}</p>
                 </div>
