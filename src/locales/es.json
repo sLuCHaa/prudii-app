@@ -1879,7 +1879,8 @@
     "mode": {
       "keep": "Dejar en el servidor",
       "afterFetch": "Eliminar del servidor tras la descarga",
-      "afterDays": "Eliminar del servidor tras unos días"
+      "afterDays_one": "Eliminar del servidor tras {{count}} día",
+      "afterDays_other": "Eliminar del servidor tras {{count}} días"
     },
     "days": "Días tras la descarga",
     "withLocal": "Eliminar también en el servidor los correos borrados definitivamente",
@@ -1890,7 +1891,9 @@
       "afterDays_other": "Los correos se eliminan del servidor {{count}} días después de la descarga.",
       "withLocal": "Los correos borrados definitivamente se eliminan también del servidor de inmediato.",
       "withoutLocal": "Borrar un correo definitivamente aquí no provoca ningún borrado en el servidor.",
-      "localOnly": "Los correos eliminados del servidor solo existen en este dispositivo. Haz copias de seguridad con regularidad."
+      "localOnly": "Los correos eliminados del servidor solo existen en este dispositivo. Haz copias de seguridad con regularidad.",
+      "localOnlyDays_one": "Los correos eliminados del servidor tras <b>{{count}} día</b> solo existen en este dispositivo. Haz copias de seguridad con regularidad.",
+      "localOnlyDays_other": "Los correos eliminados del servidor tras <b>{{count}} días</b> solo existen en este dispositivo. Haz copias de seguridad con regularidad."
     },
     "ruleChange": {
       "sooner": "También se aplica a los correos ya descargados: lo que venza según la nueva regla se eliminará del servidor en la próxima sincronización.",

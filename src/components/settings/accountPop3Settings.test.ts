@@ -267,7 +267,7 @@ describe("account settings for POP3", () => {
   ] as const)("warns that leaving %s for %s reaches fetched mail", async (mode, label) => {
     await render(pop3Account({ pop3_delete_mode: mode }));
     expect(host.textContent).not.toContain(sooner());
-    click(button(i18n.t(label)));
+    click(button(i18n.t(label, { count: 30 })));
     expect(host.textContent).toContain(sooner());
   });
 

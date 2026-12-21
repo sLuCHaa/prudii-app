@@ -1879,7 +1879,8 @@
     "mode": {
       "keep": "Auf dem Server lassen",
       "afterFetch": "Nach dem Abruf vom Server löschen",
-      "afterDays": "Nach einigen Tagen vom Server löschen"
+      "afterDays_one": "Nach {{count}} Tag vom Server löschen",
+      "afterDays_other": "Nach {{count}} Tage vom Server löschen"
     },
     "days": "Tage nach dem Abruf",
     "withLocal": "Endgültig gelöschte Mails auch auf dem Server löschen",
@@ -1890,7 +1891,9 @@
       "afterDays_other": "Mails werden {{count}} Tage nach dem Abruf vom Server gelöscht.",
       "withLocal": "Endgültig gelöschte Mails werden sofort auch auf dem Server gelöscht.",
       "withoutLocal": "Endgültiges Löschen hier löst keine Löschung auf dem Server aus.",
-      "localOnly": "Vom Server gelöschte Mails liegen nur noch auf diesem Gerät. Eine regelmäßige Sicherung ist sinnvoll."
+      "localOnly": "Vom Server gelöschte Mails liegen nur noch auf diesem Gerät. Eine regelmäßige Sicherung ist sinnvoll.",
+      "localOnlyDays_one": "Mails, die nach <b>{{count}} Tag</b> vom Server gelöscht werden, liegen danach nur noch auf diesem Gerät. Eine regelmäßige Sicherung ist sinnvoll.",
+      "localOnlyDays_other": "Mails, die nach <b>{{count}} Tage</b> vom Server gelöscht werden, liegen danach nur noch auf diesem Gerät. Eine regelmäßige Sicherung ist sinnvoll."
     },
     "ruleChange": {
       "sooner": "Gilt auch für bereits abgerufene Mails: Was nach der neuen Regel fällig ist, wird beim nächsten Abruf vom Server gelöscht.",

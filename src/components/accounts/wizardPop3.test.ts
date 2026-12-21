@@ -38,6 +38,7 @@ import { PROVIDER_PRESETS } from "../../lib/providers";
 import type { Pop3Rule } from "../../lib/pop3";
 import { AccountWizard } from "./AccountWizard";
 import { Pop3DeleteRule } from "./Pop3DeleteRule";
+import { DEFAULT_POP3_RULE } from "../../lib/pop3";
 import { WizardStepDone } from "./WizardStepDone";
 
 const testImap = vi.mocked(testImapConnection);
@@ -46,6 +47,8 @@ const testPop3 = vi.mocked(testPop3Connection);
 const EMAIL = "anna@studio-halde.example";
 const DEFAULT_SENTENCE =
   "Mails werden 14 Tage nach dem Abruf vom Server gelöscht. Endgültiges Löschen hier löst keine Löschung auf dem Server aus.";
+
+const plain = (text: string) => text.replace(/<\/?b>/g, "");
 
 let root: Root;
 let host: HTMLDivElement;
@@ -192,7 +195,7 @@ describe("account wizard delete rule", () => {
     choosePop3();
     expect(host.textContent).toContain(DEFAULT_SENTENCE);
     expect(host.querySelector("details")).toBeNull();
-    expect(host.textContent).toContain(i18n.t("pop3.rule.localOnly"));
+    expect(host.textContent).toContain(plain(i18n.t("pop3.rule.localOnlyDays", { count: DEFAULT_POP3_RULE.days })));
 
     type(field(i18n.t("pop3.days")), "30");
     expect(host.textContent).toContain("Mails werden 30 Tage nach dem Abruf vom Server gelöscht.");
@@ -220,6 +223,17 @@ describe("account wizard delete rule", () => {
     expect(button("IMAP").getAttribute("aria-pressed")).toBe("true");
     choosePop3();
     expect(host.textContent).toContain(DEFAULT_SENTENCE);
+  });
+
+  it("shows the server deletion notice as a warning box with the default days in bold", () => {
+    open("webde");
+    choosePop3();
+    const notice = host.querySelector("strong")!;
+    expect(notice.textContent).toBe(`${DEFAULT_POP3_RULE.days} Tage`);
+    expect(notice.closest("div")!.className).toContain("text-warning-fg");
+    expect(button(i18n.t("pop3.mode.afterDays", { count: DEFAULT_POP3_RULE.days })).textContent).toContain(
+      String(DEFAULT_POP3_RULE.days),
+    );
   });
 
   it.each([
@@ -551,7 +565,7 @@ describe("account wizard layout", () => {
     expect(rule).not.toBeNull();
     const email = input("input[type=email]");
     expect(rule.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(button(i18n.t("pop3.mode.afterDays")).className).toContain("border-accent bg-accent/10");
+    expect(button(i18n.t("pop3.mode.afterDays", { count: DEFAULT_POP3_RULE.days })).className).toContain("border-accent bg-accent/10");
     expect(button(i18n.t("pop3.mode.keep")).className).not.toContain("border-accent");
   });
 

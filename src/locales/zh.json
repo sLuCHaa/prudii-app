@@ -1875,7 +1875,7 @@
     "mode": {
       "keep": "保留在服务器上",
       "afterFetch": "下载后从服务器删除",
-      "afterDays": "几天后从服务器删除"
+      "afterDays_other": "{{count}} 天后从服务器删除"
     },
     "days": "下载后的天数",
     "withLocal": "永久删除的邮件同时从服务器删除",
@@ -1885,7 +1885,8 @@
       "afterDays_other": "邮件会在下载 {{count}} 天后从服务器删除。",
       "withLocal": "永久删除的邮件会立即同时从服务器删除。",
       "withoutLocal": "在此永久删除邮件不会触发服务器上的删除。",
-      "localOnly": "从服务器删除的邮件只保存在本设备上。请定期备份。"
+      "localOnly": "从服务器删除的邮件只保存在本设备上。请定期备份。",
+      "localOnlyDays_other": "邮件在 <b>{{count}} 天</b>后从服务器删除，之后只保存在本设备上。请定期备份。"
     },
     "ruleChange": {
       "sooner": "也适用于已收取的邮件：按照新规则到期的邮件将在下次同步时从服务器删除。",
