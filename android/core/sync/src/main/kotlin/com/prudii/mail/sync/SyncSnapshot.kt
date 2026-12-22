@@ -1,0 +1,59 @@
+package com.prudii.mail.sync
+
+import android.content.Context
+import android.os.PowerManager
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.AccountSchedule
+import com.prudii.mail.data.AccountStore
+
+internal data class DueAccount(val id: String, val kind: AccountKind, val plannedAt: Long?)
+
+/** Accounts without the login-paused ones, plus the device state, read at one moment. */
+internal class SyncSnapshot(
+    private val accounts: List<AccountSchedule>,
+    private val onHold: Set<String>,
+    private val device: DeviceState,
+) {
+    fun due(toleranceMillis: Long): List<DueAccount> {
+        val ids = dueAccounts(accounts.filter { it.id !in onHold }, device, toleranceMillis)
+        return accounts.filter { it.id in ids }
+            .map { DueAccount(it.id, it.kind, plannedRunAt(it, device)) }
+    }
+
+    /**
+     * Accounts in [ranAt] are planned as if they had run at that time. Accounts on hold count
+     * as run now, otherwise they would be overdue and set off an alarm every second.
+     */
+    fun plan(ranAt: Map<String, Long> = emptyMap()): SyncPlan = planSync(
+        accounts.map { account ->
+            val lastRunAt = if (account.id in onHold) device.now else ranAt[account.id]
+            if (lastRunAt == null) account else account.copy(lastRunAt = lastRunAt)
+        },
+        device,
+    )
+
+    /** The plan for when all of [due] start now. */
+    fun planWhileRunning(due: List<DueAccount>): SyncPlan = plan(due.associate { it.id to device.now })
+}
+
+internal class SyncSnapshotReader(
+    context: Context,
+    private val accounts: AccountStore,
+    private val pauses: SyncPauseStore,
+    private val settings: SyncSettings,
+    private val clock: () -> Long,
+) {
+    private val packageName = context.packageName
+    private val powerManager = context.getSystemService(PowerManager::class.java)
+
+    suspend fun read(): SyncSnapshot {
+        val active = accounts.schedules().filterNot { pauses.needsLogin(it.id) }
+        val device = DeviceState(
+            now = clock(),
+            unrestricted = powerManager.isIgnoringBatteryOptimizations(packageName),
+            keepAlive = settings.keepAlive,
+        )
+        val onHold = active.map { it.id }.filter { pauses.isOnHold(it, device.now) }.toSet()
+        return SyncSnapshot(active, onHold, device)
+    }
+}

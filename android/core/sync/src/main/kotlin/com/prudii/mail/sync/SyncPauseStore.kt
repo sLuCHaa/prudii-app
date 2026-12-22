@@ -1,0 +1,58 @@
+package com.prudii.mail.sync
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
+import java.util.concurrent.ConcurrentHashMap
+
+/** Accounts that must not be fetched at the moment. Survives the end of the process. */
+class SyncPauseStore(context: Context) {
+    private val prefs = context.getSharedPreferences("sync-pauses", Context.MODE_PRIVATE)
+    private val loginVersions = ConcurrentHashMap<String, Int>()
+
+    fun needsLogin(accountId: String): Boolean = prefs.getBoolean(loginKey(accountId), false)
+
+    /** Call this after new credentials were saved, or when the account was deleted. */
+    @Synchronized
+    fun loginChanged(accountId: String) {
+        loginVersions.merge(accountId, 1, Int::plus)
+        save {
+            remove(loginKey(accountId))
+            remove(holdKey(accountId))
+            remove(heldAtKey(accountId))
+        }
+    }
+
+    internal fun loginVersion(accountId: String): Int = loginVersions[accountId] ?: 0
+
+    /** Ignored if the login changed since [version] was read: the result is about the old one. */
+    @Synchronized
+    internal fun pauseForLogin(accountId: String, version: Int) {
+        if (version != loginVersion(accountId)) return
+        save { putBoolean(loginKey(accountId), true) }
+    }
+
+    @Synchronized
+    internal fun hold(accountId: String, notBefore: Long, now: Long, version: Int) {
+        if (version != loginVersion(accountId)) return
+        save {
+            putLong(holdKey(accountId), notBefore)
+            putLong(heldAtKey(accountId), now)
+        }
+    }
+
+    internal fun isOnHold(accountId: String, now: Long): Boolean {
+        val clockMovedBack = now < prefs.getLong(heldAtKey(accountId), 0)
+        return !clockMovedBack && prefs.getLong(holdKey(accountId), 0) > now
+    }
+
+    // commit, not apply: a pause must be on disk before the process may end.
+    @SuppressLint("ApplySharedPref")
+    private fun save(change: SharedPreferences.Editor.() -> Unit) {
+        prefs.edit().apply(change).commit()
+    }
+
+    private fun loginKey(id: String) = "login:$id"
+    private fun holdKey(id: String) = "hold:$id"
+    private fun heldAtKey(id: String) = "heldAt:$id"
+}

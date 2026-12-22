@@ -28,7 +28,7 @@ private const val WORKER_MIN_MINUTES = 15
 private const val FALLBACK_POLL_MINUTES = 5
 private const val OUTLOOK_POLL_MINUTES = 2
 private const val OVERDUE_DELAY_MILLIS = 1_000L
-private const val DUE_TOLERANCE_MILLIS = 30_000L
+internal const val DUE_TOLERANCE_MILLIS = 30_000L
 
 /**
  * The speed an account really runs at. An [idle] account is additionally fetched
@@ -97,11 +97,25 @@ fun planSync(accounts: List<AccountSchedule>, device: DeviceState): SyncPlan {
     return SyncPlan(idleAccounts, runService, nextAlarmAt, workerMinutes, slower)
 }
 
-/** Accounts to fetch now. */
-fun dueAccounts(accounts: List<AccountSchedule>, device: DeviceState): Set<String> =
+/**
+ * Accounts to fetch now. [toleranceMillis] is how much too early a run may be, capped at a
+ * third of the account's interval.
+ */
+fun dueAccounts(
+    accounts: List<AccountSchedule>,
+    device: DeviceState,
+    toleranceMillis: Long = DUE_TOLERANCE_MILLIS,
+): Set<String> =
     accounts.filter { account ->
         val pace = effectivePace(account, device.unrestricted) ?: return@filter false
+        val tolerance = minOf(toleranceMillis, pace.intervalMillis / 3)
         val last = account.lastRunAt
-        last == null || last > device.now ||
-            device.now - last >= pace.intervalMillis - DUE_TOLERANCE_MILLIS
+        last == null || last > device.now || device.now - last >= pace.intervalMillis - tolerance
     }.map { it.id }.toSet()
+
+/** When the account's next run was meant to be; null if it never ran or the clock was moved back. */
+internal fun plannedRunAt(account: AccountSchedule, device: DeviceState): Long? {
+    val pace = effectivePace(account, device.unrestricted) ?: return null
+    val last = account.lastRunAt?.takeIf { it <= device.now } ?: return null
+    return last + pace.intervalMillis
+}

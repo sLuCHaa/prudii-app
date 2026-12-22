@@ -1,0 +1,35 @@
+package com.prudii.mail.sync
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SyncPauseStoreTest : SyncTestBase() {
+    private val pauses get() = SyncPauseStore(app)
+
+    @Test
+    fun pausesSurviveANewInstance() {
+        pauses.pauseForLogin("a", version = 0)
+        pauses.hold("b", START + 10 * MIN, START, version = 0)
+
+        assertTrue(pauses.needsLogin("a"))
+        assertFalse(pauses.needsLogin("b"))
+        assertTrue(pauses.isOnHold("b", START + 10 * MIN - 1))
+        assertFalse(pauses.isOnHold("b", START + 10 * MIN))
+    }
+
+    @Test
+    fun loginChangedClearsBoth() {
+        pauses.pauseForLogin("a", version = 0)
+        pauses.hold("a", START + 10 * MIN, START, version = 0)
+        pauses.loginChanged("a")
+        assertFalse(pauses.needsLogin("a"))
+        assertFalse(pauses.isOnHold("a", START))
+    }
+
+    @Test
+    fun holdEndsWhenTheClockIsMovedBack() {
+        pauses.hold("a", START + 10 * MIN, START, version = 0)
+        assertFalse(pauses.isOnHold("a", START - 24 * 60 * MIN))
+    }
+}

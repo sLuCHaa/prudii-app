@@ -1,0 +1,21 @@
+package com.prudii.mail.data
+
+sealed interface SyncResult {
+    data class Ok(val newMails: Int) : SyncResult
+
+    /** Do not try again before [notBeforeMillis] (epoch millis). */
+    data class RetryLater(val notBeforeMillis: Long) : SyncResult
+
+    /** The server refused the login; the account pauses until new credentials are saved. */
+    data object NeedsLogin : SyncResult
+
+    data object Failed : SyncResult
+}
+
+/**
+ * Fetches one account. Called for several accounts in parallel, never twice at once for
+ * the same one. Must react to cancellation: a blocked call holds up every later sync.
+ */
+interface MailSyncer {
+    suspend fun sync(accountId: String): SyncResult
+}

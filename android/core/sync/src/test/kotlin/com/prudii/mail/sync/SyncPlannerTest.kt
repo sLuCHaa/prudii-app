@@ -201,4 +201,17 @@ class SyncPlannerTest {
         assertEquals(setOf("a"), due(account))
         assertTrue(due(account, restricted).isEmpty())
     }
+
+    @Test
+    fun toleranceIsCappedAtAThirdOfTheInterval() {
+        fun dueEarly(mode: SyncMode, age: Long) =
+            dueAccounts(listOf(account(mode, lastRunAt = NOW - age)), free, 5 * M).isNotEmpty()
+
+        assertTrue(dueEarly(SyncMode.EVERY_15, 10 * M))
+        assertFalse(dueEarly(SyncMode.EVERY_15, 10 * M - 1))
+        assertTrue(dueEarly(SyncMode.EVERY_60, 55 * M))
+        assertFalse(dueEarly(SyncMode.EVERY_60, 55 * M - 1))
+        assertTrue(dueEarly(SyncMode.EVERY_5, 200_000))
+        assertFalse(dueEarly(SyncMode.EVERY_5, 199_999))
+    }
 }

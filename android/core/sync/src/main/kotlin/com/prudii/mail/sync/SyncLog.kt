@@ -1,0 +1,181 @@
+package com.prudii.mail.sync
+
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.PowerManager
+import android.util.Log
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.SyncEvents
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/** What started a run. */
+object SyncTrigger {
+    const val ALARM = "alarm"
+    const val WATCHDOG = "watchdog"
+    const val SERVICE = "service"
+    const val MANUAL = "manual"
+
+    /** Not a run: an entry made through [SyncEvents]. */
+    internal const val EVENT = "event"
+
+    internal val all = setOf(ALARM, WATCHDOG, SERVICE, MANUAL, EVENT)
+}
+
+/** Every word the result field may hold. Add new events here, or they are logged as "other". */
+object SyncWord {
+    const val OK = "ok"
+    const val RETRY_LATER = "retry-later"
+    const val NEEDS_LOGIN = "needs-login"
+    const val FAILED = "failed"
+    const val TIMEOUT = "timeout"
+    const val CANCELLED = "cancelled"
+
+    /** Android did not allow the foreground service. */
+    const val REFUSED = "refused"
+    const val UIDL_RESET = "uidl-reset"
+
+    internal const val OTHER = "other"
+    internal val all =
+        setOf(OK, RETRY_LATER, NEEDS_LOGIN, FAILED, TIMEOUT, CANCELLED, REFUSED, UIDL_RESET, OTHER)
+}
+
+/** Times are epoch millis; [bucket] is the app standby bucket. */
+data class SyncLogEntry(
+    val kind: AccountKind,
+    val plannedAt: Long?,
+    val startedAt: Long,
+    val endedAt: Long,
+    val trigger: String,
+    val doze: Boolean,
+    val bucket: Int,
+    val network: String,
+    val result: String,
+)
+
+internal data class DeviceConditions(val doze: Boolean, val bucket: Int, val network: String)
+
+internal fun Context.deviceConditions(): DeviceConditions {
+    val connectivity = getSystemService(ConnectivityManager::class.java)
+    val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+    val network = when {
+        capabilities == null -> "none"
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+        else -> "other"
+    }
+    return DeviceConditions(
+        doze = getSystemService(PowerManager::class.java).isDeviceIdleMode,
+        bucket = getSystemService(UsageStatsManager::class.java).appStandbyBucket,
+        network = network,
+    )
+}
+
+/**
+ * The newest [maxEntries] sync attempts, kept in a file. Holds no account names and no
+ * content. Use one instance per process. Never throws: logging must not stop a sync.
+ */
+class SyncLog(
+    context: Context,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val maxEntries: Int = 5_000,
+) : SyncEvents {
+    private val context = context.applicationContext
+    private val file = File(context.noBackupFilesDir, "sync-log.csv")
+
+    /** Lines in the file; null until first counted. */
+    private var lineCount: Int? = null
+
+    override fun record(kind: AccountKind, event: String) {
+        val now = clock()
+        val conditions = context.deviceConditions()
+        add(
+            SyncLogEntry(
+                kind, null, now, now, SyncTrigger.EVENT,
+                conditions.doze, conditions.bucket, conditions.network, event,
+            ),
+        )
+    }
+
+    @Synchronized
+    fun add(entry: SyncLogEntry) {
+        try {
+            val count = lineCount ?: prepareFile()
+            file.appendText(entry.toCsvLine() + "\n")
+            lineCount = count + 1
+            // Trimming in batches avoids rewriting the file for every entry.
+            if (count + 1 > maxEntries + maxEntries / 10) trim()
+        } catch (e: IOException) {
+            lineCount = null
+            Log.w(TAG, "Sync log not written: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** Oldest first. */
+    @Synchronized
+    fun entries(): List<SyncLogEntry> = try {
+        if (file.exists()) file.readLines().mapNotNull(::parseLine).takeLast(maxEntries) else emptyList()
+    } catch (e: IOException) {
+        Log.w(TAG, "Sync log not read: ${e.javaClass.simpleName}")
+        emptyList()
+    }
+
+    /** All entries with a header line. */
+    fun csv(): String = (listOf(CSV_HEADER) + entries().map { it.toCsvLine() }).joinToString("\n", postfix = "\n")
+
+    /** Ends a line cut off by a crash, so that it cannot swallow the next entry. */
+    private fun prepareFile(): Int {
+        if (!file.exists()) return 0
+        val endsCleanly = RandomAccessFile(file, "r").use {
+            if (it.length() == 0L) return 0
+            it.seek(it.length() - 1)
+            it.read() == '\n'.code
+        }
+        if (!endsCleanly) file.appendText("\n")
+        return file.useLines { it.count() }
+    }
+
+    private fun trim() {
+        val kept = file.readLines().takeLast(maxEntries)
+        val fresh = File(file.path + ".new")
+        fresh.writeText(kept.joinToString("\n", postfix = "\n"))
+        Files.move(fresh.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        lineCount = kept.size
+    }
+}
+
+private const val CSV_HEADER = "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result"
+
+private fun SyncLogEntry.toCsvLine() = listOf(
+    kind.name,
+    plannedAt ?: "",
+    startedAt,
+    endedAt,
+    trigger.takeIf { it in SyncTrigger.all } ?: SyncWord.OTHER,
+    doze,
+    bucket,
+    network,
+    result.takeIf { it in SyncWord.all } ?: SyncWord.OTHER,
+).joinToString(",")
+
+/** Null for a damaged line. */
+private fun parseLine(line: String): SyncLogEntry? {
+    val fields = line.split(',')
+    if (fields.size != 9) return null
+    return SyncLogEntry(
+        kind = AccountKind.entries.find { it.name == fields[0] } ?: return null,
+        plannedAt = if (fields[1].isEmpty()) null else fields[1].toLongOrNull() ?: return null,
+        startedAt = fields[2].toLongOrNull() ?: return null,
+        endedAt = fields[3].toLongOrNull() ?: return null,
+        trigger = fields[4],
+        doze = fields[5].toBooleanStrictOrNull() ?: return null,
+        bucket = fields[6].toIntOrNull() ?: return null,
+        network = fields[7],
+        result = fields[8].takeIf { it in SyncWord.all } ?: return null,
+    )
+}

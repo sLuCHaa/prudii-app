@@ -27,4 +27,5 @@ dependencies {
     implementation(libs.coroutines.android)
 
     testImplementation(libs.bundles.unit.test)
+    testImplementation(libs.work.testing)
 }

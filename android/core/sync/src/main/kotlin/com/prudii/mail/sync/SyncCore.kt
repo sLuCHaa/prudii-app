@@ -1,0 +1,66 @@
+package com.prudii.mail.sync
+
+import android.content.Context
+import android.util.Log
+import com.prudii.mail.data.AccountStore
+import com.prudii.mail.data.MailSyncer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/**
+ * Implemented by the Application. Android creates receivers, services and workers itself,
+ * so they look up their dependencies here. Without it they end without doing anything.
+ */
+interface SyncCoreProvider {
+    /** Must always be the same instance: it guards against parallel runs. */
+    val syncCore: SyncCore
+}
+
+internal val Context.syncCore: SyncCore?
+    get() = (applicationContext as? SyncCoreProvider)?.syncCore
+
+/** The sync objects of this process, wired together. */
+class SyncCore(
+    context: Context,
+    accounts: AccountStore,
+    syncer: MailSyncer,
+    instantService: InstantServiceControl = InstantServiceControl {},
+    internal val clock: () -> Long = System::currentTimeMillis,
+    /** Must allow blocking calls. */
+    internal val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    val log: SyncLog = SyncLog(context, clock),
+    val pauses: SyncPauseStore = SyncPauseStore(context),
+    val settings: SyncSettings = SyncSettings(context),
+) {
+    private val appContext = context.applicationContext
+    private val snapshots = SyncSnapshotReader(appContext, accounts, pauses, settings, clock)
+
+    /** For work that outlives a receiver's callback. */
+    internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
+
+    val scheduler = SyncScheduler(appContext, snapshots, instantService)
+    val runner = SyncRunner(appContext, accounts, syncer, scheduler, pauses, log, clock)
+
+    /** Logs that Android refused the service, once for each account that had to wait for it. */
+    internal suspend fun logRefusedStart(trigger: String) {
+        try {
+            val now = clock()
+            val conditions = appContext.deviceConditions()
+            for (account in snapshots.read().due(DUE_TOLERANCE_MILLIS)) {
+                log.add(
+                    SyncLogEntry(
+                        account.kind, account.plannedAt, now, now, trigger,
+                        conditions.doze, conditions.bucket, conditions.network, SyncWord.REFUSED,
+                    ),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Refused start not logged: ${e.javaClass.simpleName}")
+        }
+    }
+}
