@@ -60,20 +60,29 @@ data class SyncLogEntry(
 
 internal data class DeviceConditions(val doze: Boolean, val bucket: Int, val network: String)
 
-internal fun Context.deviceConditions(): DeviceConditions {
+/** Never throws: some devices refuse these calls, and that must not stop a sync. */
+internal fun Context.deviceConditions() = DeviceConditions(
+    doze = readOr(false) { getSystemService(PowerManager::class.java).isDeviceIdleMode },
+    bucket = readOr(0) { getSystemService(UsageStatsManager::class.java).appStandbyBucket },
+    network = readOr("other") { networkWord() },
+)
+
+private inline fun <T> readOr(fallback: T, read: () -> T): T = try {
+    read()
+} catch (e: Exception) {
+    Log.w(TAG, "Device state not read: ${e.javaClass.simpleName}")
+    fallback
+}
+
+private fun Context.networkWord(): String {
     val connectivity = getSystemService(ConnectivityManager::class.java)
     val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-    val network = when {
+    return when {
         capabilities == null -> "none"
         capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
         capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
         else -> "other"
     }
-    return DeviceConditions(
-        doze = getSystemService(PowerManager::class.java).isDeviceIdleMode,
-        bucket = getSystemService(UsageStatsManager::class.java).appStandbyBucket,
-        network = network,
-    )
 }
 
 /**

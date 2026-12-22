@@ -42,6 +42,9 @@ class FakeAccountStore : AccountStore {
     private val accounts = linkedMapOf<String, AccountSchedule>()
     var losesRuns = false
 
+    /** Runs before every read; may throw or hang. */
+    var beforeRead: suspend () -> Unit = {}
+
     fun put(
         id: String,
         mode: SyncMode = SyncMode.EVERY_5,
@@ -51,7 +54,10 @@ class FakeAccountStore : AccountStore {
         accounts[id] = AccountSchedule(id, kind, mode, IdleSupport.UNKNOWN, lastRunAt)
     }
 
-    override suspend fun schedules() = accounts.values.toList()
+    override suspend fun schedules(): List<AccountSchedule> {
+        beforeRead()
+        return accounts.values.toList()
+    }
 
     override suspend fun markRun(id: String, at: Long) {
         if (!losesRuns) accounts[id] = accounts.getValue(id).copy(lastRunAt = at)

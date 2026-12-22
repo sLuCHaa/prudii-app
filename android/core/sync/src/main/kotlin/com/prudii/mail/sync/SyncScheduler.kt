@@ -15,6 +15,8 @@ import kotlinx.coroutines.sync.withLock
 
 internal const val WATCHDOG_WORK = "sync-watchdog"
 
+private const val PROVISIONAL_DELAY_MILLIS = 5 * 60_000L
+
 /** Starts, updates or stops the long-running service to match [SyncPlan.runService]. */
 fun interface InstantServiceControl {
     fun update(plan: SyncPlan)
@@ -25,9 +27,16 @@ class SyncScheduler internal constructor(
     private val context: Context,
     private val snapshots: SyncSnapshotReader,
     private val instantService: InstantServiceControl,
+    private val clock: () -> Long,
 ) {
     private val alarmManager = context.getSystemService(AlarmManager::class.java)
     private val lock = Mutex()
+
+    /**
+     * Arms the alarm without reading the store, so that the chain survives a store that fails
+     * or hangs. The next plan replaces or cancels it.
+     */
+    internal fun armProvisionalAlarm() = applyAlarm(clock() + PROVISIONAL_DELAY_MILLIS)
 
     /** Call this after every change to accounts, credentials, settings or battery access. */
     suspend fun reschedule() = lock.withLock { apply(snapshots.read().plan()) }

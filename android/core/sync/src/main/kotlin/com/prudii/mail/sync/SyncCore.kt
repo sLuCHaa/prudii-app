@@ -41,7 +41,7 @@ class SyncCore(
     /** For work that outlives a receiver's callback. */
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
-    val scheduler = SyncScheduler(appContext, snapshots, instantService)
+    val scheduler = SyncScheduler(appContext, snapshots, instantService, clock)
     val runner = SyncRunner(appContext, accounts, syncer, scheduler, pauses, log, clock)
 
     /** Logs that Android refused the service, once for each account that had to wait for it. */

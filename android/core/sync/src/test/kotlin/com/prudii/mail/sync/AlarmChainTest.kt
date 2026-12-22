@@ -8,13 +8,16 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
+import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,6 +62,62 @@ class AlarmChainTest : SyncTestBase() {
         assertEquals(listOf(now + 5 * MIN), alarmTimes)
         assertEquals(listOf("failed"), loggedResults)
     }
+
+    private fun assertAlarmSurvives(brokenRead: suspend () -> Unit) = testScope.runTest {
+        store.put("a")
+        store.beforeRead = brokenRead
+        val firedAt = now
+
+        fireAlarm()
+        // Armed before the store answers.
+        assertEquals(listOf(firedAt + 5 * MIN), alarmTimes)
+
+        advanceTimeBy(8_001)
+        assertEquals(listOf(firedAt + 5 * MIN), alarmTimes)
+        assertEquals(SyncBurstService::class.java.name, startedService?.component?.className)
+    }
+
+    @Test
+    fun alarmSurvivesAThrowingStore() = assertAlarmSurvives { throw IOException("broken") }
+
+    @Test
+    fun alarmSurvivesAHangingStore() = assertAlarmSurvives { awaitCancellation() }
+
+    @Test
+    fun alarmSurvivesATimeoutInsideTheStore() =
+        assertAlarmSurvives { withTimeout(1_000) { awaitCancellation() } }
+
+    @Test
+    fun realPlanCancelsTheProvisionalAlarm() = testScope.runTest {
+        store.put("a", mode = SyncMode.MANUAL)
+        fireAlarm()
+        assertTrue(alarms.isEmpty())
+    }
+
+    @Test
+    fun refusedStartWithAHangingStoreReleasesTheWakeLock() = testScope.runTest {
+        store.put("a")
+        store.beforeRead = { awaitCancellation() }
+        fireAlarm(RefusingApp(app))
+        advanceTimeBy(8_001)
+        assertFalse(wakeLockHeld())
+        assertEquals(1, alarms.size)
+    }
+
+    private fun assertRescheduleSurvives(brokenRead: suspend () -> Unit) = testScope.runTest {
+        store.put("a", lastRunAt = now)
+        store.beforeRead = brokenRead
+        val bootedAt = now
+        RescheduleReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        advanceTimeBy(8_001)
+        assertEquals(listOf(bootedAt + 5 * MIN), alarmTimes)
+    }
+
+    @Test
+    fun rescheduleSurvivesAThrowingStore() = assertRescheduleSurvives { throw IOException("broken") }
+
+    @Test
+    fun rescheduleSurvivesAHangingStore() = assertRescheduleSurvives { awaitCancellation() }
 
     @Test
     fun deviceStaysAwakeUntilTheServiceIsDone() = testScope.runTest {

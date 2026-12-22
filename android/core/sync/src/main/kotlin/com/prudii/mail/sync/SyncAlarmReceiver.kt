@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import kotlinx.coroutines.launch
 
 /** Arms the next alarm first, then hands over to [SyncBurstService]. */
 class SyncAlarmReceiver : BroadcastReceiver() {
@@ -19,7 +20,7 @@ class SyncAlarmReceiver : BroadcastReceiver() {
         )
     }
 
-    private suspend fun startBurst(app: Context, service: Intent, core: SyncCore) {
+    private fun startBurst(app: Context, service: Intent, core: SyncCore) {
         try {
             app.startForegroundService(service)
         } catch (e: IllegalStateException) { // includes ForegroundServiceStartNotAllowedException
@@ -30,9 +31,10 @@ class SyncAlarmReceiver : BroadcastReceiver() {
     }
 
     /** The next alarm is armed already, and the watchdog fetches what is due. */
-    private suspend fun onRefused(service: Intent, core: SyncCore, cause: Exception) {
+    private fun onRefused(service: Intent, core: SyncCore, cause: Exception) {
         Log.w(TAG, "Sync service refused: ${cause.javaClass.simpleName}")
-        core.logRefusedStart(SyncTrigger.ALARM)
+        // On its own: the store may hang, and the broadcast must end in time.
+        core.scope.launch { core.logRefusedStart(SyncTrigger.ALARM) }
         WakeHandover.release(service)
     }
 }

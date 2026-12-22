@@ -80,9 +80,9 @@ class SyncRunner internal constructor(
             accounts.markRun(account.id, startedAt)
             syncer.sync(account.id).also { remember(account.id, it, loginVersion) }
         } catch (e: CancellationException) {
-            // A timeout inside the syncer is its own failure and must not cancel the others.
-            val ownTimeout = e is TimeoutCancellationException && currentCoroutineContext().isActive
-            if (!ownTimeout) {
+            // While this run is active, the cancellation is the syncer's own failure and must
+            // not cancel the others.
+            if (!currentCoroutineContext().isActive) {
                 val outOfTime = e is TimeoutCancellationException || e is RunTimeLimit
                 logResult(if (outOfTime) SyncWord.TIMEOUT else SyncWord.CANCELLED)
                 throw e

@@ -1,5 +1,9 @@
 package com.prudii.mail.sync
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
 import java.io.IOException
@@ -17,6 +21,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowConnectivityManager
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SyncRunnerTest : SyncTestBase() {
@@ -57,6 +65,39 @@ class SyncRunnerTest : SyncTestBase() {
             mapOf("a" to SyncResult.Failed, "b" to SyncResult.Ok(0)),
             core.runner.runDue(SyncTrigger.ALARM),
         )
+    }
+
+    @Test
+    fun strayCancellationDoesNotStopOthers() = testScope.runTest {
+        store.put("a")
+        store.put("b")
+        syncer.onSync = {
+            if (it == "a") throw CancellationException("stray")
+            delay(1_000)
+            SyncResult.Ok(0)
+        }
+        assertEquals(
+            mapOf("a" to SyncResult.Failed, "b" to SyncResult.Ok(0)),
+            core.runner.runDue(SyncTrigger.ALARM),
+        )
+        assertEquals(listOf("failed", "ok"), loggedResults)
+    }
+
+    @Implements(ConnectivityManager::class)
+    class BrokenConnectivity : ShadowConnectivityManager() {
+        @Implementation
+        override fun getNetworkCapabilities(network: Network?): NetworkCapabilities =
+            throw SecurityException()
+    }
+
+    @Test
+    @Config(shadows = [BrokenConnectivity::class])
+    fun unreadableNetworkStopsNeitherSyncNorEvents() = testScope.runTest {
+        store.put("a")
+        assertEquals(mapOf("a" to SyncResult.Ok(0)), core.runner.runDue(SyncTrigger.ALARM))
+        core.log.record(AccountKind.POP3, SyncWord.UIDL_RESET)
+        assertEquals(listOf("ok", "uidl-reset"), loggedResults)
+        assertEquals(listOf("other", "other"), core.log.entries().map { it.network })
     }
 
     @Test
