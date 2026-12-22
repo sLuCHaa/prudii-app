@@ -26,6 +26,9 @@ class PlayGoogleAuthApi(context: Context) : GoogleAuthApi {
     override fun isAvailable() =
         GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
 
+    override fun isTemporarilyUnavailable() =
+        GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) in TEMPORARY
+
     @Suppress("DEPRECATION")
     override fun chooseAccountIntent(): Intent =
         AccountManager.newChooseAccountIntent(
@@ -83,5 +86,11 @@ class PlayGoogleAuthApi(context: Context) : GoogleAuthApi {
     private companion object {
         const val GOOGLE_TYPE = "com.google"
         const val OTHER = -1
+        val TEMPORARY = setOf(
+            ConnectionResult.SERVICE_UPDATING,
+            ConnectionResult.NETWORK_ERROR,
+            ConnectionResult.TIMEOUT,
+            ConnectionResult.INTERNAL_ERROR,
+        )
     }
 }

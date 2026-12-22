@@ -19,6 +19,9 @@ class GoogleAuthException(val code: Int) : Exception("google auth $code")
 interface GoogleAuthApi {
     fun isAvailable(): Boolean
 
+    /** True when [isAvailable] is false only for now, for example while the Play services update. */
+    fun isTemporarilyUnavailable(): Boolean = false
+
     fun chooseAccountIntent(): Intent
 
     /** Throws [GoogleAuthException]. */
@@ -34,7 +37,9 @@ class GoogleAuth(private val api: GoogleAuthApi) {
     private val last = ConcurrentHashMap<String, String>()
 
     suspend fun token(email: String): TokenResult {
-        if (!api.isAvailable()) return TokenResult.NeedsLogin
+        if (!api.isAvailable()) {
+            return if (api.isTemporarilyUnavailable()) TokenResult.Offline else TokenResult.NeedsLogin
+        }
         return try {
             when (val grant = api.authorize(email)) {
                 is GoogleGrant.Token -> {

@@ -14,12 +14,15 @@ import org.robolectric.RobolectricTestRunner
 class GoogleAuthTest {
     private class Fake : GoogleAuthApi {
         var available = true
+        var temporary = false
         val grants = mutableMapOf<String, GoogleGrant>()
         val failures = mutableMapOf<String, Int>()
         val authorized = mutableListOf<String>()
         val cleared = mutableListOf<String>()
 
         override fun isAvailable() = available
+
+        override fun isTemporarilyUnavailable() = temporary
 
         override fun chooseAccountIntent() = Intent()
 
@@ -102,6 +105,16 @@ class GoogleAuthTest {
     fun withoutPlayServicesTheLoginSaysSo(): Unit = runBlocking {
         val api = Fake().apply { available = false }
         assertEquals(TokenResult.NeedsLogin, GoogleAuth(api).token("a@x"))
+        assertEquals(emptyList<String>(), api.authorized)
+    }
+
+    @Test
+    fun playServicesBeingUpdatedIsOfflineNotALogin(): Unit = runBlocking {
+        val api = Fake().apply {
+            available = false
+            temporary = true
+        }
+        assertEquals(TokenResult.Offline, GoogleAuth(api).token("a@x"))
         assertEquals(emptyList<String>(), api.authorized)
     }
 
