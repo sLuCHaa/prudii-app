@@ -9,6 +9,7 @@ import com.prudii.mail.data.MailFlags
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.NewMail
 import com.prudii.mail.data.RemoteFolder
+import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AccountEntity
 import com.prudii.mail.data.db.AppDatabase
@@ -27,7 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -151,6 +152,7 @@ class ImapSyncerTest {
 
     private fun folder(path: String = "INBOX") = runBlocking { db.folderDao().folders("a").first { it.path == path } }
     private fun uids(path: String = "INBOX") = runBlocking { db.mailDao().inRange(folder(path).id, 0, Long.MAX_VALUE).map { it.remoteId!!.toLong() }.sorted() }
+    private fun older(path: String = "INBOX") = runBlocking { syncer.loadOlder("a", folder(path).id) }
     private fun sync() = runBlocking { syncer.sync("a") }
 
     private fun addOp(mailId: Long, type: OpType) = runBlocking {
@@ -324,15 +326,92 @@ class ImapSyncerTest {
         repeat(450) { server.add("INBOX", 300) }
         server.add("INBOX", 1)
         sync()
-        val id = folder().id
         assertEquals(1, uids().size)
-        assertTrue(runBlocking { syncer.loadOlder("a", id) })
+        assertEquals(OlderResult.LOADED, older())
         assertEquals(201, uids().size)
-        assertTrue(runBlocking { syncer.loadOlder("a", id) })
+        assertEquals(OlderResult.LOADED, older())
         assertEquals(401, uids().size)
-        assertTrue(runBlocking { syncer.loadOlder("a", id) })
+        assertEquals(OlderResult.LOADED, older())
         assertEquals(451, uids().size)
-        assertFalse(runBlocking { syncer.loadOlder("a", id) })
+        assertEquals(OlderResult.NONE_LEFT, older())
+    }
+
+    @Test fun loadOlderWithoutAnyMailInTheWindow() {
+        repeat(250) { server.add("Projekt", 300) }
+        sync()
+        assertEquals(emptyList<Long>(), uids("Projekt"))
+        server.mailCalls.clear()
+        assertEquals(OlderResult.LOADED, older("Projekt"))
+        assertEquals((51L..250L).toList(), uids("Projekt"))
+        assertEquals(listOf((250L downTo 151L).toList(), (150L downTo 51L).toList()), server.mailCalls)
+        assertEquals(0L, folder("Projekt").backfillTo)
+        assertEquals(OlderResult.LOADED, older("Projekt"))
+        assertEquals((1L..250L).toList(), uids("Projekt"))
+        assertEquals(OlderResult.NONE_LEFT, older("Projekt"))
+        assertEquals(SyncResult.Ok(0), sync())
+        assertEquals("a sync keeps them", 250, uids("Projekt").size)
+    }
+
+    @Test fun loadOlderLeavesNewMailsToTheSync() {
+        server.add("INBOX", 300)
+        sync()
+        server.add("INBOX", 0)
+        assertEquals(OlderResult.LOADED, older())
+        assertEquals(listOf(1L), uids())
+        assertEquals("still counted as new", SyncResult.Ok(1), sync())
+    }
+
+    @Test fun loadOlderInAnEmptyFolder() {
+        sync()
+        assertEquals(OlderResult.NONE_LEFT, older())
+    }
+
+    @Test fun loadOlderInAnUnfinishedWindowMovesTheBookmark() {
+        repeat(300) { server.add("INBOX", 3) }
+        server.hook = { if (it == "mails") throw ImapUnavailableException("cut") }
+        assertEquals(SyncResult.Failed, sync())
+        assertEquals(301L, folder().backfillTo)
+        server.hook = {}
+        assertEquals(OlderResult.LOADED, older())
+        assertEquals(101L, folder().backfillTo)
+        assertEquals(SyncResult.Ok(0), sync())
+        assertEquals(300, uids().size)
+    }
+
+    @Test fun failedLoadOlderIsNotTheEnd() {
+        repeat(150) { server.add("INBOX", 300) }
+        server.add("INBOX", 1)
+        sync()
+        server.hook = { throw ImapUnavailableException("x", ConnectionTrouble.UNREACHABLE) }
+        assertEquals(OlderResult.FAILED, older())
+        assertEquals(listOf(ConnectionTrouble.UNREACHABLE), troubles)
+        var calls = 0
+        server.hook = { if (it == "mails" && ++calls == 2) throw ImapUnavailableException("cut") }
+        assertEquals("cut in the middle", OlderResult.FAILED, older())
+        assertEquals(101, uids().size)
+        server.hook = {}
+        store.failAtPage = store.pages + 1
+        assertEquals("full disk", OlderResult.FAILED, older())
+        config = null
+        assertEquals("no password", OlderResult.FAILED, older())
+        config = ImapConfig("localhost", 993, "user", ImapAuth.Password("secret"))
+        server.box("INBOX").uidValidity = 2
+        assertEquals("renumbered", OlderResult.FAILED, older())
+    }
+
+    @Test fun loadOlderBeforeTheFirstFetchIsNotTheEnd() {
+        server.add("INBOX", 300)
+        server.hook = { if (it == "open") throw ImapUnavailableException("cut") }
+        sync()
+        server.hook = {}
+        assertEquals(OlderResult.FAILED, older())
+    }
+
+    @Test fun aRefusedLoginOfLoadOlderReachesTheCaller() {
+        server.add("INBOX", 300)
+        sync()
+        server.hook = { throw ImapLoginException() }
+        assertThrows(ImapLoginException::class.java) { older() }
     }
 
     @Test fun olderMailsSurviveSync() {

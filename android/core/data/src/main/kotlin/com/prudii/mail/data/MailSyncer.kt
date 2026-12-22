@@ -12,6 +12,17 @@ sealed interface SyncResult {
     data object Failed : SyncResult
 }
 
+/** What came of loading mails that are older than the stored ones. */
+enum class OlderResult {
+    LOADED,
+
+    /** The server has none. */
+    NONE_LEFT,
+
+    /** It is not known whether there are any. */
+    FAILED,
+}
+
 /**
  * Fetches one account. Called for several accounts in parallel, never twice at once for
  * the same one. Must react to cancellation: a blocked call holds up every later sync.

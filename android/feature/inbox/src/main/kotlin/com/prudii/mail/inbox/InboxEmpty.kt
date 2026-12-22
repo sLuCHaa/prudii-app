@@ -29,23 +29,26 @@ import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.PrudiiIcons
 
-/** Says why there is nothing: only a fetched inbox without a filter is done. */
+/** Says why there is nothing: only a fetched inbox without a filter and without older mails is done. */
 @Composable
 internal fun InboxEmpty(state: InboxState, onAddAccount: () -> Unit, modifier: Modifier = Modifier) {
-    val onlyCounted = state.countOnly.size == state.accounts
+    val onlyCounted = state.accounts == 0
     val counted = state.countOnly.map { stringResource(R.string.count_only_named, it) }
     when {
-        state.accounts == 0 && state.names.isEmpty() -> Message(
+        state.names.isEmpty() -> Message(
             PrudiiIcons.Mail, stringResource(R.string.no_accounts), listOf(stringResource(R.string.no_accounts_text)), modifier,
         ) {
             Button(onAddAccount, Modifier.padding(top = 14.dp)) { Text(stringResource(R.string.add_account)) }
         }
         onlyCounted && state.countOnly.size == 1 -> Message(PrudiiIcons.Mail, null, listOf(stringResource(R.string.count_only)), modifier)
-        onlyCounted && state.accounts > 0 -> Message(PrudiiIcons.Mail, null, counted, modifier)
+        onlyCounted && state.hasAccounts -> Message(PrudiiIcons.Mail, null, counted, modifier)
         state.filter == MailFilter.UNREAD -> Message(PrudiiIcons.Mail, stringResource(R.string.empty_unread), emptyList(), modifier)
         state.filter == MailFilter.STARRED -> Message(PrudiiIcons.Star, stringResource(R.string.empty_starred), emptyList(), modifier)
         state.filter == MailFilter.ATTACHMENTS ->
             Message(PrudiiIcons.Attachment, stringResource(R.string.empty_attachments), emptyList(), modifier)
+        state.older != Older.HIDDEN -> Message(
+            PrudiiIcons.Mail, stringResource(R.string.empty_recent), listOf(stringResource(R.string.empty_recent_text)) + counted, modifier,
+        )
         state.role == FolderRole.STARRED -> Message(PrudiiIcons.Star, stringResource(R.string.empty_starred), emptyList(), modifier)
         state.syncedAt == null -> Message(PrudiiIcons.Inbox, stringResource(R.string.empty_unfetched), counted, modifier)
         state.role == FolderRole.INBOX -> Message(

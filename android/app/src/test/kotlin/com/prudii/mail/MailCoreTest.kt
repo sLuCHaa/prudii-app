@@ -2,12 +2,16 @@ package com.prudii.mail
 
 import android.content.Context
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.OlderResult
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.OpState
 import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.PendingOpEntity
 import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapLoginException
+import com.prudii.mail.mail.imap.ImapUnavailableException
 import com.prudii.mail.proto.FetchOutcome
 import com.prudii.mail.proto.GMAIL
 import com.prudii.mail.proto.IMAP
@@ -267,9 +271,35 @@ class MailCoreTest : ProtoTestBase() {
         pass(2)
 
         runBlocking { sync.mail.openFolder(folder.id) }
-        assertFalse(runBlocking { sync.mail.loadOlder(com.prudii.mail.data.MailScope.Folder(folder.id)) })
+        assertEquals(OlderResult.FAILED, runBlocking { sync.mail.loadOlder(MailScope.Folder(folder.id)) })
 
         assertEquals(connections, app.imap.configs.size)
+    }
+
+    private fun olderInAll() = runBlocking { sync.mail.loadOlder(MailScope.AllOf(FolderRole.INBOX)) }
+
+    @Test
+    fun olderMailsOfSeveralAccountsHaveOneAnswer() {
+        addAccount("a")
+        addAccount("b", IMAP.copy(host = "other.test"))
+        assertEquals(OlderResult.NONE_LEFT, olderInAll())
+
+        app.imap.onConnect = { if (it.host == "other.test") throw ImapUnavailableException("x") }
+        assertEquals("one failed, the other has none", OlderResult.FAILED, olderInAll())
+        app.imap.onConnect = { if (it.host != "other.test") throw ImapUnavailableException("x") }
+        assertEquals("the other way round", OlderResult.FAILED, olderInAll())
+
+        app.imap.older = listOf(1L)
+        assertEquals("some came", OlderResult.LOADED, olderInAll())
+    }
+
+    @Test
+    fun aRefusedLoginWhileLoadingOlderMailsPausesTheAccount() {
+        accountWithMails()
+        app.imap.onConnect = { throw ImapLoginException() }
+        assertEquals(OlderResult.FAILED, olderInAll())
+        assertTrue(account("a").needsLogin)
+        assertEquals(FetchOutcome.LoginRejected, account("a").outcome)
     }
 
     @Test

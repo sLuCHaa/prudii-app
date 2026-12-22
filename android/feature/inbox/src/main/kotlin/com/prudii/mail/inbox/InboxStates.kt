@@ -4,6 +4,7 @@ import androidx.paging.PagingData
 import com.prudii.mail.data.FolderRow
 import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.AccountEntity
 import com.prudii.mail.data.db.FolderRole
 import java.time.LocalDate
@@ -27,8 +28,8 @@ internal sealed interface OlderTry {
     data object Running : OlderTry
     data object Offline : OlderTry
 
-    /** There were none; true until a folder was fetched again. */
-    data class Nothing(val syncedAt: List<Long?>) : OlderTry
+    /** Nothing came, for the reason in [result]; true until a folder was fetched again. */
+    data class Ended(val result: OlderResult, val syncedAt: List<Long?>) : OlderTry
 }
 
 internal fun inboxState(
@@ -61,9 +62,13 @@ internal fun inboxState(
         val own = scopeFolders.filter { it.accountId == account.id }
         account.id to if (own.any { it.syncedAt == null }) null else own.minOfOrNull { it.syncedAt!! }
     }
-    val ok = withMails.filter { it.id !in app.needsLogin && it.id !in app.failing }
-    val upToDate = ok.mapNotNull { times[it.id] }
-    val loadingFirst = if (role == FolderRole.INBOX && app.online) ok.filter { times[it.id] == null } else emptyList()
+    val signedIn = withMails.filter { it.id !in app.needsLogin }
+    val upToDate = signedIn.filter { it.id !in app.failing }.mapNotNull { times[it.id] }
+    // A long first fetch may be reported as failing while it still goes on.
+    val loadingFirst = signedIn.filter {
+        role == FolderRole.INBOX && app.online && times[it.id] == null && (it.id in app.fetching || it.id !in app.failing)
+    }
+    val allHere = times.values.none { it == null } && scopeFolders.all { it.complete || it.accountId in app.countOnly }
     val opening = folders.filter { it.id in view.opening && (scope as? MailScope.Folder)?.id == it.id }.map { it.accountId }
     return InboxState(
         title = folder?.name.orEmpty(),
@@ -74,7 +79,7 @@ internal fun inboxState(
             id in app.fetching || id in opening || loadingFirst.any { it.id == id }
         },
         upToDate = upToDate.size,
-        accounts = inScope.size,
+        accounts = withMails.size,
         syncedAt = upToDate.minOrNull() ?: times.values.filterNotNull().minOrNull(),
         banner = banner(accounts, failedActions, app, view.dismissed, loadingFirst.firstOrNull()),
         selection = view.selection,
@@ -85,10 +90,12 @@ internal fun inboxState(
         online = app.online,
         firstFetch = loadingFirst.firstOrNull()?.name,
         older = when {
-            scope is MailScope.Starred || withMails.isEmpty() || loadingFirst.isNotEmpty() -> Older.HIDDEN
+            scope is MailScope.Starred || loadingFirst.isNotEmpty() -> Older.HIDDEN
+            times.values.all { it == null } || allHere -> Older.HIDDEN
             view.older is OlderTry.Running -> Older.LOADING
             view.older is OlderTry.Offline && !app.online -> Older.OFFLINE
-            view.older is OlderTry.Nothing && view.older.syncedAt == syncTimes(folders, scope) -> Older.HIDDEN
+            view.older is OlderTry.Ended && view.older.syncedAt == syncTimes(folders, scope) ->
+                if (view.older.result == OlderResult.FAILED) Older.FAILED else Older.HIDDEN
             else -> Older.READY
         },
         today = day,

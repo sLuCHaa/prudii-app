@@ -48,6 +48,8 @@
     <string name="empty_inbox">Todo al día</string>
     <string name="empty_inbox_text">No hay nuevos mensajes en tu bandeja de entrada</string>
     <string name="empty_folder">Esta carpeta está vacía</string>
+    <string name="empty_recent">No hay correos de los últimos 90 días</string>
+    <string name="empty_recent_text">Puedes cargar correos anteriores.</string>
     <string name="empty_unfetched">Aún no se ha sincronizado</string>
     <string name="empty_unread">No hay mensajes sin leer</string>
     <string name="empty_starred">No hay mensajes destacados</string>
@@ -60,6 +62,7 @@
     <string name="older_load">Cargar correos anteriores</string>
     <string name="older_loading">Cargando correos anteriores…</string>
     <string name="older_offline">Para ver correos anteriores necesitas conexión a internet.</string>
+    <string name="older_failed">No ha funcionado. Inténtalo de nuevo más tarde.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d de %2$d cuenta al día · %3$s</item>
         <item quantity="many">%1$d de %2$d cuentas al día · %3$s</item>

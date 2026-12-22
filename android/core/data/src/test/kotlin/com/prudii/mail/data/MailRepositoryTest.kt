@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -36,6 +37,23 @@ class MailRepositoryTest {
         assertTrue(repo.mails(MailScope.Folder(folder.id), MailFilter.ALL).all().single().read)
         assertTrue(repo.mail(id).first()!!.row.read)
         assertEquals(0, repo.mails(MailScope.Folder(folder.id), MailFilter.UNREAD).all().size)
+    }
+
+    @Test fun aFolderIsCompleteOnceAllMailsOfTheServerAreHere() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        suspend fun complete() = repo.folders().first().single().complete
+        assertFalse("not known", complete())
+        store.putPage(folder.copy(serverMessages = 2), listOf(newMail(1)))
+        assertFalse(complete())
+        store.putPage(folder.copy(serverMessages = 2), listOf(newMail(2)))
+        assertTrue(complete())
+        store.startReload(folder.id, 2)
+        store.putPage(folder.copy(serverMessages = 2), listOf(newMail(11, messageId = "x")))
+        assertFalse("rows that wait for a match do not count", complete())
+        store.putFolders("a", emptyList())
+        store.putPage(store.folder(db, "a").copy(serverMessages = 0), emptyList())
+        assertTrue("empty", complete())
     }
 
     @Test fun moveHidesTheMail() = runBlocking {

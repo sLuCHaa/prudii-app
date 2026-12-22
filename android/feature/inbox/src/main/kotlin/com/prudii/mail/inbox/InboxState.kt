@@ -4,6 +4,7 @@ import androidx.paging.PagingData
 import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
 import java.time.LocalDate
 import java.time.ZoneId
@@ -21,8 +22,8 @@ interface InboxHost {
     /** Fetches the folder unless it is fresh; returns when that is done. */
     suspend fun openFolder(folderId: Long)
 
-    /** True if older mails were loaded; false also means trouble. */
-    suspend fun loadOlder(scope: MailScope): Boolean
+    /** Loads the next older mails into the database. */
+    suspend fun loadOlder(scope: MailScope): OlderResult
 }
 
 data class HostState(
@@ -47,7 +48,7 @@ sealed interface Banner {
 }
 
 /** The end of the list. */
-enum class Older { HIDDEN, READY, LOADING, OFFLINE }
+enum class Older { HIDDEN, READY, LOADING, OFFLINE, FAILED }
 
 data class InboxState(
     /** The server's name of a folder; shown only if [role] is CUSTOM, the others have a word in every language. */
@@ -57,7 +58,7 @@ data class InboxState(
     val filter: MailFilter,
     val syncing: Set<String>,
     val upToDate: Int,
-    /** Accounts in the scope, also those that are only counted. */
+    /** Accounts in the scope whose mails are shown; the others are in [countOnly]. */
     val accounts: Int,
     val syncedAt: Long?,
     val banner: Banner?,
@@ -77,7 +78,9 @@ data class InboxState(
     val zone: ZoneId,
     /** Belongs to [scope] and [filter]: another flow means another list. */
     val mails: Flow<PagingData<InboxItem>> = emptyFlow(),
-)
+) {
+    val hasAccounts: Boolean get() = accounts > 0 || countOnly.isNotEmpty()
+}
 
 sealed interface InboxItem {
     data class Header(val group: DateGroup) : InboxItem

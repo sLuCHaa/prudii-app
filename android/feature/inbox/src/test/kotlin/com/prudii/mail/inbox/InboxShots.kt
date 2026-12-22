@@ -101,11 +101,19 @@ class InboxShots(private val size: String, private val mode: String) {
     @Test fun empty() {
         runBlocking {
             box.account("a", "Privat")
-            box.folder("a")
+            box.folder("a", onServer = 0)
             box.account("o", "Verein", AccountKind.OUTLOOK)
         }
         host.change { it.copy(countOnly = setOf("o")) }
         shot("leer")
+    }
+
+    @Test fun onlyOlder() {
+        runBlocking {
+            box.account("a", "Privat")
+            box.folder("a", onServer = 12)
+        }
+        shot("nur-aeltere")
     }
 
     @Test fun noAccounts() = shot("keine-konten")

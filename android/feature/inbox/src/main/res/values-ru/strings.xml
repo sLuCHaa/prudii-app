@@ -48,6 +48,8 @@
     <string name="empty_inbox">Всё прочитано</string>
     <string name="empty_inbox_text">Нет новых писем во входящих</string>
     <string name="empty_folder">Эта папка пуста</string>
+    <string name="empty_recent">Нет писем за последние 90 дней</string>
+    <string name="empty_recent_text">Можно загрузить более старые письма.</string>
     <string name="empty_unfetched">Ещё не синхронизировано</string>
     <string name="empty_unread">Нет непрочитанных писем</string>
     <string name="empty_starred">Нет избранных писем</string>
@@ -60,6 +62,7 @@
     <string name="older_load">Загрузить более старые письма</string>
     <string name="older_loading">Загружаются более старые письма…</string>
     <string name="older_offline">Для более старых писем нужно подключение к интернету.</string>
+    <string name="older_failed">Не получилось. Попробуй ещё раз позже.</string>
     <plurals name="sync_partly">
         <item quantity="one">Обновлено: %1$d из %2$d аккаунта · %3$s</item>
         <item quantity="few">Обновлено: %1$d из %2$d аккаунтов · %3$s</item>
@@ -68,8 +71,8 @@
     </plurals>
     <plurals name="actions_failed">
         <item quantity="one">%1$d действие не удалось</item>
-        <item quantity="few">%1$d действия не удались</item>
-        <item quantity="many">%1$d действий не удались</item>
-        <item quantity="other">%1$d действия не удались</item>
+        <item quantity="few">%1$d действия не удалось</item>
+        <item quantity="many">%1$d действий не удалось</item>
+        <item quantity="other">%1$d действия не удалось</item>
     </plurals>
 </resources>

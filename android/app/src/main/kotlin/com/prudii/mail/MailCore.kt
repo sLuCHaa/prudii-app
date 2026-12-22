@@ -4,10 +4,12 @@ import android.util.Log
 import com.prudii.mail.data.AccountLocks
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AccountInfo
 import com.prudii.mail.data.db.AccountMirror
 import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.mail.imap.ImapLoginException
 import com.prudii.mail.mail.imap.ImapSyncer
 import com.prudii.mail.sync.MailActions
 import kotlinx.coroutines.CancellationException
@@ -29,7 +31,7 @@ class MailCore(
     private val syncer: ImapSyncer,
     private val locks: AccountLocks,
     private val clock: () -> Long = System::currentTimeMillis,
-    /** Told what a fetch of an opened folder found, e.g. a refused login. */
+    /** Told what a fetch of an opened folder found, and of a login that was refused for older mails. */
     private val onResult: (accountId: String, result: SyncResult, loginVersionBefore: Int) -> Unit = { _, _, _ -> },
     /** The version of the login, to be read before a call; see [onResult]. */
     private val loginVersion: (accountId: String) -> Int = { 0 },
@@ -55,29 +57,37 @@ class MailCore(
         }
     }
 
-    /** True if older mails were loaded. */
-    suspend fun loadOlder(scope: MailScope): Boolean = when (scope) {
+    /** Several folders have one answer: what came counts most, then what went wrong. */
+    suspend fun loadOlder(scope: MailScope): OlderResult = when (scope) {
         is MailScope.Folder -> olderIn(scope.id)
         is MailScope.AllOf -> {
-            val ids = repository.folders().first().filter { it.role == scope.role }.map { it.id }
-            var any = false
-            for (id in ids) if (olderIn(id)) any = true
-            any
+            val results = repository.folders().first().filter { it.role == scope.role }.map { olderIn(it.id) }
+            when {
+                OlderResult.LOADED in results -> OlderResult.LOADED
+                OlderResult.FAILED in results -> OlderResult.FAILED
+                else -> OlderResult.NONE_LEFT
+            }
         }
-        is MailScope.Starred -> false
+        is MailScope.Starred -> OlderResult.NONE_LEFT
     }
 
-    private suspend fun olderIn(folderId: Long): Boolean {
-        val folder = db.folderDao().folder(folderId) ?: return false
-        if (needsLogin(folder.accountId)) return false
-        return try {
-            locks.withAccount(folder.accountId) { syncer.loadOlder(folder.accountId, folderId) }
+    private suspend fun olderIn(folderId: Long): OlderResult {
+        val accountId = db.folderDao().folder(folderId)?.accountId ?: return OlderResult.FAILED
+        if (needsLogin(accountId)) return OlderResult.FAILED
+        var version = 0
+        try {
+            return locks.withAccount(accountId) {
+                version = loginVersion(accountId)
+                syncer.loadOlder(accountId, folderId)
+            }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: ImapLoginException) {
+            onResult(accountId, SyncResult.NeedsLogin, version)
         } catch (e: Exception) {
             Log.w(TAG, "Older mails not loaded: ${e.javaClass.simpleName}")
-            false
         }
+        return OlderResult.FAILED
     }
 
     private companion object {

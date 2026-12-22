@@ -8,6 +8,7 @@ import com.prudii.mail.data.MailFlags
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.NewMail
+import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.RemoteFolder
 import com.prudii.mail.data.db.AccountEntity
 import com.prudii.mail.data.db.AppDatabase
@@ -45,7 +46,7 @@ internal class FakeHost : InboxHost {
     val calls = mutableListOf<String>()
 
     /** What [loadOlder] says; not completed means it is still loading. */
-    var older = CompletableDeferred(true)
+    var older = CompletableDeferred(OlderResult.LOADED)
     var opened = CompletableDeferred(Unit)
 
     fun change(how: (HostState) -> HostState) = states.update(how)
@@ -71,7 +72,7 @@ internal class FakeHost : InboxHost {
         opened.await()
     }
 
-    override suspend fun loadOlder(scope: MailScope): Boolean {
+    override suspend fun loadOlder(scope: MailScope): OlderResult {
         calls += "loadOlder"
         return older.await()
     }
@@ -90,16 +91,18 @@ internal class TestMailbox(private val db: AppDatabase) {
         syncedAt: Long? = SYNCED,
         role: FolderRole = FolderRole.INBOX,
         path: String = "INBOX",
+        onServer: Int? = null,
     ): FolderEntity {
         val known = db.folderDao().folders(accountId).map { RemoteFolder(it.path, it.name, it.role, it.selectable) }
         store.putFolders(accountId, known + RemoteFolder(path, path, role, true))
-        return synced(accountId, syncedAt, path)
+        return synced(accountId, syncedAt, path, onServer)
     }
 
-    suspend fun synced(accountId: String, syncedAt: Long?, path: String = "INBOX"): FolderEntity {
+    /** [onServer]: how many mails the server has; null if that is not known. */
+    suspend fun synced(accountId: String, syncedAt: Long?, path: String = "INBOX", onServer: Int? = null): FolderEntity {
         val folder = db.folderDao().folders(accountId).first { it.path == path }
-        db.folderDao().updateCursors(folder.id, 1, syncedAt, 0, null, null, null, syncedAt)
-        return folder.copy(syncedAt = syncedAt)
+        db.folderDao().updateCursors(folder.id, 1, syncedAt, 0, null, onServer, null, syncedAt)
+        return folder.copy(syncedAt = syncedAt, serverMessages = onServer)
     }
 
     suspend fun mail(
@@ -121,6 +124,8 @@ internal class TestMailbox(private val db: AppDatabase) {
         )
         return store.putPage(folder, listOf(mail)).single()
     }
+
+    suspend fun markRead(mailId: Long) = db.mailDao().setFlags(mailId, true, false)
 
     suspend fun failedOp(accountId: String, mailId: Long) = db.pendingOpDao().insert(
         PendingOpEntity(

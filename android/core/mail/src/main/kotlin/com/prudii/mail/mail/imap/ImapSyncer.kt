@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteException
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.NewMail
+import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AppDatabase
 import com.prudii.mail.data.db.FolderEntity
@@ -35,46 +36,52 @@ class ImapSyncer(
     private val onTrouble: (ConnectionTrouble) -> Unit,
 ) : MailSyncer {
     override suspend fun sync(accountId: String): SyncResult =
-        guarded(accountId, SyncResult.NeedsLogin, SyncResult.Failed) { syncAccount(accountId) }
+        guarded(accountId, { SyncResult.NeedsLogin }, SyncResult.Failed) { syncAccount(accountId) }
 
     /** A folder the user has just opened. */
     suspend fun syncFolder(accountId: String, folderId: Long): SyncResult =
-        guarded(accountId, SyncResult.NeedsLogin, SyncResult.Failed) {
+        guarded(accountId, { SyncResult.NeedsLogin }, SyncResult.Failed) {
             val folder = db.folderDao().folder(folderId)?.takeIf { it.accountId == accountId && it.selectable }
                 ?: return@guarded SyncResult.Ok(0)
             SyncResult.Ok(syncFolder(folder))
         }
 
     /**
-     * 200 more, below the oldest one. False: there are no older ones, or they could not be
-     * fetched now (the trouble is reported as for a sync).
+     * 200 more, below the oldest one; from the top if the window was empty. Mails that have arrived since
+     * the last sync are left to the next one, which counts them as new.
+     *
+     * @throws ImapLoginException if the login was refused
      */
-    suspend fun loadOlder(accountId: String, folderId: Long): Boolean =
-        guarded(accountId, false, false) {
-            var folder = db.folderDao().folder(folderId)?.takeIf { it.accountId == accountId && it.selectable && it.syncedUpTo != null }
-                ?: return@guarded false
+    suspend fun loadOlder(accountId: String, folderId: Long): OlderResult =
+        guarded(accountId, { throw it }, OlderResult.FAILED) {
+            val folder = db.folderDao().folder(folderId)?.takeIf { it.accountId == accountId && it.selectable }
+            val syncedUpTo = folder?.syncedUpTo ?: return@guarded OlderResult.FAILED
             val state = open(folder.path, writable = false)
-            if (folder.uidValidity != state.uidValidity) return@guarded false // the next sync reloads it
-            val lowest = store.lowestUid(folderId) ?: return@guarded false
-            val uids = uidsBelow(lowest).sortedDescending().take(OLDER)
+            if (folder.uidValidity != state.uidValidity) return@guarded OlderResult.FAILED // the next sync reloads it
+            val below = store.lowestUid(folderId) ?: (syncedUpTo + 1)
+            val uids = uidsBelow(below).sortedDescending().take(OLDER)
             for (chunk in uids.chunked(CHUNK)) {
                 val mails = mails(chunk)
-                val current = db.folderDao().folder(folderId) ?: return@guarded false
+                val current = db.folderDao().folder(folderId) ?: return@guarded OlderResult.FAILED
                 val reached = current.backfillTo?.takeIf { it > 0 }?.let { minOf(it, chunk.last()) } ?: current.backfillTo
-                folder = current.copy(backfillTo = reached)
-                store.putPage(folder, mails)
+                store.putPage(current.copy(backfillTo = reached), mails)
             }
-            uids.isNotEmpty()
+            if (uids.isEmpty()) OlderResult.NONE_LEFT else OlderResult.LOADED
         }
 
-    private suspend fun <T> guarded(accountId: String, onLogin: T, onFailed: T, work: suspend ImapMailbox.() -> T): T {
+    private suspend fun <T> guarded(
+        accountId: String,
+        onLogin: (ImapLoginException) -> T,
+        onFailed: T,
+        work: suspend ImapMailbox.() -> T,
+    ): T {
         try {
             val config = configs.config(accountId) ?: return onFailed
             return client.mailbox(config, work)
         } catch (e: CancellationException) {
             throw e
         } catch (e: ImapLoginException) {
-            return onLogin
+            return onLogin(e)
         } catch (e: ImapUnavailableException) {
             onTrouble(e.trouble)
             return onFailed

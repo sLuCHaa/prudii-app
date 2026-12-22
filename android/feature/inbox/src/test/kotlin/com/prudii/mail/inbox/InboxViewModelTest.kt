@@ -5,6 +5,7 @@ import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
@@ -75,7 +76,7 @@ class InboxViewModelTest {
         host.change { it.copy(countOnly = setOf("o")) }
         val state = model().now
         assertEquals(1, state.upToDate)
-        assertEquals(2, state.accounts)
+        assertEquals("only accounts that show mails", 1, state.accounts)
         assertEquals(listOf("Verein"), state.countOnly)
         assertEquals(SYNCED, state.syncedAt)
         assertNull(state.firstFetch)
@@ -210,10 +211,55 @@ class InboxViewModelTest {
         model.loadOlder()
         assertEquals(listOf("loadOlder"), host.calls)
         assertEquals(Older.LOADING, model.now.older)
-        host.older.complete(false)
+        host.older.complete(OlderResult.NONE_LEFT)
         assertEquals(Older.HIDDEN, model.now.older)
         box.synced("a", SYNCED + 60_000)
         assertEquals(Older.READY, model.now.older)
+    }
+
+    @Test
+    fun aFailureKeepsTheOlderButton() = test {
+        box.account("a", "Arbeit")
+        box.folder("a")
+        val model = model()
+        host.older = CompletableDeferred(OlderResult.FAILED)
+        model.loadOlder()
+        assertEquals(Older.FAILED, model.now.older)
+        host.older = CompletableDeferred(OlderResult.LOADED)
+        model.loadOlder()
+        assertEquals(listOf("loadOlder", "loadOlder"), host.calls)
+        assertEquals(Older.READY, model.now.older)
+        host.older = CompletableDeferred(OlderResult.FAILED)
+        model.loadOlder()
+        box.synced("a", SYNCED + 60_000)
+        assertEquals("a later fetch went well", Older.READY, model.now.older)
+    }
+
+    @Test
+    fun olderMailsAreOfferedUnlessAllAreHere() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        val folder = box.folder("a", onServer = 1)
+        box.folder("b", onServer = 0)
+        val model = model()
+        assertEquals(Older.READY, model.now.older)
+        box.mail(folder, "x")
+        assertEquals(Older.HIDDEN, model.now.older)
+        box.synced("b", SYNCED, onServer = 7)
+        assertEquals(Older.READY, model.now.older)
+    }
+
+    @Test
+    fun aFirstFetchThatGoesOnAfterATimeoutIsStillTheFirst() = test {
+        box.account("a", "Arbeit")
+        box.folder("a", syncedAt = null)
+        host.change { it.copy(failing = setOf("a"), fetching = setOf("a")) }
+        val model = model()
+        assertEquals(Banner.FirstFetch("Arbeit"), model.now.banner)
+        assertEquals(Older.HIDDEN, model.now.older)
+        assertEquals(0, model.now.upToDate)
+        host.change { it.copy(fetching = emptySet()) }
+        assertNull(model.now.banner)
     }
 
     @Test
@@ -224,7 +270,7 @@ class InboxViewModelTest {
         host.older = CompletableDeferred()
         model.loadOlder()
         host.change { it.copy(online = false) }
-        host.older.complete(false)
+        host.older.complete(OlderResult.FAILED)
         assertEquals("the network went away on the way", Older.OFFLINE, model.now.older)
         host.calls.clear()
         model.loadOlder()
@@ -238,7 +284,7 @@ class InboxViewModelTest {
         box.account("a", "Arbeit")
         val folder = box.folder("a")
         val model = model()
-        host.older = CompletableDeferred(false)
+        host.older = CompletableDeferred(OlderResult.NONE_LEFT)
         model.loadOlder()
         assertEquals(Older.HIDDEN, model.now.older)
         model.open(MailScope.Folder(folder.id))

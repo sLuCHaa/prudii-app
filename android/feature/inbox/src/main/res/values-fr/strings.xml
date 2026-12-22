@@ -48,6 +48,8 @@
     <string name="empty_inbox">Tout est à jour</string>
     <string name="empty_inbox_text">Aucun nouveau message dans ta boîte de réception</string>
     <string name="empty_folder">Ce dossier est vide</string>
+    <string name="empty_recent">Aucun e-mail des 90 derniers jours</string>
+    <string name="empty_recent_text">Tu peux charger des e-mails plus anciens.</string>
     <string name="empty_unfetched">Pas encore synchronisé</string>
     <string name="empty_unread">Aucun message non lu</string>
     <string name="empty_starred">Aucun message suivi</string>
@@ -60,10 +62,11 @@
     <string name="older_load">Charger les e-mails plus anciens</string>
     <string name="older_loading">Chargement des e-mails plus anciens…</string>
     <string name="older_offline">Il faut une connexion Internet pour les e-mails plus anciens.</string>
+    <string name="older_failed">Cela n’a pas fonctionné. Réessaie plus tard.</string>
     <plurals name="sync_partly">
-        <item quantity="one">%1$d compte sur %2$d à jour · %3$s</item>
-        <item quantity="many">%1$d comptes sur %2$d à jour · %3$s</item>
-        <item quantity="other">%1$d comptes sur %2$d à jour · %3$s</item>
+        <item quantity="one">À jour : %1$d sur %2$d compte · %3$s</item>
+        <item quantity="many">À jour : %1$d sur %2$d comptes · %3$s</item>
+        <item quantity="other">À jour : %1$d sur %2$d comptes · %3$s</item>
     </plurals>
     <plurals name="actions_failed">
         <item quantity="one">%1$d action n’a pas abouti</item>

@@ -48,6 +48,8 @@
     <string name="empty_inbox">已全部处理</string>
     <string name="empty_inbox_text">收件箱中没有新邮件</string>
     <string name="empty_folder">此文件夹为空</string>
+    <string name="empty_recent">最近 90 天没有邮件</string>
+    <string name="empty_recent_text">你可以加载更早的邮件。</string>
     <string name="empty_unfetched">尚未同步</string>
     <string name="empty_unread">没有未读邮件</string>
     <string name="empty_starred">没有已加星标的邮件</string>
@@ -60,6 +62,7 @@
     <string name="older_load">加载更早的邮件</string>
     <string name="older_loading">正在加载更早的邮件…</string>
     <string name="older_offline">加载更早的邮件需要网络连接。</string>
+    <string name="older_failed">未能成功，请稍后再试。</string>
     <plurals name="sync_partly">
         <item quantity="other">%2$d 个账户中 %1$d 个已更新 · %3$s</item>
     </plurals>

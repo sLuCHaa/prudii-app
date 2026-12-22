@@ -69,14 +69,14 @@ internal fun InboxTopBar(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (state.accounts > 0) Text(
+            if (state.hasAccounts) Text(
                 state.status(time),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
             )
         }
-        if (state.accounts > 0) {
+        if (state.hasAccounts) {
             IconButton(onFetch) {
                 Icon(
                     painterResource(PrudiiIcons.Refresh),

@@ -85,6 +85,9 @@ class FakeImap : ImapClient {
     /** UIDs of the 90 day window of the inbox. */
     var since: List<Long> = emptyList()
 
+    /** UIDs of the inbox that are older than the window. */
+    var older: List<Long> = emptyList()
+
     /** Runs before the mails of these UIDs are read. */
     var onMails: suspend (List<Long>) -> Unit = {}
 
@@ -138,7 +141,7 @@ class FakeImap : ImapClient {
         }
         override suspend fun uidsSince(day: LocalDate) = since
         override suspend fun uidsAbove(uid: Long) = ((uid + 1) until next).toList()
-        override suspend fun uidsBelow(uid: Long) = emptyList<Long>()
+        override suspend fun uidsBelow(uid: Long) = older.filter { it < uid }
         override suspend fun uidsByMessageId(messageId: String) = emptyList<Long>()
         override suspend fun flags(fromUid: Long, toUid: Long) =
             (fromUid..minOf(toUid, next - 1)).associateWith { MailFlags(read = false, starred = false) }

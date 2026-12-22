@@ -82,7 +82,7 @@ fun InboxScreen(
                 InboxTopBar(state, time, viewModel::fetchAll, navigation)
                 SyncEdge(state.colors.filterKeys { it in state.syncing }.values.map { Color(it) })
                 if (fixedBanner) state.banner?.let { InboxBanner(it, viewModel, time) }
-                if (state.accounts > 0) FilterChips(state.filter, viewModel::setFilter)
+                if (state.hasAccounts) FilterChips(state.filter, viewModel::setFilter)
                 key(state.scope, state.filter) {
                     MailList(state, viewModel, time, if (fixedBanner) null else state.banner, onOpen)
                 }
@@ -135,7 +135,7 @@ private fun MailList(state: InboxState, model: InboxViewModel, time: MailTime, b
     PullToRefreshBox(
         isRefreshing = pulled,
         onRefresh = {
-            if (state.accounts > 0) {
+            if (state.hasAccounts) {
                 pulled = true
                 model.fetchAll()
             }
@@ -147,17 +147,22 @@ private fun MailList(state: InboxState, model: InboxViewModel, time: MailTime, b
             list,
             contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
         ) {
-            if (banner != null) item("banner", "banner") { InboxBanner(banner, model, time) }
+            // Without the mails, it would be the whole list, and a restored place would be lost.
+            if (banner != null && (settled || mails.itemCount > 0)) item("banner", "banner") { InboxBanner(banner, model, time) }
             when {
                 mails.itemCount > 0 -> {
                     mails(mails, state, time, onOpen)
-                    if (state.older != Older.HIDDEN) item("older", "older") { OlderMails(state.older, model::loadOlder) }
+                    older(state.older, model::loadOlder)
                 }
                 !settled -> Unit
                 state.firstFetch != null || (state.syncing.isNotEmpty() && state.syncedAt == null) ->
                     items(SKELETONS, contentType = { "skeleton" }) { SkeletonRow() }
-                else -> item("empty", "empty") {
-                    InboxEmpty(state, model::openAccounts, if (banner == null) Modifier.fillParentMaxHeight(0.8f) else Modifier)
+                else -> {
+                    item("empty", "empty") {
+                        val height = if (state.older == Older.HIDDEN) 0.8f else 0.6f
+                        InboxEmpty(state, model::openAccounts, if (banner == null) Modifier.fillParentMaxHeight(height) else Modifier)
+                    }
+                    older(state.older, model::loadOlder)
                 }
             }
         }
@@ -184,6 +189,10 @@ private fun LazyListScope.mails(
             { onOpen(item.row.id) },
         )
     }
+}
+
+private fun LazyListScope.older(older: Older, onLoad: () -> Unit) {
+    if (older != Older.HIDDEN) item("older", "older") { OlderMails(older, onLoad) }
 }
 
 private val InboxItem.key: String
@@ -214,6 +223,7 @@ private fun OlderMails(older: Older, onLoad: () -> Unit) {
         Alignment.CenterHorizontally,
     ) {
         if (older == Older.OFFLINE) Hint(stringResource(R.string.older_offline))
+        if (older == Older.FAILED) Hint(stringResource(R.string.older_failed))
         if (older == Older.LOADING) {
             Row(Modifier.padding(vertical = 14.dp)) { Hint(stringResource(R.string.older_loading)) }
         } else {

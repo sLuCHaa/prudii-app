@@ -48,6 +48,8 @@
     <string name="empty_inbox">All caught up</string>
     <string name="empty_inbox_text">No new messages in your inbox</string>
     <string name="empty_folder">This folder is empty</string>
+    <string name="empty_recent">No mail from the last 90 days</string>
+    <string name="empty_recent_text">You can load older mail.</string>
     <string name="empty_unfetched">Not fetched yet</string>
     <string name="empty_unread">No unread messages</string>
     <string name="empty_starred">No starred messages</string>
@@ -60,6 +62,7 @@
     <string name="older_load">Load older mail</string>
     <string name="older_loading">Loading older mail…</string>
     <string name="older_offline">You need an internet connection for older mail.</string>
+    <string name="older_failed">That did not work. Try again later.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d of %2$d account up to date · %3$s</item>
         <item quantity="other">%1$d of %2$d accounts up to date · %3$s</item>

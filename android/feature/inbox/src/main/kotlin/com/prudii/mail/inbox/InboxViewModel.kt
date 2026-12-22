@@ -13,6 +13,7 @@ import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
 import java.time.LocalDate
 import java.time.ZoneId
@@ -114,9 +115,9 @@ class InboxViewModel(
             setOlder(scope, OlderTry.Running)
             val loaded = host.loadOlder(scope)
             val end = when {
-                loaded -> null
-                host.states.first().online -> OlderTry.Nothing(syncTimes(repository.folders().first(), scope))
-                else -> OlderTry.Offline
+                loaded == OlderResult.LOADED -> null
+                loaded == OlderResult.FAILED && !host.states.first().online -> OlderTry.Offline
+                else -> OlderTry.Ended(loaded, syncTimes(repository.folders().first(), scope))
             }
             setOlder(scope, end)
         }

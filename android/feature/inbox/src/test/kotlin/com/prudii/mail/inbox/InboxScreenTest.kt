@@ -1,6 +1,7 @@
 package com.prudii.mail.inbox
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -26,7 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailRepository
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderEntity
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -68,9 +73,9 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
 
     private fun seed(block: suspend TestMailbox.() -> Unit) = runBlocking { box.block() }
 
-    private fun show() {
+    private fun show(setContent: (@Composable () -> Unit) -> Unit = compose::setContent) {
         model = InboxViewModel(MailRepository(db), host, SavedStateHandle(), { now }, { ZONE })
-        compose.setContent {
+        setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 PrudiiTheme { InboxScreen(model, onOpen = { opened += it }) }
             }
@@ -90,9 +95,9 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
         return text(text).assertIsDisplayed()
     }
 
-    private suspend fun TestMailbox.arbeit(syncedAt: Long? = SYNCED): FolderEntity {
+    private suspend fun TestMailbox.arbeit(syncedAt: Long? = SYNCED, onServer: Int? = null): FolderEntity {
         account("a", "Arbeit")
-        return folder("a", syncedAt)
+        return folder("a", syncedAt, onServer = onServer)
     }
 
     @Test
@@ -201,11 +206,57 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
 
     @Test
     fun empty() {
-        seed { arbeit() }
+        seed { arbeit(onServer = 0) }
         show()
         inList("Alles erledigt")
         inList("Keine neuen Nachrichten im Posteingang")
         button("Ältere Mails laden").assertDoesNotExist()
+    }
+
+    @Test
+    fun onlyOlderMailsIsNotEmpty() {
+        lateinit var folder: FolderEntity
+        seed { folder = arbeit(onServer = 1) }
+        show()
+        inList("Keine Mails aus den letzten 90 Tagen")
+        text("Alles erledigt").assertDoesNotExist()
+        host.older = CompletableDeferred()
+        inList("Ältere Mails laden").performClick()
+        inList("Ältere Mails werden geladen …")
+        seed { mail(folder, "Von früher", at("2026-08-01T10:00")) }
+        host.older.complete(OlderResult.LOADED)
+        compose.waitForIdle()
+        list().performScrollToNode(hasContentDescription("Von früher", substring = true))
+        text("Keine Mails aus den letzten 90 Tagen").assertDoesNotExist()
+        text("Ältere Mails laden").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFolderWithOnlyOlderMailsIsNotEmpty() {
+        lateinit var folder: FolderEntity
+        seed {
+            account("a", "Arbeit")
+            folder = folder("a", role = FolderRole.CUSTOM, path = "Projekt", onServer = 3)
+        }
+        show()
+        compose.runOnIdle { model.open(MailScope.Folder(folder.id)) }
+        inList("Keine Mails aus den letzten 90 Tagen")
+        text("Dieser Ordner ist leer").assertDoesNotExist()
+        host.older = CompletableDeferred(OlderResult.NONE_LEFT)
+        inList("Ältere Mails laden").performClick()
+        inList("Dieser Ordner ist leer")
+        text("Ältere Mails laden").assertDoesNotExist()
+    }
+
+    @Test
+    fun olderMailsThatFailedCanBeTriedAgain() {
+        seed { mail(arbeit(), "Vertragsentwurf") }
+        host.older = CompletableDeferred(OlderResult.FAILED)
+        show()
+        inList("Ältere Mails laden").performClick()
+        inList("Das hat nicht geklappt. Versuch es später noch einmal.")
+        inList("Ältere Mails laden").performClick()
+        assertEquals(listOf("loadOlder", "loadOlder"), host.calls)
     }
 
     @Test
@@ -241,12 +292,12 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
     @Test
     fun countOnlyAccountInAMixedSet() {
         seed {
-            arbeit()
+            arbeit(onServer = 0)
             account("o", "Verein", AccountKind.OUTLOOK)
         }
         host.change { it.copy(countOnly = setOf("o")) }
         show()
-        text("1 von 2 Konten aktuell · 14:32").assertIsDisplayed()
+        text("Alle Konten · 14:32 synchronisiert").assertIsDisplayed()
         inList("Alles erledigt")
         inList("Verein: Mails aus diesem Konto zeigt Prudii noch nicht.")
     }
@@ -280,7 +331,7 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
         host.older = CompletableDeferred()
         inList("Ältere Mails laden").performClick()
         inList("Ältere Mails werden geladen …")
-        host.older.complete(false)
+        host.older.complete(OlderResult.NONE_LEFT)
         compose.waitForIdle()
         text("Ältere Mails laden").assertDoesNotExist()
         text("Ältere Mails werden geladen …").assertDoesNotExist()
@@ -316,10 +367,11 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
 
     @Test
     fun newMailKeepsThePlace() {
+        val ids = mutableListOf<Long>()
         lateinit var folder: FolderEntity
         seed {
             folder = arbeit()
-            repeat(200) { mail(folder, "Mail $it") }
+            repeat(200) { ids += mail(folder, "Mail $it") }
         }
         show()
         list().performScrollToIndex(60)
@@ -332,16 +384,36 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
 
         seed {
             mail(folder, "Ganz neu", at("2027-01-15T14:45"))
-            synced("a", at("2027-01-15T14:40"))
+            markRead(ids[120])
         }
+        // Read is what came last, so the new mail is in the list as well.
         compose.waitUntil(5_000) {
-            compose.onAllNodes(hasText("Alle Konten · 14:40 synchronisiert")).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasContentDescription("Mara Klein, Mail 120,", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
         assertEquals(before, compose.onNode(place).getUnclippedBoundsInRoot())
 
         list().performScrollToIndex(0)
         list().performScrollToNode(hasContentDescription("Ganz neu", substring = true))
+    }
+
+    @Test
+    fun thePlaceSurvivesANewStart() {
+        seed {
+            val folder = arbeit()
+            repeat(200) { mail(folder, "Mail $it") }
+        }
+        host.change { it.copy(online = false) }
+        val restoration = StateRestorationTester(compose)
+        show(restoration::setContent)
+        val place = hasContentDescription("Mail 60,", substring = true)
+        list().performScrollToIndex(60)
+        compose.waitForIdle()
+        list().performScrollToNode(place)
+        val before = compose.onNode(place).getUnclippedBoundsInRoot()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(before, compose.onNode(place).getUnclippedBoundsInRoot())
     }
 
     @Test

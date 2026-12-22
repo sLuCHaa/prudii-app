@@ -20,7 +20,11 @@ sealed interface MailScope {
     data class Starred(val accountId: String?) : MailScope
 }
 enum class MailFilter { ALL, UNREAD, STARRED, ATTACHMENTS }
-data class FolderRow(val id: Long, val accountId: String, val name: String, val role: FolderRole, val unread: Int, val syncedAt: Long?, val loading: Boolean)
+data class FolderRow(
+    val id: Long, val accountId: String, val name: String, val role: FolderRole, val unread: Int, val syncedAt: Long?, val loading: Boolean,
+    /** As of the last fetch, the server has no mail that is not stored here. False also if that is not known. */
+    val complete: Boolean,
+)
 data class MailText(val row: MailRow, val recipients: String, val text: String, val attachments: List<AttachmentInfo>)
 data class FailedOp(val id: Long, val type: OpType, val reason: OpReason, val subject: String, val accountName: String)
 
