@@ -1,0 +1,85 @@
+package com.prudii.mail.inbox
+
+import androidx.paging.PagingData
+import com.prudii.mail.data.MailFilter
+import com.prudii.mail.data.MailRow
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.db.FolderRole
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
+/** What the screens need from the app; implemented in `app`. */
+interface InboxHost {
+    val states: Flow<HostState>
+    fun fetchAll()
+    fun signInAgain(accountId: String)
+    fun fixPause()
+    fun openAccounts()
+
+    /** Fetches the folder unless it is fresh; returns when that is done. */
+    suspend fun openFolder(folderId: Long)
+
+    /** True if older mails were loaded; false also means trouble. */
+    suspend fun loadOlder(scope: MailScope): Boolean
+}
+
+data class HostState(
+    val online: Boolean,
+    val fetching: Set<String>,
+    /** Accounts whose login was refused, with the time if it is known. */
+    val needsLogin: Map<String, Long?>,
+    val pause: LongRange?,
+    /** Accounts whose mails are only counted so far. */
+    val countOnly: Set<String>,
+    /** Accounts whose last fetch went wrong for another reason than the login. */
+    val failing: Set<String> = emptySet(),
+)
+
+/** Only one is shown at a time. */
+sealed interface Banner {
+    data object Offline : Banner
+    data class LoginExpired(val accountId: String, val name: String, val since: Long?) : Banner
+    data class Paused(val from: Long, val to: Long) : Banner
+    data class FirstFetch(val name: String) : Banner
+    data class ActionsFailed(val count: Int) : Banner
+}
+
+/** The end of the list. */
+enum class Older { HIDDEN, READY, LOADING, OFFLINE }
+
+data class InboxState(
+    /** The server's name of a folder; shown only if [role] is CUSTOM, the others have a word in every language. */
+    val title: String,
+    val role: FolderRole,
+    val scope: MailScope,
+    val filter: MailFilter,
+    val syncing: Set<String>,
+    val upToDate: Int,
+    /** Accounts in the scope, also those that are only counted. */
+    val accounts: Int,
+    val syncedAt: Long?,
+    val banner: Banner?,
+    val selection: Set<Long>,
+    /** Null if the scope spans all accounts. */
+    val accountName: String?,
+    /** Names and colours of the accounts, in their order. */
+    val names: Map<String, String>,
+    val colors: Map<String, Int>,
+    /** Names of the accounts in the scope whose mails are only counted. */
+    val countOnly: List<String>,
+    val online: Boolean,
+    /** The first fetch of the inbox of an account is not finished. */
+    val firstFetch: String?,
+    val older: Older,
+    val today: LocalDate,
+    val zone: ZoneId,
+    /** Belongs to [scope] and [filter]: another flow means another list. */
+    val mails: Flow<PagingData<InboxItem>> = emptyFlow(),
+)
+
+sealed interface InboxItem {
+    data class Header(val group: DateGroup) : InboxItem
+    data class Mail(val row: MailRow, val group: DateGroup) : InboxItem
+}

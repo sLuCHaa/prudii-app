@@ -1,6 +1,8 @@
 package com.prudii.mail.sync
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,6 +27,22 @@ class SyncPauseStoreTest : SyncTestBase() {
         pauses.loginChanged("a")
         assertFalse(pauses.needsLogin("a"))
         assertFalse(pauses.isOnHold("a", START))
+    }
+
+    @Test
+    fun theFirstRefusalTellsSinceWhen() {
+        var now = START
+        val pauses = SyncPauseStore(app) { now }
+        assertNull(pauses.loginSince("a"))
+        pauses.pauseForLogin("a", version = 0)
+        now += 10 * MIN
+        pauses.pauseForLogin("a", version = 0)
+        assertEquals(START, SyncPauseStore(app).loginSince("a"))
+
+        pauses.loginChanged("a")
+        assertNull(pauses.loginSince("a"))
+        pauses.pauseForLogin("a", version = 1)
+        assertEquals(START + 10 * MIN, pauses.loginSince("a"))
     }
 
     @Test

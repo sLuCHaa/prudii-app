@@ -2,11 +2,22 @@ package com.prudii.mail
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.prudii.mail.inbox.InboxScreen
+import com.prudii.mail.inbox.InboxViewModel
 import com.prudii.mail.proto.ProtoRoute
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.delay
@@ -18,11 +29,22 @@ private const val REFRESH_MILLIS = 5_000L
 
 class MainActivity : ComponentActivity() {
     private val sync get() = (application as PrudiiApp).sync
+    private val screens by viewModels<MainViewModel> {
+        viewModelFactory { initializer { MainViewModel(createSavedStateHandle()) } }
+    }
+    private val inbox by viewModels<InboxViewModel> {
+        viewModelFactory {
+            initializer {
+                val bridge = InboxBridge(sync, onlineStates(applicationContext), screens::openAccounts)
+                InboxViewModel(sync.mail.repository, bridge, createSavedStateHandle())
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PrudiiTheme { ProtoRoute(sync) } }
+        setContent { PrudiiTheme { Screens() } }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
@@ -30,6 +52,19 @@ class MainActivity : ComponentActivity() {
                     sync.refresh()
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun Screens() {
+        val accountsOpen by screens.accountsOpen.collectAsStateWithLifecycle()
+        val places = rememberSaveableStateHolder()
+        if (accountsOpen) {
+            BackHandler(onBack = screens::closeAccounts)
+            ProtoRoute(sync)
+        } else {
+            // The list is at the same place when the user comes back.
+            places.SaveableStateProvider("inbox") { InboxScreen(inbox, onOpen = {}) }
         }
     }
 

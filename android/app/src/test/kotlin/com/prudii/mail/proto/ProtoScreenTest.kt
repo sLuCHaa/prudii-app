@@ -35,6 +35,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import com.prudii.mail.MainActivity
+import com.prudii.mail.inbox.R as InboxR
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.mail.auth.MicrosoftLogin
@@ -68,7 +69,15 @@ class ProtoScreenTest : ProtoTestBase() {
     private lateinit var scenario: ActivityScenario<MainActivity>
 
     private fun launch() {
+        launchList()
+        label(app.getString(InboxR.string.open_accounts)).performClick()
+        compose.waitForIdle()
+    }
+
+    /** The app starts with the mail list. */
+    private fun launchList() {
         scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitForIdle()
     }
 
     @After
@@ -109,6 +118,20 @@ class ProtoScreenTest : ProtoTestBase() {
             intent.scheme?.let(::addDataScheme)
         }
         packages.addIntentFilterForActivity(component, filter)
+    }
+
+    @Test
+    fun theListLeadsToTheAccountsAndBack() {
+        addAccount("a")
+        launchList()
+        label("15 Min., Konto anna").assertDoesNotExist()
+        label(app.getString(InboxR.string.open_accounts)).performClick()
+        label("15 Min., Konto anna").assertExists()
+        scenario.recreate()
+        label("15 Min., Konto anna").assertExists()
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        label(app.getString(InboxR.string.open_accounts)).assertIsDisplayed()
+        text(app.getString(InboxR.string.folder_inbox)).assertIsDisplayed()
     }
 
     @Test

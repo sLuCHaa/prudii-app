@@ -32,7 +32,7 @@ class SyncCore(
     /** Must allow blocking calls. */
     internal val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     val log: SyncLog = SyncLog(context, clock),
-    val pauses: SyncPauseStore = SyncPauseStore(context),
+    val pauses: SyncPauseStore = SyncPauseStore(context, clock),
     val settings: SyncSettings = SyncSettings(context),
 ) {
     private val appContext = context.applicationContext
@@ -47,11 +47,11 @@ class SyncCore(
     fun deviceState(): DeviceState = snapshots.deviceState()
 
     /**
-     * Whether an account was not fetched for much longer than its interval, although Prudii
-     * wanted to. Ask before [SyncScheduler.reschedule]. Time before [ignoreBefore] (epoch
-     * millis) does not count, for instance while the device was switched off.
+     * Since when Prudii was kept from fetching: an account had to wait for much longer than its
+     * interval. Null if none had to. Ask before [SyncScheduler.reschedule]. Time before
+     * [ignoreBefore] (epoch millis) does not count, for instance while the device was switched off.
      */
-    suspend fun wasPaused(ignoreBefore: Long): Boolean = snapshots.wasPaused(ignoreBefore)
+    suspend fun pausedSince(ignoreBefore: Long): Long? = snapshots.pausedSince(ignoreBefore)
 
     /** Logs that Android refused the service, once for each account that had to wait for it. */
     internal suspend fun logRefusedStart(trigger: String) {

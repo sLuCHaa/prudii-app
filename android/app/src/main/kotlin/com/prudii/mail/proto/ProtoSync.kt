@@ -86,6 +86,8 @@ data class AccountState(
     /** Why the account runs slower than chosen; null if it does not. */
     val slower: SlowReason?,
     val needsLogin: Boolean,
+    /** When the login was refused; null if that is not known. */
+    val loginSince: Long?,
     val outcome: FetchOutcome?,
     val fetching: Boolean,
 )
@@ -98,6 +100,8 @@ data class ProtoState(
     val samsungStep: Boolean,
     /** The device kept Prudii from fetching. */
     val paused: Boolean,
+    /** From when to when there was no fetch; null if it is not [paused], or if the time is not known. */
+    val pause: LongRange?,
 )
 
 /** Everything behind the test screen. Lives as long as the process, so its work does too. */
@@ -122,7 +126,7 @@ class ProtoSync(
 
     private val accounts = ProtoAccountStore(context)
     private val log = SyncLog(context, clock)
-    private val pauses = SyncPauseStore(context)
+    private val pauses = SyncPauseStore(context, clock)
     private val pop3States = PrefsPop3StateStore(context)
     private val graphStates = PrefsGraphStateStore(context)
     private val bell = BellState(context)
@@ -213,6 +217,7 @@ class ProtoSync(
                     account = it,
                     slower = slower[it.id],
                     needsLogin = pauses.needsLogin(it.id),
+                    loginSince = pauses.loginSince(it.id),
                     outcome = syncer.outcomes.value[it.id],
                     fetching = it.id in fetching.value,
                 )
@@ -224,7 +229,13 @@ class ProtoSync(
             samsungStep = SamsungBattery.isSamsung() && device.unrestricted &&
                 !prefs.getBoolean("samsungDone", false),
             paused = prefs.getBoolean("paused", false),
+            pause = pause(),
         )
+    }
+
+    private fun pause(): LongRange? {
+        val from = prefs.getLong("pausedFrom", 0)
+        return if (prefs.getBoolean("paused", false) && from > 0) from..prefs.getLong("noticedAt", 0) else null
     }
 
     fun refresh() = refreshes.update { it + 1 }
@@ -237,8 +248,9 @@ class ProtoSync(
     suspend fun noticePause() = guarded("Pause") {
         val now = clock()
         val bootedAt = now - SystemClock.elapsedRealtime()
-        if (core.wasPaused(maxOf(bootedAt, prefs.getLong("noticedAt", 0)))) {
-            prefs.edit().putBoolean("paused", true).putLong("noticedAt", now).commit()
+        val since = core.pausedSince(maxOf(bootedAt, prefs.getLong("noticedAt", 0)))
+        if (since != null) {
+            prefs.edit().putBoolean("paused", true).putLong("pausedFrom", since).putLong("noticedAt", now).commit()
         }
     }
 
@@ -381,6 +393,7 @@ class ProtoSync(
         prefs.edit {
             putBoolean("samsungDone", true)
             putBoolean("paused", false)
+            remove("pausedFrom")
         }
     }
 

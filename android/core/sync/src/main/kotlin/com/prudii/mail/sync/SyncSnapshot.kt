@@ -67,15 +67,15 @@ internal class SyncSnapshotReader(
         return SyncSnapshot(active, onHold, device)
     }
 
-    /** See [SyncCore.wasPaused]. */
-    suspend fun wasPaused(ignoreBefore: Long): Boolean {
+    /** See [SyncCore.pausedSince]. */
+    suspend fun pausedSince(ignoreBefore: Long): Long? {
         val device = deviceState()
-        return activeAccounts().any { account ->
-            val lastRunAt = account.lastRunAt ?: return@any false
-            val interval = intervalMinutes(account, device) ?: return@any false
+        return activeAccounts().mapNotNull { account ->
+            val lastRunAt = account.lastRunAt ?: return@mapNotNull null
+            val interval = intervalMinutes(account, device) ?: return@mapNotNull null
             val gapStart = maxOf(lastRunAt, ignoreBefore, pauses.heldUntil(account.id))
-            wasPaused(gapStart, device.now, interval)
-        }
+            gapStart.takeIf { wasPaused(it, device.now, interval) }
+        }.maxOrNull()
     }
 
     fun deviceState() = DeviceState(

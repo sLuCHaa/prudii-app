@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "prudii-android"
 
-include(":app", ":core:sync", ":core:mail", ":core:data", ":core:ui")
+include(":app", ":core:sync", ":core:mail", ":core:data", ":core:ui", ":feature:inbox")

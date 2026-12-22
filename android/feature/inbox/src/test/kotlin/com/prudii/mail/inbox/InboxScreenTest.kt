@@ -1,0 +1,391 @@
+package com.prudii.mail.inbox
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.MailRepository
+import com.prudii.mail.data.db.FolderEntity
+import com.prudii.mail.ui.PrudiiTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@Config(qualifiers = "de-w400dp-h800dp")
+class PhoneInboxScreenTest : InboxScreenTest()
+
+@Config(qualifiers = "de-w700dp-h900dp")
+class SmallTabletInboxScreenTest : InboxScreenTest()
+
+@Config(qualifiers = "de-w1280dp-h800dp-land")
+class TabletInboxScreenTest : InboxScreenTest()
+
+@Config(qualifiers = "de-w400dp-h800dp")
+class LargeFontInboxScreenTest : InboxScreenTest(fontScale = 2f)
+
+@RunWith(RobolectricTestRunner::class)
+abstract class InboxScreenTest(private val fontScale: Float = 1f) {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val db = testDatabase()
+    private val box = TestMailbox(db)
+    private val host = FakeHost()
+    private val opened = mutableListOf<Long>()
+    private var now = NOW
+    private lateinit var model: InboxViewModel
+
+    @After
+    fun close() = db.close()
+
+    private fun seed(block: suspend TestMailbox.() -> Unit) = runBlocking { box.block() }
+
+    private fun show() {
+        model = InboxViewModel(MailRepository(db), host, SavedStateHandle(), { now }, { ZONE })
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                PrudiiTheme { InboxScreen(model, onOpen = { opened += it }) }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun text(text: String) = compose.onNodeWithText(text)
+    private fun button(text: String) = compose.onNode(hasText(text) and hasClickAction())
+
+    /** With large text, the banner scrolls with the list. */
+    private fun bannerButton(text: String) = button(text).also { if (fontScale > 1) it.performScrollTo() }
+    private fun label(label: String) = compose.onNodeWithContentDescription(label)
+    private fun list() = compose.onNode(hasScrollToIndexAction())
+    private fun inList(text: String): SemanticsNodeInteraction {
+        list().performScrollToNode(hasText(text))
+        return text(text).assertIsDisplayed()
+    }
+
+    private suspend fun TestMailbox.arbeit(syncedAt: Long? = SYNCED): FolderEntity {
+        account("a", "Arbeit")
+        return folder("a", syncedAt)
+    }
+
+    @Test
+    fun upToDate() {
+        seed {
+            val folder = arbeit()
+            mail(folder, "Vertragsentwurf", at("2027-01-15T14:28"))
+            mail(folder, "Hallenzeiten", at("2027-01-14T10:00"))
+            mail(folder, "Jahresabrechnung", at("2027-01-12T10:00"))
+            mail(folder, "Kursplan", at("2026-12-01T10:00"))
+        }
+        show()
+        text("Posteingang").assertIsDisplayed()
+        text("Alle Konten · 14:32 synchronisiert").assertIsDisplayed()
+        button("Alle").assertIsSelected()
+        for (group in listOf("Heute", "Gestern", "Letzte Woche", "Älter")) inList(group)
+        label("Jetzt abrufen").performClick()
+        assertEquals(listOf("fetchAll"), host.calls)
+    }
+
+    @Test
+    fun loading() {
+        seed { mail(arbeit(), "Vertragsentwurf") }
+        host.change { it.copy(fetching = setOf("a")) }
+        show()
+        text("Synchronisiere…").assertIsDisplayed()
+        list().performScrollToNode(hasContentDescription("Vertragsentwurf", substring = true))
+    }
+
+    @Test
+    fun offline() {
+        seed { mail(arbeit(), "Vertragsentwurf") }
+        host.change { it.copy(online = false) }
+        show()
+        text("Offline · Stand 14:32").assertIsDisplayed()
+        text("Keine Internetverbindung").assertIsDisplayed()
+        text("Du kannst gespeicherte Mails weiter lesen.").assertExists()
+        bannerButton("Erneut versuchen").performClick()
+        assertEquals(listOf("fetchAll"), host.calls)
+    }
+
+    @Test
+    fun loginExpired() {
+        seed {
+            arbeit(syncedAt = at("2027-01-15T09:00"))
+            for (id in listOf("b", "c")) {
+                account(id, id)
+                folder(id)
+            }
+        }
+        host.change { it.copy(needsLogin = mapOf("a" to at("2027-01-15T09:15"))) }
+        show()
+        text("2 von 3 Konten aktuell · 14:32").assertIsDisplayed()
+        text("Arbeit: Anmeldung abgelaufen").assertIsDisplayed()
+        text("Seit 09:15 kommen aus diesem Konto keine neuen Mails.").assertExists()
+        bannerButton("Neu anmelden").performClick()
+        assertEquals(listOf("signInAgain a"), host.calls)
+        button("Später").performClick()
+        text("Arbeit: Anmeldung abgelaufen").assertDoesNotExist()
+        text("2 von 3 Konten aktuell · 14:32").assertIsDisplayed()
+    }
+
+    @Test
+    fun loginExpiredAtAnUnknownTime() {
+        seed { arbeit() }
+        host.change { it.copy(needsLogin = mapOf("a" to null)) }
+        show()
+        text("Aus diesem Konto kommen keine neuen Mails.").assertExists()
+    }
+
+    @Test
+    fun firstFetch() {
+        seed {
+            account("w", "Werkstatt")
+        }
+        show()
+        text("Werkstatt wird geladen …").assertIsDisplayed()
+        text("Die letzten 90 Tage werden geladen").assertIsDisplayed()
+        text("Alles erledigt").assertDoesNotExist()
+        text("Noch keine Konten").assertDoesNotExist()
+        button("Ältere Mails laden").assertDoesNotExist()
+    }
+
+    @Test
+    fun paused() {
+        seed { arbeit() }
+        host.change { it.copy(pause = at("2027-01-15T02:10")..at("2027-01-15T07:45")) }
+        show()
+        text("Dein Gerät hat Prudii angehalten").assertIsDisplayed()
+        text("Zwischen 02:10 und 07:45 gab es keinen Abruf. Eine Einstellung verhindert das.").assertExists()
+        bannerButton("Beheben").performClick()
+        assertEquals(listOf("fixPause"), host.calls)
+        button("Ausblenden").performClick()
+        text("Dein Gerät hat Prudii angehalten").assertDoesNotExist()
+    }
+
+    @Test
+    fun failedActions() {
+        seed {
+            val folder = arbeit()
+            repeat(2) { failedOp("a", mail(folder, "x$it")) }
+        }
+        show()
+        text("2 Aktionen haben nicht geklappt").assertIsDisplayed()
+    }
+
+    @Test
+    fun empty() {
+        seed { arbeit() }
+        show()
+        inList("Alles erledigt")
+        inList("Keine neuen Nachrichten im Posteingang")
+        button("Ältere Mails laden").assertDoesNotExist()
+    }
+
+    @Test
+    fun neverFetchedIsNotDone() {
+        seed { arbeit(syncedAt = null) }
+        host.change { it.copy(online = false) }
+        show()
+        text("Offline").assertIsDisplayed()
+        inList("Noch nicht abgerufen")
+        text("Alles erledigt").assertDoesNotExist()
+    }
+
+    @Test
+    fun noAccounts() {
+        show()
+        text("Noch keine Konten").assertIsDisplayed()
+        button("Konto hinzufügen").performScrollTo().performClick()
+        assertEquals(listOf("openAccounts"), host.calls)
+        label("Jetzt abrufen").assertDoesNotExist()
+        button("Alle").assertDoesNotExist()
+    }
+
+    @Test
+    fun countOnlyAccount() {
+        seed { account("o", "Verein", AccountKind.OUTLOOK) }
+        host.change { it.copy(countOnly = setOf("o")) }
+        show()
+        inList("Mails aus diesem Konto zeigt Prudii noch nicht.")
+        text("Alles erledigt").assertDoesNotExist()
+        text("Alle Konten").assertIsDisplayed()
+    }
+
+    @Test
+    fun countOnlyAccountInAMixedSet() {
+        seed {
+            arbeit()
+            account("o", "Verein", AccountKind.OUTLOOK)
+        }
+        host.change { it.copy(countOnly = setOf("o")) }
+        show()
+        text("1 von 2 Konten aktuell · 14:32").assertIsDisplayed()
+        inList("Alles erledigt")
+        inList("Verein: Mails aus diesem Konto zeigt Prudii noch nicht.")
+    }
+
+    @Test
+    fun emptyFilterIsNotDone() {
+        seed { mail(arbeit(), "Gelesen", read = true) }
+        show()
+        button("Ungelesen").performScrollTo().performClick()
+        inList("Keine ungelesenen Nachrichten")
+        text("Alles erledigt").assertDoesNotExist()
+        button("Markiert").performScrollTo().performClick()
+        inList("Keine markierten Nachrichten")
+        button("Anhänge").performScrollTo().performClick()
+        inList("Keine Nachrichten mit Anhang")
+        button("Alle").performScrollTo().performClick()
+        label("Mara Klein, Gelesen, 14:44").assertIsDisplayed()
+    }
+
+    @Test
+    fun loadOlder() {
+        seed { mail(arbeit(), "Vertragsentwurf") }
+        show()
+        host.change { it.copy(online = false) }
+        inList("Ältere Mails laden").performClick()
+        inList("Für ältere Mails brauchst du eine Internetverbindung.")
+        inList("Ältere Mails laden")
+        assertTrue(host.calls.isEmpty())
+
+        host.change { it.copy(online = true) }
+        host.older = CompletableDeferred()
+        inList("Ältere Mails laden").performClick()
+        inList("Ältere Mails werden geladen …")
+        host.older.complete(false)
+        compose.waitForIdle()
+        text("Ältere Mails laden").assertDoesNotExist()
+        text("Ältere Mails werden geladen …").assertDoesNotExist()
+        assertEquals(listOf("loadOlder"), host.calls)
+    }
+
+    @Test
+    fun rowIsSpoken() {
+        seed {
+            val folder = arbeit()
+            mail(folder, "Vertragsentwurf", at("2027-01-15T14:28"), starred = true, attachment = true)
+            mail(folder, "", at("2027-01-14T10:00"), from = "Sam Carstens", read = true)
+        }
+        show()
+        list().performScrollToNode(hasContentDescription("Sam Carstens, (Kein Betreff), Gestern"))
+        val row = "Mara Klein, ungelesen, Vertragsentwurf, 14:28, mit Anhang, markiert"
+        list().performScrollToNode(hasContentDescription(row))
+        label(row).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun rowNamesTheAccountIfThereAreSeveral() {
+        seed {
+            val folder = arbeit()
+            account("b", "Privat")
+            folder("b")
+            mail(folder, "Vertragsentwurf", at("2027-01-15T14:28"), read = true)
+        }
+        show()
+        list().performScrollToNode(hasContentDescription("Mara Klein, Vertragsentwurf, 14:28, Konto Arbeit"))
+    }
+
+    @Test
+    fun newMailKeepsThePlace() {
+        lateinit var folder: FolderEntity
+        seed {
+            folder = arbeit()
+            repeat(200) { mail(folder, "Mail $it") }
+        }
+        show()
+        list().performScrollToIndex(60)
+        compose.waitForIdle()
+        list().performScrollToIndex(120)
+        compose.waitForIdle()
+        val place = hasContentDescription("Mail 120,", substring = true)
+        list().performScrollToNode(place)
+        val before = compose.onNode(place).getUnclippedBoundsInRoot()
+
+        seed {
+            mail(folder, "Ganz neu", at("2027-01-15T14:45"))
+            synced("a", at("2027-01-15T14:40"))
+        }
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText("Alle Konten · 14:40 synchronisiert")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        assertEquals(before, compose.onNode(place).getUnclippedBoundsInRoot())
+
+        list().performScrollToIndex(0)
+        list().performScrollToNode(hasContentDescription("Ganz neu", substring = true))
+    }
+
+    @Test
+    fun atTheTopNewMailIsSeen() {
+        lateinit var folder: FolderEntity
+        seed {
+            folder = arbeit()
+            repeat(50) { mail(folder, "Mail $it", at("2027-01-14T12:00") - it * 60_000) }
+        }
+        show()
+        seed { mail(folder, "Ganz neu", at("2027-01-15T14:45")) }
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasContentDescription("Ganz neu", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        text("Heute").assertIsDisplayed()
+    }
+
+    @Test
+    fun groupsRollOverAtMidnight() {
+        seed { mail(arbeit(), "Vertragsentwurf", at("2027-01-15T14:28")) }
+        show()
+        inList("Heute")
+        now = at("2027-01-16T08:00")
+        compose.runOnIdle { model.resumed() }
+        compose.waitForIdle()
+        inList("Gestern")
+        text("Heute").assertDoesNotExist()
+        text("Alle Konten · 14:32 synchronisiert").assertDoesNotExist()
+    }
+
+    @Test
+    fun pullingFetches() {
+        seed { mail(arbeit(), "Vertragsentwurf") }
+        show()
+        list().performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        assertEquals(listOf("fetchAll"), host.calls)
+    }
+
+    @Test
+    fun accountsAreReachable() {
+        seed { arbeit() }
+        show()
+        label("Konten und Abruf").performClick()
+        assertEquals(listOf("openAccounts"), host.calls)
+    }
+}

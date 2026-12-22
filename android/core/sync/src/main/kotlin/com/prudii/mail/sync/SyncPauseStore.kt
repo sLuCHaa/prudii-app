@@ -6,11 +6,15 @@ import android.content.SharedPreferences
 import java.util.concurrent.ConcurrentHashMap
 
 /** Accounts that must not be fetched at the moment. Survives the end of the process. */
-class SyncPauseStore(context: Context) {
+class SyncPauseStore(context: Context, private val clock: () -> Long = System::currentTimeMillis) {
     private val prefs = context.getSharedPreferences("sync-pauses", Context.MODE_PRIVATE)
     private val loginVersions = ConcurrentHashMap<String, Int>()
 
     fun needsLogin(accountId: String): Boolean = prefs.getBoolean(loginKey(accountId), false)
+
+    /** When the login was refused first; null if it was not, or if that was before Prudii kept the time. */
+    fun loginSince(accountId: String): Long? =
+        prefs.getLong(loginAtKey(accountId), 0).takeIf { it > 0 }
 
     /** Call this after new credentials were saved, or when the account was deleted. */
     @Synchronized
@@ -18,6 +22,7 @@ class SyncPauseStore(context: Context) {
         loginVersions.merge(accountId, 1, Int::plus)
         save {
             remove(loginKey(accountId))
+            remove(loginAtKey(accountId))
             remove(holdKey(accountId))
             remove(heldAtKey(accountId))
         }
@@ -35,7 +40,11 @@ class SyncPauseStore(context: Context) {
     @Synchronized
     internal fun pauseForLogin(accountId: String, version: Int) {
         if (version != loginVersion(accountId)) return
-        save { putBoolean(loginKey(accountId), true) }
+        if (needsLogin(accountId)) return
+        save {
+            putBoolean(loginKey(accountId), true)
+            putLong(loginAtKey(accountId), clock())
+        }
     }
 
     @Synchronized
@@ -62,6 +71,7 @@ class SyncPauseStore(context: Context) {
     }
 
     private fun loginKey(id: String) = "login:$id"
+    private fun loginAtKey(id: String) = "loginAt:$id"
     private fun holdKey(id: String) = "hold:$id"
     private fun heldAtKey(id: String) = "heldAt:$id"
 }

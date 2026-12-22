@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,14 +49,16 @@ class SamsungBatteryTest : SyncTestBase() {
 
     @Test
     fun onlyScheduledAccountsCanBePaused() = testScope.runTest {
-        assertFalse(core.wasPaused(0))
+        assertNull(core.pausedSince(0))
         store.put("never", SyncMode.EVERY_5)
         store.put("manual", SyncMode.MANUAL, lastRunAt = START - 600 * MIN)
         store.put("hourly", SyncMode.EVERY_60, lastRunAt = START - 150 * MIN)
-        assertFalse(core.wasPaused(0))
+        assertNull(core.pausedSince(0))
         store.put("late", SyncMode.EVERY_5, lastRunAt = START - 61 * MIN)
-        assertTrue(core.wasPaused(0))
-        assertFalse("known or explained gap", core.wasPaused(START - 59 * MIN))
+        assertEquals(START - 61 * MIN, core.pausedSince(0))
+        assertNull("known or explained gap", core.pausedSince(START - 59 * MIN))
+        store.put("longer", SyncMode.EVERY_5, lastRunAt = START - 70 * MIN)
+        assertEquals("since then, none was fetched", START - 61 * MIN, core.pausedSince(0))
     }
 
     @Test
@@ -67,8 +70,8 @@ class SamsungBatteryTest : SyncTestBase() {
         }
         core.runner.runDue(SyncTrigger.ALARM)
         advanceTimeBy(65 * MIN)
-        assertFalse(core.wasPaused(0))
+        assertNull(core.pausedSince(0))
         advanceTimeBy(60 * MIN)
-        assertTrue(core.wasPaused(0))
+        assertEquals("since the end of the own break", START + 60 * MIN, core.pausedSince(0))
     }
 }

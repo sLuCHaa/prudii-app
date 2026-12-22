@@ -1,0 +1,131 @@
+package com.prudii.mail.inbox
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.MailFlags
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.NewMail
+import com.prudii.mail.data.RemoteFolder
+import com.prudii.mail.data.db.AccountEntity
+import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.AttachmentInfo
+import com.prudii.mail.data.db.FolderEntity
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.data.db.OpReason
+import com.prudii.mail.data.db.OpState
+import com.prudii.mail.data.db.OpType
+import com.prudii.mail.data.db.PendingOpEntity
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.concurrent.Executor
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+internal val ZONE: ZoneId = ZoneId.of("Europe/Berlin")
+
+internal fun at(text: String) = LocalDateTime.parse(text).atZone(ZONE).toInstant().toEpochMilli()
+
+internal val NOW = at("2027-01-15T14:45")
+internal val SYNCED = at("2027-01-15T14:32")
+
+/** Queries run on the calling thread, so that a test sees the result of a call when it returns. */
+internal fun testDatabase(): AppDatabase =
+    Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java)
+        .allowMainThreadQueries()
+        .setQueryCoroutineContext(Executor { it.run() }.asCoroutineDispatcher())
+        .build()
+
+internal class FakeHost : InboxHost {
+    override val states = MutableStateFlow(HostState(true, emptySet(), emptyMap(), null, emptySet()))
+    val calls = mutableListOf<String>()
+
+    /** What [loadOlder] says; not completed means it is still loading. */
+    var older = CompletableDeferred(true)
+    var opened = CompletableDeferred(Unit)
+
+    fun change(how: (HostState) -> HostState) = states.update(how)
+
+    override fun fetchAll() {
+        calls += "fetchAll"
+    }
+
+    override fun signInAgain(accountId: String) {
+        calls += "signInAgain $accountId"
+    }
+
+    override fun fixPause() {
+        calls += "fixPause"
+    }
+
+    override fun openAccounts() {
+        calls += "openAccounts"
+    }
+
+    override suspend fun openFolder(folderId: Long) {
+        calls += "openFolder $folderId"
+        opened.await()
+    }
+
+    override suspend fun loadOlder(scope: MailScope): Boolean {
+        calls += "loadOlder"
+        return older.await()
+    }
+}
+
+/** Fills the database the way a fetch does. */
+internal class TestMailbox(private val db: AppDatabase) {
+    private val store = MailStore(db)
+    private var uid = 0L
+
+    suspend fun account(id: String, name: String = id, kind: AccountKind = AccountKind.IMAP, color: Long = 0xFF3B82F6) =
+        db.accountDao().insertAccount(AccountEntity(id, kind, name, color.toInt(), 0))
+
+    suspend fun folder(
+        accountId: String,
+        syncedAt: Long? = SYNCED,
+        role: FolderRole = FolderRole.INBOX,
+        path: String = "INBOX",
+    ): FolderEntity {
+        val known = db.folderDao().folders(accountId).map { RemoteFolder(it.path, it.name, it.role, it.selectable) }
+        store.putFolders(accountId, known + RemoteFolder(path, path, role, true))
+        return synced(accountId, syncedAt, path)
+    }
+
+    suspend fun synced(accountId: String, syncedAt: Long?, path: String = "INBOX"): FolderEntity {
+        val folder = db.folderDao().folders(accountId).first { it.path == path }
+        db.folderDao().updateCursors(folder.id, 1, syncedAt, 0, null, null, null, syncedAt)
+        return folder.copy(syncedAt = syncedAt)
+    }
+
+    suspend fun mail(
+        folder: FolderEntity,
+        subject: String,
+        at: Long = NOW - (uid + 1) * 60_000,
+        from: String = "Mara Klein",
+        read: Boolean = false,
+        starred: Boolean = false,
+        attachment: Boolean = false,
+        text: String = "Kurz vorab",
+    ): Long {
+        uid++
+        val attachments = if (attachment) listOf(AttachmentInfo("plan.pdf", 1000)) else emptyList()
+        val address = from.lowercase().replace(' ', '.') + "@example.org"
+        val mail = NewMail(
+            uid.toString(), "m$uid", null, subject, from, address, "me@example.org", at, MailFlags(read, starred),
+            attachments, text, null,
+        )
+        return store.putPage(folder, listOf(mail)).single()
+    }
+
+    suspend fun failedOp(accountId: String, mailId: Long) = db.pendingOpDao().insert(
+        PendingOpEntity(
+            accountId = accountId, mailId = mailId, type = OpType.READ, value = true, targetFolderId = null, revision = 1,
+            started = false, attempts = 1, state = OpState.FAILED, reason = OpReason.REFUSED, notBefore = 0, createdAt = 0,
+        ),
+    )
+}

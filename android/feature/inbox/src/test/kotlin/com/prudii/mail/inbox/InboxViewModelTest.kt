@@ -1,0 +1,259 @@
+package com.prudii.mail.inbox
+
+import androidx.lifecycle.SavedStateHandle
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.MailFilter
+import com.prudii.mail.data.MailRepository
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.db.FolderRole
+import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class InboxViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val db = testDatabase()
+    private val box = TestMailbox(db)
+    private val host = FakeHost()
+    private var now = NOW
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() {
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun TestScope.model(saved: SavedStateHandle = SavedStateHandle()): InboxViewModel {
+        val model = InboxViewModel(MailRepository(db), host, saved, { now }, { ZONE })
+        backgroundScope.launch(dispatcher) { model.state.collect {} }
+        return model
+    }
+
+    private val InboxViewModel.now get() = state.value!!
+
+    private fun test(body: suspend TestScope.() -> Unit) = runTest(dispatcher) { body() }
+
+    @Test
+    fun theOldestInboxTellsTheTime() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        box.folder("a", syncedAt = SYNCED)
+        box.folder("b", syncedAt = SYNCED - 60_000)
+        box.folder("b", syncedAt = 1, role = FolderRole.ARCHIVE, path = "Archiv")
+        val state = model().now
+        assertEquals(SYNCED - 60_000, state.syncedAt)
+        assertEquals(2, state.upToDate)
+        assertEquals(2, state.accounts)
+        assertNull(state.banner)
+    }
+
+    @Test
+    fun countedAccountsAreNeitherUpToDateNorInTheWay() = test {
+        box.account("a", "Arbeit")
+        box.account("o", "Verein", AccountKind.OUTLOOK)
+        box.folder("a")
+        host.change { it.copy(countOnly = setOf("o")) }
+        val state = model().now
+        assertEquals(1, state.upToDate)
+        assertEquals(2, state.accounts)
+        assertEquals(listOf("Verein"), state.countOnly)
+        assertEquals(SYNCED, state.syncedAt)
+        assertNull(state.firstFetch)
+    }
+
+    @Test
+    fun aFailingAccountIsNotUpToDateAndNotLoading() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        box.folder("a")
+        host.change { it.copy(failing = setOf("b")) }
+        val state = model().now
+        assertEquals(1, state.upToDate)
+        assertNull(state.firstFetch)
+        assertNull(state.banner)
+    }
+
+    @Test
+    fun oneBannerAtATimeInTheirOrder() = test {
+        box.account("a", "Arbeit")
+        box.account("w", "Werkstatt")
+        val folder = box.folder("a")
+        val op = box.failedOp("a", box.mail(folder, "x"))
+        host.change { it.copy(online = false, needsLogin = mapOf("a" to 5L), pause = 1L..2L) }
+        val model = model()
+        assertEquals(Banner.LoginExpired("a", "Arbeit", 5), model.now.banner)
+        host.change { it.copy(needsLogin = emptyMap()) }
+        assertEquals(Banner.ActionsFailed(1), model.now.banner)
+        db.pendingOpDao().delete(op)
+        assertEquals(Banner.Paused(1, 2), model.now.banner)
+        host.change { it.copy(pause = null) }
+        assertEquals(Banner.Offline, model.now.banner)
+        host.change { it.copy(online = true) }
+        assertEquals(Banner.FirstFetch("Werkstatt"), model.now.banner)
+        box.folder("w")
+        assertNull(model.now.banner)
+    }
+
+    @Test
+    fun aDismissedBannerComesBackForANewReason() = test {
+        box.account("a", "Arbeit")
+        box.folder("a")
+        host.change { it.copy(needsLogin = mapOf("a" to 5L), pause = 1L..2L) }
+        val model = model()
+        model.dismiss(model.now.banner!!)
+        assertEquals(Banner.Paused(1, 2), model.now.banner)
+        assertEquals("still not up to date", 0, model.now.upToDate)
+        model.dismiss(model.now.banner!!)
+        assertNull(model.now.banner)
+        host.change { it.copy(pause = 3L..4L) }
+        assertEquals(Banner.Paused(3, 4), model.now.banner)
+        host.change { it.copy(needsLogin = mapOf("a" to 6L)) }
+        assertEquals(Banner.LoginExpired("a", "Arbeit", 6), model.now.banner)
+    }
+
+    @Test
+    fun aRefusedLoginWithoutATimeCanBeDismissedOncePerFailure() = test {
+        box.account("a", "Arbeit")
+        box.folder("a")
+        host.change { it.copy(needsLogin = mapOf("a" to null)) }
+        val model = model()
+        model.dismiss(model.now.banner!!)
+        assertNull(model.now.banner)
+        host.change { it.copy(needsLogin = emptyMap()) }
+        host.change { it.copy(needsLogin = mapOf("a" to null)) }
+        assertEquals(Banner.LoginExpired("a", "Arbeit", null), model.now.banner)
+    }
+
+    @Test
+    fun filterAndScopeSurviveTheEndOfTheProcess() = test {
+        box.account("a", "Arbeit")
+        val folder = box.folder("a", role = FolderRole.CUSTOM, path = "Rechnungen")
+        val saved = SavedStateHandle()
+        val model = model(saved)
+        model.open(MailScope.Folder(folder.id))
+        model.setFilter(MailFilter.STARRED)
+
+        val later = model(SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })).now
+        assertEquals(MailScope.Folder(folder.id), later.scope)
+        assertEquals(MailFilter.STARRED, later.filter)
+        assertEquals("Rechnungen", later.title)
+        assertEquals(FolderRole.CUSTOM, later.role)
+        assertEquals("Arbeit", later.accountName)
+    }
+
+    @Test
+    fun everyScopeCanBeSaved() = test {
+        box.account("a", "Arbeit")
+        val folder = box.folder("a")
+        val scopes = listOf(
+            MailScope.Folder(folder.id), MailScope.AllOf(FolderRole.ARCHIVE), MailScope.Starred(null), MailScope.Starred("a"),
+        )
+        for (scope in scopes) {
+            val saved = SavedStateHandle()
+            model(saved).open(scope)
+            assertEquals(scope, model(saved).now.scope)
+        }
+    }
+
+    @Test
+    fun anOpenedFolderIsFetchedAndShowsIt() = test {
+        box.account("a", "Arbeit")
+        val folder = box.folder("a", syncedAt = null, role = FolderRole.CUSTOM, path = "Rechnungen")
+        host.opened = CompletableDeferred()
+        val model = model()
+        model.open(MailScope.Folder(folder.id))
+        assertEquals(listOf("openFolder ${folder.id}"), host.calls)
+        assertEquals(setOf("a"), model.now.syncing)
+        host.opened.complete(Unit)
+        assertTrue(model.now.syncing.isEmpty())
+    }
+
+    @Test
+    fun aDeletedFolderLeadsBackToTheInbox() = test {
+        box.account("a", "Arbeit")
+        box.folder("a")
+        val folder = box.folder("a", role = FolderRole.CUSTOM, path = "Rechnungen")
+        val model = model()
+        model.open(MailScope.Folder(folder.id))
+        db.folderDao().delete(folder.id)
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.now.scope)
+    }
+
+    @Test
+    fun noOlderMailsHidesTheButtonUntilTheNextSync() = test {
+        box.account("a", "Arbeit")
+        box.folder("a")
+        val model = model()
+        assertEquals(Older.READY, model.now.older)
+        host.older = CompletableDeferred()
+        model.loadOlder()
+        model.loadOlder()
+        assertEquals(listOf("loadOlder"), host.calls)
+        assertEquals(Older.LOADING, model.now.older)
+        host.older.complete(false)
+        assertEquals(Older.HIDDEN, model.now.older)
+        box.synced("a", SYNCED + 60_000)
+        assertEquals(Older.READY, model.now.older)
+    }
+
+    @Test
+    fun offlineKeepsTheOlderButton() = test {
+        box.account("a", "Arbeit")
+        box.folder("a")
+        val model = model()
+        host.older = CompletableDeferred()
+        model.loadOlder()
+        host.change { it.copy(online = false) }
+        host.older.complete(false)
+        assertEquals("the network went away on the way", Older.OFFLINE, model.now.older)
+        host.calls.clear()
+        model.loadOlder()
+        assertTrue(host.calls.isEmpty())
+        host.change { it.copy(online = true) }
+        assertEquals(Older.READY, model.now.older)
+    }
+
+    @Test
+    fun anotherScopeStartsAnew() = test {
+        box.account("a", "Arbeit")
+        val folder = box.folder("a")
+        val model = model()
+        host.older = CompletableDeferred(false)
+        model.loadOlder()
+        assertEquals(Older.HIDDEN, model.now.older)
+        model.open(MailScope.Folder(folder.id))
+        assertEquals(Older.READY, model.now.older)
+        model.open(MailScope.Starred(null))
+        assertEquals("nothing older to fetch there", Older.HIDDEN, model.now.older)
+    }
+
+    @Test
+    fun theDayRollsOverOnResume() = test {
+        box.account("a", "Arbeit")
+        val model = model()
+        assertEquals(LocalDate.of(2027, 1, 15), model.now.today)
+        now = at("2027-01-16T00:01")
+        model.resumed()
+        assertEquals(LocalDate.of(2027, 1, 16), model.now.today)
+    }
+}

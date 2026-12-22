@@ -66,6 +66,7 @@ android {
 dependencies {
     implementation(project(":core:sync"))
     implementation(project(":core:ui"))
+    implementation(project(":feature:inbox"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)

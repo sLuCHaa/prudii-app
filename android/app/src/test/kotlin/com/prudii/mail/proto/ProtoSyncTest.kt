@@ -440,6 +440,20 @@ class ProtoSyncTest : ProtoTestBase() {
     }
 
     @Test
+    fun aGapTellsFromWhenToWhen() {
+        addAccount("a")
+        val lastFetch = app.now
+        assertNull(sync.currentState().pause)
+        pass(61)
+        sync.returnedToApp()
+        assertEquals(lastFetch..app.now, sync.currentState().pause)
+        pass(1)
+        assertEquals("kept", lastFetch..app.now - 60_000, app.createSync().currentState().pause)
+        sync.samsungStepDone()
+        assertNull(sync.currentState().pause)
+    }
+
+    @Test
     fun aConfirmedGapIsNotReportedAgainWithoutANewOne() {
         app.imap.answer = { throw ImapUnavailableException("x", ConnectionTrouble.UNREACHABLE) }
         addAccount("a")
