@@ -72,7 +72,7 @@ impl Database {
         let prev_version: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap_or(0);
 
         // Run all ALTER TABLE migrations (silently ignore "duplicate column" errors)
-        // Legacy: stored_password column kept for schema compat but no longer used (keyring only)
+        // stored_password holds the sealed account secret (see credentials.rs)
         let _ = conn.execute_batch("ALTER TABLE attachments ADD COLUMN declared_inline INTEGER NOT NULL DEFAULT 0;");
         let _ = conn.execute_batch("ALTER TABLE accounts ADD COLUMN stored_password TEXT DEFAULT '';");
         let _ = conn.execute_batch("ALTER TABLE accounts ADD COLUMN signature_html TEXT DEFAULT '';");

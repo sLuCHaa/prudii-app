@@ -4,20 +4,18 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-const SERVICE_NAME: &str = "prudii-mail";
+mod seal_key;
+use seal_key::{LINK_COLUMN, PASSWORD_COLUMN};
 
-/// In-memory password cache — fallback when the OS keyring is unavailable.
-/// Passwords are only held for the current app session (never written to disk).
+/// In-memory cache of secrets for the current app session (never written to disk).
 static PASSWORD_CACHE: std::sync::LazyLock<Mutex<HashMap<String, String>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Path to the SQLite database — set once during app startup.
-/// Used as the final fallback when both keyring and memory cache fail.
 static DB_PATH: std::sync::LazyLock<Mutex<Option<PathBuf>>> =
     std::sync::LazyLock::new(|| Mutex::new(None));
 
-/// Initialize the credentials module with the DB path.
-/// Called once during app setup so `get_password` can fall back to the DB.
+/// Initialize the credentials module with the DB path. Called once during app setup.
 pub fn init(db_path: PathBuf) {
     let mut path = DB_PATH.lock().unwrap_or_else(|e| e.into_inner());
     *path = Some(db_path);
@@ -136,8 +134,8 @@ pub(crate) mod dpapi {
     }
 }
 
-/// Read a password directly from the accounts.stored_password column.
-/// On Windows: decrypts DPAPI-encrypted values, migrates plaintext to encrypted.
+/// Read a password from the accounts.stored_password column.
+/// On Windows: migrates plaintext to DPAPI.
 fn get_password_from_db(account_id: &str) -> Option<String> {
     let conn = open_db()?;
     let stored: String = conn.query_row(
@@ -149,12 +147,7 @@ fn get_password_from_db(account_id: &str) -> Option<String> {
     .ok()?;
 
     #[cfg(windows)]
-    {
-        if dpapi::is_encrypted(&stored) {
-            return dpapi::decrypt(&stored);
-        }
-
-        // Plaintext migration: encrypt and write back
+    if !dpapi::is_encrypted(&stored) && !seal_key::is_sealed(&stored) {
         let plaintext = stored;
         if let Some(encrypted) = dpapi::encrypt(&plaintext) {
             match conn.execute(
@@ -165,44 +158,33 @@ fn get_password_from_db(account_id: &str) -> Option<String> {
                 Err(e) => log::warn!("[credentials] DPAPI migration write failed: {}", e),
             }
         }
-        Some(plaintext)
+        return Some(plaintext);
     }
 
-    #[cfg(not(windows))]
-    {
-        Some(stored)
+    let password = unseal(&conn, PASSWORD_COLUMN, account_id, &stored);
+    if password.is_none() {
+        log::warn!("[credentials] a stored password could not be unsealed");
     }
+    password
 }
 
-/// Write a password to the accounts.stored_password column.
-/// On Windows: encrypts with DPAPI before writing.
+/// Write a password, sealed, to the accounts.stored_password column.
 /// Returns whether the value actually reached the column — callers need to know
 /// when a secret only survives in the session cache.
 fn store_password_to_db(account_id: &str, password: &str) -> bool {
     let Some(conn) = open_db() else { return false };
 
-    let value_to_store: String;
-
-    #[cfg(windows)]
-    {
-        if password.is_empty() {
-            // Clearing password — store empty string as-is
-            value_to_store = String::new();
-        } else {
-            value_to_store = match dpapi::encrypt(password) {
-                Some(encrypted) => encrypted,
-                None => {
-                    log::error!("[credentials] DPAPI encrypt failed — refusing to store plaintext");
-                    return false;
-                }
-            };
+    let value_to_store = if password.is_empty() {
+        String::new()
+    } else {
+        match seal(&conn, PASSWORD_COLUMN, account_id, password) {
+            Some(sealed) => sealed,
+            None => {
+                log::error!("[credentials] sealing a password failed, not stored in the database");
+                return false;
+            }
         }
-    }
-
-    #[cfg(not(windows))]
-    {
-        value_to_store = password.to_string();
-    }
+    };
 
     match conn.execute(
         "UPDATE accounts SET stored_password = ?1 WHERE id = ?2",
@@ -240,29 +222,10 @@ pub fn store_password(account_id: &str, password: &str) -> Result<()> {
         cache.insert(account_id.to_string(), password.to_string());
     }
 
-    // Try OS keyring (not fatal on its own — the DB write below is the second chance)
-    let mut keyring_stored = false;
-    match keyring::Entry::new(SERVICE_NAME, account_id) {
-        Ok(entry) => match entry.set_password(password) {
-            Ok(()) => keyring_stored = true,
-            Err(e) => log::warn!("[credentials] Keyring store failed (using memory cache): {}", e),
-        },
-        Err(e) => {
-            log::warn!("[credentials] Keyring entry creation failed (using memory cache): {}", e);
-        }
+    // Only the session cache holds it now — the caller has to be able to see that.
+    if !store_password_to_db(account_id, password) {
+        anyhow::bail!("password could not be persisted (database write failed)");
     }
-
-    // Also persist to DB so it survives restarts when keyring is unreliable
-    let db_stored = store_password_to_db(account_id, password);
-
-    if !keyring_stored && !db_stored {
-        // Only the session cache holds it now — the caller has to be able to see that.
-        return Err(anyhow::anyhow!(
-            "Password for account {} could not be persisted (keyring and database both failed)",
-            account_id
-        ));
-    }
-
     Ok(())
 }
 
@@ -275,35 +238,14 @@ pub fn get_password(account_id: &str) -> Result<String> {
         }
     }
 
-    // 2. Try OS keyring
-    if let Ok(entry) = keyring::Entry::new(SERVICE_NAME, account_id) {
-        if let Ok(pw) = entry.get_password() {
-            let mut cache = PASSWORD_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-            cache.insert(account_id.to_string(), pw.clone());
-            drop(cache);
-
-            // Also persist to DB — keyring is unreliable across restarts on Windows
-            store_password_to_db(account_id, &pw);
-
-            return Ok(pw);
-        }
-    }
-
-    // 3. Final fallback: read from DB stored_password column
+    // 2. Read the sealed copy from the database
     if let Some(pw) = get_password_from_db(account_id) {
         let mut cache = PASSWORD_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         cache.insert(account_id.to_string(), pw.clone());
-        drop(cache);
-
-        // Try to re-store in keyring for next time
-        if let Ok(entry) = keyring::Entry::new(SERVICE_NAME, account_id) {
-            let _ = entry.set_password(&pw);
-        }
-
         return Ok(pw);
     }
 
-    anyhow::bail!("No password found in keyring, memory cache, or database")
+    anyhow::bail!("No password found in memory cache or database")
 }
 
 /// Resolve the credential for an account.
@@ -334,14 +276,6 @@ pub fn delete_password(account_id: &str) -> Result<()> {
         cache.remove(account_id);
     }
 
-    if let Ok(entry) = keyring::Entry::new(SERVICE_NAME, account_id) {
-        match entry.delete_credential() {
-            Ok(()) => {}
-            Err(keyring::Error::NoEntry) => {} // Already deleted
-            Err(e) => log::warn!("[credentials] Keyring delete failed: {}", e),
-        }
-    }
-
     clear_password_in_db(account_id);
 
     Ok(())
@@ -351,31 +285,48 @@ fn calendar_link_key(calendar_id: &str) -> String {
     format!("calendar-subscription:{}", calendar_id)
 }
 
-fn seal(value: &str) -> Option<String> {
+/// Without a key from the OS secret store the value stays readable in the database,
+/// protected only by file permissions.
+fn seal(conn: &Connection, column: &str, row_id: &str, value: &str) -> Option<String> {
     #[cfg(windows)]
     {
+        let _ = (conn, column, row_id);
         dpapi::encrypt(value)
     }
     #[cfg(not(windows))]
     {
-        Some(value.to_string())
+        match seal_key::session_key(conn) {
+            Some(key) => seal_key::seal_with(&key, column, row_id, value),
+            None => Some(value.to_string()),
+        }
     }
 }
 
-fn unseal(stored: &str) -> Option<String> {
-    #[cfg(windows)]
-    {
-        if dpapi::is_encrypted(stored) {
-            return dpapi::decrypt(stored);
+/// A sealed value that does not open is an error, never plaintext.
+fn unseal(conn: &Connection, column: &str, row_id: &str, stored: &str) -> Option<String> {
+    if seal_key::is_sealed(stored) {
+        #[cfg(windows)]
+        {
+            let _ = (conn, column, row_id);
+            return None;
         }
+        #[cfg(not(windows))]
+        {
+            let key = seal_key::session_key(conn)?;
+            return seal_key::unseal_with(&key, column, row_id, stored);
+        }
+    }
+    #[cfg(windows)]
+    if dpapi::is_encrypted(stored) {
+        return dpapi::decrypt(stored);
     }
     Some(stored.to_string())
 }
 
 /// Second copy of a subscription link, sealed like `accounts.stored_password`.
 pub(crate) fn link_to_db(conn: &Connection, calendar_id: &str, url: &str) -> bool {
-    let Some(sealed) = seal(url) else {
-        log::error!("[credentials] sealing a calendar link failed — not stored in the database");
+    let Some(sealed) = seal(conn, LINK_COLUMN, calendar_id, url) else {
+        log::error!("[credentials] sealing a calendar link failed, not stored in the database");
         return false;
     };
     matches!(
@@ -392,7 +343,7 @@ pub(crate) fn link_from_db(conn: &Connection, calendar_id: &str) -> Option<Strin
             |r| r.get(0),
         )
         .ok()?;
-    unseal(&stored)
+    unseal(conn, LINK_COLUMN, calendar_id, &stored)
 }
 
 /// Only the database copy is certain to survive a restart.
@@ -404,20 +355,10 @@ fn require_db_copy(db_stored: bool) -> Result<()> {
     }
 }
 
-/// Same chain as passwords, but the database copy must succeed.
+/// Same storage as passwords; the database copy must succeed.
 pub fn store_calendar_link(calendar_id: &str, url: &str) -> Result<()> {
     let key = calendar_link_key(calendar_id);
-    let keyring_stored = match keyring::Entry::new(SERVICE_NAME, &key).and_then(|e| e.set_password(url)) {
-        Ok(()) => true,
-        Err(e) => {
-            log::warn!("[credentials] Keyring store failed for a calendar link: {}", e);
-            false
-        }
-    };
     let db_stored = open_db().is_some_and(|conn| link_to_db(&conn, calendar_id, url));
-    if !keyring_stored {
-        log::warn!("[credentials] calendar link relies on the database copy alone");
-    }
     require_db_copy(db_stored)?;
     PASSWORD_CACHE.lock().unwrap_or_else(|e| e.into_inner()).insert(key, url.to_string());
     Ok(())
@@ -428,11 +369,9 @@ pub fn get_calendar_link(calendar_id: &str) -> Result<String> {
     if let Some(url) = PASSWORD_CACHE.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
         return Ok(url.clone());
     }
-    let from_keyring = keyring::Entry::new(SERVICE_NAME, &key).and_then(|e| e.get_password()).ok();
-    let url = match from_keyring {
-        Some(url) => url,
-        None => open_db().and_then(|conn| link_from_db(&conn, calendar_id)).ok_or_else(|| anyhow::anyhow!("no stored calendar link"))?,
-    };
+    let url = open_db()
+        .and_then(|conn| link_from_db(&conn, calendar_id))
+        .ok_or_else(|| anyhow::anyhow!("no stored calendar link"))?;
     PASSWORD_CACHE.lock().unwrap_or_else(|e| e.into_inner()).insert(key, url.clone());
     Ok(url)
 }
@@ -441,21 +380,15 @@ pub fn get_calendar_link(calendar_id: &str) -> Result<String> {
 pub fn delete_calendar_link(calendar_id: &str) {
     let key = calendar_link_key(calendar_id);
     PASSWORD_CACHE.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
-    if let Ok(entry) = keyring::Entry::new(SERVICE_NAME, &key) {
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => {}
-            Err(e) => log::warn!("[credentials] Keyring delete failed for a calendar link: {}", e),
-        }
-    }
 }
 
-/// Indirection over the secret storage so backup code can be tested without an OS keyring.
+/// Indirection over the secret storage so backup code can be tested without the app database.
 pub trait SecretStore {
     fn get(&self, account_id: &str) -> Result<String, String>;
     fn set(&self, account_id: &str, secret: &str) -> Result<(), String>;
 }
 
-/// Production implementation — the same keyring/cache/DB chain the app uses everywhere else.
+/// Production implementation — the same cache/database chain the app uses everywhere else.
 pub struct KeyringStore;
 
 impl SecretStore for KeyringStore {
@@ -502,6 +435,25 @@ mod tests {
         let _ = store_password(&id, "new-secret");
         assert_eq!(resolve_credential(&id, "password", "custom").await.unwrap(), "new-secret");
         let _ = delete_password(&id);
+    }
+
+    #[test]
+    fn store_password_fails_when_the_db_copy_fails() {
+        let id = uuid::Uuid::new_v4().to_string();
+        assert!(store_password(&id, &uuid::Uuid::new_v4().to_string()).is_err());
+        let _ = delete_password(&id);
+    }
+
+    #[test]
+    fn prefixed_link_that_fails_to_unseal_is_not_returned() {
+        let (db, id) = calendar_db();
+        let conn = db.lock_db();
+        conn.execute(
+            "UPDATE calendars SET secret_link = ?1 WHERE id = ?2",
+            rusqlite::params![format!("{}{}", seal_key::PREFIX, uuid::Uuid::new_v4()), id],
+        )
+        .unwrap();
+        assert_eq!(link_from_db(&conn, &id), None);
     }
 
     #[test]

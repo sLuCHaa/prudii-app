@@ -56,7 +56,6 @@ rustls = { version = "0.23", features = ["ring"] }
 webpki-roots = "1"
 mail-parser = "0.11"
 lettre = { version = "0.11", default-features = false, features = ["tokio1-native-tls", "smtp-transport", "builder"] }
-keyring = "3"
 base64 = "0.22"
 ring = "0.17"
 thiserror = "2"
@@ -109,3 +108,6 @@ tauri-winrt-notification = "0.7"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", features = ["NSColor", "NSColorSpace", "objc2-core-foundation"] }
 security-framework = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
