@@ -25,7 +25,9 @@ dependencies {
     api(project(":core:data"))
     implementation(libs.angus.mail)
     implementation(libs.coroutines.android)
+    implementation(libs.okhttp)
 
     testImplementation(libs.bundles.unit.test)
     testImplementation(libs.greenmail)
+    testImplementation(libs.mockwebserver3)
 }
