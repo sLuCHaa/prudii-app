@@ -602,3 +602,22 @@ Der Test läuft in einer **zweiten App** neben der vorhandenen. So bleiben deren
 - Ein Fehler in einem Ordner bricht den ganzen `sync` ab (fortsetzbar).
 
 **Nächster Schritt:** Worker 3C, Aufgabe 7. Berichte der Prüfer liegen lokal unter `.superpowers/sdd/etappe-3/` (nicht im Repo).
+
+**22.12.2026, Worker 3C fertig (Aufgaben 7 bis 9), lokal committet, nicht gepusht.** Commits: `a38a121` und `9029cd1` (imap actions, Fix), `1459bfd` und `3929d5e` (offline actions, Fix), `43eebf5` (GreenMail-Gesamttest Syncer), `60a0d2b`, `41f8d4e` und `a054a0c` (in die App eingebaut, Fixes). `./gradlew testDebugUnitTest lintDebug assembleDebug` war am Ende grün. Je Aufgabe ein Prüfer, dazu eine breite Abschlussprüfung; alle Important-Befunde sind behoben, die Fix-Runden wurden nur von der Abschlussprüfung (bis `41f8d4e`) nachgeprüft, `a054a0c` nicht.
+
+**Festgelegt beim Bauen:**
+- `ImapActions.move`: Quelle noch da und Message-ID mehrfach im Ziel → `Gone`, nichts wird entfernt. Fehlender Zielordner (NO bei SELECT) → `Refused`, damit der Zähler läuft; `[INUSE]`, `[UNAVAILABLE]` und Netz → `RetryLater`.
+- `PendingOpRunner`: `RetryLater` überspringt die Aktion und spätere Aktionen derselben Mail im Lauf. Ein `IOException` oder `NeedsLogin` beendet den Lauf für das Konto. `markStarted` ist bedingt (Revision, `WAITING`). Nach MOVE/DELETE wird nur die eigene Aktion gelöscht; bleiben andere Aktionen, wird die Mail-Zeile abgelöst und bleibt bis zum nächsten Abgleich sichtbar. Fehlt die Mail-Zeile: READ/STAR/DELETE → `op-moot`/erledigt, MOVE → `FAILED/NOT_FOUND`.
+- `MailCore` hängt an `ProtoSync.mail`. Ändert der Nutzer Host oder Benutzer eines IMAP-Kontos, setzt `ProtoSync.save` unter `AccountLocks` den Mailstand zurück (`MailStore.resetAccount`; wartende Aktionen → `FAILED/NOT_FOUND`, nie gelöscht, Kontospiegel bleibt). Kein Schema-Umbau. `SyncPauseStore.loginRejected(id, versionVorDemAufruf)` ist die öffentliche Stelle für abgelehnte Anmeldungen.
+- `ImapProbe` und `PrefsImapStateStore` sind entfernt; die Datei `imap-state` bleibt auf Geräten als Waise.
+
+**Offen, nicht behoben:**
+- `ImapActions` kennt keine UIDVALIDITY (nicht in `RemoteMailRef`); ein Wechsel zwischen letztem Abgleich und Aktion bleibt unsichtbar.
+- `ImapActions.move` ohne Wiederholungsbeweis: Bei genau einem Treffer der Message-ID im Ziel und noch vorhandener Quelle (`knownAttempts > 0`) wird die Quelle entfernt, auch wenn der Treffer eine fremde Mail gleicher ID sein könnte.
+- Fenster zwischen Speichern und Zurücksetzen bei Serverwechsel ist durch die Sperre geschlossen, aber die `imap-state`-Waise, `flags()`-Wachstum und die Punkte aus 3B bleiben.
+- Das 90-Tage-Fenster rechnet in UTC, das Server-`SINCE` je nach Zeitzone des Servers: Abweichung um einen Tag möglich.
+- Der Test `successIsOneTransaction` bricht in der Anfrage ab, nicht zwischen Server und Datenbank.
+- Der GreenMail-Test vertraut seinem Testserver direkt (Robolectric lädt `TestTls` im eigenen Classloader; das war die Ursache eines einmaligen Fehlers).
+- Gmail `UID MOVE` nach „Alle Nachrichten“/Papierkorb ist weiter nur mit echtem Konto prüfbar.
+
+**Nächster Schritt:** Worker 3D, Aufgabe 10. Berichte der Prüfer liegen lokal unter `.superpowers/sdd/etappe-3/` (nicht im Repo).
