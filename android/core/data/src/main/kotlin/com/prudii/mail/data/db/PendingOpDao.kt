@@ -23,6 +23,10 @@ interface PendingOpDao {
     @Query("UPDATE pending_ops SET state = 'FAILED', reason = :reason WHERE id = :id AND state = 'WAITING'")
     suspend fun fail(id: Long, reason: OpReason): Int
 
+    /** Gives the actions of one mail to another; those whose type the other already has stay behind. */
+    @Query("UPDATE OR IGNORE pending_ops SET mailId = :to WHERE mailId = :from")
+    suspend fun moveOps(from: Long, to: Long): Int
+
     /** Waiting actions of one mail; its row is going away. */
     @Query("UPDATE pending_ops SET state = 'FAILED', reason = :reason WHERE mailId = :mailId AND state = 'WAITING'")
     suspend fun failWaitingForMail(mailId: Long, reason: OpReason): Int

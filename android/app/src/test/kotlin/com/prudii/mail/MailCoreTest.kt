@@ -617,15 +617,27 @@ class MailCoreTest : ProtoTestBase() {
             app, app.imap, app.pop3, { app.now }, Executor { it.run() }.asCoroutineDispatcher(),
             database = db, actions = { remote },
         )
-        runBlocking { next.mail.actions.markRead(setOf(mail.id), true) }
+        runBlocking {
+            db.pendingOpDao().insert(
+                PendingOpEntity(
+                    accountId = "a", mailId = mail.id, type = OpType.READ, value = true, targetFolderId = null, revision = 1,
+                    started = false, attempts = 0, state = OpState.WAITING, reason = null, notBefore = 0, createdAt = 0,
+                ),
+            )
+        }
+        app.imap.calls.clear()
+        next.fetch("a")
         assertEquals("the first one asks for a break", 1, remote.calls)
+        assertTrue("no fetch after the break was asked for", app.imap.calls.isEmpty())
+        assertEquals(FetchOutcome.Waiting, account("a", next).outcome)
+        val pauses = com.prudii.mail.sync.SyncPauseStore(app) { app.now }
+        assertTrue("the result is RetryLater(until)", pauses.isOnHold("a", until - 1))
+        assertFalse(pauses.isOnHold("a", until))
 
         runBlocking { next.mail.actions.markRead(setOf(mail.id), false) }
-        app.imap.calls.clear()
         next.fetch("a")
         assertEquals("nothing is sent in the break", 1, remote.calls)
         assertTrue("nothing is fetched in the break", app.imap.calls.isEmpty())
-        assertEquals(FetchOutcome.Waiting, account("a", next).outcome)
 
         app.now = until
         runBlocking { next.mail.actions.markRead(setOf(mail.id), true) }

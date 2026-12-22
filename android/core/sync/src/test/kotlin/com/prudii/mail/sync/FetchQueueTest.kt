@@ -113,7 +113,7 @@ class FetchQueueTest : SyncTestBase() {
     }
 
     @Test
-    fun aFailedFetchIsNotRepeatedForever()= testScope.runTest {
+    fun aFailedFetchIsNotRepeatedForever() = testScope.runTest {
         store.put("a")
         syncer.onSync = { SyncResult.Failed }
         val queue = newQueue()

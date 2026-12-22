@@ -146,9 +146,17 @@ class PendingOpRunner(
                     gone -> { if (fail(kind, sent)) outcome = Outcome.FAILED }
                     movedTo != null && sent.targetFolderId != null && db.folderDao().folder(sent.targetFolderId!!) != null -> {
                         // The mail is there under a new id. A tap since the request keeps its action, now on the new place.
-                        mails.moveTo(sent.mailId, sent.targetFolderId!!, movedTo, mails.byId(sent.mailId)?.seenAt)
+                        val target = sent.targetFolderId!!
+                        // A sync may have stored the mail under its new id already: one row stays, the one with the actions.
+                        mails.byRemote(target, movedTo)?.takeIf { it.id != sent.mailId }?.let { twin ->
+                            ops.moveOps(twin.id, sent.mailId)
+                            ops.failWaitingForMail(twin.id, OpReason.NOT_FOUND)
+                            mails.delete(twin.id)
+                        }
+                        mails.moveTo(sent.mailId, target, movedTo, mails.byId(sent.mailId)?.seenAt)
                         if (unchanged) ops.delete(sent.id)
                     }
+                    // Moved, but the target folder is gone: handled like a plain Done below.
                     unchanged -> {
                         ops.delete(sent.id)
                         dropMail(sent.mailId)

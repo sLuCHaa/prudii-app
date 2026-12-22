@@ -351,7 +351,23 @@ class PendingOpRunnerTest {
         assertTrue(db.pendingOpDao().forMail(mail).isEmpty())
     }
 
-    @Test fun doneMoveAsBefore() = runBlocking {
+    @Test fun movedMeetsARowThatSyncStored() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        val archive = db.folderDao().folders("a").first { it.role == FolderRole.ARCHIVE }.id
+        val twin = db.mail("a", archive, "B")
+        queue.star(setOf(twin), true)
+        queue.archive(setOf(mail))
+        now += UNDO_MILLIS
+        fake.script = { if (it.kind == "move") ActionResult.Moved("B") else ActionResult.RetryLater }
+        runner.run("a")
+        assertNull(db.mailDao().byId(twin))
+        val row = db.mailDao().byId(mail)!!
+        assertEquals(archive, row.folderId)
+        assertEquals("B", row.remoteId)
+        assertEquals(listOf(com.prudii.mail.data.db.OpType.STAR), db.pendingOpDao().forMail(mail).map { it.type })
+    }
+
+    @Test fun doneMoveAsBefore()= runBlocking {
         val mail = db.mail("a", inbox, "5")
         queue.archive(setOf(mail))
         now += UNDO_MILLIS
