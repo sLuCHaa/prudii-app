@@ -1,0 +1,118 @@
+package com.prudii.mail.data
+
+import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.OpReason
+import com.prudii.mail.data.db.OpState
+import com.prudii.mail.data.db.OpType
+import com.prudii.mail.data.db.openTestDb
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class MailStoreTest {
+    private lateinit var db: AppDatabase
+    private lateinit var store: MailStore
+
+    @Before fun setUp() { db = openTestDb("store.db"); store = MailStore(db) }
+    @After fun tearDown() { db.close() }
+
+    private suspend fun ids(folderId: Long) = db.mailDao().detached(folderId).map { it.id } + db.mailDao().inRange(folderId, 0, Long.MAX_VALUE).map { it.id }
+
+    @Test fun pageIsAllOrNothing() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        val failing = object : AbstractList<NewMail>() {
+            override val size = 100
+            override fun get(index: Int): NewMail = if (index == 49) error("broken") else newMail(index + 1L)
+        }
+        val before = folder.copy(syncedUpTo = null)
+        val cursors = folder.copy(syncedUpTo = 77)
+        try { store.putPage(cursors, failing) } catch (e: IllegalStateException) { /* expected */ }
+        assertEquals(0, db.accountDao().mailCount("a"))
+        assertNull(db.folderDao().folder(before.id)!!.syncedUpTo)
+    }
+
+    @Test fun pageTwiceIsHarmless() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        val page = (1L..5L).map { newMail(it) }
+        assertEquals(5, store.putPage(folder.copy(syncedUpTo = 5), page).size)
+        assertEquals(5, db.accountDao().mailCount("a"))
+        assertTrue(store.putPage(folder.copy(syncedUpTo = 5), page).isEmpty())
+        assertEquals(5, db.accountDao().mailCount("a"))
+        assertEquals(5L, db.folderDao().folder(folder.id)!!.syncedUpTo)
+    }
+
+    @Test fun reconcileOnlyInRange() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        store.putPage(folder, listOf(newMail(5), newMail(12), newMail(15)))
+        store.reconcile(folder.id, 10, 20, mapOf(15L to MailFlags(true, false)))
+        val left = db.mailDao().inRange(folder.id, 0, 100).associateBy { it.remoteId }
+        assertEquals(setOf("5", "15"), left.keys)
+        assertTrue(left.getValue("15").read)
+    }
+
+    @Test fun reloadKeepsIdsByMessageId() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        val id = store.putPage(folder, listOf(newMail(1, at = 100, messageId = "x"))).single()
+        db.accountDao().insertOp(op("a", id, OpType.READ, true))
+        store.startReload(folder.id, 9)
+        assertNull(db.mailDao().detached(folder.id).single().remoteId)
+        assertTrue(store.putPage(folder, listOf(newMail(40, at = 100, messageId = "x"))).isEmpty())
+        val row = db.mailDao().inRange(folder.id, 0, 100).single()
+        assertEquals(id, row.id)
+        assertEquals("40", row.remoteId)
+        assertEquals(1, db.pendingOpDao().countForMail(id))
+    }
+
+    @Test fun reloadDoesNotGuess() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        val first = store.putPage(folder, listOf(newMail(1, at = 100, messageId = "x"), newMail(2, at = 200, messageId = "x"))).sorted()
+        store.startReload(folder.id, 9)
+        // same Message-ID, but a time that fits neither row
+        val fresh = store.putPage(folder, listOf(newMail(3, at = 300, messageId = "x"), newMail(4, at = 400, messageId = null)))
+        assertEquals(2, fresh.size)
+        assertTrue(fresh.none { it in first })
+        // fits exactly one row
+        assertTrue(store.putPage(folder, listOf(newMail(5, at = 200, messageId = "x"))).isEmpty())
+        assertEquals(first[1], db.mailDao().byRemote(folder.id, "5")!!.id)
+        // without a Message-ID there is never a match
+        store.finishReload(folder.id)
+        assertEquals(setOf("3", "4", "5"), db.mailDao().inRange(folder.id, 0, 100).map { it.remoteId }.toSet())
+        assertEquals(3, db.accountDao().mailCount("a"))
+    }
+
+    @Test fun finishReloadFailsOpsOfLostMails() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        val id = store.putPage(folder, listOf(newMail(1))).single()
+        db.accountDao().insertOp(op("a", id, OpType.MOVE))
+        store.startReload(folder.id, 9)
+        store.finishReload(folder.id)
+        assertEquals(1, db.accountDao().mailCount("a"))
+        val failed = MailRepository(db).failedOps().first().single()
+        assertEquals(OpReason.NOT_FOUND, failed.reason)
+        assertEquals("subject 1", failed.subject)
+        assertEquals(OpState.FAILED.name, "FAILED")
+    }
+
+    @Test fun accountDeletedMeanwhile() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        db.accountDao().deleteAccount("a")
+        assertTrue(store.putPage(folder, listOf(newMail(1))).isEmpty())
+        assertEquals(0, db.accountDao().mailCount("a"))
+        assertTrue(store.putFolders("a", listOf(RemoteFolder("INBOX", "INBOX", com.prudii.mail.data.db.FolderRole.INBOX, true))).isEmpty())
+    }
+}

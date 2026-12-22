@@ -1,0 +1,76 @@
+package com.prudii.mail.data
+
+import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.data.db.OpState
+import com.prudii.mail.data.db.OpType
+import com.prudii.mail.data.db.openTestDb
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class MailRepositoryTest {
+    private lateinit var db: AppDatabase
+    private lateinit var store: MailStore
+    private lateinit var repo: MailRepository
+
+    @Before fun setUp() { db = openTestDb("repo.db"); store = MailStore(db); repo = MailRepository(db) }
+    @After fun tearDown() { db.close() }
+
+    @Test fun readOverlayWins() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        val id = store.putPage(folder, listOf(newMail(1))).single()
+        assertEquals(1, repo.folders().first().single().unread)
+        db.accountDao().insertOp(op("a", id, OpType.READ, true))
+        assertTrue(repo.mails(MailScope.Folder(folder.id), MailFilter.ALL).all().single().read)
+        assertEquals(0, repo.folders().first().single().unread)
+        store.reconcile(folder.id, 1, 1, mapOf(1L to MailFlags(false, false)))
+        assertTrue(repo.mails(MailScope.Folder(folder.id), MailFilter.ALL).all().single().read)
+        assertTrue(repo.mail(id).first()!!.row.read)
+        assertEquals(0, repo.mails(MailScope.Folder(folder.id), MailFilter.UNREAD).all().size)
+    }
+
+    @Test fun moveHidesTheMail() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        val ids = store.putPage(folder, listOf(newMail(1, at = 10), newMail(2, at = 20), newMail(3, at = 30)))
+        val scope = MailScope.Folder(folder.id)
+        val order = repo.mails(scope, MailFilter.ALL).all().map { it.id }
+        for ((type, state) in listOf(OpType.MOVE to OpState.WAITING, OpType.DELETE to OpState.WAITING, OpType.MOVE to OpState.FAILED)) {
+            val opId = db.accountDao().insertOp(op("a", ids[1], type, state = state))
+            assertEquals(order - ids[1], repo.mails(scope, MailFilter.ALL).all().map { it.id })
+            assertEquals(0, repo.mail(ids[1]).first()?.let { 1 } ?: 0)
+            db.pendingOpDao().delete(opId)
+            assertEquals(order, repo.mails(scope, MailFilter.ALL).all().map { it.id })
+        }
+    }
+
+    @Test fun gmailCopyShowsOnce() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        val all = store.folder(db, "a", "ALL", FolderRole.ALL)
+        store.putPage(inbox, listOf(newMail(1, gmailId = "g1", starred = true), newMail(2, gmailId = "g2")))
+        store.putPage(all, listOf(newMail(7, gmailId = "g1", starred = true), newMail(8, gmailId = "g2"), newMail(9, gmailId = null)))
+        assertEquals(1, repo.mails(MailScope.Starred(null), MailFilter.ALL).all().size)
+        assertEquals(1, repo.mails(MailScope.Starred("a"), MailFilter.ALL).all().size)
+        assertEquals(3, repo.mails(MailScope.AllOf(FolderRole.ALL), MailFilter.ALL).all().size)
+        assertEquals(2, repo.mails(MailScope.AllOf(FolderRole.INBOX), MailFilter.ALL).all().size)
+    }
+
+    @Test fun listUsesTheIndex() {
+        val sql = com.prudii.mail.data.db.FOLDER_LIST_SQL.replace(Regex(":\\w+"), "0")
+        val plan = StringBuilder()
+        db.openHelper.writableDatabase.query("EXPLAIN QUERY PLAN $sql").use { c ->
+            while (c.moveToNext()) plan.append(c.getString(c.getColumnIndexOrThrow("detail"))).append('\n')
+        }
+        assertTrue(plan.toString(), plan.contains("index_mails_folderId_receivedAt"))
+    }
+}

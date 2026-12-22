@@ -33,6 +33,8 @@ dependencies {
     api(libs.coroutines.android)
     api(libs.room.runtime)
     api(libs.room.ktx)
+    api(libs.room.paging)
+    api(libs.paging.common)
     ksp(libs.room.compiler)
 
     testImplementation(libs.bundles.unit.test)

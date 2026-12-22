@@ -16,6 +16,7 @@ mockwebserver3 = "5.5.1"
 playServicesAuth = "22.0.0"
 msal = "8.7.1"
 room = "2.8.5"
+paging = "3.5.3"
 ksp = "2.3.16"
 
 [libraries]
@@ -43,6 +44,8 @@ msal = { module = "com.microsoft.identity.client:msal", version.ref = "msal" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+room-paging = { module = "androidx.room:room-paging", version.ref = "room" }
+paging-common = { module = "androidx.paging:paging-common", version.ref = "paging" }
 room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 
 [bundles]

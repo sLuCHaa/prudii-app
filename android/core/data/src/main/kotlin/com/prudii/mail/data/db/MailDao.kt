@@ -1,0 +1,96 @@
+package com.prudii.mail.data.db
+
+import androidx.paging.PagingSource
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import com.prudii.mail.data.MailRow
+import kotlinx.coroutines.flow.Flow
+
+/** The value a waiting READ or STAR action gives; otherwise the stored one. */
+internal const val READ_M = "COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = m.id AND o.type = 'READ'), m.read)"
+internal const val STAR_M = "COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = m.id AND o.type = 'STAR'), m.starred)"
+internal const val VISIBLE_M = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.mailId = m.id AND h.type IN ('MOVE', 'DELETE'))"
+private const val STAR_X = "COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = x.id AND o.type = 'STAR'), x.starred)"
+private const val VISIBLE_X = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.mailId = x.id AND h.type IN ('MOVE', 'DELETE'))"
+
+private const val SELECT_ROW =
+    "SELECT m.id AS id, m.accountId AS accountId, a.color AS accountColor, m.fromName AS fromName, m.fromAddress AS fromAddress, " +
+        "m.subject AS subject, m.preview AS preview, m.receivedAt AS receivedAt, " + READ_M + " AS read, " + STAR_M + " AS starred, " +
+        "(m.attachments <> '[]') AS hasAttachments " +
+        "FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId "
+private const val FILTER =
+    " AND (:filter = 0 OR (:filter = 1 AND " + READ_M + " = 0) OR (:filter = 2 AND " + STAR_M + " = 1) OR (:filter = 3 AND m.attachments <> '[]')) "
+private const val ORDER = " ORDER BY m.receivedAt DESC, m.id DESC"
+
+/** Kept apart so the plan of the folder list can be checked. */
+internal const val FOLDER_LIST_SQL = SELECT_ROW + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + ORDER
+
+private const val DETAIL =
+    "SELECT m.id AS id, m.accountId AS accountId, a.color AS accountColor, m.fromName AS fromName, m.fromAddress AS fromAddress, " +
+        "m.subject AS subject, m.preview AS preview, m.receivedAt AS receivedAt, " + READ_M + " AS read, " + STAR_M + " AS starred, " +
+        "(m.attachments <> '[]') AS hasAttachments, m.recipients AS recipients, COALESCE(b.text, '') AS text, m.attachments AS attachments " +
+        "FROM mails m JOIN accounts a ON a.id = m.accountId LEFT JOIN mail_bodies b ON b.mailId = m.id " +
+        "WHERE m.id = :id AND " + VISIBLE_M
+
+data class MailDetailRow(
+    val id: Long, val accountId: String, val accountColor: Int, val fromName: String, val fromAddress: String, val subject: String,
+    val preview: String, val receivedAt: Long, val read: Boolean, val starred: Boolean, val hasAttachments: Boolean,
+    val recipients: String, val text: String, val attachments: List<AttachmentInfo>,
+)
+
+@Dao
+interface MailDao {
+    @Query(FOLDER_LIST_SQL)
+    fun folderList(folderId: Long, filter: Int): PagingSource<Int, MailRow>
+
+    @Query(
+        SELECT_ROW + "WHERE f.role = :role AND " + VISIBLE_M +
+            " AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
+            "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND fx.role = :role AND " + VISIBLE_X + "))" +
+            FILTER + ORDER,
+    )
+    fun roleList(role: FolderRole, filter: Int): PagingSource<Int, MailRow>
+
+    @Query(
+        SELECT_ROW + "WHERE (:accountId IS NULL OR m.accountId = :accountId) AND " + STAR_M + " = 1 AND f.role NOT IN ('TRASH', 'SPAM') AND " + VISIBLE_M +
+            " AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
+            "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND " + STAR_X + " = 1 AND fx.role NOT IN ('TRASH', 'SPAM') AND " + VISIBLE_X + "))" +
+            FILTER + ORDER,
+    )
+    fun starredList(accountId: String?, filter: Int): PagingSource<Int, MailRow>
+
+    @Query(DETAIL)
+    fun detail(id: Long): Flow<MailDetailRow?>
+
+    @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId = :remoteId")
+    suspend fun byRemote(folderId: Long, remoteId: String): MailEntity?
+
+    @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NULL AND messageId = :messageId AND receivedAt = :receivedAt")
+    suspend fun reloadCandidates(folderId: Long, messageId: String, receivedAt: Long): List<MailEntity>
+
+    @Insert suspend fun insertMail(mail: MailEntity): Long
+
+    @Insert suspend fun insertBody(body: MailBodyEntity)
+
+    @Query("UPDATE mails SET remoteId = :remoteId, read = :read, starred = :starred WHERE id = :id")
+    suspend fun reattach(id: Long, remoteId: String, read: Boolean, starred: Boolean)
+
+    @Query("UPDATE mails SET read = :read, starred = :starred WHERE id = :id")
+    suspend fun setFlags(id: Long, read: Boolean, starred: Boolean)
+
+    @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NOT NULL AND CAST(remoteId AS INTEGER) BETWEEN :fromUid AND :toUid")
+    suspend fun inRange(folderId: Long, fromUid: Long, toUid: Long): List<MailEntity>
+
+    @Query("UPDATE mails SET remoteId = NULL WHERE id = :id")
+    suspend fun detach(id: Long)
+
+    @Query("UPDATE mails SET remoteId = NULL WHERE folderId = :folderId")
+    suspend fun detachAll(folderId: Long)
+
+    @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NULL")
+    suspend fun detached(folderId: Long): List<MailEntity>
+
+    @Query("DELETE FROM mails WHERE id = :id")
+    suspend fun delete(id: Long)
+}

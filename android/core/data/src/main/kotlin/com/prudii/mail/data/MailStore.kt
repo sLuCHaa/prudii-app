@@ -1,0 +1,120 @@
+package com.prudii.mail.data
+
+import androidx.room.withTransaction
+import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.AttachmentInfo
+import com.prudii.mail.data.db.FolderEntity
+import com.prudii.mail.data.db.MailBodyEntity
+import com.prudii.mail.data.db.MailEntity
+import com.prudii.mail.data.db.OpReason
+import com.prudii.mail.data.db.OpState
+import com.prudii.mail.data.db.FolderRole
+
+data class MailFlags(val read: Boolean, val starred: Boolean)
+data class NewMail(
+    val remoteId: String, val messageId: String?, val gmailId: String?, val subject: String, val fromName: String, val fromAddress: String,
+    val recipients: String, val receivedAt: Long, val flags: MailFlags, val attachments: List<AttachmentInfo>, val text: String, val html: String?,
+)
+data class RemoteFolder(val path: String, val name: String, val role: FolderRole, val selectable: Boolean)
+
+/** Writing side, for the syncers. Every function is one transaction. */
+class MailStore(private val db: AppDatabase) {
+    /** Folders missing on the server go, unless an action waits in them. */
+    suspend fun putFolders(accountId: String, folders: List<RemoteFolder>): List<FolderEntity> = db.withTransaction {
+        val dao = db.folderDao()
+        if (dao.accountCount(accountId) == 0) return@withTransaction emptyList()
+        val known = dao.folders(accountId).associateBy { it.path }
+        val wanted = folders.map { it.path }.toSet()
+        for (gone in known.values.filter { it.path !in wanted }) {
+            if (db.pendingOpDao().countForFolder(gone.id) == 0) dao.delete(gone.id)
+        }
+        folders.map { remote ->
+            val old = known[remote.path]
+            if (old == null) {
+                val entity = FolderEntity(
+                    accountId = accountId, path = remote.path, name = remote.name, role = remote.role, selectable = remote.selectable,
+                    uidValidity = null, syncedUpTo = null, backfillTo = null, serverUidNext = null, serverMessages = null,
+                    flagsCheckedAt = null, syncedAt = null,
+                )
+                entity.copy(id = dao.insert(entity))
+            } else {
+                dao.updateDescription(old.id, remote.name, remote.role, remote.selectable)
+                old.copy(name = remote.name, role = remote.role, selectable = remote.selectable)
+            }
+        }
+    }
+    /** Returns the ids of rows that did not exist before. Also writes the cursors of [folder]. */
+    suspend fun putPage(folder: FolderEntity, mails: List<NewMail>): List<Long> = db.withTransaction {
+        val dao = db.mailDao()
+        // The folder or its account may be gone by now.
+        if (db.folderDao().folder(folder.id) == null) return@withTransaction emptyList()
+        val created = ArrayList<Long>()
+        mails.forEach { mail ->
+            val known = dao.byRemote(folder.id, mail.remoteId)
+            // After a reload only a clear match counts: same Message-ID and time, and no second row with both.
+            val reloaded = if (known != null) null else mail.messageId?.let { id ->
+                dao.reloadCandidates(folder.id, id, mail.receivedAt).singleOrNull()
+            }
+            if (known != null) {
+                dao.setFlags(known.id, mail.flags.read, mail.flags.starred)
+            } else if (reloaded != null) {
+                dao.reattach(reloaded.id, mail.remoteId, mail.flags.read, mail.flags.starred)
+            } else {
+                val id = dao.insertMail(
+                    MailEntity(
+                        accountId = folder.accountId, folderId = folder.id, remoteId = mail.remoteId, messageId = mail.messageId, gmailId = mail.gmailId,
+                        subject = mail.subject, fromName = mail.fromName, fromAddress = mail.fromAddress, recipients = mail.recipients,
+                        receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
+                        attachments = mail.attachments,
+                    ),
+                )
+                dao.insertBody(MailBodyEntity(id, mail.subject, "${mail.fromName} ${mail.fromAddress}".trim(), mail.text, mail.html))
+                created += id
+            }
+        }
+        db.folderDao().updateCursors(
+            folder.id, folder.uidValidity, folder.syncedUpTo, folder.backfillTo, folder.serverUidNext, folder.serverMessages,
+            folder.flagsCheckedAt, folder.syncedAt,
+        )
+        created
+    }
+
+    /** [present]: every UID the server has from [fromUid] to [toUid]. Rows missing there are removed. */
+    suspend fun reconcile(folderId: Long, fromUid: Long, toUid: Long, present: Map<Long, MailFlags>) {
+        db.withTransaction {
+            val dao = db.mailDao()
+            for (mail in dao.inRange(folderId, fromUid, toUid)) {
+                val flags = mail.remoteId?.toLongOrNull()?.let { present[it] }
+                when {
+                    flags != null -> if (flags.read != mail.read || flags.starred != mail.starred) dao.setFlags(mail.id, flags.read, flags.starred)
+                    db.pendingOpDao().countForMail(mail.id) > 0 -> dao.detach(mail.id)
+                    else -> dao.delete(mail.id)
+                }
+            }
+        }
+    }
+
+    /** Every row loses its remote id and the folder its cursors; the rows are matched again by [putPage]. */
+    suspend fun startReload(folderId: Long, uidValidity: Long) {
+        db.withTransaction {
+            db.mailDao().detachAll(folderId)
+            val folder = db.folderDao().folder(folderId) ?: return@withTransaction
+            db.folderDao().updateCursors(folderId, uidValidity, null, null, null, null, null, folder.syncedAt)
+        }
+    }
+
+    /** Drops rows still without remote id; where an action waits, the row stays and the action fails. */
+    suspend fun finishReload(folderId: Long) {
+        db.withTransaction {
+            for (mail in db.mailDao().detached(folderId)) {
+                if (db.pendingOpDao().countForMail(mail.id) > 0) db.pendingOpDao().markMail(mail.id, OpState.FAILED, OpReason.NOT_FOUND)
+                else db.mailDao().delete(mail.id)
+            }
+        }
+    }
+}
+
+private val WHITESPACE = Regex("\\s+")
+
+/** The first 200 characters of the text, white space collapsed. */
+internal fun preview(text: String): String = text.take(20000).replace(WHITESPACE, " ").trim().take(200)

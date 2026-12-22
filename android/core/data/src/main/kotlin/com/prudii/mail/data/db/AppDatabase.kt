@@ -17,6 +17,9 @@ import org.json.JSONObject
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
+    abstract fun mailDao(): MailDao
+    abstract fun folderDao(): FolderDao
+    abstract fun pendingOpDao(): PendingOpDao
 }
 
 class Converters {
