@@ -13,6 +13,8 @@ internal class ScriptedImapServer(
     private val greeting: String? = "* OK ready",
     /** Null: login works. Otherwise the reply without the tag. */
     private val loginReply: String? = null,
+    /** Non-null: only these XOAUTH2 tokens are accepted, others get an AUTHENTICATIONFAILED. */
+    private val acceptedTokens: Set<String>? = null,
     private val onIdle: Connection.(tag: String) -> Unit = { idleUntilDone(it) },
 ) : AutoCloseable {
     private val server = TestTls.serverSocket()
@@ -79,16 +81,27 @@ internal class ScriptedImapServer(
             }
             "AUTHENTICATE" -> {
                 val hasInitialResponse = words.size > 3
-                if (!hasInitialResponse) {
+                val response = if (hasInitialResponse) words[3] else {
                     send("+ ")
                     read()
                 }
-                send("$tag ${loginReply ?: "OK in"}")
+                val token = String(java.util.Base64.getDecoder().decode(response))
+                    .substringAfter("auth=Bearer ", "").trimEnd('\u0001')
+                val refused = acceptedTokens != null && token !in acceptedTokens
+                send("$tag ${if (refused) "NO [AUTHENTICATIONFAILED] bad token" else loginReply ?: "OK in"}")
             }
             "LOGIN" -> send("$tag ${loginReply ?: "OK in"}")
             "EXAMINE" -> {
                 send("* 3 EXISTS")
                 send("$tag OK [READ-ONLY] done")
+            }
+            "STATUS" -> {
+                send("* STATUS INBOX (UIDVALIDITY 1 UIDNEXT 4 MESSAGES 3)")
+                send("$tag OK done")
+            }
+            "LOGOUT" -> {
+                send("* BYE bye")
+                send("$tag OK done")
             }
             "IDLE" -> onIdle(tag)
             else -> send("$tag BAD unknown")

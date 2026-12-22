@@ -25,9 +25,14 @@ sealed interface ImapAuth {
 
     /**
      * [token] is asked before every connection. It may throw [ImapLoginException] if the user
-     * has to sign in again; every other exception counts as a temporary failure.
+     * has to sign in again; every other exception counts as a temporary failure. If the server
+     * refuses a token that [token] delivered, [onRefused] runs and the login is tried once more.
      */
-    data class OAuth(val token: suspend () -> String) : ImapAuth {
+    data class OAuth(
+        val accountId: String,
+        val onRefused: suspend () -> Unit = {},
+        val token: suspend () -> String,
+    ) : ImapAuth {
         override fun toString() = "OAuth(redacted)"
     }
 }
@@ -80,7 +85,10 @@ sealed interface IdleEvent {
     data object NeedsLogin : IdleEvent
 
     /** [afterMillis] is the time since the first [Ready], 0 if there was none. */
-    data class Lost(val afterMillis: Long) : IdleEvent
+    data class Lost(
+        val afterMillis: Long,
+        val trouble: ConnectionTrouble = ConnectionTrouble.SERVER,
+    ) : IdleEvent
 }
 
 internal data class ImapTimeouts(
@@ -97,7 +105,36 @@ class AngusImapClient internal constructor(
 ) : ImapClient {
     constructor() : this(SSLSocketFactory.getDefault() as SSLSocketFactory)
 
+    /** One login with the config of [Attempt], and a second one if a fresh token may help. */
+    private class Attempt(config: ImapConfig) {
+        private var tokenGiven = false
+        val config = when (val auth = config.auth) {
+            is ImapAuth.OAuth -> config.copy(
+                auth = auth.copy(token = { auth.token().also { tokenGiven = true } }),
+            )
+            else -> config
+        }
+
+        /** True if the server refused a token we delivered, and the provider now knows it. */
+        suspend fun refusedToken(): Boolean {
+            val auth = config.auth as? ImapAuth.OAuth ?: return false
+            if (!tokenGiven) return false
+            auth.onRefused()
+            return true
+        }
+    }
+
     override suspend fun inboxState(config: ImapConfig): FolderState {
+        val first = Attempt(config)
+        return try {
+            inboxStateOnce(first.config)
+        } catch (e: ImapLoginException) {
+            if (!first.refusedToken()) throw e
+            inboxStateOnce(Attempt(config).config)
+        }
+    }
+
+    private suspend fun inboxStateOnce(config: ImapConfig): FolderState {
         val session = ImapSession(tls, timeouts)
         try {
             session.open(config)
@@ -117,8 +154,14 @@ class AngusImapClient internal constructor(
         refreshMillis: () -> Long,
         renew: Flow<Unit>,
     ): Flow<IdleEvent> = channelFlow {
-        val connection =
+        fun once(config: ImapConfig) =
             IdleConnection(ImapSession(tls, timeouts), timeouts, elapsedMillis) { trySend(it) }
-        send(connection.run(config, refreshMillis, renew))
+        val first = Attempt(config)
+        var end = once(first.config).run(first.config, refreshMillis, renew)
+        if (end == IdleEvent.NeedsLogin && first.refusedToken()) {
+            val second = Attempt(config).config
+            end = once(second).run(second, refreshMillis, renew)
+        }
+        send(end)
     }.buffer(Channel.UNLIMITED) // a slow collector must not block the reading thread
 }

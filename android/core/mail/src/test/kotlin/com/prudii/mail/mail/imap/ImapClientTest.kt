@@ -258,7 +258,7 @@ class ImapClientTest {
     fun oauthTokenIsFetchedPerConnect(): Unit = runBlocking {
         var asked = 0
         val server = scripted(ScriptedImapServer("IMAP4rev1 IDLE AUTH=PLAIN AUTH=XOAUTH2 SASL-IR"))
-        val config = server.config(ImapAuth.OAuth { "token-${++asked}" })
+        val config = server.config(ImapAuth.OAuth("a") { "token-${++asked}" })
         repeat(2) { assertEquals(IdleEvent.Ready, client.idle(config, rarely).first()) }
 
         assertEquals(2, asked)
@@ -270,21 +270,96 @@ class ImapClientTest {
     @Test
     fun tokenIsNeverSentAsPassword(): Unit = runBlocking {
         val server = scripted(ScriptedImapServer("IMAP4rev1 IDLE AUTH=PLAIN"))
-        val config = server.config(ImapAuth.OAuth { "token" })
+        val config = server.config(ImapAuth.OAuth("a") { "token" })
         assertEquals(listOf(IdleEvent.Lost(0)), client.idle(config, rarely).toList())
         assertEquals(0, loginCommands(server))
     }
 
     @Test
     fun failingTokenIsLostUnlessTheUserMustSignIn(): Unit = runBlocking {
-        fun config(token: suspend () -> String) = ImapConfig("localhost", 1, "user", ImapAuth.OAuth(token))
+        fun config(token: suspend () -> String) = ImapConfig("localhost", 1, "user", ImapAuth.OAuth("a", token = token))
         val offline = config { throw IOException("offline") }
-        assertEquals(listOf(IdleEvent.Lost(0)), client.idle(offline, rarely).toList())
+        assertEquals(listOf(IdleEvent.Lost(0, ConnectionTrouble.UNREACHABLE)), client.idle(offline, rarely).toList())
         val signedOut = config { throw ImapLoginException() }
         assertEquals(listOf(IdleEvent.NeedsLogin), client.idle(signedOut, rarely).toList())
         val hanging = config { awaitCancellation() }
         val impatient = client(ImapTimeouts(readMillis = 50))
         assertEquals(listOf(IdleEvent.Lost(0)), impatient.idle(hanging, rarely).toList())
+    }
+
+    private fun oauthConfig(
+        server: ScriptedImapServer,
+        onRefused: suspend () -> Unit = {},
+        token: suspend () -> String,
+    ) = server.config(ImapAuth.OAuth("a", onRefused, token))
+
+    private fun renewing(accepted: Set<String>) = scripted(
+        ScriptedImapServer("IMAP4rev1 IDLE AUTH=PLAIN AUTH=XOAUTH2 SASL-IR", acceptedTokens = accepted),
+    )
+
+    @Test
+    fun aRefusedTokenIsRenewedOnce(): Unit = runBlocking {
+        var refused = 0
+        var fresh = false
+        val server = renewing(setOf("new"))
+        val config = oauthConfig(server, { refused++; fresh = true }) { if (fresh) "new" else "old" }
+        assertEquals(3, client.inboxState(config).messages)
+        assertEquals(1, refused)
+        assertEquals(2, loginCommands(server))
+
+        refused = 0
+        fresh = false
+        val idleServer = renewing(setOf("new"))
+        val idleConfig = oauthConfig(idleServer, { refused++; fresh = true }) { if (fresh) "new" else "old" }
+        assertEquals(IdleEvent.Ready, client.idle(idleConfig, rarely).first())
+        assertEquals(1, refused)
+        assertEquals(2, loginCommands(idleServer))
+    }
+
+    @Test
+    fun twoRefusalsNeedTheLogin(): Unit = runBlocking {
+        var refused = 0
+        val server = renewing(emptySet())
+        val config = oauthConfig(server, { refused++ }) { "old" }
+        assertThrows(ImapLoginException::class.java) { runBlocking { client.inboxState(config) } }
+        assertEquals(2, loginCommands(server))
+        assertEquals(1, refused)
+
+        val idleServer = renewing(emptySet())
+        val idleConfig = oauthConfig(idleServer) { "old" }
+        assertEquals(listOf(IdleEvent.NeedsLogin), client.idle(idleConfig, rarely).toList())
+        assertEquals(2, loginCommands(idleServer))
+    }
+
+    @Test
+    fun aTokenThatNeedsTheUserIsNotAskedTwice(): Unit = runBlocking {
+        var refused = 0
+        var asked = 0
+        val config = ImapConfig(
+            "localhost", 1, "user",
+            ImapAuth.OAuth("a", { refused++ }) { asked++; throw ImapLoginException() },
+        )
+        assertThrows(ImapLoginException::class.java) { runBlocking { client.inboxState(config) } }
+        assertEquals(listOf(IdleEvent.NeedsLogin), client.idle(config, rarely).toList())
+        assertEquals(0, refused)
+        assertEquals(2, asked) // once per call
+    }
+
+    @Test
+    fun aRefusedPasswordIsNotTriedAgain() {
+        val server = scripted(ScriptedImapServer(loginReply = "NO wrong"))
+        assertThrows(ImapLoginException::class.java) { runBlocking { client.inboxState(server.config()) } }
+        assertEquals(1, loginCommands(server))
+    }
+
+    @Test
+    fun aLostConnectionTellsTheTrouble() {
+        val port = ServerSocket(0).use { it.localPort }
+        val config = ImapConfig("localhost", port, "user", password)
+        assertEquals(
+            listOf(IdleEvent.Lost(0, ConnectionTrouble.UNREACHABLE)),
+            runBlocking { client.idle(config, rarely).toList() },
+        )
     }
 
     @Test
@@ -349,7 +424,7 @@ class ImapClientTest {
 
     @Test
     fun secretsAreRedacted() {
-        for (auth in listOf(password, ImapAuth.OAuth { "secret" })) {
+        for (auth in listOf(password, ImapAuth.OAuth("a") { "secret" })) {
             val text = "$auth ${ImapConfig("mail.example.org", 993, "user@example.org", auth)}"
             assertFalse(text, "secret" in text || "example.org" in text)
         }

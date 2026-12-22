@@ -1,5 +1,6 @@
 package com.prudii.mail.mail.imap
 
+import com.prudii.mail.mail.net.trouble
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -37,10 +38,13 @@ internal class IdleConnection(
             }
         } catch (_: ImapLoginException) {
             return IdleEvent.NeedsLogin
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // A cancellation from inside, such as a timeout of the token request, is a failure.
             currentCoroutineContext().ensureActive()
-            return IdleEvent.Lost(readyAt?.let { elapsedMillis() - it } ?: 0)
+            return IdleEvent.Lost(
+                readyAt?.let { elapsedMillis() - it } ?: 0,
+                (e as? ImapUnavailableException)?.trouble ?: e.trouble(),
+            )
         } finally {
             session.close()
         }
