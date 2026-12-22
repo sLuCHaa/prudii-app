@@ -585,4 +585,20 @@ Der Test läuft in einer **zweiten App** neben der vorhandenen. So bleiben deren
 
 **Nicht geprüft, zeigt sich beim Bauen:** wie GreenMail mit `SEARCH SINCE` und `INTERNALDATE` umgeht (Aufgabe 5); ob Gmail ein `UID MOVE` nach „Alle Nachrichten“ und in den Papierkorb so behandelt wie erwartet (erst mit echtem Konto).
 
-**Nächster Schritt:** Worker 3B, Aufgabe 4. Berichte der Prüfer liegen lokal unter `.superpowers/sdd/etappe-3/` (nicht im Repo).
+**22.12.2026, Worker 3B fertig (Aufgaben 4 bis 6), lokal committet, nicht gepusht.** Commits `549cdfd` (imap folders and mails), `19fd8de` und `8312714` (imap sync, Fix), `35438c1` (gmail labels in sync). `./gradlew testDebugUnitTest lintDebug` war nach jeder Aufgabe grün. Je Aufgabe ein Prüfer; bei Aufgabe 5 zwei Important-Befunde behoben (Zählung nur neu angelegter Mails, `failOps` nur für wartende Aktionen), die Fix-Runde wurde nicht eigens nachgeprüft.
+
+**Festgelegt beim Bauen:**
+- `ImapClient.mailbox` hat eine Standardimplementierung, die `UnsupportedOperationException` wirft; Fakes in `app` und `core/sync` blieben unberührt. Aufgabe 9 muss `ImapSyncer` mit echtem Client verdrahten.
+- `ImapSyncer` zählt „neu“ über `MailStore.unreadAmong(created)`. `MailStore`/`putPage` sind `open` (für den Test „Speicher voll“). `finishReload` überspringt `FAILED`-Aktionen. Neu im Store: `lowestUid`, `hasDetached`, `detachedWithWaitingOps`, `failOps`.
+- Bei zwei exakten Message-ID-Treffern nach UIDVALIDITY-Wechsel gehen alle Aktionen der Mail auf `FAILED/NOT_FOUND`. `loadOlder` gibt bei Verbindungs- oder DB-Fehler `false` zurück und meldet `onTrouble`. Kein neues Logwort, `core/mail` kennt `SyncWord` nicht.
+- Gmail: `X-GM-MSGID` wird als Text gelesen (als `Long` ergab alles über 2^63 den Wert -1; behoben). `setFlagsOfCopies` gleicht Kopien gleicher `gmailId` im selben Konto an. Der `unread`-Zähler in ALL/STARRED/IMPORTANT zählt nur Mails ohne anderen Ort im Konto (`COUNTED_ONCE`, `FolderDao`); damit ist der Doppelzähler aus Aufgabe 3 behoben.
+- „All Mail“ und „Tous les messages“ gelten wie „Alle Nachrichten“ als `ALL`.
+
+**Offen, nicht behoben:**
+- `ImapSyncerTest` läuft gegen einen Fake-`ImapMailbox`; der Weg Syncer → `SessionMailbox` ist mit GreenMail nicht zusammen getestet. `uidsSince` filtert nach Server-INTERNALDATE, `receivedAt` ist der Date-Header (Grenzfall Tag 90).
+- `flags(lowest, syncedUpTo)` holt je Lauf den ganzen geladenen Bereich; wächst mit `loadOlder`, braucht später eine Obergrenze.
+- `uidsByMessageId` trifft Teilstrings (Syncer vergleicht exakt). `DROPPED_BLOCKS` in `MailParts.kt` (Regex auf bis zu 512 KB) kann bei vielen offenen `<script>` langsam werden. Ein `text/plain`-Teil mit Dateiname ohne Disposition gilt als Text, nicht als Anhang.
+- Kein Index auf `(accountId, gmailId)` geprüft (Unterabfrage in `COUNTED_ONCE`). Tests für `unread` mit Papierkorb/Spam-Kopie, wartendem MOVE und Fremdkonto fehlen.
+- Ein Fehler in einem Ordner bricht den ganzen `sync` ab (fortsetzbar).
+
+**Nächster Schritt:** Worker 3C, Aufgabe 7. Berichte der Prüfer liegen lokal unter `.superpowers/sdd/etappe-3/` (nicht im Repo).
