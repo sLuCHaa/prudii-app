@@ -139,11 +139,11 @@ Der Review aus Etappe 2 steht noch aus. Er kommt zuerst, weil alles Weitere auf 
 
 **Bereich:** `git diff $(git merge-base main HEAD)..HEAD -- android .github` (Basis `5522f3f67`, 133 Dateien, rund 14.000 Zeilen).
 
-- [ ] Drei Prüf-Agenten gleichzeitig, jeder liest nur seinen Teil und ändert nichts: (a) `core/sync`, (b) `core/mail` und `core/data`, (c) `app` und CI. Auftrag: Fehler mit Auslöser und Folge als `Datei:Zeile`, nach Schwere sortiert, keine Stilfragen.
-- [ ] Auftrag (a) zusätzlich: Kann „Sofort“ eine neue Mail melden, ohne dass ein Abruf folgt? Weg: `IdleConnections` → `FetchQueue` → `SyncRunner`. Am Tablet kam 4,5 Minuten lang kein Abruf. Das Diagnose-Log ist eingebaut (`b647822`). Nur belegte Ursachen beheben, sonst bleibt der Punkt offen.
-- [ ] Die drei Schwachstellen in den Tests von Etappe 2 nachholen: `OTHER_ACCOUNT`-Prüfung, `usesLogin` und `tryTheBellAgain` je einmal kaputt machen. Wird kein Test rot, einen ergänzen. Den Code danach zurücksetzen.
-- [ ] Jeden Befund selbst am Code prüfen. Echte Fehler mit Test beheben. Kleines, das bleibt, in den „Stand“. Sicherheitsbefunde nur an den Koordinator.
-- [ ] Prüfung grün. Commit je Thema: `fix(android): <was>`
+- [x] Drei Prüf-Agenten gleichzeitig, jeder liest nur seinen Teil und ändert nichts: (a) `core/sync`, (b) `core/mail` und `core/data`, (c) `app` und CI. Auftrag: Fehler mit Auslöser und Folge als `Datei:Zeile`, nach Schwere sortiert, keine Stilfragen.
+- [x] Auftrag (a) zusätzlich: Kann „Sofort“ eine neue Mail melden, ohne dass ein Abruf folgt? Weg: `IdleConnections` → `FetchQueue` → `SyncRunner`. Am Tablet kam 4,5 Minuten lang kein Abruf. Das Diagnose-Log ist eingebaut (`b647822`). Nur belegte Ursachen beheben, sonst bleibt der Punkt offen.
+- [x] Die drei Schwachstellen in den Tests von Etappe 2 nachholen: `OTHER_ACCOUNT`-Prüfung, `usesLogin` und `tryTheBellAgain` je einmal kaputt machen. Wird kein Test rot, einen ergänzen. Den Code danach zurücksetzen.
+- [x] Jeden Befund selbst am Code prüfen. Echte Fehler mit Test beheben. Kleines, das bleibt, in den „Stand“. Sicherheitsbefunde nur an den Koordinator.
+- [x] Prüfung grün. Commit je Thema: `fix(android): <was>`
 
 ### Aufgabe 2: Datenbank und Konten-Spiegel
 
@@ -175,17 +175,17 @@ fun openDatabase(context: Context): AppDatabase   // "prudii.db"
 
 Indizes: `folders(accountId, path)` eindeutig, `mails(folderId, remoteId)` eindeutig, `mails(folderId, receivedAt)`, `mails(accountId, messageId)`, `pending_ops(mailId, type)` eindeutig, `pending_ops(accountId, state)`. Fremdschlüssel mit `CASCADE`: Ordner und Aktionen → Konto, Mail → Ordner, Text → Mail. **Kein** `CASCADE` von Mail auf Aktion.
 
-- [ ] Zuerst nur KSP und Room einbauen und `./gradlew :core:data:assembleDebug` laufen lassen. Scheitert KSP 2.3.16, die nächste passende stabile Version nehmen und im „Stand“ vermerken.
-- [ ] Fehlschlagende Tests schreiben (Robolectric, Datenbank in einer Datei):
+- [x] Zuerst nur KSP und Room einbauen und `./gradlew :core:data:assembleDebug` laufen lassen. Scheitert KSP 2.3.16, die nächste passende stabile Version nehmen und im „Stand“ vermerken.
+- [x] Fehlschlagende Tests schreiben (Robolectric, Datenbank in einer Datei):
   - `mirrorNeverDeletes`: Konto A mit einer Mail, dann `update(emptyList())` → Konto und Mail noch da.
   - `mirrorKeepsColor`: neuer Name bei gleicher ID → Name neu, Farbe gleich. Neue Konten bekommen die nächste freie Farbe aus `ACCOUNT_COLORS`.
   - `deleteRemovesOnlyThisAccount`: A gelöscht → Ordner, Mails, Texte und Aktionen von A weg, die von B da.
   - `searchFindsSubjectSenderAndText`: FTS4 mit `unicode61` findet „Müller“ über „müller“ im Text; nach dem Löschen der Mail kein Treffer.
   - `sameUidTwiceIsRefused`: gleiche `folderId` und `remoteId` → Konflikt. Zwei Zeilen mit `remoteId = null` sind erlaubt.
   - `schemaIsExported`: `MigrationTestHelper` öffnet Version 1.
-- [ ] Laufen lassen, erwartet: rot. `./gradlew :core:data:testDebugUnitTest --tests '*AppDatabaseTest' --tests '*AccountMirrorTest'`
-- [ ] Umsetzen. `MailFts` ist `@Fts4(contentEntity = MailBodyEntity::class)` über `subject`, `sender`, `text`; Room legt die Trigger an.
-- [ ] Tests grün, Prüfung grün. Commit: `feat(android): mail database`
+- [x] Laufen lassen, erwartet: rot. `./gradlew :core:data:testDebugUnitTest --tests '*AppDatabaseTest' --tests '*AccountMirrorTest'`
+- [x] Umsetzen. `MailFts` ist `@Fts4(contentEntity = MailBodyEntity::class)` über `subject`, `sender`, `text`; Room legt die Trigger an.
+- [x] Tests grün, Prüfung grün. Commit: `feat(android): mail database`
 
 ### Aufgabe 3: Speichern, Lesen und Überdecken
 
@@ -230,7 +230,7 @@ class MailRepository(private val db: AppDatabase) {
 
 Damit eine gescheiterte Aktion ihren Betreff behält, wird eine Mail-Zeile mit Aktion bei `reconcile` und `finishReload` nicht entfernt. Sie bekommt `remoteId = null` und verschwindet mit ihrer letzten Aktion.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `readOverlayWins`: Mail ungelesen, Aktion `READ=true` → Zeile gelesen, Zähler des Ordners 0. Danach `reconcile` mit `read=false` → weiter gelesen.
   - `moveHidesTheMail`: Aktion `MOVE` oder `DELETE`, auch `FAILED` → nicht in der Liste. Aktion gelöscht → wieder da, an derselben Stelle.
   - `pageIsAllOrNothing`: Fehler bei der 50. Mail → keine Mail und kein Lesezeichen gespeichert.
@@ -241,9 +241,9 @@ Damit eine gescheiterte Aktion ihren Betreff behält, wird eine Mail-Zeile mit A
   - `gmailCopyShowsOnce`: gleiche `gmailId` in zwei Ordnern → in `Starred` und `AllOf` genau eine Zeile.
   - `accountDeletedMeanwhile`: `putPage` für ein gelöschtes Konto → leeres Ergebnis, kein Absturz.
   - `listUsesTheIndex`: `EXPLAIN QUERY PLAN` für einen Ordner nennt den Index auf `folderId, receivedAt`.
-- [ ] Laufen lassen, erwartet: rot. `./gradlew :core:data:testDebugUnitTest --tests '*MailStoreTest' --tests '*MailRepositoryTest'`
-- [ ] Umsetzen. Vorschau: die ersten 200 Zeichen des Textes, Leerraum zusammengefasst.
-- [ ] Tests grün, Prüfung grün. Commit: `feat(android): store and read mails`. „Stand“ schreiben.
+- [x] Laufen lassen, erwartet: rot. `./gradlew :core:data:testDebugUnitTest --tests '*MailStoreTest' --tests '*MailRepositoryTest'`
+- [x] Umsetzen. Vorschau: die ersten 200 Zeichen des Textes, Leerraum zusammengefasst.
+- [x] Tests grün, Prüfung grün. Commit: `feat(android): store and read mails`. „Stand“ schreiben.
 
 ---
 
@@ -561,22 +561,28 @@ Der Test läuft in einer **zweiten App** neben der vorhandenen. So bleiben deren
 
 ---
 
-## Offene Fragen an den Besitzer
+## Antworten des Besitzers (22.12.2026)
 
-1. **Womit testen wir in Aufgabe 14?** Vorschlag: mit dem Tablet, in einer zweiten App neben der vorhandenen. Ist es nicht frei, müsste auf diesem PC ein Emulator installiert werden (Download von mehreren GB). Bis dahin blockiert die Frage nichts.
-2. **Schriften Amulya und Synonym:** Dürfen die TTF-Dateien von Fontshare ins öffentliche Repo, falls die Lizenz das zulässt? Ohne Antwort nimmt Aufgabe 10 sie nur bei eindeutiger Lizenz, sonst die Systemschrift.
-3. **Wann gibt es Testkonten bei Gmail, GMX, WEB.DE und einem eigenen Server?** Nötig erst für den Probelauf nach dieser Etappe.
+1. **Gerätetest (Aufgabe 14):** darf in einem Emulator auf diesem Rechner laufen, die Installation ist erlaubt, falls er gut funktioniert. Sonst das Tablet.
+2. **Schriften Amulya und Synonym:** dürfen als TTF ins öffentliche Repo, sofern die Lizenz es erlaubt. Lizenz vorher prüfen und die Lizenzdatei beilegen. Bis dahin Systemschrift.
+3. **Test mit echten Konten:** macht der Besitzer selbst, wenn es fertig ist. Es werden keine Testkonten gebraucht.
 
 ## Stand
 
-**22.12.2026: Plan geschrieben, noch nichts gebaut.** Branch `sLuCHaa/android-plan`, Ausgangspunkt `b647822`. Für den Plan wurden weder Gradle noch Tests gestartet.
+**22.12.2026, Worker 3A fertig (Aufgaben 1 bis 3), lokal committet, nicht gepusht.** Branch `sLuCHaa/android-plan`, Ausgangspunkt `8ae7cb6`, Stand `97fdcf6`. `./gradlew testDebugUnitTest lintDebug` war nach jedem Thema grün.
 
-**Offen aus Etappe 2:**
-- **„Sofort“:** Am Tablet löste es 4,5 Minuten lang keinen Abruf aus, obwohl der Dienst lief. Ursache ungeklärt, Diagnose-Log eingebaut (`b647822`). Aufgabe 1 sucht im Code, Aufgabe 14 testet mit lokalem Server. Der Test mit echten Konten kommt später.
-- **Messung (Etappe 2, Aufgabe 12):** nicht begonnen. `plan.md` sah sie vor Etappe 3 vor, der Besitzer hat entschieden, vorher weiterzuentwickeln. Ihre Werte können Abstände und Texte zum Abruf noch ändern.
-- **Gesamt-Review:** steht aus, ist hier Aufgabe 1.
-- **Rest von Etappe 2, Aufgabe 11** (zweite Konten, stille Erneuerung, Neustart, Doze): braucht echte Konten.
+**Aufgabe 1 (Review, drei Prüfer):**
+- Behoben mit Test: Abruf nach „Sofort“ wird nach einem Fehlschlag einmal wiederholt (`806c0c3`); ein einziger Abrufarbeiter in `FetchQueue` (`63bca1a`); Abruf, solange IDLE nicht bereit ist (`17f318d`); Wartezeit verkürzt Wecker- und Watchdog-Läufe nicht mehr (`ee7b050`); Play-Dienste im Update pausieren Gmail nicht (`7138959`); Netzabriss im IMAP-Befehl gilt als nicht erreichbar (`d1e22ee`); `BAD` beim IDLE-Erneuern gilt als verlorene Verbindung (`7b0ddf2`); klare POP3-Störungen pausieren nicht (`13ff42c`); Graph-Seitengröße (`6822601`, Wirkung nicht gemessen); Token-Anfragen bei Google je Adresse gesperrt (`efe01e2`).
+- Die drei Schwachstellen der Etappe-2-Tests sind geprüft: Alle drei Änderungen machten Tests rot, es war kein neuer Test nötig.
+- **Offen, bewusst nicht geändert:** (a) Verworfene Abrufanfragen nach zwei Runden (`FetchQueue.kt:71-81`, nur bei Lauf über 180 s oder Store-Fehler); (b) Meldung in einer Server-Pause (nur Outlook über Graph, braucht Wecker im Planer); (c) bei `timeout` fehlt der Wiederholungsversuch; (d) Drehen oder Spaltenwechsel während der Microsoft- oder Google-Anmeldung verliert das Ergebnis (`SignIn.kt`, `ProtoScreen.kt`), größerer Umbau; (e) kleine Befunde N2 bis N6 (hängendes `STOPPED`, Wakelock beim Verbinden, Netzsperre, Lücken im Diagnose-Log); (f) Befund zum Debug-Build und Nutzerzertifikaten geht an den Koordinator; (g) CI baut nie Release; (h) zwei Hinweise zu Outlook/POP3 aus dem Bericht (niedrig).
+- **„Sofort“ am Tablet: Ursache weiter offen.** Im Code sind Wege belegt, auf denen eine Meldung ohne Abruf bleibt (siehe oben a, b), aber keiner erklärt die 4,5 Minuten sicher. Wenn „idle-ready“ im Diagnose-Log fehlt, liegt es am Verbinden (Fall M4, jetzt abgefangen). Aufgabe 14 prüft das mit lokalem Server.
 
-**Nicht geprüft, zeigt sich beim Bauen:** ob KSP 2.3.16 mit Kotlin 2.5.0 und AGP 9.5.3 baut (Aufgabe 2); wie GreenMail mit `SEARCH SINCE` und `INTERNALDATE` umgeht (Aufgabe 5); ob Gmail ein `UID MOVE` nach „Alle Nachrichten“ und in den Papierkorb so behandelt wie erwartet (erst mit echtem Konto).
+**Aufgabe 2:** Room 2.8.5 mit KSP 2.3.16 baut mit Kotlin 2.5.0 und AGP 9.5.3, keine Ausweichversion. `AccountKind` lag schon in `core/data`. Schema 1 liegt in `android/core/data/schemas/`. `ACCOUNT_COLORS` steht als ARGB-Liste in `AccountMirror.kt`. Sind alle 10 Farben vergeben, wiederholen sie sich.
 
-**Nächster Schritt:** Worker 3A, Aufgabe 1.
+**Aufgabe 3:** `MailStore`, `MailRepository` und die DAOs stehen. Festgelegt beim Bauen: `Starred` schließt Papierkorb und Spam aus; `folders()` zeigt nur wählbare Ordner; `loading` heißt Lesezeichen leer; nach `startReload` zählt eine Zuordnung nur bei gleicher Message-ID und gleichem `receivedAt` und genau einer Zeile; `finishReload` setzt MOVE auf `FAILED/NOT_FOUND`, löscht READ, STAR und DELETE. Bekannt, nicht behoben: Der Ordnerzähler `unread` zählt Gmail-Kopien in „Alle Nachrichten“ doppelt (Aufgabe 6 prüfen); `putPage` schreibt Cursor aus dem übergebenen Ordner zurück, Aufrufer müssen je Ordner nacheinander arbeiten; `putFolders` löscht bei leerer Serverliste alle Ordner ohne Aktion.
+
+**Messung (Etappe 2, Aufgabe 12)** und **Rest von Aufgabe 11:** unverändert offen; der Test mit echten Konten macht der Besitzer selbst.
+
+**Nicht geprüft, zeigt sich beim Bauen:** wie GreenMail mit `SEARCH SINCE` und `INTERNALDATE` umgeht (Aufgabe 5); ob Gmail ein `UID MOVE` nach „Alle Nachrichten“ und in den Papierkorb so behandelt wie erwartet (erst mit echtem Konto).
+
+**Nächster Schritt:** Worker 3B, Aufgabe 4. Berichte der Prüfer liegen lokal unter `.superpowers/sdd/etappe-3/` (nicht im Repo).
