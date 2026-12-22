@@ -58,6 +58,11 @@ class FakeGraphMailbox : GraphMailClient {
         msg.version = seq
     }
 
+    /** A change made elsewhere, for example at the PC. */
+    fun markRead(id: String, read: Boolean) {
+        msgs.getValue(id).let { it.read = read; it.version = ++seq }
+    }
+
     fun delete(id: String) {
         val msg = msgs.remove(id) ?: return
         gone += Gone(msg.folder, id, ++seq)
@@ -162,8 +167,36 @@ class FakeGraphMailbox : GraphMailClient {
         return ids.associateWith { id -> msgs[id]?.let { MailPlace(it.folder, MailFlags(it.read, it.starred)) } }
     }
 
-    override suspend fun setRead(token: String, id: String, read: Boolean) = TODO()
-    override suspend fun setStarred(token: String, id: String, starred: Boolean) = TODO()
-    override suspend fun move(token: String, id: String, folderId: String): String = TODO()
-    override suspend fun delete(token: String, id: String) = TODO()
+    /** Every change request of a client, in order: `read`, `star`, `move`, `delete`. */
+    val changes = mutableListOf<String>()
+
+    private fun msg(id: String) = msgs[id] ?: throw GraphGoneException()
+
+    override suspend fun setRead(token: String, id: String, read: Boolean) {
+        changes += "read"
+        call("read")
+        msg(id).let { it.read = read; it.version = ++seq }
+    }
+
+    override suspend fun setStarred(token: String, id: String, starred: Boolean) {
+        changes += "star"
+        call("star")
+        msg(id).let { it.starred = starred; it.version = ++seq }
+    }
+
+    /** Ids stay the same, as with immutable ids. */
+    override suspend fun move(token: String, id: String, folderId: String): String {
+        changes += "move"
+        call("move")
+        msg(id)
+        move(id, folderId)
+        return id
+    }
+
+    override suspend fun delete(token: String, id: String) {
+        changes += "delete"
+        call("delete")
+        msg(id)
+        delete(id)
+    }
 }

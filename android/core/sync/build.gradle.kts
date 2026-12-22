@@ -26,6 +26,7 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.coroutines.android)
 
+    testImplementation(testFixtures(project(":core:mail")))
     testImplementation(libs.bundles.unit.test)
     testImplementation(libs.work.testing)
 }

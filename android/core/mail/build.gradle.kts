@@ -15,6 +15,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testFixtures {
+        enable = true
+    }
+
     testOptions {
         targetSdk = 36
         unitTests.isIncludeAndroidResources = true
