@@ -17,10 +17,11 @@ vi.mock("../../lib/tauri", () => ({
   checkSieveSupport: vi.fn(() => new Promise(() => {})),
   getVacation: vi.fn(),
   setVacation: vi.fn(),
+  credentialStorageStatus: vi.fn(() => Promise.resolve("sealed")),
 }));
 vi.mock("../ui/DialogProvider", () => ({ useDialog: () => ({ danger: vi.fn() }) }));
 
-import { updateAccountSettings, updateAccountSyncInterval, checkSieveSupport } from "../../lib/tauri";
+import { updateAccountSettings, updateAccountSyncInterval, checkSieveSupport, credentialStorageStatus } from "../../lib/tauri";
 import { AccountSettings } from "./SettingsPanel";
 
 const update = vi.mocked(updateAccountSettings);
@@ -183,6 +184,19 @@ describe("account settings for POP3", () => {
       Array.from(host.querySelectorAll("p")).find((p) => p.textContent === i18n.t(key))!,
     );
     for (const hint of hints) expect(hint.classList).toContain("text-warning-fg");
+  });
+
+  it("warns about unprotected storage only when no keychain is available", async () => {
+  	const notice = i18n.t("settings.account.storageUnprotected");
+    await render(pop3Account());
+    expect(host.textContent).not.toContain(notice);
+
+    act(() => root.unmount());
+    root = createRoot(host);
+    queryClient.clear();
+    vi.mocked(credentialStorageStatus).mockResolvedValueOnce("unprotected");
+    await render(pop3Account());
+    expect(host.textContent).toContain(notice);
   });
 
   it("offers no vacation notice", async () => {
