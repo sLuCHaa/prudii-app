@@ -542,9 +542,25 @@ Die Messung ist knapp: 24 Mails je Nacht und Konto heißt, dass schon zwei spät
 
 ## Stand
 
-**22.12.2026, Plan geschrieben.** Es wurde noch nichts gebaut. Grundlage ist Commit `3372e7d` (Etappe 1, gepusht, kein PR).
+**22.12.2026, Worker 2A fertig (Aufgaben 1 bis 6), alles lokal committet, nicht gepusht.** Branch `sLuCHaa/android-plan`, Commits `8722407` bis `c3758c9` auf `f0ec03d`. Prüfung: `./gradlew testDebugUnitTest lintDebug` in `android/` = BUILD SUCCESSFUL, `python -m unittest discover docs/android/messung` = 17 Tests OK. Jede Aufgabe hatte einen Reviewer, offene wichtige Befunde wurden behoben (`1278fc7`, `87ec454`, `7e32fe7`).
 
-**Nächster Schritt:** Worker 2A mit Aufgabe 1. Sobald Aufgabe 1 fertig ist, kann Aufgabe 10 auf PC 1 beginnen.
+**Gebaut (Schnittstellen für 2B):**
+- A1: Debug-Overlay `android/app/src/debug/` (user-CA nur Debug), `android.yml` aufgeräumt, `testapp.md` Abschnitt „Mit lokalem Mailserver testen“. Gerätetest (Aufgabe 10) kann beginnen.
+- A2: `SyncLogEntry.newMails`, CSV-Spalte 10, `SyncWord.IDLE_LOST/BELL_OFF/BELL_RETRY`, `IdleHost.dropped`.
+- A3: `MAIL/auth/TokenProvider.kt` (`TokenResult`, `TokenUse`, `refused`), `MAIL/auth/ImapTokens.kt` (`TokenProvider.imapAuth`), `ImapAuth.OAuth(accountId, onRefused, token)`, `IdleEvent.Lost(afterMillis, trouble)`. Ein abgelehntes Token wird einmal erneuert; schlägt `onRefused()` selbst fehl, wird es zu `ImapUnavailableException`/`Lost(trouble)`.
+- A4: `MAIL/graph/GraphClient.kt` (`OkHttpGraphClient`, `PrefsGraphStateStore`, Ausnahmen), `OutlookProbe.kt`. Antwort max. 1 MiB, Lesen auf IO, Abbruch bricht den Call ab. `onTrouble` wird auch bei `GraphUnavailableException` gerufen.
+- A5: `MAIL/graph/OutlookBell.kt` mit `BellState` (Prefs „outlook-bell“), `OUTLOOK_IMAP_HOST`. `BELL_OFF` wird in `InstantSyncService.notSupported` nur für Outlook-Konten geschrieben.
+- A6: `docs/android/messung/` (`testmails.py`, `auswertung.py`, Tests) und `docs/android/messung.md` (Vorlage), `.gitignore` ergänzt. Verzögerung wird bis `endedAt` des Laufs gemessen; Zeilen mit Trigger `event` zählen weder für Abstand noch Verzögerung, `manual` nur nicht für den Abstand.
+
+**Für 2B (Aufgabe 9) ausdrücklich noch zu verdrahten:** `OutlookBell` um den IMAP-Client in `ProtoSync`/`InstantSync` legen (noch nirgends eingebaut, weil es bis dahin keine Outlook-Konten gibt); `BELL_RETRY` samt `retryDue` → `setIdle(id, UNKNOWN)` vor jedem Outlook-Abruf; `BellState.forget` und `graph-state` (`GraphStateStore.forget`) bei Kontowechsel und Löschen. `OutlookProbe` wird ebenfalls erst dort als `MailSyncer` für Outlook eingesetzt.
+
+**Nicht erledigt / offen:**
+- Gerätepruefungen: nichts davon auf dem Tablet getestet (Tablet hängt an PC 1). Die Aufgaben 10 und 11 laufen dort.
+- Die Breitprüfung über den ganzen Branch (final-review) steht noch aus; sie lohnt sich nach Aufgabe 9 oder 11.
+- Kleine Befunde ohne Änderung: `auswertung.py` `--to` schneidet Läufe nach dem Ende ab (Mail kurz vor Ende kann als fehlend gelten); Fehlerwörter der Auswertung lassen `retry-later`, `cancelled` aus; `testmails.py` nimmt `--user` auch als Absender; `InstantSyncService.dropped` hat keinen eigenen Test. Git meldet CRLF→LF-Warnungen bei einigen Dateien (Diffs blieben klein).
+- Das Skript `task-brief` der Skill kennt nur „Task“-Überschriften; die Briefs wurden mit awk aus den „Aufgabe“-Abschnitten geschnitten (`.superpowers/`, git-ignoriert).
+
+**Nächster Schritt:** Worker 2B mit Aufgabe 7 (Google-Anmeldung), danach 8 und 9. 2B kann direkt starten.
 
 **Offene Vermutungen, prüft Aufgabe 11:**
 - Google liefert im Hintergrund und nach einem Neustart Tokens ohne Activity.
