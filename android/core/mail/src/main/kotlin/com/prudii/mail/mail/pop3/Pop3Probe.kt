@@ -16,6 +16,12 @@ private const val MAX_BACKOFF_MINUTES = 60
 private const val MAX_WAIT_MILLIS = 24 * 60 * 60_000L
 
 /**
+ * The runner counts its interval from just before the probe starts. Without this slack, an
+ * interval equal to the server's LOGIN-DELAY would come too early every time.
+ */
+private const val LOGIN_DELAY_SLACK_MILLIS = 5_000L
+
+/**
  * From this many messages on both sides, a listing without any known UIDL means that the server
  * renumbered the mailbox. Below it, "the old ones were removed elsewhere and new ones arrived"
  * is the likelier story.
@@ -100,6 +106,8 @@ class Pop3Probe(
         if (state.notBefore - clock() in 1..MAX_WAIT_MILLIS) {
             return SyncResult.RetryLater(state.notBefore)
         }
+        // LOGIN-DELAY runs from one login to the next, not from the end of a session.
+        val startedAt = clock()
         val listing = try {
             client.list(config)
         } catch (e: Pop3UnavailableException) {
@@ -109,7 +117,7 @@ class Pop3Probe(
         return when (listing) {
             Pop3Listing.NeedsLogin -> SyncResult.NeedsLogin
             Pop3Listing.InUse, Pop3Listing.TooSoon -> backOff(accountId, state)
-            is Pop3Listing.Uidls -> count(accountId, state.knownUidls, listing)
+            is Pop3Listing.Uidls -> count(accountId, state.knownUidls, listing, startedAt)
         }
     }
 
@@ -125,12 +133,14 @@ class Pop3Probe(
         accountId: String,
         known: Set<String>?,
         listing: Pop3Listing.Uidls,
+        startedAt: Long,
     ): SyncResult {
         val server = listing.values.toSet()
         val reset = allUidlsChanged(known, server)
         if (reset) events.record(AccountKind.POP3, "uidl-reset")
         val delayMillis = ((listing.loginDelaySeconds ?: 0) * 1_000L).coerceIn(0, MAX_WAIT_MILLIS)
-        val notBefore = if (delayMillis > 0) clock() + delayMillis else 0
+        val notBefore =
+            if (delayMillis > 0) startedAt + delayMillis - LOGIN_DELAY_SLACK_MILLIS else 0
         states.save(accountId, Pop3State(server, failures = 0, notBefore = notBefore))
         return SyncResult.Ok(if (reset) 0 else newUidls(known, listing.values).size)
     }

@@ -17,6 +17,7 @@ import org.robolectric.RobolectricTestRunner
 
 private const val MINUTE = 60_000L
 private const val DAY = 24 * 60 * MINUTE
+private const val SLACK = 5_000L
 
 @RunWith(RobolectricTestRunner::class)
 class Pop3ProbeTest {
@@ -171,7 +172,8 @@ class Pop3ProbeTest {
     @Test
     fun loginDelayWaits() = runTest {
         assertEquals(SyncResult.Ok(0), run(Pop3Listing.Uidls(listOf("1"), 900)))
-        val earliest = now + 15 * MINUTE
+        // A few seconds early is allowed, see loginDelayCountsFromTheStartOfTheSession.
+        val earliest = now + 15 * MINUTE - SLACK
         now = earliest - 1
         assertEquals(SyncResult.RetryLater(earliest), run(uidls("1", "2")))
         assertEquals(1, connections)
@@ -180,9 +182,23 @@ class Pop3ProbeTest {
     }
 
     @Test
+    fun loginDelayCountsFromTheStartOfTheSession() = runTest {
+        val start = now
+        answer = {
+            now += 20_000
+            Pop3Listing.Uidls(listOf("1"), 900)
+        }
+        probe.sync("a")
+        // One interval later; this time less passed between the start of the run and the probe.
+        now = start + 15 * MINUTE - 2_000
+        assertEquals(SyncResult.Ok(1), run(uidls("1", "2")))
+        assertEquals(2, connections)
+    }
+
+    @Test
     fun hugeLoginDelayIsCappedAtOneDay() = runTest {
         run(Pop3Listing.Uidls(listOf("1"), Int.MAX_VALUE))
-        assertEquals(SyncResult.RetryLater(now + DAY), run(uidls("1")))
+        assertEquals(SyncResult.RetryLater(now + DAY - SLACK), run(uidls("1")))
     }
 
     @Test
