@@ -6,7 +6,7 @@ import android.content.Intent
 import android.util.Log
 import kotlinx.coroutines.launch
 
-/** Arms the next alarm first, then hands over to [SyncBurstService]. */
+/** Arms the next alarm first, then hands over to [InstantSyncService] or [SyncBurstService]. */
 class SyncAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val core = context.syncCore ?: return
@@ -21,6 +21,12 @@ class SyncAlarmReceiver : BroadcastReceiver() {
     }
 
     private fun startBurst(app: Context, service: Intent, core: SyncCore) {
+        val instant = core.instantSync?.service
+        if (instant != null) {
+            instant.fetchDue()
+            WakeHandover.release(service)
+            return
+        }
         try {
             app.startForegroundService(service)
         } catch (e: IllegalStateException) { // includes ForegroundServiceStartNotAllowedException

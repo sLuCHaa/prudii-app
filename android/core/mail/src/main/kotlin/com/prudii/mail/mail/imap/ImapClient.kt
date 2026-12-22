@@ -1,0 +1,119 @@
+package com.prudii.mail.mail.imap
+
+import android.os.SystemClock
+import java.io.IOException
+import javax.net.ssl.SSLSocketFactory
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emptyFlow
+
+/** Always implicit TLS with a checked certificate and host name. */
+data class ImapConfig(val host: String, val port: Int, val user: String, val auth: ImapAuth) {
+    override fun toString() = "ImapConfig(redacted)"
+}
+
+sealed interface ImapAuth {
+    data class Password(val value: String) : ImapAuth {
+        override fun toString() = "Password(redacted)"
+    }
+
+    /**
+     * [token] is asked before every connection. It may throw [ImapLoginException] if the user
+     * has to sign in again; every other exception counts as a temporary failure.
+     */
+    data class OAuth(val token: suspend () -> String) : ImapAuth {
+        override fun toString() = "OAuth(redacted)"
+    }
+}
+
+/** Finds the server settings of an account; null if it has none for IMAP. */
+fun interface ImapConfigLookup {
+    suspend fun config(accountId: String): ImapConfig?
+}
+
+data class FolderState(val uidValidity: Long, val uidNext: Long, val messages: Int)
+
+/** Messages never contain server replies, because those may hold addresses. */
+sealed class ImapException(message: String) : IOException(message)
+
+/** The server refused the login itself. Trying again with the same login is pointless. */
+class ImapLoginException : ImapException("login refused")
+
+/** Network, certificate or server trouble, including a temporarily refused login. */
+class ImapUnavailableException(reason: String) : ImapException(reason)
+
+interface ImapClient {
+    /** Throws [ImapException]. */
+    suspend fun inboxState(config: ImapConfig): FolderState
+
+    /**
+     * One connection waiting for new mail. Ends by itself after [IdleEvent.NotSupported],
+     * [IdleEvent.NeedsLogin] or [IdleEvent.Lost]. IDLE is renewed on the same connection
+     * after [refreshMillis] and on every [renew]. That signal is for a wake-up alarm, because
+     * the timer in here stands still while the device sleeps.
+     */
+    fun idle(
+        config: ImapConfig,
+        refreshMillis: () -> Long,
+        renew: Flow<Unit> = emptyFlow(),
+    ): Flow<IdleEvent>
+}
+
+sealed interface IdleEvent {
+    /**
+     * The server accepted IDLE, for the first time or after a renewal. Mails that came before
+     * the first Ready of a connection are not reported: fetch once then.
+     */
+    data object Ready : IdleEvent
+
+    data object Changed : IdleEvent
+    data object NotSupported : IdleEvent
+    data object NeedsLogin : IdleEvent
+
+    /** [afterMillis] is the time since the first [Ready], 0 if there was none. */
+    data class Lost(val afterMillis: Long) : IdleEvent
+}
+
+internal data class ImapTimeouts(
+    val connectMillis: Int = 20_000,
+    val readMillis: Int = 30_000,
+    val idleSlackMillis: Int = 60_000,
+)
+
+class AngusImapClient internal constructor(
+    /** Tests pass a factory that trusts their own certificate. */
+    private val tls: SSLSocketFactory,
+    private val timeouts: ImapTimeouts = ImapTimeouts(),
+    private val elapsedMillis: () -> Long = SystemClock::elapsedRealtime,
+) : ImapClient {
+    constructor() : this(SSLSocketFactory.getDefault() as SSLSocketFactory)
+
+    override suspend fun inboxState(config: ImapConfig): FolderState {
+        val session = ImapSession(tls, timeouts)
+        try {
+            session.open(config)
+            return session.inboxState().also { session.logout() }
+        } catch (e: ImapException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            throw ImapUnavailableException(e.javaClass.simpleName)
+        } finally {
+            session.close()
+        }
+    }
+
+    override fun idle(
+        config: ImapConfig,
+        refreshMillis: () -> Long,
+        renew: Flow<Unit>,
+    ): Flow<IdleEvent> = channelFlow {
+        val connection =
+            IdleConnection(ImapSession(tls, timeouts), timeouts, elapsedMillis) { trySend(it) }
+        send(connection.run(config, refreshMillis, renew))
+    }.buffer(Channel.UNLIMITED) // a slow collector must not block the reading thread
+}

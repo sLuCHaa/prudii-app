@@ -2,4 +2,6 @@
 <resources>
     <string name="sync_channel_name">Relève du courrier</string>
     <string name="sync_running_title">Recherche de nouveaux messages</string>
+    <string name="instant_channel_name">Réception instantanée</string>
+    <string name="instant_waiting_title">Prudii attend de nouveaux messages</string>
 </resources>

@@ -193,4 +193,45 @@ class SyncRunnerTest : SyncTestBase() {
         assertEquals(startedAt + 2_000, entry.endedAt)
         assertEquals("alarm", entry.trigger)
     }
+
+    @Test
+    fun chosenAccountsRunAlthoughNotDue() = testScope.runTest {
+        store.put("a", lastRunAt = now)
+        store.put("manual", mode = SyncMode.MANUAL)
+        store.put("other")
+        assertEquals(
+            mapOf("a" to SyncResult.Ok(0), "manual" to SyncResult.Ok(0)),
+            core.runner.runAccounts(setOf("a", "manual", "unknown"), SyncTrigger.MANUAL),
+        )
+        assertEquals(listOf("a", "manual"), syncer.calls)
+        assertEquals(listOf(null, null), core.log.entries().map { it.plannedAt })
+    }
+
+    @Test
+    fun chosenAccountsRespectPauses() = testScope.runTest {
+        store.put("login")
+        store.put("held")
+        syncer.onSync = {
+            if (it == "login") SyncResult.NeedsLogin else SyncResult.RetryLater(now + 60 * MIN)
+        }
+        core.runner.runDue(SyncTrigger.ALARM)
+        assertTrue(core.runner.runAccounts(setOf("login", "held"), SyncTrigger.MANUAL).isEmpty())
+        assertEquals(2, syncer.calls.size)
+    }
+
+    @Test
+    fun chosenAccountsWaitForARunInProgress() = testScope.runTest {
+        store.put("a")
+        var running = 0
+        syncer.onSync = {
+            assertEquals(1, ++running)
+            delay(1_000)
+            running--
+            SyncResult.Ok(0)
+        }
+        launch { core.runner.runDue(SyncTrigger.ALARM) }
+        launch { core.runner.runAccounts(setOf("a"), SyncTrigger.MANUAL) }
+        advanceTimeBy(2_001)
+        assertEquals(listOf("a", "a"), syncer.calls)
+    }
 }

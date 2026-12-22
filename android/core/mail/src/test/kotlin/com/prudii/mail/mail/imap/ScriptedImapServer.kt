@@ -1,0 +1,102 @@
+package com.prudii.mail.mail.imap
+
+import java.io.BufferedReader
+import java.io.IOException
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+
+/** Answers with exactly the lines a test wants, over TLS. */
+internal class ScriptedImapServer(
+    private val capabilities: String = "IMAP4rev1 IDLE AUTH=PLAIN",
+    private val greeting: String? = "* OK ready",
+    /** Null: login works. Otherwise the reply without the tag. */
+    private val loginReply: String? = null,
+    private val onIdle: Connection.(tag: String) -> Unit = { idleUntilDone(it) },
+) : AutoCloseable {
+    private val server = TestTls.serverSocket()
+    private val sockets = CopyOnWriteArrayList<Socket>()
+
+    /** Every line the clients sent. */
+    val commands = CopyOnWriteArrayList<String>()
+    val clientsGone = AtomicInteger()
+    val connections get() = sockets.size
+    val port get() = server.localPort
+
+    init {
+        thread(isDaemon = true) {
+            try {
+                while (true) {
+                    val socket = server.accept()
+                    sockets += socket
+                    thread(isDaemon = true) { serve(socket) }
+                }
+            } catch (_: IOException) {
+                // closed
+            }
+        }
+    }
+
+    inner class Connection(private val socket: Socket) {
+        private val reader: BufferedReader = socket.getInputStream().bufferedReader()
+
+        fun send(line: String) = socket.getOutputStream().run {
+            write("$line\r\n".toByteArray())
+            flush()
+        }
+
+        fun read(): String =
+            (reader.readLine() ?: throw IOException("client gone")).also { commands += it }
+
+        fun close() = socket.close()
+
+        fun idleUntilDone(tag: String) {
+            send("+ idling")
+            read()
+            send("$tag OK done")
+        }
+    }
+
+    private fun serve(socket: Socket) {
+        try {
+            with(Connection(socket)) {
+                greeting?.let(::send)
+                while (true) answer(read())
+            }
+        } catch (_: IOException) {
+            clientsGone.incrementAndGet()
+        }
+    }
+
+    private fun Connection.answer(line: String) {
+        val words = line.split(' ')
+        val tag = words[0]
+        when (words[1]) {
+            "CAPABILITY" -> {
+                send("* CAPABILITY $capabilities")
+                send("$tag OK done")
+            }
+            "AUTHENTICATE" -> {
+                val hasInitialResponse = words.size > 3
+                if (!hasInitialResponse) {
+                    send("+ ")
+                    read()
+                }
+                send("$tag ${loginReply ?: "OK in"}")
+            }
+            "LOGIN" -> send("$tag ${loginReply ?: "OK in"}")
+            "EXAMINE" -> {
+                send("* 3 EXISTS")
+                send("$tag OK [READ-ONLY] done")
+            }
+            "IDLE" -> onIdle(tag)
+            else -> send("$tag BAD unknown")
+        }
+    }
+
+    override fun close() {
+        server.close()
+        sockets.forEach { it.close() }
+    }
+}

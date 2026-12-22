@@ -120,11 +120,14 @@ abstract class SyncTestBase {
     fun closeWorkDatabase() = WorkManagerTestInitHelper.closeWorkDatabase()
 
     /** A second core stands for a new process. */
-    protected fun newCore() = SyncCore(
-        context = app,
+    protected fun newCore(
+        instantService: InstantServiceControl = InstantServiceControl { plans += it },
+        context: Context = app,
+    ) = SyncCore(
+        context = context,
         accounts = store,
         syncer = syncer,
-        instantService = { plans += it },
+        instantService = instantService,
         clock = { now },
         dispatcher = StandardTestDispatcher(testScope.testScheduler),
     )

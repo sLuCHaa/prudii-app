@@ -3,12 +3,17 @@
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application>
         <receiver
             android:name=".SyncAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".InstantAlarmReceiver"
             android:exported="false" />
 
         <!-- The system may reach receivers that are not exported. -->
@@ -27,5 +32,14 @@
             android:name=".SyncBurstService"
             android:exported="false"
             android:foregroundServiceType="shortService" />
+
+        <service
+            android:name=".InstantSyncService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps IMAP IDLE connections to the user's own mail servers open, so that new mail arrives at once without any push service." />
+        </service>
     </application>
 </manifest>

@@ -41,12 +41,15 @@ class SyncScheduler internal constructor(
     /** Call this after every change to accounts, credentials, settings or battery access. */
     suspend fun reschedule() = lock.withLock { apply(snapshots.read().plan()) }
 
-    /** Arms the alarm as if all due accounts ran now, and returns those accounts. */
-    internal suspend fun rescheduleBeforeSync(toleranceMillis: Long): List<DueAccount> = lock.withLock {
+    /** Arms the alarm as if all accounts of [request] ran now, and returns those accounts. */
+    internal suspend fun rescheduleBeforeSync(
+        toleranceMillis: Long,
+        request: SyncRequest = SyncRequest(due = true),
+    ): List<DueAccount> = lock.withLock {
         val snapshot = snapshots.read()
-        val due = snapshot.due(toleranceMillis)
-        apply(snapshot.planWhileRunning(due))
-        due
+        val selected = snapshot.select(request, toleranceMillis)
+        apply(snapshot.planWhileRunning(selected))
+        selected
     }
 
     /** [ranAt] keeps an account from being overdue even if the store lost its run. */

@@ -25,9 +25,9 @@ internal val Context.syncCore: SyncCore?
 /** The sync objects of this process, wired together. */
 class SyncCore(
     context: Context,
-    accounts: AccountStore,
+    internal val accounts: AccountStore,
     syncer: MailSyncer,
-    instantService: InstantServiceControl = InstantServiceControl {},
+    internal val instantService: InstantServiceControl = InstantServiceControl {},
     internal val clock: () -> Long = System::currentTimeMillis,
     /** Must allow blocking calls. */
     internal val dispatcher: CoroutineDispatcher = Dispatchers.IO,

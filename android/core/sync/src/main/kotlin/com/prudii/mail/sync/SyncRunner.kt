@@ -42,14 +42,29 @@ class SyncRunner internal constructor(
      * Fetches all due accounts in parallel. Waits for a run in progress and then looks again
      * for what is due. [trigger] is one of [SyncTrigger].
      */
-    suspend fun runDue(trigger: String): Map<String, SyncResult> = lock.withLock {
-        val due = scheduler.rescheduleBeforeSync(toleranceFor(trigger))
-        if (due.isEmpty()) return emptyMap()
+    suspend fun runDue(trigger: String): Map<String, SyncResult> =
+        run(trigger) { SyncRequest(due = true) }
+
+    /**
+     * Fetches these accounts whether they are due or not, also those with
+     * [com.prudii.mail.data.SyncMode.MANUAL]. Waits for a run in progress. The result has no
+     * entry for accounts that are unknown, wait for a new login or are on hold.
+     */
+    suspend fun runAccounts(ids: Set<String>, trigger: String): Map<String, SyncResult> =
+        run(trigger) { SyncRequest(ids) }
+
+    /** Asks for the [request] when it is its turn, so that a caller giving up earlier keeps it. */
+    internal suspend fun run(
+        trigger: String,
+        request: () -> SyncRequest,
+    ): Map<String, SyncResult> = lock.withLock {
+        val selected = scheduler.rescheduleBeforeSync(toleranceFor(trigger), request())
+        if (selected.isEmpty()) return emptyMap()
         val startedAt = clock()
         val results = coroutineScope {
-            due.map { account -> async { account.id to attempt(account, trigger) } }.awaitAll().toMap()
+            selected.map { account -> async { account.id to attempt(account, trigger) } }.awaitAll().toMap()
         }
-        scheduler.rescheduleAfterSync(due.associate { it.id to startedAt })
+        scheduler.rescheduleAfterSync(selected.associate { it.id to startedAt })
         results
     }
 

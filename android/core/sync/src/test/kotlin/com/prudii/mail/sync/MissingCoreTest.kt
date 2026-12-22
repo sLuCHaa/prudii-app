@@ -25,17 +25,19 @@ class MissingCoreTest {
 
     @Test
     fun receiversDoNothing() {
-        for (receiver in listOf(SyncAlarmReceiver(), RescheduleReceiver())) {
+        for (receiver in listOf(SyncAlarmReceiver(), InstantAlarmReceiver(), RescheduleReceiver())) {
             receiver.onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
         }
         assertNull(shadowOf(app).nextStartedService)
     }
 
     @Test
-    fun serviceStopsAtOnce() {
-        val service = Robolectric.buildService(SyncBurstService::class.java).create().startCommand(0, 1).get()
-        assertNotNull(shadowOf(service).lastForegroundNotification)
-        assertTrue(shadowOf(service).isStoppedBySelf)
+    fun servicesStopAtOnce() {
+        for (type in listOf(SyncBurstService::class.java, InstantSyncService::class.java)) {
+            val service = Robolectric.buildService(type).create().startCommand(0, 1).get()
+            assertNotNull(shadowOf(service).lastForegroundNotification)
+            assertTrue(shadowOf(service).isStoppedBySelf)
+        }
     }
 
     @Test
