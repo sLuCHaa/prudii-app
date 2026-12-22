@@ -882,6 +882,8 @@ Keine dieser Fragen hält Etappe 1 auf. Dafür fehlt nur die Zustimmung aus Teil
 
 ## Stand
 
+**22.12.2026, Etappe 2 geplant:** Der Bauplan steht in `docs/android/etappe-2.md`. Etappe 1 ist inzwischen gepusht (`3372e7d`, kein PR). Der Test auf dem Tablet SM-X710 ist ausgewertet, nichts ist durchgefallen. Was dort offen blieb, steht in `etappe-2.md`, Aufgabe 10.
+
 **22.12.2026, Etappe 1 gebaut (Commits `2f5061b` bis `0166318`, nur lokal, nicht gepusht).** Die Aufgaben 1 bis 7 sind fertig, bis auf den Lauf auf einem Gerät.
 
 **Prüfungen:** `./gradlew testDebugUnitTest lintDebug assembleDebug --rerun-tasks` → `BUILD SUCCESSFUL`. 295 Tests, 0 Fehler, 1 auf Windows übersprungen (CSV teilen über den `FileProvider`). Lint: 0 Fehler, 3 Warnungen. Jede Aufgabe und der ganze Branch wurden unabhängig geprüft, alle wichtigen Funde sind behoben.
