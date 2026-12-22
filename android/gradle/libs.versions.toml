@@ -1,0 +1,36 @@
+[versions]
+agp = "9.5.3"
+kotlin = "2.5.0"
+composeBom = "2026.09.00"
+activity = "1.13.1"
+work = "2.12.0"
+coroutines = "1.11.0"
+angusMail = "2.0.5"
+junit = "4.13.2"
+robolectric = "4.18.1"
+androidxTest = "1.7.0"
+turbine = "1.2.1"
+greenmail = "2.1.18"
+
+[libraries]
+kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angusMail" }
+junit = { module = "junit:junit", version.ref = "junit" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTest" }
+turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
+greenmail = { module = "com.icegreen:greenmail", version.ref = "greenmail" }
+
+[bundles]
+unit-test = ["junit", "robolectric", "androidx-test-core", "coroutines-test", "turbine"]
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
