@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+mod migrate;
 mod seal_key;
 use seal_key::{LINK_COLUMN, PASSWORD_COLUMN};
 
@@ -19,6 +20,14 @@ static DB_PATH: std::sync::LazyLock<Mutex<Option<PathBuf>>> =
 pub fn init(db_path: PathBuf) {
     let mut path = DB_PATH.lock().unwrap_or_else(|e| e.into_inner());
     *path = Some(db_path);
+}
+
+/// Seals plaintext copies left from earlier versions; meant for a background thread.
+#[cfg(not(windows))]
+pub fn seal_plaintext_copies() {
+    if let Some(conn) = open_db() {
+        migrate::run(&conn);
+    }
 }
 
 /// Open a connection to the credentials DB with proper settings.
@@ -435,6 +444,34 @@ mod tests {
         let _ = store_password(&id, "new-secret");
         assert_eq!(resolve_credential(&id, "password", "custom").await.unwrap(), "new-secret");
         let _ = delete_password(&id);
+    }
+
+    /// Windows keeps DPAPI, so the sealed login path only exists on macOS and Linux.
+    #[cfg(not(windows))]
+    #[tokio::test]
+    async fn login_after_migration_resolves_the_same_secret() {
+        let path = std::env::temp_dir().join(format!("prudii-test-{}", uuid::Uuid::new_v4()));
+        let db = crate::db::Database::new(path.clone()).unwrap();
+        init(path);
+        let (id, secret) = (uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string());
+        let key: seal_key::Key = ring::rand::generate(&ring::rand::SystemRandom::new()).unwrap().expose();
+        seal_key::TEST_KEY.with(|k| k.set(Some(key)));
+        {
+            let conn = db.lock_db();
+            conn.execute(
+                "INSERT INTO accounts (id, email, display_name, provider, imap_host, smtp_host, stored_password)
+                 VALUES (?1, 'anna.weber@studio-halde.example', 'Anna', 'imap', 'imap.studio-halde.example', 'smtp.studio-halde.example', ?2)",
+                rusqlite::params![id, secret],
+            )
+            .unwrap();
+            assert_eq!(migrate::migrate_with(&conn, &key).sealed, 1);
+            let stored: String = conn
+                .query_row("SELECT stored_password FROM accounts WHERE id = ?1", rusqlite::params![id], |r| r.get(0))
+                .unwrap();
+            assert!(seal_key::is_sealed(&stored));
+        }
+        assert_eq!(resolve_credential(&id, "password", "custom").await.unwrap(), secret);
+        seal_key::TEST_KEY.with(|k| k.set(None));
     }
 
     #[test]

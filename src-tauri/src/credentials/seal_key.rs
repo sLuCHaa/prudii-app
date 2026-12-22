@@ -211,13 +211,32 @@ fn platform_backend() -> Option<Box<dyn SealKeyBackend>> {
     None
 }
 
+#[cfg(all(test, not(windows)))]
+thread_local! {
+    pub(crate) static TEST_KEY: std::cell::Cell<Option<Key>> = const { std::cell::Cell::new(None) };
+}
+
 /// Looked up once per session; a store that fails now is tried again on the next start.
 #[cfg(not(windows))]
 pub(crate) fn session_key(conn: &Connection) -> Option<Key> {
+    #[cfg(test)]
+    if let Some(key) = TEST_KEY.with(|k| k.get()) {
+        return Some(key);
+    }
     static KEY: std::sync::OnceLock<Option<Key>> = std::sync::OnceLock::new();
     *KEY.get_or_init(|| {
         platform_backend().and_then(|backend| obtain(backend.as_ref(), || has_sealed_values(conn)))
     })
+}
+
+/// Bypasses the session cache: a new lookup in the store.
+#[cfg(not(windows))]
+pub(crate) fn reads_back_fresh(key: &Key) -> bool {
+    #[cfg(test)]
+    if let Some(test_key) = TEST_KEY.with(|k| k.get()) {
+        return test_key == *key;
+    }
+    platform_backend().is_some_and(|backend| matches!(backend.read(), KeyRead::Key(k) if k == *key))
 }
 
 #[cfg(test)]
