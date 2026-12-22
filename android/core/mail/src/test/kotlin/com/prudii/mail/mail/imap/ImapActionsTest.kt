@@ -234,6 +234,53 @@ class ImapActionsTest {
     }
 
     @Test
+    fun severalCopiesInTargetWithSourceStillThereChangesNothing() = runBlocking {
+        val rig = rig()
+        val uid = rig.script.add("INBOX", "1", messageId = "<m1@x>")
+        rig.script.add(ARCHIVE, "2", messageId = "<m1@x>")
+        rig.script.add(ARCHIVE, "3", messageId = "<m1@x>")
+
+        assertEquals(ActionResult.Gone, rig.actions.move(ACCOUNT, ref("INBOX", uid, "<m1@x>", known = 1), ARCHIVE))
+
+        val source = rig.script.boxes.getValue("INBOX").mails
+        assertEquals(setOf(uid), source.keys)
+        assertFalse(source.getValue(uid).deleted)
+        assertEquals(2, rig.script.boxes.getValue(ARCHIVE).mails.size)
+    }
+
+    @Test
+    fun missingTargetFolderIsRefused() = runBlocking {
+        val rig = rig()
+        val uid = rig.script.add("INBOX", "1", messageId = "<m1@x>")
+
+        assertEquals(ActionResult.Refused, rig.actions.move(ACCOUNT, ref("INBOX", uid, "<m1@x>", known = 1), "Nope"))
+        assertEquals(setOf(uid), rig.script.boxes.getValue("INBOX").mails.keys)
+    }
+
+    @Test
+    fun busyTargetFolderIsRetriedLater() = runBlocking {
+        val rig = rig(refuse = mapOf("SELECT $ARCHIVE" to "NO [INUSE] busy"))
+        val uid = rig.script.add("INBOX", "1", messageId = "<m1@x>")
+
+        assertEquals(ActionResult.RetryLater, rig.actions.move(ACCOUNT, ref("INBOX", uid, "<m1@x>", known = 1), ARCHIVE))
+    }
+
+    @Test
+    fun lostReplyAfterCopyWithoutUidPlus() = runBlocking {
+        val rig = rig(GmailScript(gmail = false, move = false, uidPlus = false))
+        val uid = rig.script.add("INBOX", "1", messageId = "<m1@x>")
+        rig.script.dropAfter = "UID COPY"
+
+        assertEquals(ActionResult.RetryLater, rig.actions.move(ACCOUNT, ref("INBOX", uid, "<m1@x>"), ARCHIVE))
+        assertEquals(ActionResult.Done, rig.actions.move(ACCOUNT, ref("INBOX", uid, "<m1@x>", known = 1), ARCHIVE))
+
+        assertEquals(1, rig.server.commands.count { "UID COPY" in it })
+        assertEquals(1, rig.script.boxes.getValue(ARCHIVE).mails.size)
+        assertTrue(rig.script.boxes.getValue("INBOX").mails.getValue(uid).deleted)
+        assertFalse(rig.server.commands.any { "EXPUNGE" in it })
+    }
+
+    @Test
     fun deleteWithoutUidPlusSendsNoExpunge() = runBlocking {
         val rig = rig(GmailScript(gmail = false, uidPlus = false))
         val keep = rig.script.add("INBOX", "1")
@@ -252,7 +299,7 @@ class ImapActionsTest {
     fun deletedMailsAreNotThereAnyMore() = runBlocking {
         val rig = rig(GmailScript(gmail = false, uidPlus = false))
         val uid = rig.script.add("INBOX", "1")
-        rig.actions.delete(ACCOUNT, ref("INBOX", uid))
+        assertEquals(ActionResult.Done, rig.actions.delete(ACCOUNT, ref("INBOX", uid)))
 
         val flags = client.mailbox(ImapConfig("localhost", rig.server.port, "user", password)) {
             open("INBOX", writable = false)

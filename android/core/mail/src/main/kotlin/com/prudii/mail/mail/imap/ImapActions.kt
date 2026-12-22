@@ -39,7 +39,8 @@ class ImapActions(
         val uid = mail.remoteId.toLongOrNull() ?: return@session ActionResult.Gone
         // An earlier try may have got through without its answer: look in the target first.
         val inTarget = if (mail.knownAttempts > 0 && !mail.messageId.isNullOrBlank()) {
-            open(targetPath, writable = false)
+            // SELECT, not EXAMINE: a target the server refuses is a refusal, which counts.
+            open(targetPath, writable = true)
             uidsByMessageId(mail.messageId).size
         } else {
             0
@@ -49,7 +50,9 @@ class ImapActions(
             !isThere(uid) ->
                 // Exactly one match is our copy. None, or several, prove nothing.
                 if (inTarget == 1) ActionResult.Done else ActionResult.Gone
-            inTarget >= 1 -> {
+            // Several matches: our copy can not be told from the others. Remove nothing.
+            inTarget >= 2 -> ActionResult.Gone
+            inTarget == 1 -> {
                 // The copy is there, the original is not removed yet. Never copy again.
                 removeFromFolder(uid)
                 ActionResult.Done
