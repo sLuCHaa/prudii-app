@@ -234,6 +234,8 @@ internal class IdleConnections(
                 if (end.afterMillis >= STABLE_MILLIS) entry.attempt = 0
                 entry.attempt++
                 if (online) entry.retryAt = elapsedMillis() + backoffSeconds(entry.attempt) * 1_000L
+                // Nothing rings while there is no connection, and an IDLE account has no alarm.
+                if (!wasReady && online) host.fetch(entry.id)
             }
             IdleEvent.NotSupported -> {
                 entry.state = State.STOPPED

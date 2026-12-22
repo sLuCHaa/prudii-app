@@ -133,6 +133,32 @@ class IdleConnectionsTest {
     }
 
     @Test
+    fun fetchesWhileTheConnectionDoesNotComeUp() = test {
+        start("a")
+        send(0, IdleEvent.Lost(0))
+        assertEquals(listOf("a"), host.fetched)
+        loseAndReconnect()
+        send(1, IdleEvent.Lost(0))
+        assertEquals(listOf("a", "a"), host.fetched)
+    }
+
+    @Test
+    fun noExtraFetchWhenAReadyConnectionDrops() = test {
+        start("a")
+        send(0, IdleEvent.Ready)
+        send(0, IdleEvent.Lost(60_000))
+        assertEquals(listOf("a"), host.fetched)
+    }
+
+    @Test
+    fun noFetchWithoutNetworkWhileTheConnectionDoesNotComeUp() = test {
+        start("a")
+        connections.networkLost()
+        send(0, IdleEvent.Lost(0))
+        assertTrue(host.fetched.isEmpty())
+    }
+
+    @Test
     fun awakeOnlyWhileConnecting() = test {
         start("a", "b")
         assertTrue(host.awake)
