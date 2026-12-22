@@ -26,6 +26,7 @@ dependencies {
     implementation(libs.angus.mail)
     implementation(libs.coroutines.android)
     implementation(libs.okhttp)
+    implementation(libs.play.services.auth)
 
     testImplementation(libs.bundles.unit.test)
     testImplementation(libs.greenmail)
