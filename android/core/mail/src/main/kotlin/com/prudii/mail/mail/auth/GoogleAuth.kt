@@ -3,6 +3,8 @@ package com.prudii.mail.mail.auth
 import android.app.PendingIntent
 import android.content.Intent
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 const val GMAIL_SCOPE = "https://mail.google.com/"
 
@@ -36,7 +38,14 @@ interface GoogleAuthApi {
 class GoogleAuth(private val api: GoogleAuthApi) {
     private val last = ConcurrentHashMap<String, String>()
 
-    suspend fun token(email: String): TokenResult {
+    /** Per address: a token request waits until a refused token is cleared, so it cannot get it again. */
+    private val locks = ConcurrentHashMap<String, Mutex>()
+
+    private fun lock(email: String) = locks.getOrPut(email) { Mutex() }
+
+    suspend fun token(email: String): TokenResult = lock(email).withLock { fetch(email) }
+
+    private suspend fun fetch(email: String): TokenResult {
         if (!api.isAvailable()) {
             return if (api.isTemporarilyUnavailable()) TokenResult.Offline else TokenResult.NeedsLogin
         }
@@ -53,7 +62,9 @@ class GoogleAuth(private val api: GoogleAuthApi) {
         }
     }
 
-    suspend fun refused(email: String) {
+    suspend fun refused(email: String) = lock(email).withLock { clearLast(email) }
+
+    private suspend fun clearLast(email: String) {
         val token = last.remove(email) ?: return
         try {
             api.clear(token)

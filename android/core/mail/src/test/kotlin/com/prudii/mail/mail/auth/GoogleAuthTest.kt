@@ -3,7 +3,11 @@ package com.prudii.mail.mail.auth
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -19,6 +23,7 @@ class GoogleAuthTest {
         val failures = mutableMapOf<String, Int>()
         val authorized = mutableListOf<String>()
         val cleared = mutableListOf<String>()
+        var clearGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
         override fun isAvailable() = available
 
@@ -35,6 +40,7 @@ class GoogleAuthTest {
         override fun grantFrom(data: Intent?): GoogleGrant = throw UnsupportedOperationException()
 
         override suspend fun clear(token: String) {
+            clearGate?.await()
             cleared += token
         }
     }
@@ -116,6 +122,24 @@ class GoogleAuthTest {
         }
         assertEquals(TokenResult.Offline, GoogleAuth(api).token("a@x"))
         assertEquals(emptyList<String>(), api.authorized)
+    }
+
+    @Test
+    fun aTokenWaitsWhileTheRefusedOneIsBeingCleared(): Unit = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val api = Fake().apply { grants["a@x"] = GoogleGrant.Token("t1") }
+        val auth = GoogleAuth(api)
+        auth.token("a@x")
+        api.clearGate = gate
+        val refusing = launch { auth.refused("a@x") }
+        yield()
+        val asking = async { auth.token("a@x") }
+        delay(100)
+        assertEquals(1, api.authorized.size)
+        gate.complete(Unit)
+        refusing.join()
+        asking.await()
+        assertEquals(2, api.authorized.size)
     }
 
     @Test
