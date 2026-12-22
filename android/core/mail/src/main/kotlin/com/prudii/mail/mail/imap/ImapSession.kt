@@ -19,6 +19,7 @@ private const val INBOX = "INBOX"
 private val TEMPORARY_REFUSALS = listOf(
     "[UNAVAILABLE", "[INUSE", "[SERVERBUG", "[LIMIT",
     "TEMPORAR", "UNAVAILABLE", "TRY AGAIN", "TOO MANY SIMULTANEOUS", "TOO MANY CONNECTIONS",
+    "EXCEEDED COMMAND OR BANDWIDTH LIMITS",
 )
 
 /** The protocol on a socket opened elsewhere, which leaves the closing to us. */

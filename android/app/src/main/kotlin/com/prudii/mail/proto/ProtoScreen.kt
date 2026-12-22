@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -164,15 +165,18 @@ fun ProtoScreen(state: ProtoState, actions: ProtoActions, messages: SnackbarHost
         )
     }
     val formPane: @Composable (AccountForm, Modifier) -> Unit = { open, modifier ->
-        AccountFormPane(
-            form = open,
-            saved = state.accounts.find { it.account.id == open.id }?.account,
-            onChange = { form = it },
-            onSave = { server, password -> actions.saveAccount(open.id, server, password) },
-            // A late answer must not close the form of another account.
-            onClose = { if (form?.id == open.id) form = null },
-            modifier = modifier,
-        )
+        // Another account must not take over the progress and the result of this one.
+        key(open.id) {
+            AccountFormPane(
+                form = open,
+                saved = state.accounts.find { it.account.id == open.id }?.account,
+                onChange = { form = it },
+                onSave = { server, password -> actions.saveAccount(open.id, server, password) },
+                // A late answer must not close the form of another account.
+                onClose = { if (form?.id == open.id) form = null },
+                modifier = modifier,
+            )
+        }
     }
 
     Scaffold(
@@ -330,7 +334,8 @@ private fun FetchStatus(state: AccountState) = Column {
     val outcome = state.outcome
     val status = when {
         state.fetching -> stringResource(R.string.fetching)
-        // Also after a restart of the app, when there is no outcome yet.
+        // After a restart of the app, when the reason is not known any more.
+        state.needsLogin && outcome == null -> stringResource(R.string.login_needed)
         state.needsLogin && outcome != FetchOutcome.PasswordMissing -> stringResource(R.string.outcome_login)
         outcome != null -> outcomeText(outcome)
         else -> return@Column
@@ -353,6 +358,7 @@ private fun outcomeText(outcome: FetchOutcome) = when (outcome) {
     FetchOutcome.PasswordMissing -> stringResource(R.string.outcome_password)
     FetchOutcome.PasswordUnavailable -> stringResource(R.string.outcome_password_unavailable)
     FetchOutcome.Waiting -> stringResource(R.string.outcome_waiting)
+    FetchOutcome.TimedOut -> stringResource(R.string.outcome_timeout)
     is FetchOutcome.Failed -> stringResource(
         when (outcome.trouble) {
             ConnectionTrouble.NO_ENCRYPTION -> R.string.outcome_no_encryption

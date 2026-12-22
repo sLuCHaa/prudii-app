@@ -4,6 +4,7 @@ import com.prudii.mail.mail.imap.IdleEvent
 import com.prudii.mail.mail.imap.ImapConfig
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -313,6 +314,30 @@ class IdleConnectionsTest {
         lookup = ::fakeConfig
         fireAlarm()
         assertEquals(1, client.connections.size)
+    }
+
+    @Test
+    fun hangingLookupEndsAsALostConnection() = test {
+        lookup = { awaitCancellation() }
+        start("a")
+        assertTrue(host.awake)
+        advanceTimeBy(30 * SECOND)
+        runCurrent()
+        assertFalse(host.awake)
+        assertEquals(now + 30 * SECOND, host.wakeAt)
+        lookup = ::fakeConfig
+        fireAlarm()
+        assertEquals(1, client.connections.size)
+    }
+
+    @Test
+    fun refreshReconnectsWhatIsStillConnecting() = test {
+        start("a", "b")
+        send(1, IdleEvent.Ready)
+        fireAlarm()
+        assertEquals(listOf("a", "b", "a"), client.accounts)
+        assertEquals(listOf("b", "a"), client.open)
+        assertEquals(1, client.connections[1].renewals)
     }
 
     @Test

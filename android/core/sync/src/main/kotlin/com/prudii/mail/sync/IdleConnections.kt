@@ -10,6 +10,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 /** Mobile networks often drop quiet connections after about 30 minutes. */
 private const val MAX_REFRESH_MINUTES = 25
@@ -34,6 +35,9 @@ fun backoffSeconds(attempt: Int): Int = when {
     attempt == 3 -> 120
     else -> 300
 }
+
+/** For reading the settings of an account, while the device is kept awake. */
+private const val LOOKUP_LIMIT_MILLIS = 30_000L
 
 /** What the connections need from the service. No call may block for long. */
 internal interface IdleHost {
@@ -119,7 +123,9 @@ internal class IdleConnections(
                     if (due) connect(entry)
                 }
                 State.READY -> if (refresh) entry.busy = true
-                State.CONNECTING, State.STOPPED -> Unit
+                // Far longer than connecting may take, so something hangs.
+                State.CONNECTING -> if (refresh) connect(entry)
+                State.STOPPED -> Unit
             }
         }
         if (refresh) {
@@ -176,7 +182,8 @@ internal class IdleConnections(
 
     /** Null if the account has no settings yet. */
     private suspend fun listen(entry: Entry): IdleEvent? {
-        val config = configs.config(entry.id) ?: return null
+        // A timeout counts as a lost connection.
+        val config = withTimeout(LOOKUP_LIMIT_MILLIS) { configs.config(entry.id) } ?: return null
         var end: IdleEvent = IdleEvent.Lost(0)
         client.idle(config, { entry.refreshMinutes * MINUTE_MILLIS }, renewals).collect { event ->
             when (event) {

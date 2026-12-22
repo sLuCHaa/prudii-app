@@ -1,10 +1,13 @@
 package com.prudii.mail.sync
 
 import android.util.Log
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Runs in which the requests did not even get their turn before they are given up. */
+/** Runs in a row that did not even start to fetch before the requests are given up. */
 private const val MAX_IDLE_ROUNDS = 2
 
 /** Collects fetch requests of the running service, so that a burst of new mails costs one run. */
@@ -37,20 +40,40 @@ internal class FetchQueue(
         scope.launch { work() }
     }
 
-    private fun take(): SyncRequest = synchronized(lock) { waiting.also { waiting = SyncRequest() } }
+    /** From here on the run has its full time, so the device must stay awake that long too. */
+    private fun take(): SyncRequest = synchronized(lock) {
+        stayAwake(true)
+        waiting.also { waiting = SyncRequest() }
+    }
 
     private suspend fun work() {
         var idleRounds = 0
         while (true) {
-            var taken = false
-            scope.runLimited {
+            val turn = Job()
+            // Set while a request is taken, but its accounts are not being fetched yet.
+            val taken = AtomicReference<SyncRequest?>()
+            val started = AtomicBoolean()
+            scope.runLimited(turn) {
                 // Taken only when it is our turn; a run elsewhere may use up all the time.
-                runner.run(SyncTrigger.SERVICE) { taken = true; take() }
+                runner.run(
+                    SyncTrigger.SERVICE,
+                    started = {
+                        started.set(true)
+                        taken.set(null)
+                    },
+                ) {
+                    take().also {
+                        taken.set(it)
+                        turn.complete()
+                    }
+                }
             }
-            idleRounds = if (taken) 0 else idleRounds + 1
+            idleRounds = if (started.get()) 0 else idleRounds + 1
             synchronized(lock) {
+                // For example after a failure of the store.
+                taken.getAndSet(null)?.let { waiting += it }
                 if (idleRounds >= MAX_IDLE_ROUNDS) {
-                    // Another run hangs. The watchdog fetches these accounts later.
+                    // Another run hangs or the store fails. The watchdog fetches these accounts later.
                     Log.w(TAG, "Fetch given up")
                     waiting = SyncRequest()
                 }

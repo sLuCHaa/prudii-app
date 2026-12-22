@@ -37,9 +37,11 @@
     </plurals>
     <string name="outcome_ok_none">Abruf hat geklappt: keine neuen Mails</string>
     <string name="outcome_login">Der Server hat die Anmeldung abgelehnt. Prüfe Benutzername und Passwort. Bis dahin ruft Prudii dieses Konto nicht ab.</string>
+    <string name="login_needed">Melde dich neu an. Bis dahin ruft Prudii dieses Konto nicht ab.</string>
     <string name="outcome_password">Das Passwort ist nicht mehr lesbar. Gib es unter „Bearbeiten“ neu ein.</string>
     <string name="outcome_password_unavailable">Das Gerät gibt das Passwort gerade nicht frei. Prudii versucht es später noch einmal.</string>
     <string name="outcome_waiting">Der Server möchte gerade nicht gefragt werden. Prudii versucht es später noch einmal.</string>
+    <string name="outcome_timeout">Der Abruf hat zu lange gedauert. Versuche es später noch einmal.</string>
     <string name="outcome_no_encryption">Der Server bietet keine Verschlüsselung an. Prudii hat dein Passwort nicht gesendet.</string>
     <string name="outcome_insecure">Keine sichere Verbindung. Das Zertifikat passt nicht, oder der Port ist falsch.</string>
     <string name="outcome_unreachable">Keine Verbindung. Prüfe Server, Port und Internet.</string>
@@ -75,7 +77,7 @@
     <string name="samsung_question">Erledigt?</string>
     <string name="samsung_done">Ja, erledigt</string>
     <string name="keep_alive">Dauerhaft aktiv halten</string>
-    <string name="keep_alive_text">Nur nötig, wenn Abrufe ausbleiben. Zeigt dauerhaft eine Benachrichtigung. Den Akku musst du trotzdem freigeben.</string>
+    <string name="keep_alive_text">Nur nötig, wenn Abrufe ausbleiben. Wirkt nur bei Konten, die öfter als alle 15 Minuten abgerufen werden. Zeigt dauerhaft eine Benachrichtigung. Den Akku musst du trotzdem freigeben.</string>
     <string name="notifications_text">Prudii darf keine Benachrichtigungen zeigen. Der Abruf läuft trotzdem.</string>
     <string name="notifications_allow">Benachrichtigungen erlauben</string>
     <string name="log_text">Das Protokoll enthält Zeiten und Ergebnisse der Abrufe, aber keine Konten und keine Mails.</string>

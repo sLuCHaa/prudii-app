@@ -21,9 +21,8 @@ class SyncAlarmReceiver : BroadcastReceiver() {
     }
 
     private fun startBurst(app: Context, service: Intent, core: SyncCore) {
-        val instant = core.instantSync?.service
-        if (instant != null) {
-            instant.fetchDue()
+        // A service that is just starting or stopping does not accept it.
+        if (core.instantSync?.service?.fetchDue() == true) {
             WakeHandover.release(service)
             return
         }

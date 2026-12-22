@@ -6,6 +6,12 @@ plugins {
 // Set in the user's ~/.gradle/gradle.properties; absent in CI.
 val testKeystore = providers.gradleProperty("prudii.testKeystore").orNull
 val testKeystorePassword = providers.gradleProperty("prudii.testKeystorePassword").orNull
+if ((testKeystore == null) != (testKeystorePassword == null)) {
+    // Otherwise the APK would silently get the debug key and not install over the last one.
+    throw GradleException(
+        "Set both prudii.testKeystore and prudii.testKeystorePassword, or neither of them.",
+    )
+}
 
 android {
     namespace = "com.prudii.mail"

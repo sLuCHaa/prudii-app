@@ -2,6 +2,10 @@ package com.prudii.mail.sync
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import androidx.work.Configuration
+import androidx.work.testing.WorkManagerTestInitHelper
+import java.util.concurrent.LinkedBlockingQueue
+import kotlin.concurrent.thread
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +53,30 @@ class SyncSchedulerTest : SyncTestBase() {
         core.scheduler.apply(none)
         assertTrue(alarms.isEmpty())
         assertTrue(watchdogs.isEmpty())
+    }
+
+    @Test
+    fun hangingWorkManagerDoesNotBlockThePlan() {
+        val held = LinkedBlockingQueue<Runnable>()
+        var hanging = true
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            app,
+            Configuration.Builder()
+                .setExecutor { it.run() }
+                .setTaskExecutor { if (hanging) held.add(it) else it.run() }
+                .build(),
+        )
+        val applied = thread(isDaemon = true) {
+            core.scheduler.apply(none.copy(nextAlarmAt = now + 5 * MIN, workerMinutes = 15))
+        }
+        applied.join(15_000)
+        val stuck = applied.isAlive
+        // Otherwise closing the database would hang too.
+        hanging = false
+        while (true) (held.poll() ?: break).run()
+        assertFalse(stuck)
+        assertEquals(1, alarms.size)
+        assertEquals(1, plans.size)
     }
 
     @Implements(AlarmManager::class)

@@ -17,6 +17,9 @@ internal const val WATCHDOG_WORK = "sync-watchdog"
 
 private const val PROVISIONAL_DELAY_MILLIS = 5 * 60_000L
 
+/** The scheduler lock is held meanwhile, so a hanging WorkManager must not block it for good. */
+private const val WORK_QUERY_SECONDS = 5L
+
 /** Starts, updates or stops the long-running service to match [SyncPlan.runService]. */
 fun interface InstantServiceControl {
     fun update(plan: SyncPlan)
@@ -95,7 +98,8 @@ class SyncScheduler internal constructor(
 
     private fun applyWatchdog(minutes: Int?) {
         val workManager = WorkManager.getInstance(context)
-        val current = workManager.getWorkInfosForUniqueWork(WATCHDOG_WORK).get()
+        val current = workManager.getWorkInfosForUniqueWork(WATCHDOG_WORK)
+            .get(WORK_QUERY_SECONDS, TimeUnit.SECONDS)
             .firstOrNull { !it.state.isFinished }
         if (minutes == null) {
             if (current != null) workManager.cancelUniqueWork(WATCHDOG_WORK)

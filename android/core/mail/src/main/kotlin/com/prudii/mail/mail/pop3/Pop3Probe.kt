@@ -43,11 +43,15 @@ private fun allUidlsChanged(known: Set<String>?, server: Set<String>): Boolean =
         minOf(known.size, server.size) >= UIDL_RESET_MIN_MESSAGES &&
         server.none { it in known }
 
-/** [knownUidls] is null until the first successful fetch. [notBefore] is epoch millis. */
+/**
+ * [knownUidls] is null until the first successful fetch. [notBefore] is epoch
+ * millis, and so is [waitSetAt], the time at which that wait was set.
+ */
 data class Pop3State(
     val knownUidls: Set<String>? = null,
     val failures: Int = 0,
     val notBefore: Long = 0,
+    val waitSetAt: Long = 0,
 )
 
 /** Holds nothing secret. */
@@ -68,6 +72,7 @@ class PrefsPop3StateStore(context: Context) : Pop3StateStore {
             ?.split('\n')?.filterTo(HashSet()) { it.isNotEmpty() },
         failures = prefs.getInt(failuresKey(accountId), 0),
         notBefore = prefs.getLong(notBeforeKey(accountId), 0),
+        waitSetAt = prefs.getLong(waitSetAtKey(accountId), 0),
     )
 
     // commit, not apply: otherwise the same mails could count again after the process ended.
@@ -77,6 +82,7 @@ class PrefsPop3StateStore(context: Context) : Pop3StateStore {
             .putString(uidlsKey(accountId), state.knownUidls?.joinToString("\n"))
             .putInt(failuresKey(accountId), state.failures)
             .putLong(notBeforeKey(accountId), state.notBefore)
+            .putLong(waitSetAtKey(accountId), state.waitSetAt)
             .commit()
     }
 
@@ -84,11 +90,13 @@ class PrefsPop3StateStore(context: Context) : Pop3StateStore {
         .remove(uidlsKey(accountId))
         .remove(failuresKey(accountId))
         .remove(notBeforeKey(accountId))
+        .remove(waitSetAtKey(accountId))
         .apply()
 
     private fun uidlsKey(id: String) = "uidls:$id"
     private fun failuresKey(id: String) = "failures:$id"
     private fun notBeforeKey(id: String) = "notBefore:$id"
+    private fun waitSetAtKey(id: String) = "waitSetAt:$id"
 }
 
 /** Counts new mails without fetching them. */
@@ -103,7 +111,9 @@ class Pop3Probe(
     override suspend fun sync(accountId: String): SyncResult {
         val config = configs.config(accountId) ?: return SyncResult.Failed
         val state = states.load(accountId)
-        if (state.notBefore - clock() in 1..MAX_WAIT_MILLIS) {
+        val now = clock()
+        // Before waitSetAt the clock was moved back, so the wait means nothing any more.
+        if (now >= state.waitSetAt && state.notBefore - now in 1..MAX_WAIT_MILLIS) {
             return SyncResult.RetryLater(state.notBefore)
         }
         // LOGIN-DELAY runs from one login to the next, not from the end of a session.
@@ -124,8 +134,12 @@ class Pop3Probe(
     private suspend fun backOff(accountId: String, state: Pop3State): SyncResult {
         val failures = state.failures + 1
         val minutes = pop3BackoffMinutes(intervalMinutes(accountId), failures)
-        val notBefore = clock() + minutes * 60_000L
-        states.save(accountId, state.copy(failures = failures, notBefore = notBefore))
+        val now = clock()
+        val notBefore = now + minutes * 60_000L
+        states.save(
+            accountId,
+            state.copy(failures = failures, notBefore = notBefore, waitSetAt = now),
+        )
         return SyncResult.RetryLater(notBefore)
     }
 
@@ -139,9 +153,13 @@ class Pop3Probe(
         val reset = allUidlsChanged(known, server)
         if (reset) events.record(AccountKind.POP3, "uidl-reset")
         val delayMillis = ((listing.loginDelaySeconds ?: 0) * 1_000L).coerceIn(0, MAX_WAIT_MILLIS)
-        val notBefore =
-            if (delayMillis > 0) startedAt + delayMillis - LOGIN_DELAY_SLACK_MILLIS else 0
-        states.save(accountId, Pop3State(server, failures = 0, notBefore = notBefore))
+        val state = if (delayMillis > 0) {
+            val notBefore = startedAt + delayMillis - LOGIN_DELAY_SLACK_MILLIS
+            Pop3State(server, notBefore = notBefore, waitSetAt = startedAt)
+        } else {
+            Pop3State(server)
+        }
+        states.save(accountId, state)
         return SyncResult.Ok(if (reset) 0 else newUidls(known, listing.values).size)
     }
 

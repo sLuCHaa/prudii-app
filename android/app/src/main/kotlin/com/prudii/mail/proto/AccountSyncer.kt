@@ -19,6 +19,7 @@ import com.prudii.mail.mail.pop3.Pop3Probe
 import com.prudii.mail.mail.pop3.Pop3StateStore
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.sync.SyncPauseStore
+import com.prudii.mail.sync.isTimeLimit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,9 @@ sealed interface FetchOutcome {
 
     /** The server asked for a break. */
     data object Waiting : FetchOutcome
+
+    /** A time limit ended it. */
+    data object TimedOut : FetchOutcome
     data class Failed(val trouble: ConnectionTrouble) : FetchOutcome
 }
 
@@ -65,7 +69,8 @@ class AccountSyncer(
     override suspend fun sync(accountId: String): SyncResult {
         val server = accounts.find(accountId)?.server ?: return SyncResult.Failed
         val loginVersion = pauses.loginVersion(accountId)
-        var outcome: FetchOutcome = FetchOutcome.Failed(ConnectionTrouble.SERVER)
+        // Null if there is nothing to tell.
+        var outcome: FetchOutcome? = FetchOutcome.Failed(ConnectionTrouble.SERVER)
         try {
             val trouble = Trouble()
             val result =
@@ -82,13 +87,14 @@ class AccountSyncer(
             outcome = FetchOutcome.PasswordUnavailable
             return SyncResult.Failed
         } catch (e: CancellationException) {
-            // Usually the time limit.
-            outcome = FetchOutcome.Failed(ConnectionTrouble.UNREACHABLE)
+            outcome = if (e.isTimeLimit()) FetchOutcome.TimedOut else null
             throw e
         } finally {
             if (accounts.find(accountId)?.server?.sameMailboxAs(server) == true) {
                 // Otherwise it is about the login the account had before.
-                if (loginVersion == pauses.loginVersion(accountId)) report(accountId, outcome)
+                if (outcome != null && loginVersion == pauses.loginVersion(accountId)) {
+                    report(accountId, outcome)
+                }
             } else {
                 // Changed or deleted meanwhile: the probe may have stored the old state again.
                 withContext(NonCancellable) { logins.forgetState(accountId) }

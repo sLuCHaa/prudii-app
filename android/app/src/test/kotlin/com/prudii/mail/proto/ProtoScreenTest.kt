@@ -251,8 +251,43 @@ class ProtoScreenTest : ProtoTestBase() {
     }
 
     @Test
+    fun aPauseFromBeforeTheStartAsksForTheLogin() {
+        app.imap.answer = { throw ImapLoginException() }
+        addAccount("a")
+        app.onCreate()
+        launch()
+
+        text("Melde dich neu an. Bis dahin ruft Prudii dieses Konto nicht ab.").assertExists()
+        compose.onNode(hasText("Der Server hat die Anmeldung abgelehnt.", substring = true))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun theFormOfAnotherAccountStartsFresh() {
+        addAccount("a")
+        addAccount("b", IMAP.copy(user = "bea"))
+        launch()
+        label("Konto anna bearbeiten").tap()
+        FakeAndroidKeyStore.broken = true
+        field("Passwort").performTextInput("neu")
+        button("Speichern").tap()
+        val notSaved = hasText("Das Konto wurde nicht gespeichert", substring = true)
+        compose.onNode(notSaved).assertExists()
+
+        label("Konto bea bearbeiten").tap()
+        field("Benutzername").assertTextContains("bea")
+        compose.onNode(notSaved).assertDoesNotExist()
+    }
+
+    @Test
     fun keepAliveIsASwitch() {
         launch()
+        text(
+            "Nur nötig, wenn Abrufe ausbleiben. Wirkt nur bei Konten, die öfter als alle 15 Minuten " +
+                "abgerufen werden. Zeigt dauerhaft eine Benachrichtigung. " +
+                "Den Akku musst du trotzdem freigeben.",
+        ).assertExists()
         compose.onNode(hasText("Dauerhaft aktiv halten") and hasClickAction()).tap()
 
         assertTrue(sync.core.settings.keepAlive)

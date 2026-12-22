@@ -225,11 +225,16 @@ class ProtoSync(
         wakeLock.acquire(FETCH_LIMIT_MILLIS)
         try {
             guarded("Fetch") {
-                withTimeoutOrNull(FETCH_LIMIT_MILLIS) {
+                val loginVersion = pauses.loginVersion(id)
+                val inTime = withTimeoutOrNull(FETCH_LIMIT_MILLIS) {
                     val results = core.runner.runAccounts(setOf(id), SyncTrigger.MANUAL)
                     val onHold = id !in results && !pauses.needsLogin(id) && accounts.find(id) != null
                     if (onHold) syncer.report(id, FetchOutcome.Waiting)
+                    true
                 }
+                // The syncer cannot tell it if the time went by before its turn.
+                val sameLogin = accounts.find(id) != null && loginVersion == pauses.loginVersion(id)
+                if (inTime == null && sameLogin) syncer.report(id, FetchOutcome.TimedOut)
             }
         } finally {
             if (wakeLock.isHeld) wakeLock.release()

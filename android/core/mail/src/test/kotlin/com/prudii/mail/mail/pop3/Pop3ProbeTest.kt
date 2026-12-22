@@ -210,6 +210,18 @@ class Pop3ProbeTest {
     }
 
     @Test
+    fun clockMovedBackAnHourDoesNotBlock() = runTest {
+        for (wait in listOf(Pop3Listing.InUse, Pop3Listing.Uidls(listOf("1"), 900))) {
+            store.forget("a")
+            run(wait)
+            val before = connections
+            now -= 60 * MINUTE
+            assertEquals(SyncResult.Ok(0), run(uidls("1")))
+            assertEquals(before + 1, connections)
+        }
+    }
+
+    @Test
     fun failuresKeepTheState() = runTest {
         run(uidls("1"))
         val before = store.load("a")

@@ -110,6 +110,58 @@ class Pop3ClientTest {
         }
     }
 
+    private fun assertRefused(expected: Pop3Listing, vararg texts: String) {
+        for (text in texts) {
+            val server = scripted(ScriptedPop3Server(passReply = "-ERR $text"))
+            assertEquals(text, expected, list(server.config()))
+        }
+    }
+
+    @Test
+    fun lockedMailboxWithoutACodeIsInUse() = assertRefused(
+        Pop3Listing.InUse,
+        "Unable to lock maildrop",
+        "maildrop already locked",
+        "Mailbox is locked by another session, try again later",
+        "Your mailbox is in use",
+        "Can't get lock. Mailbox busy",
+        "[X-OTHER] mailbox locked",
+    )
+
+    @Test
+    fun tooManyLoginsWithoutACodeAreTooSoon() = assertRefused(
+        Pop3Listing.TooSoon,
+        "Too many logins, try again later",
+        "too many login attempts",
+        "Logins too frequent",
+        "Too frequent login",
+        "login is too frequent",
+    )
+
+    @Test
+    fun temporaryTroubleWithoutACodeIsNotALoginFailure() {
+        for (text in listOf("Temporary problem", "Service temporarily unavailable", "Please try again later")) {
+            val server = scripted(ScriptedPop3Server(passReply = "-ERR $text"))
+            // The message goes to the log, so it must not contain the reply.
+            assertEquals(text, "login unavailable", failure(server.config()))
+        }
+    }
+
+    @Test
+    fun wrongLoginWinsOverEverythingElseInTheText() = assertRefused(
+        Pop3Listing.NeedsLogin,
+        "Account locked",
+        "Your account has been temporarily disabled, try again later",
+        "[AUTH] mailbox locked, try again later",
+        "Wrong password, try again",
+        "Invalid user name or password. Please try again later",
+        "Password incorrect, mailbox locked",
+        "Authentication failed: too many logins",
+        "authentication failure, try again",
+        "Username and password not accepted, try again",
+        "Something else",
+    )
+
     @Test
     fun serverTroubleIsNotALoginFailure() {
         val temporary = scripted(ScriptedPop3Server(passReply = "-ERR [SYS/TEMP] later"))
@@ -136,6 +188,9 @@ class Pop3ClientTest {
         assertEquals("line too long", failure(scripted(long).config()))
         val many = ScriptedPop3Server(uidlLines = List(100_001) { "$it u$it" })
         assertEquals("too many lines", failure(scripted(many).config()))
+        // Every line and their number are allowed, but not 18 MB in total.
+        val large = ScriptedPop3Server(uidlLines = List(9_000) { "$it " + "x".repeat(2_000) })
+        assertEquals("too many lines", failure(scripted(large).config()))
     }
 
     @Test

@@ -27,6 +27,7 @@ private const val FETCH_WAKE_LIMIT_MILLIS = RUN_LIMIT_MILLIS + 10_000L
  */
 class InstantSyncService : Service() {
     /** Everything that belongs to the running service; null before the first start. */
+    @Volatile
     private var running: Running? = null
 
     @Volatile
@@ -50,9 +51,12 @@ class InstantSyncService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        val new = if (running == null) Running(core, sync) else null
+        // Before the service is published, so that whoever finds it can use it.
+        if (new != null) running = new
         // Also after a start that arrived while the service was about to stop.
         sync.service = this
-        if (running == null) running = Running(core, sync).also { it.start() }
+        new?.start()
         // The intent is not needed: after a restart by the system the plan is made anew.
         return START_STICKY
     }
@@ -67,10 +71,8 @@ class InstantSyncService : Service() {
         running?.let { it.post { it.connections.wake() } }
     }
 
-    /** Takes over the due accounts from the sync alarm. */
-    internal fun fetchDue() {
-        running?.queue?.fetchDue()
-    }
+    /** Takes over the due accounts from the sync alarm. False if the service cannot do it now. */
+    internal fun fetchDue(): Boolean = running?.fetchDue() == true
 
     private inner class Running(private val core: SyncCore, private val sync: InstantSync) : IdleHost {
         @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,6 +80,12 @@ class InstantSyncService : Service() {
         private val alarm = InstantAlarm(this@InstantSyncService)
         private val connectivity = getSystemService(ConnectivityManager::class.java)
         private val lockGuard = Any()
+
+        /** Makes accepting a request and stopping exclude each other. Taken before other locks. */
+        private val admission = Any()
+
+        /** Guarded by [admission]. */
+        private var closed = false
 
         // These three are guarded by lockGuard.
         private var postedActions = 0
@@ -148,6 +156,12 @@ class InstantSyncService : Service() {
             }
         }
 
+        fun fetchDue(): Boolean = synchronized(admission) {
+            val accepted = !closed && sync.service === this@InstantSyncService
+            if (accepted) queue.fetchDue()
+            accepted
+        }
+
         override fun fetch(accountId: String) = queue.fetch(accountId)
 
         override fun wakeAt(elapsedMillis: Long?) = alarm.set(elapsedMillis)
@@ -206,21 +220,26 @@ class InstantSyncService : Service() {
             }
         }
 
-        private fun stopIfUnwanted() {
+        private fun stopIfUnwanted(): Unit = synchronized(admission) {
             fun needed() = sync.latest.value?.plan?.runService != false || queue.isBusy
-            if (needed()) return
+            if (needed()) return@synchronized
+            // Read first: a start that arrives after the clearing must survive the stop.
+            val startId = latestStartId
             // Cleared first, so that a new plan from now on starts the service again.
             sync.service = null
             if (needed()) {
                 sync.service = this@InstantSyncService
             } else {
                 // Does nothing if another start is on its way.
-                stopSelf(latestStartId)
+                stopSelf(startId)
             }
         }
 
         fun end() {
-            if (sync.service === this@InstantSyncService) sync.service = null
+            synchronized(admission) {
+                closed = true
+                if (sync.service === this@InstantSyncService) sync.service = null
+            }
             try {
                 connectivity.unregisterNetworkCallback(networkCallback)
             } catch (_: IllegalArgumentException) {

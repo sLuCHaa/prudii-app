@@ -12,19 +12,26 @@ import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3Security
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.sync.SlowReason
+import com.prudii.mail.sync.SyncBurstService
 import com.prudii.mail.sync.SyncTrigger
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Robolectric
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ProtoSyncTest : ProtoTestBase() {
     private val dataFiles: List<File>
         get() = app.dataDir.walkTopDown().filter { it.isFile }.toList()
@@ -113,6 +120,65 @@ class ProtoSyncTest : ProtoTestBase() {
 
         assertEquals(FetchOutcome.Failed(ConnectionTrouble.UNREACHABLE), account("i").outcome)
         assertEquals(FetchOutcome.Failed(ConnectionTrouble.NO_ENCRYPTION), account("p").outcome)
+    }
+
+    private val scheduler = TestCoroutineScheduler()
+
+    /** Runs on virtual time, for time limits. */
+    private fun timedSync() =
+        ProtoSync(app, app.imap, app.pop3, { app.now }, StandardTestDispatcher(scheduler))
+
+    @Test
+    fun aFetchByHandThatHangsTellsThatItTookTooLong() {
+        addAccount("a")
+        val timed = timedSync()
+        app.imap.answer = { awaitCancellation() }
+        timed.fetch("a")
+        scheduler.advanceTimeBy(90_001)
+        scheduler.runCurrent()
+        assertEquals(FetchOutcome.TimedOut, account("a", timed).outcome)
+        assertFalse(account("a", timed).fetching)
+    }
+
+    @Test
+    fun aFetchByHandThatNeverGetsItsTurnTellsIt() {
+        addAccount("a")
+        addAccount("b", IMAP.copy(user = "bea"))
+        val timed = timedSync()
+        app.imap.answer = { awaitCancellation() }
+        val other = CoroutineScope(StandardTestDispatcher(scheduler)).launch {
+            timed.core.runner.runAccounts(setOf("b"), SyncTrigger.ALARM)
+        }
+        scheduler.runCurrent()
+        timed.fetch("a")
+        scheduler.advanceTimeBy(90_001)
+        scheduler.runCurrent()
+        assertEquals("only b was asked", 3, app.imap.configs.size)
+        assertEquals(FetchOutcome.TimedOut, account("a", timed).outcome)
+        other.cancel()
+    }
+
+    @Test
+    fun aCancelledFetchKeepsTheLastOutcome() {
+        addAccount("a")
+        app.imap.answer = { awaitCancellation() }
+        val run = CoroutineScope(Dispatchers.Unconfined).launch {
+            sync.core.runner.runAccounts(setOf("a"), SyncTrigger.ALARM)
+        }
+        assertEquals(2, app.imap.configs.size)
+        run.cancel()
+        assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+    }
+
+    @Test
+    fun aRunStoppedByAndroidTookTooLong() {
+        addAccount("a")
+        pass(16)
+        app.imap.answer = { awaitCancellation() }
+        val service = Robolectric.buildService(SyncBurstService::class.java).create().startCommand(0, 1)
+        assertEquals(2, app.imap.configs.size)
+        service.get().onTimeout(1)
+        assertEquals(FetchOutcome.TimedOut, account("a").outcome)
     }
 
     @Test

@@ -19,8 +19,10 @@ import java.io.File
 import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -287,6 +289,54 @@ class InstantSyncTest : SyncTestBase() {
     }
 
     @Test
+    fun fetchTakenLateHasItsFullTime() = testScope.runTest {
+        store.put("a", SyncMode.INSTANT, lastRunAt = now)
+        store.put("b", SyncMode.EVERY_5)
+        syncer.onSync = { delay(if (it == "b") 60_000 else 80_000); SyncResult.Ok(1) }
+        startService()
+        launch { core.runner.runDue(SyncTrigger.ALARM) }
+        runCurrent()
+        send(0, IdleEvent.Ready)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(60))
+        advanceTimeBy(60_001)
+        assertEquals(listOf("b", "a"), syncer.calls)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(79))
+        advanceTimeBy(79_000)
+        assertTrue(wakeLockHeld())
+        advanceTimeBy(1_001)
+        assertEquals(listOf("ok", "ok"), loggedResults)
+        assertFalse(wakeLockHeld())
+    }
+
+    private fun assertFetchedAfterOneBrokenRead(brokenRead: suspend () -> Unit) = testScope.runTest {
+        store.put("a", SyncMode.INSTANT, lastRunAt = now)
+        startService()
+        var reads = 0
+        store.beforeRead = { if (++reads == 1) brokenRead() }
+        send(0, IdleEvent.Ready)
+        advanceTimeBy(95_000)
+        assertEquals(listOf("a"), syncer.calls)
+        assertFalse(wakeLockHeld())
+    }
+
+    @Test
+    fun fetchSurvivesAStoreThatFailsOnce() =
+        assertFetchedAfterOneBrokenRead { throw IOException("broken") }
+
+    @Test
+    fun fetchSurvivesAStoreThatHangsOnce() = assertFetchedAfterOneBrokenRead { awaitCancellation() }
+
+    @Test
+    fun fetchIsGivenUpIfTheStoreStaysBroken() = testScope.runTest {
+        store.put("a", SyncMode.INSTANT, lastRunAt = now)
+        startService()
+        store.beforeRead = { throw IOException("broken") }
+        send(0, IdleEvent.Ready)
+        assertTrue(syncer.calls.isEmpty())
+        assertFalse(wakeLockHeld())
+    }
+
+    @Test
     fun hangingFetchEndsAfter90Seconds() = testScope.runTest {
         store.put("a", SyncMode.INSTANT, lastRunAt = now)
         syncer.onSync = { awaitCancellation() }
@@ -330,6 +380,61 @@ class InstantSyncTest : SyncTestBase() {
         assertNull(startedService)
         assertEquals(listOf(now + 5 * MIN), syncAlarms.map { it.triggerAtMs })
         assertEquals("service", core.log.entries().single().trigger)
+    }
+
+    /** The receiver has found [service], but that one no longer or not yet works. */
+    private fun assertBurstInsteadOf(service: InstantSyncService) {
+        store.put("b", SyncMode.EVERY_5)
+        shadowOf(app as Application).clearStartedServices()
+        checkNotNull(core.instantSync).service = service
+        SyncAlarmReceiver().onReceive(app, Intent())
+        testScope.runCurrent()
+        assertEquals(SyncBurstService::class.java.name, startedService?.component?.className)
+        assertTrue(syncer.calls.isEmpty())
+    }
+
+    @Test
+    fun burstTakesOverWhileTheServiceIsStarting() = testScope.runTest {
+        assertBurstInsteadOf(Robolectric.buildService(InstantSyncService::class.java).create().get())
+    }
+
+    @Test
+    fun burstTakesOverAfterTheServiceEnded() = testScope.runTest {
+        store.put("a", SyncMode.INSTANT, lastRunAt = now)
+        assertBurstInsteadOf(startService().destroy().get())
+    }
+
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    @Test
+    fun startWhileStoppingIsNotStopped() = testScope.runTest {
+        store.put("a", SyncMode.EVERY_60, lastRunAt = now)
+        val sync = checkNotNull(core.instantSync)
+        lateinit var controller: ServiceController<InstantSyncService>
+        var startedAgain = false
+        val real = sync.latest
+        // A new plan and its start arrive right after the last look at the old plan.
+        val latest = object : MutableStateFlow<PlanUpdate?> by real {
+            override var value: PlanUpdate?
+                get() {
+                    val seen = real.value
+                    if (seen != null && sync.service == null && !startedAgain) {
+                        startedAgain = true
+                        real.value = PlanUpdate(seen.plan.copy(idleAccounts = setOf("a"), runService = true))
+                        controller.startCommand(0, 2)
+                    }
+                    return seen
+                }
+                set(value) {
+                    real.value = value
+                }
+        }
+        InstantSync::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(sync, latest)
+        controller = Robolectric.buildService(InstantSyncService::class.java).create().startCommand(0, 1)
+        runCurrent()
+        assertTrue(startedAgain)
+        assertEquals("a stop for the old start does nothing", 1, shadowOf(controller.get()).stopSelfId)
+        assertTrue(sync.service === controller.get())
+        assertEquals(listOf("a"), client.open)
     }
 
     @Test

@@ -11,6 +11,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,6 +26,9 @@ private const val WATCHDOG_TOLERANCE_MILLIS = 5 * 60_000L
 
 /** Cancels a run that used up its time. */
 internal class RunTimeLimit : CancellationException("time limit")
+
+/** Whether the work took too long, as opposed to not being wanted any more. */
+fun CancellationException.isTimeLimit() = this is TimeoutCancellationException || this is RunTimeLimit
 
 /** The only way to fetch accounts. Never runs twice at once in this process. */
 class SyncRunner internal constructor(
@@ -53,12 +57,18 @@ class SyncRunner internal constructor(
     suspend fun runAccounts(ids: Set<String>, trigger: String): Map<String, SyncResult> =
         run(trigger) { SyncRequest(ids) }
 
-    /** Asks for the [request] when it is its turn, so that a caller giving up earlier keeps it. */
+    /**
+     * Asks for the [request] when it is its turn, so that a caller giving up earlier keeps it.
+     * Without a call of [started] nothing was fetched, and the request can be made again.
+     */
     internal suspend fun run(
         trigger: String,
+        started: () -> Unit = {},
         request: () -> SyncRequest,
     ): Map<String, SyncResult> = lock.withLock {
         val selected = scheduler.rescheduleBeforeSync(toleranceFor(trigger), request())
+        currentCoroutineContext().ensureActive()
+        started()
         if (selected.isEmpty()) return emptyMap()
         val startedAt = clock()
         val results = coroutineScope {
@@ -98,8 +108,7 @@ class SyncRunner internal constructor(
             // While this run is active, the cancellation is the syncer's own failure and must
             // not cancel the others.
             if (!currentCoroutineContext().isActive) {
-                val outOfTime = e is TimeoutCancellationException || e is RunTimeLimit
-                logResult(if (outOfTime) SyncWord.TIMEOUT else SyncWord.CANCELLED)
+                logResult(if (e.isTimeLimit()) SyncWord.TIMEOUT else SyncWord.CANCELLED)
                 throw e
             }
             SyncResult.Failed

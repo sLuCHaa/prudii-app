@@ -243,6 +243,7 @@ class ImapClientTest {
             "NO [UNAVAILABLE] Temporary authentication failure",
             "NO [INUSE] locked",
             "NO [ALERT] Too many simultaneous connections. (Failure)",
+            "NO [ALERT] Account exceeded command or bandwidth limits. (Failure)",
             "BAD what",
             "OK\r\n* BYE overloaded",
         )

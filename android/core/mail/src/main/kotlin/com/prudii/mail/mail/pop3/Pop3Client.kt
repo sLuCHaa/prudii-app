@@ -18,6 +18,34 @@ private const val MAX_UIDL_LINES = 100_000
 
 enum class Pop3Security { TLS, STARTTLS }
 
+/** For all lines of one reply together. */
+private const val MAX_REPLY_BYTES = 16 * 1024 * 1024
+
+private const val CREDENTIAL = "(password|passwd|user ?name|user|credentials?|login)"
+private const val MAILBOX = "(mail ?box|mail ?drop)"
+private const val HELD = "(lock|locked|in use|busy)"
+
+private val WRONG_LOGIN = wording(
+    "\\b(wrong|invalid|incorrect|bad|unknown)\\b[^.]{0,40}\\b$CREDENTIAL\\b" +
+        "|\\b$CREDENTIAL\\b[^.]{0,40}\\b(wrong|invalid|incorrect|unknown|not accepted)\\b" +
+        "|\\bauth(entication|entification|orization)?\\b[^.]{0,20}\\b(fail|error)",
+)
+
+/** A locked account is not a locked mailbox, even if one sentence has both words. */
+private val ACCOUNT_CLOSED = wording(
+    "\\baccount\\b((?!$MAILBOX)[^.]){0,40}\\b(locked|disabled|suspended|blocked)\\b" +
+        "|\\b(locked|disabled|suspended|blocked) account\\b",
+)
+private val MAILBOX_IN_USE =
+    wording("\\b$MAILBOX\\b.{0,40}\\b$HELD\\b|\\b$HELD\\b.{0,40}\\b$MAILBOX\\b")
+private val LOGIN_TOO_SOON = wording(
+    "\\btoo (many|frequent)\\b.{0,40}\\blog-?(in|on)s?\\b" +
+        "|\\blog-?(in|on)s?\\b.{0,40}\\btoo (many|frequent|frequently|often|soon)\\b",
+)
+private val TEMPORARY = wording("\\btemporar|\\btry(ing)? again\\b")
+
+private fun wording(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
+
 /** The certificate and host name are checked for both kinds of TLS. */
 data class Pop3Config(
     val host: String,
@@ -107,7 +135,7 @@ class SocketPop3Client internal constructor(
     private fun transaction(wire: Pop3Wire, config: Pop3Config): Pop3Listing {
         var reply = wire.command("USER ${config.user}")
         if (reply.ok) reply = wire.command("PASS ${config.password}")
-        if (!reply.ok) return refusedLogin(reply.code)
+        if (!reply.ok) return refusedLogin(reply)
 
         val delay = if (wire.command("CAPA").ok) loginDelay(wire.lines(MAX_CAPA_LINES)) else null
         if (!wire.command("UIDL").ok) throw Pop3UnavailableException("no UIDL")
@@ -118,11 +146,17 @@ class SocketPop3Client internal constructor(
         return Pop3Listing.Uidls(uidls, delay)
     }
 
-    /** Response codes of RFC 2449 and RFC 3206. Without one, the login itself is wrong. */
-    private fun refusedLogin(code: String?): Pop3Listing = when {
-        code == "IN-USE" -> Pop3Listing.InUse
-        code == "LOGIN-DELAY" -> Pop3Listing.TooSoon
-        code?.startsWith("SYS/") == true -> throw Pop3UnavailableException("login unavailable")
+    /** Response codes of RFC 2449 and RFC 3206; many servers only use words. */
+    private fun refusedLogin(reply: Pop3Reply): Pop3Listing = when {
+        reply.code == "IN-USE" -> Pop3Listing.InUse
+        reply.code == "LOGIN-DELAY" -> Pop3Listing.TooSoon
+        reply.code?.startsWith("SYS/") == true -> throw Pop3UnavailableException("login unavailable")
+        reply.code == "AUTH" -> Pop3Listing.NeedsLogin
+        // Before the temporary wordings: "wrong password, try again" does not pass by itself.
+        WRONG_LOGIN in reply.text || ACCOUNT_CLOSED in reply.text -> Pop3Listing.NeedsLogin
+        MAILBOX_IN_USE in reply.text -> Pop3Listing.InUse
+        LOGIN_TOO_SOON in reply.text -> Pop3Listing.TooSoon
+        TEMPORARY in reply.text -> throw Pop3UnavailableException("login unavailable")
         else -> Pop3Listing.NeedsLogin
     }
 
@@ -135,7 +169,8 @@ class SocketPop3Client internal constructor(
         ?.toInt()
 }
 
-private class Pop3Reply(val ok: Boolean, val code: String?)
+/** [text] never goes into a log or a message. */
+private class Pop3Reply(val ok: Boolean, val code: String?, val text: String)
 
 /** The line protocol on one socket, with bounds against a broken server. */
 private class Pop3Wire(socket: Socket) {
@@ -160,10 +195,12 @@ private class Pop3Wire(socket: Socket) {
     /** The lines of a multi-line reply, without the dot stuffing. */
     fun lines(limit: Int): List<String> {
         val lines = ArrayList<String>()
+        var bytes = 0
         while (true) {
             val line = readLine()
             if (line == ".") return lines
-            if (lines.size == limit) fail("too many lines")
+            bytes += line.length
+            if (lines.size == limit || bytes > MAX_REPLY_BYTES) fail("too many lines")
             lines += line.removePrefix(".")
         }
     }
@@ -195,7 +232,7 @@ private class Pop3Wire(socket: Socket) {
         } else {
             null
         }
-        return Pop3Reply(ok, code)
+        return Pop3Reply(ok, code, text)
     }
 
     private fun readLine(): String = connection {
