@@ -222,6 +222,18 @@ class ImapClientTest {
     }
 
     @Test
+    fun aBadOnRenewalIsLostNotUnsupported() {
+        val idles = java.util.concurrent.atomic.AtomicInteger()
+        val server = scripted(
+            ScriptedImapServer(onIdle = { tag ->
+                if (idles.incrementAndGet() == 1) idleUntilDone(tag) else send("$tag BAD busy")
+            }),
+        )
+        val last = runBlocking { withTimeout(10_000) { client.idle(server.config(), { 50L }).toList().last() } }
+        assertTrue(last is IdleEvent.Lost)
+    }
+
+    @Test
     fun wrongPasswordTriesOnce() {
         for (abilities in listOf("IMAP4rev1 IDLE AUTH=PLAIN AUTH=LOGIN AUTH=XOAUTH2", "IMAP4rev1 IDLE")) {
             for (reply in listOf("NO [AUTHENTICATIONFAILED] Try again later", "NO wrong")) {

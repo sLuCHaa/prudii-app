@@ -1,5 +1,6 @@
 package com.prudii.mail.mail.imap
 
+import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.net.trouble
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -31,7 +32,11 @@ internal class IdleConnection(
             if (!session.canIdle()) return IdleEvent.NotSupported
             session.examineInbox()
             while (true) {
-                if (!session.startIdle(onNewMail)) return IdleEvent.NotSupported
+                if (!session.startIdle(onNewMail)) {
+                    // A BAD after IDLE has worked once is a hiccup, not a missing feature.
+                    return readyAt?.let { IdleEvent.Lost(elapsedMillis() - it, ConnectionTrouble.SERVER) }
+                        ?: IdleEvent.NotSupported
+                }
                 if (readyAt == null) readyAt = elapsedMillis()
                 emit(IdleEvent.Ready)
                 idleUntilRenewal(refreshMillis(), renew)
