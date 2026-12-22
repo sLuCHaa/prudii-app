@@ -1,6 +1,6 @@
 # Testapp auf Handy und Tablet
 
-Die Testapp prüft nur, ob der Abruf im Hintergrund zuverlässig läuft. Sie zählt neue Mails, zeigt sie aber nicht an und kann nichts senden. Auf dem Server ändert und löscht sie nichts.
+Die Testapp ruft Mails aus IMAP- und Gmail-Konten ab, speichert sie auf dem Gerät und zeigt sie in einer Mailliste. Sie ändert auf dem Server **Gelesen, Stern und Ordner**: Wer eine Mail liest, mit Stern markiert, archiviert oder löscht (Papierkorb), ändert das auch auf dem Server; das geht auch offline und wird später nachgeholt. Senden kann sie nichts. Outlook und POP3 zählen weiter nur neue Mails und zeigen sie nicht an.
 
 APK: `android/app/build/outputs/apk/debug/app-debug.apk`
 
@@ -48,14 +48,18 @@ Tippe auf **Protokoll teilen**. Die Datei enthält Zeiten, Kontoart, Netz, Ergeb
 
 ## Mit lokalem Mailserver testen
 
-Du kannst die Testapp auch gegen einen Mailserver in deinem Netz prüfen. Dafür braucht der Server ein eigenes Test-Zertifikat, das die IP-Adresse deines Rechners als SAN enthält.
+Du kannst die Testapp gegen einen Mailserver auf deinem Rechner prüfen, ohne ein echtes Konto und ohne ein Zertifikat auf dem Gerät zu installieren. Dazu baust du eine **zweite App** neben der vorhandenen: `com.prudii.mail.debug.lokal`, Name „Prudii Lokal“. Die vorhandene App und ihre Konten bleiben unberührt.
 
-1. Erzeuge das Test-Zertifikat mit dieser IP als SAN.
-2. Installiere es auf dem Gerät als CA-Zertifikat (Einstellungen, Sicherheit, Zertifikat installieren).
-3. Richte in der App ein Konto für den lokalen Server ein.
-4. **Entferne das Zertifikat nach dem Test wieder.**
+1. Erzeuge ein Test-Zertifikat für `localhost` (zum Beispiel mit `keytool` oder `openssl`) und starte den Mailserver damit (GreenMail oder Dovecot), IMAP mit TLS auf einem freien Port.
+2. Baue die Variante: `./gradlew assembleDebug -PprudiiLokal -PprudiiLokalCa=<zertifikat.pem>` in `android/`. Nur diese Variante vertraut dem Zertifikat. Es kommt nie ins Repo. Ohne `-PprudiiLokal` ändert sich am Build nichts.
+3. Installiere sie mit `adb install -r` und verbinde den Server: `adb reverse tcp:<Port> tcp:<Port>`.
+4. Lege in der App ein IMAP-Konto an: Server `localhost`, dein Port, erfundener Benutzer und Passwort.
+5. Mails zum Füllen: `python docs/android/messung/testpostfach.py --port <Port> --user U --password P --count 3000 --days 90 --cafile <zertifikat.pem>`. Das Skript verweigert jeden anderen Server als `localhost`.
+6. Zum Schluss: `adb uninstall com.prudii.mail.debug.lokal`. Das ist die einzige App, die du so entfernst.
 
-Das ist wichtig: Solange es installiert ist, vertraut der Debug-Build ihm auch bei echten Konten. Der Release-Build vertraut nur den System-Zertifikaten.
+Installiere das Zertifikat **nicht** als CA auf dem Gerät: Ihm würde auch die vorhandene Debug-App bei echten Konten vertrauen.
+
+Hinweis zu GreenMail: Es ignoriert das `INTERNALDATE` beim Anhängen (es nimmt die Ankunftszeit) und antwortet bei einigen tausend Mails auf jeden einzelnen `UID FETCH` erst nach etwa einer Sekunde. Der erste Abruf von 3.000 Mails bricht dort immer wieder mit „timeout“ ab. Für Mengentests ist Dovecot der bessere Server.
 
 ## Passwörter
 

@@ -653,4 +653,11 @@ Der Test läuft in einer **zweiten App** neben der vorhandenen. So bleiben deren
 - Im Filter „Ungelesen“ verschwindet eine geöffnete Mail sofort aus der Liste (Produktfrage).
 - Die Übersetzungen (es, fr, pt, ru, zh) hat kein Muttersprachler geprüft.
 
-**Nächster Schritt:** Worker 3E, Aufgabe 14. Berichte und Prüfungen liegen lokal unter `.superpowers/sdd/etappe-3/` (nicht im Repo).
+**Stand Worker 3E (Aufgabe 14, Gerätetest im Emulator):**
+- Emulator (Pixel Tablet, Android 36, WHPX) läuft ohne Adminrechte. Schalter `-PprudiiLokal` (Kennung `.debug.lokal`, Name „Prudii Lokal“) und `-PprudiiLokalCa=<pem>` (eigene CA nur in dieser Variante), mit aapt2 geprüft; ohne Schalter bleibt `com.prudii.mail.debug`. Skript `docs/android/messung/testpostfach.py` (nur localhost) füllt Testpostfächer, mit Test. Anleitung in `testapp.md`. Die echte App war nie auf dem Emulator; „alle Konten noch da“ nach Update ließ sich daher nicht prüfen.
+- Bestanden mit 3000 Mails in 90 Tagen plus 2000 älteren (Dovecot): erster Abruf ca. 125 s in zwei Läufen, 3001 Mails ohne Doppelte (eine Mail am Tag-90-Rand); Kill mitten im ersten Abruf, danach vollständig ohne Doppelte; Offline lesen, Stern, Archiv, Löschen und danach richtiger Serverstand; Server aus und an; falsches Passwort (Banner, nach Neueingabe läuft es); UIDVALIDITY-Wechsel; Hell/Dunkel, Quer, Handygröße (Bilder). GreenMail ist bei 5000 Mails zu langsam (ca. 1 s je Abruf), dafür Dovecot.
+- „Sofort“ kam 12–27 s nach dem Senden. Ein reiner TCP-Push über `adb reverse` braucht im Emulator genauso ca. 27 s: Ursache ist die Testumgebung, nicht die App. Der Server meldet in 0,6 s. Echte Messung am Gerät steht aus.
+- Nicht geprüft: geteilter Bildschirm, TalkBack, Haptik, Zurück-Geste, Vergleich mit den Mockups, „Ältere laden“ für die 2000 alten Mails. Bilder lokal unter `.superpowers/sdd/etappe-3/geraet/` (nicht im Repo).
+- Keine App-Fehler gefunden, daher keine Korrekturen. `testDebugUnitTest lintDebug assembleDebug` grün.
+
+**Nächster Schritt:** Offene Geräteprüfungen (siehe oben) auf echtem Gerät; Worker 3E, Aufgabe 14 ist abgeschlossen. Berichte und Prüfungen liegen lokal unter `.superpowers/sdd/etappe-3/` (nicht im Repo).

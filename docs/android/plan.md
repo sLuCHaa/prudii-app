@@ -943,3 +943,7 @@ Keine dieser Fragen hält Etappe 1 auf. Dafür fehlt nur die Zustimmung aus Teil
 **Später beachten:**
 - Ab `targetSdk 37` braucht Zugriff auf Geräte im Heimnetz eine eigene Erlaubnis (`ACCESS_LOCAL_NETWORK`). Das betrifft Mail-Server im Heimnetz.
 - Für den Play Store: Update-Modul entfernen, Akku-Dialog und `specialUse` neu begründen, Zielversion prüfen [Q14].
+
+### Stand: offene Geräteprüfungen aus Etappe 3 (Aufgabe 14)
+- Emulatortest ohne App-Fehler abgeschlossen (Einzelheiten in `etappe-3.md`, „Stand Worker 3E“).
+- Offen, nur auf echtem Gerät oder mit mehr Aufwand: „Sofort“-Verzögerung messen (im Emulator verfälscht `adb reverse` die Zeit um ca. 27 s), geteilter Bildschirm, TalkBack, Haptik und Zurück-Geste, Vergleich mit den Mockups, „Ältere laden“ bei 2000 alten Mails, Update-Prüfung „alle Konten noch da“.
