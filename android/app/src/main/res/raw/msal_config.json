@@ -1,0 +1,9 @@
+{
+  "client_id": "f36e7ea4-f87e-4e7c-bcc3-7a4764f73f16",
+  "redirect_uri": "msauth://com.prudii.mail.debug/rF4QexrCgLtvcQ28wnVxyX6ZWh0%3D",
+  "broker_redirect_uri_registered": false,
+  "account_mode": "MULTIPLE",
+  "power_opt_check_for_network_req_enabled": false,
+  "authorities": [{ "type": "AAD", "audience": { "type": "AzureADandPersonalMicrosoftAccount" }, "default": true }],
+  "logging": { "pii_enabled": false, "log_level": "ERROR", "logcat_enabled": false }
+}

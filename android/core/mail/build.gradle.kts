@@ -27,6 +27,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.play.services.auth)
+    implementation(libs.msal)
 
     testImplementation(libs.bundles.unit.test)
     testImplementation(libs.greenmail)

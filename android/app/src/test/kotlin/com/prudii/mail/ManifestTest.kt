@@ -1,10 +1,13 @@
 package com.prudii.mail
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.content.res.XmlResourceParser
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.proto.TestPrudiiApp
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,6 +73,22 @@ class ManifestTest {
             shared += parser.name + ":" + parser.getAttributeValue(null, "path")
         }
         assertEquals(listOf("cache-path:export/"), shared)
+    }
+
+    @Test
+    fun theMicrosoftRedirectComesBackToTheApp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val config = context.resources.openRawResource(R.raw.msal_config).bufferedReader().use { it.readText() }
+        val redirect = JSONObject(config).getString("redirect_uri")
+        val uri = Uri.parse(Uri.decode(redirect))
+        assertEquals("com.prudii.mail.debug", uri.host)
+
+        val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+        val found = context.packageManager.queryIntentActivities(intent, 0)
+        assertEquals(
+            listOf("com.microsoft.identity.client.BrowserTabActivity"),
+            found.map { it.activityInfo.name },
+        )
     }
 
     private val everything = setOf(
