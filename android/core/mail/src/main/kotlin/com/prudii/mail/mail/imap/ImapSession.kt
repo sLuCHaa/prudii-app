@@ -1,18 +1,11 @@
 package com.prudii.mail.mail.imap
 
-import java.io.IOException
+import com.prudii.mail.mail.net.CancellableSocket
 import java.io.PrintStream
-import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.SocketException
 import java.util.Properties
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import org.eclipse.angus.mail.iap.CommandFailedException
 import org.eclipse.angus.mail.iap.ProtocolException
@@ -27,9 +20,6 @@ private val TEMPORARY_REFUSALS = listOf(
     "[UNAVAILABLE", "[INUSE", "[SERVERBUG", "[LIMIT",
     "TEMPORAR", "UNAVAILABLE", "TRY AGAIN", "TOO MANY SIMULTANEOUS", "TOO MANY CONNECTIONS",
 )
-
-/** Outlives its caller, so that a blocked call never holds up a cancelled coroutine. */
-private val blockingCalls = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /** The protocol on a socket opened elsewhere, which leaves the closing to us. */
 private class ImapWire(socket: Socket) : IMAPProtocol(
@@ -47,13 +37,8 @@ private class ImapWire(socket: Socket) : IMAPProtocol(
 }
 
 /** One IMAP connection. Cancelling any call closes the socket and returns at once. */
-internal class ImapSession(private val tls: SSLSocketFactory, private val timeouts: ImapTimeouts) {
-    private val lock = Any()
-
-    // Both guarded by lock.
-    private var closed = false
-    private var tcpSocket: Socket? = null
-
+internal class ImapSession(tls: SSLSocketFactory, private val timeouts: ImapTimeouts) {
+    private val socket = CancellableSocket(tls, timeouts.connectMillis, timeouts.readMillis)
     private lateinit var tlsSocket: SSLSocket
     private lateinit var wire: ImapWire
 
@@ -70,28 +55,13 @@ internal class ImapSession(private val tls: SSLSocketFactory, private val timeou
                 ?: throw ImapUnavailableException("no token in time")
         }
         blocking {
-            connect(config.host, config.port)
+            socket.connect(config.host, config.port)
+            tlsSocket = socket.startTls(config.host, config.port)
             wire = ImapWire(tlsSocket)
             login(config, secret)
             // The abilities may differ after the login.
             wire.capability()
         }
-    }
-
-    private fun connect(host: String, port: Int) {
-        val socket = Socket()
-        synchronized(lock) {
-            if (closed) throw SocketException("closed")
-            tcpSocket = socket
-        }
-        socket.connect(InetSocketAddress(host, port), timeouts.connectMillis)
-        socket.soTimeout = timeouts.readMillis
-        tlsSocket = tls.createSocket(socket, host, port, true) as SSLSocket
-        // Without this, Java accepts a valid certificate of any other host.
-        tlsSocket.sslParameters =
-            tlsSocket.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
-        tlsSocket.soTimeout = timeouts.readMillis
-        tlsSocket.startHandshake()
     }
 
     private fun login(config: ImapConfig, secret: String) {
@@ -178,25 +148,7 @@ internal class ImapSession(private val tls: SSLSocketFactory, private val timeou
 
     private fun Response.isEndOfIdle() = isTagged && tag == idleTag
 
-    /** The TCP socket, not the TLS one: closing that could wait for a blocked read or write. */
-    fun close() {
-        val socket = synchronized(lock) {
-            closed = true
-            tcpSocket
-        }
-        try {
-            socket?.close()
-        } catch (_: IOException) {
-        }
-    }
+    fun close() = socket.close()
 
-    private suspend fun <T> blocking(call: () -> T): T {
-        val result = blockingCalls.async { call() }
-        try {
-            return result.await()
-        } catch (e: CancellationException) {
-            close()
-            throw e
-        }
-    }
+    private suspend fun <T> blocking(call: () -> T): T = socket.blocking(call)
 }

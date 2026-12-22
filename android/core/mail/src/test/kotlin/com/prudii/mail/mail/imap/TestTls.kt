@@ -3,11 +3,13 @@ package com.prudii.mail.mail.imap
 import com.icegreen.greenmail.util.DummySSLServerSocketFactory
 import java.io.File
 import java.net.ServerSocket
+import java.net.Socket
 import java.nio.file.Files
 import java.security.KeyStore
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManagerFactory
 
@@ -46,6 +48,11 @@ internal object TestTls {
     }
 
     val clientSockets: SSLSocketFactory get() = context.socketFactory
+
+    /** The server side of a STARTTLS upgrade. */
+    fun upgrade(socket: Socket): SSLSocket =
+        (context.socketFactory.createSocket(socket, null, socket.port, true) as SSLSocket)
+            .apply { useClientMode = false }
 
     fun serverSocket(): ServerSocket = context.serverSocketFactory.createServerSocket(0)
 }
