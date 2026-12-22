@@ -16,6 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal const val TAG = "PrudiiSync"
 
@@ -63,6 +64,14 @@ class SyncRunner internal constructor(
         run(trigger) { SyncRequest(ids) }
 
     /**
+     * Like [runAccounts] for one account, but the time counts from its turn on. For work in several parts: the
+     * accounts that wait take their turn in between. Null if the time was up.
+     */
+    suspend fun runPart(id: String, trigger: String, limitMillis: Long): Map<String, SyncResult>? = lock.withLock {
+        withTimeoutOrNull(limitMillis) { runNow(trigger, {}) { SyncRequest(setOf(id)) } }
+    }
+
+    /**
      * Asks for the [request] when it is its turn, so that a caller giving up earlier keeps it.
      * Without a call of [started] nothing was fetched, and the request can be made again.
      */
@@ -70,7 +79,14 @@ class SyncRunner internal constructor(
         trigger: String,
         started: () -> Unit = {},
         request: () -> SyncRequest,
-    ): Map<String, SyncResult> = lock.withLock {
+    ): Map<String, SyncResult> = lock.withLock { runNow(trigger, started, request) }
+
+    /** Only with the [lock]. */
+    private suspend fun runNow(
+        trigger: String,
+        started: () -> Unit,
+        request: () -> SyncRequest,
+    ): Map<String, SyncResult> {
         val asked = request()
         val selected = scheduler.rescheduleBeforeSync(toleranceFor(trigger), asked)
         currentCoroutineContext().ensureActive()
@@ -84,7 +100,7 @@ class SyncRunner internal constructor(
             selected.map { account -> async { account.id to attempt(account, trigger) } }.awaitAll().toMap()
         }
         scheduler.rescheduleAfterSync(selected.associate { it.id to startedAt })
-        results
+        return results
     }
 
     /**

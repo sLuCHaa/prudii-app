@@ -32,8 +32,10 @@ class InboxBridgeTest : ProtoTestBase() {
 
     @Test
     fun aFetchedAccountHasNoTrouble() {
+        assertTrue(now().known.isEmpty())
         addAccount("a")
         val state = now()
+        assertEquals(setOf("a"), state.known)
         assertTrue(state.online)
         assertTrue(state.fetching.isEmpty() && state.needsLogin.isEmpty() && state.failing.isEmpty() && state.countOnly.isEmpty())
         assertNull(state.pause)

@@ -1,6 +1,7 @@
 package com.prudii.mail
 
 import android.content.Context
+import android.net.ConnectivityManager
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.OlderResult
@@ -16,15 +17,20 @@ import com.prudii.mail.proto.FetchOutcome
 import com.prudii.mail.proto.GMAIL
 import com.prudii.mail.proto.IMAP
 import com.prudii.mail.proto.OUTLOOK
+import com.prudii.mail.proto.PASSWORD
 import com.prudii.mail.proto.POP3
 import com.prudii.mail.proto.ProtoSync
 import com.prudii.mail.proto.ProtoTestBase
-import com.prudii.mail.proto.PASSWORD
 import com.prudii.mail.proto.SaveResult
+import com.prudii.mail.proto.ServerSettings
 import com.prudii.mail.sync.SyncTrigger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -32,6 +38,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MailCoreTest : ProtoTestBase() {
@@ -46,7 +53,7 @@ class MailCoreTest : ProtoTestBase() {
         ProtoSync(app, app.imap, app.pop3, { app.now }, StandardTestDispatcher(scheduler), database = db)
 
     /** Two fetches: the first one only notes where the inbox stands, the second one loads what came after. */
-    private fun accountWithMails(id: String = "a", server: com.prudii.mail.proto.ServerSettings = IMAP) {
+    private fun accountWithMails(id: String = "a", server: ServerSettings = IMAP) {
         app.imap.since = listOf(1L, 2L, 3L)
         addAccount(id, server)
     }
@@ -209,9 +216,196 @@ class MailCoreTest : ProtoTestBase() {
         assertEquals(0, mails("a"))
     }
 
+    @Test
+    fun aFirstFetchThatGoesOnIsStillFetching() {
+        val timed = unfinishedFirstFetch()
+        app.imap.answer = { FolderState(1, 1_001, 1_000) }
+        app.imap.since = (1L..1_000L).toList()
+        app.imap.onMails = { delay(20_000) }
+        timed.returnedToApp()
+        scheduler.runCurrent()
+        timed.fetch("a")
+
+        // Ten parts of 20 s, more than one fetch may take.
+        repeat(18) {
+            scheduler.advanceTimeBy(10_000)
+            assertTrue("after ${it + 1}0 s", account("a", timed).fetching)
+            assertFalse("after ${it + 1}0 s", account("a", timed).outcome == FetchOutcome.TimedOut)
+        }
+        scheduler.advanceUntilIdle()
+
+        assertEquals(1_000, mails("a"))
+        assertFalse(account("a", timed).fetching)
+        assertEquals(FetchOutcome.Ok(0), account("a", timed).outcome)
+        assertEquals("one run at a time", 1, app.imap.mostOpenAtOnce)
+    }
+
+    @Test
+    fun aLongFirstFetchLetsTheOthersTakeTheirTurn() {
+        app.imap.onConnect = { throw ImapUnavailableException("x") }
+        addAccount("a")
+        addAccount("b", IMAP.copy(host = "other.test"))
+        app.imap.onConnect = {}
+        app.imap.answer = { FolderState(1, 2_001, 2_000) }
+        app.imap.since = (1L..2_000L).toList()
+        app.imap.onMails = { delay(20_000) }
+        val timed = timedSync()
+        timed.returnedToApp()
+        timed.fetch("a")
+        scheduler.advanceTimeBy(1)
+        timed.fetch("b")
+
+        scheduler.advanceTimeBy(180_000)
+
+        assertTrue("b had a turn", mails("b") > 0)
+        assertTrue("a is not finished", mails("a") in 1 until 2_000)
+        assertTrue(account("a", timed).fetching && account("b", timed).fetching)
+        scheduler.advanceUntilIdle()
+        assertEquals(4_000, mails("a") + mails("b"))
+    }
+
+    @Test
+    fun aFirstFetchThatHangsEndsAndSaysSo() {
+        val timed = unfinishedFirstFetch()
+        app.imap.onMails = { awaitCancellation() }
+        timed.returnedToApp()
+        timed.fetch("a")
+
+        scheduler.advanceTimeBy(600_000)
+
+        assertFalse(account("a", timed).fetching)
+        assertEquals(FetchOutcome.TimedOut, account("a", timed).outcome)
+    }
+
+    @Test
+    fun aFirstFetchThatWasCutOffGoesOnWhenTheUserIsBack() {
+        val timed = unfinishedFirstFetch()
+        timed.returnedToApp()
+        scheduler.runCurrent()
+        timed.leftApp()
+        scheduler.advanceUntilIdle()
+        assertEquals(0, mails("a"))
+
+        timed.returnedToApp()
+        scheduler.advanceUntilIdle()
+
+        assertEquals(3, mails("a"))
+    }
+
+    @Test
+    fun aNewLoginEndsTheOldFetch() {
+        val timed = unfinishedFirstFetch()
+        app.imap.onMails = { awaitCancellation() }
+        timed.returnedToApp()
+        timed.fetch("a")
+        scheduler.advanceTimeBy(100_000)
+        assertTrue(account("a", timed).fetching)
+        app.imap.onMails = {}
+        app.imap.mostOpenAtOnce = 0
+
+        CoroutineScope(Dispatchers.Unconfined).launch { timed.save("a", IMAP, "neues-Wort-0815") }
+        scheduler.advanceTimeBy(1_000)
+
+        assertEquals(3, mails("a"))
+        assertFalse(account("a", timed).fetching)
+        assertEquals(1, app.imap.mostOpenAtOnce)
+    }
+
+    /** As after an update that brought a new, empty database. */
+    private fun neverFetched(vararg servers: Pair<String, ServerSettings>) {
+        app.imap.onConnect = { throw ImapUnavailableException("x") }
+        servers.forEach { (id, server) -> addAccount(id, server) }
+        app.imap.onConnect = {}
+        app.imap.since = listOf(1L, 2L, 3L)
+        app.imap.configs.clear()
+        app.pop3.configs.clear()
+    }
+
+    @Test
+    fun openingTheAppFetchesWhatWasNeverFetchedOnce() {
+        neverFetched("a" to IMAP, "p" to POP3)
+
+        sync.returnedToApp()
+        assertEquals(3, mails("a"))
+        assertTrue("POP3 has no list yet", app.pop3.configs.isEmpty())
+
+        sync.leftApp()
+        sync.returnedToApp()
+        assertEquals(1, app.imap.configs.size)
+    }
+
+    @Test
+    fun aFirstFetchThatFailsIsNotRepeatedOnEveryReturn() {
+        neverFetched("a" to IMAP)
+        app.imap.onConnect = { throw ImapUnavailableException("x") }
+        repeat(3) { sync.returnedToApp() }
+        assertEquals(1, app.imap.configs.size)
+    }
+
+    @Test
+    fun openingTheAppDoesNotFetchWithoutALogin() {
+        app.imap.onConnect = { throw ImapLoginException() }
+        addAccount("a")
+        assertTrue(account("a").needsLogin)
+        val connections = app.imap.configs.size
+        sync.returnedToApp()
+        assertEquals(connections, app.imap.configs.size)
+    }
+
+    @Test
+    fun withoutANetworkTheFirstFetchWaitsForTheNextReturn() {
+        neverFetched("a" to IMAP)
+        val network = shadowOf(app.getSystemService(ConnectivityManager::class.java))
+        @Suppress("DEPRECATION")
+        val info = app.getSystemService(ConnectivityManager::class.java).activeNetworkInfo
+        network.setActiveNetworkInfo(null)
+        sync.returnedToApp()
+        assertTrue(app.imap.configs.isEmpty())
+
+        network.setActiveNetworkInfo(info)
+        sync.returnedToApp()
+        assertEquals(3, mails("a"))
+    }
+
+    @Test
+    fun aScreenDoesNotDoTheWorkOnItsOwnThread() {
+        accountWithMails()
+        val folder = runBlocking { db.folderDao().folders("a").single() }
+        pass(2)
+        val timed = timedSync()
+        val screen = CoroutineScope(Dispatchers.Unconfined)
+        val connections = app.imap.configs.size
+
+        screen.launch { timed.mail.openFolder(folder.id) }
+        screen.launch { timed.mail.loadOlder(MailScope.Folder(folder.id)) }
+        assertEquals(connections, app.imap.configs.size)
+
+        scheduler.advanceUntilIdle()
+        assertEquals(connections + 2, app.imap.configs.size)
+    }
+
+    @Test
+    fun aRefusedOldLoginWhileSendingIsNotTold() {
+        accountWithMails()
+        val mail = runBlocking { db.mailDao().inRange(db.folderDao().folders("a").single().id, 0, Long.MAX_VALUE).first() }
+        var once = true
+        app.imap.onConnect = {
+            if (once) {
+                once = false
+                sync.save("a", IMAP, "neues-Wort-0815")
+                throw ImapLoginException()
+            }
+        }
+
+        runBlocking { sync.mail.actions.markRead(setOf(mail.id), true) }
+
+        assertFalse(account("a").needsLogin)
+        assertFalse(account("a").outcome == FetchOutcome.LoginRejected)
+    }
+
     /** The account exists; its next fetch notes the inbox, then hangs while loading the window, once. */
     private fun unfinishedFirstFetch(): ProtoSync {
-        app.imap.onConnect = { throw com.prudii.mail.mail.imap.ImapUnavailableException("x") }
+        app.imap.onConnect = { throw ImapUnavailableException("x") }
         addAccount("a")
         app.imap.onConnect = {}
         app.imap.answer = { FolderState(1, 10, 9) }
@@ -258,6 +452,7 @@ class MailCoreTest : ProtoTestBase() {
         runBlocking { sync.mail.openFolder(folder.id) }
 
         assertFalse("the refusal was about the old password", account("a").needsLogin)
+        assertFalse("and is not told either", account("a").outcome == FetchOutcome.LoginRejected)
     }
 
     @Test

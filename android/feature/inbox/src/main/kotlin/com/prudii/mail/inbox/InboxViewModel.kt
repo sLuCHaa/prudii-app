@@ -87,7 +87,9 @@ class InboxViewModel(
     ) { (accounts, folders), failed, app, view, day ->
         val open = view.scope as? MailScope.Folder
         if (open != null && folders.none { it.id == open.id }) open(Inbox)
-        inboxState(accounts, folders, failed, app, view, day, zone())
+        // A new account reaches the database a moment after the settings.
+        if (accounts.isEmpty() && app.known.isNotEmpty()) null
+        else inboxState(accounts, folders, failed, app, view, day, zone())
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

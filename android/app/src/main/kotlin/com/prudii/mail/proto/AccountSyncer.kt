@@ -78,8 +78,8 @@ class AccountSyncer(
     private val store: MailStore,
     private val locks: AccountLocks,
     private val gate: AccountMirrorGate,
-    /** Asked after a run of an IMAP account whose first fetch is not finished; goes on if the app is visible. */
-    private val firstFetchOpen: (accountId: String) -> Unit,
+    /** Told after a run of an IMAP account whose first fetch is not finished. True if it goes on at once. */
+    private val firstFetchOpen: (accountId: String, gotFurther: Boolean) -> Boolean,
 ) : MailSyncer {
     private val state = MutableStateFlow<Map<String, FetchOutcome>>(emptyMap())
 
@@ -127,10 +127,10 @@ class AccountSyncer(
             if (accounts.find(accountId)?.server?.sameMailboxAs(server) == true) {
                 // Otherwise it is about the login the account had before.
                 if (outcome != null && loginVersion == pauses.loginVersion(accountId)) {
-                    report(accountId, outcome)
-                }
-                if (before != null && (timeLimit || ok)) {
-                    withContext(NonCancellable) { continueFirstFetch(accountId, before, timeLimit) }
+                    val goesOn = before != null && (timeLimit || ok) &&
+                        withContext(NonCancellable) { continueFirstFetch(accountId, before, timeLimit) }
+                    // The time was up for this part only.
+                    report(accountId, if (goesOn && timeLimit) null else outcome)
                 }
             } else {
                 // Changed or deleted meanwhile: the probe may have stored the old state again.
@@ -175,8 +175,7 @@ class AccountSyncer(
                 sendActions(accountId, config)
             }
         }
-        if (result?.needsLogin == true) {
-            pauses.loginRejected(accountId, loginVersion)
+        if (result?.needsLogin == true && pauses.loginRejected(accountId, loginVersion)) {
             report(accountId, FetchOutcome.LoginRejected)
         }
     }
@@ -185,18 +184,23 @@ class AccountSyncer(
     private suspend fun progress(accountId: String): List<Triple<Long, Long?, Long?>> =
         db.folderDao().folders(accountId).map { Triple(it.id, it.syncedUpTo, it.backfillTo) }
 
-    private suspend fun continueFirstFetch(accountId: String, before: List<Triple<Long, Long?, Long?>>, timeLimit: Boolean) {
-        val server = accounts.find(accountId)?.server ?: return
+    private suspend fun continueFirstFetch(
+        accountId: String,
+        before: List<Triple<Long, Long?, Long?>>,
+        timeLimit: Boolean,
+    ): Boolean {
+        val server = accounts.find(accountId)?.server ?: return false
         val folders = db.folderDao().folders(accountId)
         val gmail = server.kind == AccountKind.GMAIL
         val relevant = folders.filter {
             it.selectable && !(gmail && it.role in setOf(FolderRole.ALL, FolderRole.STARRED, FolderRole.IMPORTANT))
         }
         val unfinished = if (relevant.isEmpty()) timeLimit else relevant.any { it.syncedUpTo == null || it.backfillTo != 0L }
-        if (!unfinished) return
+        if (!unfinished) return false
+        val gotFurther = progress(accountId) != before
         // A run that ended in time without getting any further would only repeat itself.
-        if (!timeLimit && progress(accountId) == before) return
-        firstFetchOpen(accountId)
+        if (!timeLimit && !gotFurther) return false
+        return firstFetchOpen(accountId, gotFurther)
     }
 
     private suspend fun pop3(accountId: String, trouble: Trouble): SyncResult? {

@@ -33,18 +33,19 @@ class SyncPauseStore(context: Context, private val clock: () -> Long = System::c
 
     /**
      * The server refused the login. [versionBeforeTheCall] is [loginVersion] as read BEFORE the call that was
-     * refused; the pause is ignored if the login changed since, because the result is about the old one.
+     * refused; the pause is ignored if the login changed since, because the result is about the old one: then false.
      */
-    fun loginRejected(accountId: String, versionBeforeTheCall: Int) = pauseForLogin(accountId, versionBeforeTheCall)
+    fun loginRejected(accountId: String, versionBeforeTheCall: Int): Boolean = pauseForLogin(accountId, versionBeforeTheCall)
 
     @Synchronized
-    internal fun pauseForLogin(accountId: String, version: Int) {
-        if (version != loginVersion(accountId)) return
-        if (needsLogin(accountId)) return
+    internal fun pauseForLogin(accountId: String, version: Int): Boolean {
+        if (version != loginVersion(accountId)) return false
+        if (needsLogin(accountId)) return true
         save {
             putBoolean(loginKey(accountId), true)
             putLong(loginAtKey(accountId), clock())
         }
+        return true
     }
 
     @Synchronized

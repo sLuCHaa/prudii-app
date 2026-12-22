@@ -163,7 +163,7 @@ private fun MailList(
                 else -> {
                     item("empty", "empty") {
                         val height = if (state.older == Older.HIDDEN) 0.8f else 0.6f
-                        InboxEmpty(state, model::openAccounts, if (banner == null) Modifier.fillParentMaxHeight(height) else Modifier)
+                        InboxEmpty(state, model::openAccounts, model::fetchAll, if (banner == null) Modifier.fillParentMaxHeight(height) else Modifier)
                     }
                     older(state.older, model::loadOlder)
                 }

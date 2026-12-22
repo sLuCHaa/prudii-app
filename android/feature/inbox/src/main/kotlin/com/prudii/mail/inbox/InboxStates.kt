@@ -69,9 +69,8 @@ internal fun inboxState(
     }
     val signedIn = withMails.filter { it.id !in app.needsLogin }
     val upToDate = signedIn.filter { it.id !in app.failing }.mapNotNull { times[it.id] }
-    // A long first fetch may be reported as failing while it still goes on.
     val loadingFirst = signedIn.filter {
-        role == FolderRole.INBOX && app.online && times[it.id] == null && (it.id in app.fetching || it.id !in app.failing)
+        role == FolderRole.INBOX && app.online && times[it.id] == null && it.id in app.fetching
     }
     val allHere = times.values.none { it == null } && scopeFolders.all { it.complete || it.accountId in app.countOnly }
     val opening = folders.filter { it.id in view.opening && (scope as? MailScope.Folder)?.id == it.id }.map { it.accountId }
@@ -81,7 +80,7 @@ internal fun inboxState(
         scope = scope,
         filter = view.filter,
         syncing = inScope.map { it.id }.filterTo(mutableSetOf()) { id ->
-            id in app.fetching || id in opening || loadingFirst.any { it.id == id }
+            id in app.fetching || id in opening
         },
         upToDate = upToDate.size,
         accounts = withMails.size,

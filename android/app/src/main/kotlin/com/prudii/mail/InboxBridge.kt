@@ -41,6 +41,7 @@ internal fun hostState(state: ProtoState, online: Boolean) = HostState(
     pause = state.pause,
     countOnly = state.accounts.filter { it.account.server.kind in setOf(AccountKind.OUTLOOK, AccountKind.POP3) }.ids(),
     failing = state.accounts.filter { it.outcome.isTrouble }.ids(),
+    known = state.accounts.ids(),
 )
 
 private fun List<AccountState>.ids() = mapTo(mutableSetOf()) { it.account.id }

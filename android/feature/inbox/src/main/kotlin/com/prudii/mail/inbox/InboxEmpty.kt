@@ -31,7 +31,7 @@ import com.prudii.mail.ui.PrudiiIcons
 
 /** Says why there is nothing: only a fetched inbox without a filter and without older mails is done. */
 @Composable
-internal fun InboxEmpty(state: InboxState, onAddAccount: () -> Unit, modifier: Modifier = Modifier) {
+internal fun InboxEmpty(state: InboxState, onAddAccount: () -> Unit, onFetch: () -> Unit, modifier: Modifier = Modifier) {
     val onlyCounted = state.accounts == 0
     val counted = state.countOnly.map { stringResource(R.string.count_only_named, it) }
     when {
@@ -50,7 +50,9 @@ internal fun InboxEmpty(state: InboxState, onAddAccount: () -> Unit, modifier: M
             PrudiiIcons.Mail, stringResource(R.string.empty_recent), listOf(stringResource(R.string.empty_recent_text)) + counted, modifier,
         )
         state.role == FolderRole.STARRED -> Message(PrudiiIcons.Star, stringResource(R.string.empty_starred), emptyList(), modifier)
-        state.syncedAt == null -> Message(PrudiiIcons.Inbox, stringResource(R.string.empty_unfetched), counted, modifier)
+        state.syncedAt == null -> Message(PrudiiIcons.Inbox, stringResource(R.string.empty_unfetched), counted, modifier) {
+            if (state.online) Button(onFetch, Modifier.padding(top = 14.dp)) { Text(stringResource(R.string.fetch_now)) }
+        }
         state.role == FolderRole.INBOX -> Message(
             PrudiiIcons.AllDone, stringResource(R.string.empty_inbox), listOf(stringResource(R.string.empty_inbox_text)) + counted, modifier,
         )

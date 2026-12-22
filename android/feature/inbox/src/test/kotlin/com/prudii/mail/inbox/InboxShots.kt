@@ -95,6 +95,7 @@ class InboxShots(private val size: String, private val mode: String) {
 
     @Test fun firstFetch() {
         runBlocking { box.account("w", "Werkstatt", color = 0xFFF59E0B) }
+        host.change { it.copy(fetching = setOf("w")) }
         shot("erster-abruf")
     }
 

@@ -109,7 +109,7 @@ class InboxViewModelTest {
         assertEquals(Banner.Paused(1, 2), model.now.banner)
         host.change { it.copy(pause = null) }
         assertEquals(Banner.Offline, model.now.banner)
-        host.change { it.copy(online = true) }
+        host.change { it.copy(online = true, fetching = setOf("w")) }
         assertEquals(Banner.FirstFetch("Werkstatt"), model.now.banner)
         box.folder("w")
         assertNull(model.now.banner)
@@ -260,6 +260,30 @@ class InboxViewModelTest {
         assertEquals(0, model.now.upToDate)
         host.change { it.copy(fetching = emptySet()) }
         assertNull(model.now.banner)
+    }
+
+    @Test
+    fun onlyARunningFetchIsCalledAFirstFetch() = test {
+        box.account("a", "Arbeit")
+        box.folder("a", syncedAt = null)
+        val model = model()
+        assertNull(model.now.firstFetch)
+        assertNull(model.now.banner)
+        assertTrue(model.now.syncing.isEmpty())
+        host.change { it.copy(fetching = setOf("a")) }
+        assertEquals("Arbeit", model.now.firstFetch)
+    }
+
+    @Test
+    fun accountsThatAreNotThereYetAreNotNoAccounts() = test {
+        host.change { it.copy(known = setOf("a")) }
+        val model = model()
+        assertNull(model.state.value)
+        box.account("a", "Arbeit")
+        assertEquals(setOf("a"), model.now.names.keys)
+        host.change { it.copy(known = emptySet()) }
+        db.accountDao().accounts().forEach { com.prudii.mail.data.db.AccountMirror(db).delete(it.id) }
+        assertTrue(model.now.names.isEmpty())
     }
 
     @Test

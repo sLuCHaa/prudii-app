@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
@@ -21,6 +22,7 @@ import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AccountInfo
 import com.prudii.mail.data.db.AccountMirror
 import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.openDatabase
 import com.prudii.mail.sync.MailActions
 import kotlinx.coroutines.delay
@@ -70,6 +72,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -80,6 +84,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Includes waiting for a run in progress. */
 private const val FETCH_LIMIT_MILLIS = 90_000L
+
+/** One part of a long first fetch, from its turn on. */
+private const val PART_LIMIT_MILLIS = 40_000L
 
 data class AccountState(
     val account: ProtoAccount,
@@ -150,9 +157,8 @@ class ProtoSync(
     private val syncer: AccountSyncer = AccountSyncer(
         accounts, logins, imapClient, pop3Client, pop3States, pauses, log, clock,
         tokens, graph, graphStates, bell, database, store, locks, mirrorGate,
-    ) { id ->
-        if (visible) scope.launch { core.runner.runAccounts(setOf(id), SyncTrigger.MANUAL) }
-    }
+        firstFetchOpen = ::goOn,
+    )
 
     /** What the screens read and do with mails. */
     val mail = MailCore(
@@ -168,13 +174,13 @@ class ProtoSync(
         locks = locks,
         clock = clock,
         onResult = { id, result, version ->
-            if (result == SyncResult.NeedsLogin) {
-                pauses.loginRejected(id, version)
+            if (result == SyncResult.NeedsLogin && pauses.loginRejected(id, version)) {
                 syncer.report(id, FetchOutcome.LoginRejected)
             }
         },
         loginVersion = pauses::loginVersion,
         needsLogin = pauses::needsLogin,
+        dispatcher = dispatcher,
     )
 
     init {
@@ -197,8 +203,14 @@ class ProtoSync(
         pauses = pauses,
     )
 
-    /** The running fetches by hand; also guards changes of [fetching]. */
+    /** The running fetches by hand and first fetches; also guards [fetching], [rest] and [tried]. */
     private val fetches = HashMap<String, Job>()
+
+    /** First fetches with more to load, and whether the last part got any further. */
+    private val rest = HashMap<String, Boolean>()
+
+    /** Accounts whose first fetch was started by opening the app. */
+    private val tried = HashSet<String>()
     private val fetching = MutableStateFlow<Set<String>>(emptySet())
 
     /** Counts up when something without its own flow may have changed. */
@@ -265,8 +277,25 @@ class ProtoSync(
         refresh()
         scope.launch {
             noticePause()
+            fetchNew()
             applyChanges()
         }
+    }
+
+    /** Fetches the accounts whose inbox was never fetched; each once, so that a failing one is left to the user. */
+    private suspend fun fetchNew() = guarded("First fetch") {
+        if (!visible || appContext.getSystemService(ConnectivityManager::class.java).activeNetwork == null) return@guarded
+        accounts.accounts.value.map { it.id }
+            .filter { !pauses.needsLogin(it) && neverFetched(it) }
+            .filter { synchronized(fetches) { tried.add(it) } }
+            .forEach { startFetch(it, replace = false) }
+    }
+
+    /** Only for the accounts that have a mail list. */
+    private suspend fun neverFetched(id: String): Boolean {
+        val kind = accounts.find(id)?.server?.kind
+        if (kind != AccountKind.IMAP && kind != AccountKind.GMAIL) return false
+        return mail.db.folderDao().folders(id).none { it.role == FolderRole.INBOX && it.syncedAt != null }
     }
 
     /** Goes on if the caller is cancelled. */
@@ -401,21 +430,61 @@ class ProtoSync(
     fun fetch(id: String) = startFetch(id, replace = false)
 
     /** With [replace], a running fetch is given up, because it still uses the old login. */
-    private fun startFetch(id: String, replace: Boolean) {
+    private fun startFetch(id: String, replace: Boolean, onlyRest: Boolean = false) {
         val job = synchronized(fetches) {
             val running = fetches[id]
             if (running != null && !replace) return
             running?.cancel()
+            if (!onlyRest) rest.remove(id)
             fetching.update { it + id }
-            scope.launch(start = CoroutineStart.LAZY) { fetchNow(id) }.also { fetches[id] = it }
+            scope.launch(start = CoroutineStart.LAZY) {
+                if (!onlyRest) fetchNow(id)
+                guarded("First fetch") { loadRest(id) }
+            }.also { fetches[id] = it }
         }
-        job.invokeOnCompletion {
-            synchronized(fetches) {
-                // Unless another one has taken its place.
-                if (fetches.remove(id, job)) fetching.update { it - id }
-            }
-        }
+        job.invokeOnCompletion { ended(id, job) }
         job.start()
+    }
+
+    private fun ended(id: String, job: Job) = synchronized(fetches) {
+        // Unless another one has taken its place.
+        if (fetches.remove(id, job)) fetching.update { it - id }
+    }
+
+    /** A first fetch has more to load: while the app is on the screen, it goes on at once. */
+    private fun goOn(id: String, gotFurther: Boolean): Boolean {
+        synchronized(fetches) {
+            if (!visible) {
+                tried.remove(id)
+                return false
+            }
+            rest[id] = gotFurther
+        }
+        startFetch(id, replace = false, onlyRest = true)
+        return true
+    }
+
+    /** In parts, so that the other accounts get their turn in between. */
+    private suspend fun loadRest(id: String) {
+        val job = currentCoroutineContext().job
+        var hadFullTime = false
+        while (true) {
+            val gotFurther = synchronized(fetches) {
+                val more = rest.remove(id)
+                if (more != null && !visible) tried.remove(id)
+                // Under the lock, so that a run that ends now starts a new job instead of counting on this one.
+                if (more == null || !visible) {
+                    ended(id, job)
+                    return
+                }
+                more
+            }
+            if (!gotFurther && hadFullTime) return syncer.report(id, FetchOutcome.TimedOut)
+            // Maybe a part is too short for this connection.
+            hadFullTime = !gotFurther
+            val limit = if (gotFurther) PART_LIMIT_MILLIS else FETCH_LIMIT_MILLIS
+            core.runner.runPart(id, SyncTrigger.MANUAL, limit)?.let { tellIfOnHold(id, it) }
+        }
     }
 
     private suspend fun fetchNow(id: String) {
@@ -426,18 +495,26 @@ class ProtoSync(
             guarded("Fetch") {
                 val loginVersion = pauses.loginVersion(id)
                 val inTime = withTimeoutOrNull(FETCH_LIMIT_MILLIS) {
-                    val results = core.runner.runAccounts(setOf(id), SyncTrigger.MANUAL)
-                    val onHold = id !in results && !pauses.needsLogin(id) && accounts.find(id) != null
-                    if (onHold) syncer.report(id, FetchOutcome.Waiting)
+                    tellIfOnHold(id, core.runner.runAccounts(setOf(id), SyncTrigger.MANUAL))
                     true
                 }
-                // The syncer cannot tell it if the time went by before its turn.
                 val sameLogin = accounts.find(id) != null && loginVersion == pauses.loginVersion(id)
-                if (inTime == null && sameLogin) syncer.report(id, FetchOutcome.TimedOut)
+                if (inTime == null && sameLogin) timeIsUp(id)
             }
         } finally {
             if (wakeLock.isHeld) wakeLock.release()
         }
+    }
+
+    /** The syncer cannot tell it if the time went by before its turn. */
+    private suspend fun timeIsUp(id: String) {
+        if (synchronized(fetches) { id in rest }) return
+        if (!neverFetched(id) || !goOn(id, gotFurther = true)) syncer.report(id, FetchOutcome.TimedOut)
+    }
+
+    private fun tellIfOnHold(id: String, results: Map<String, SyncResult>) {
+        val onHold = id !in results && !pauses.needsLogin(id) && accounts.find(id) != null
+        if (onHold) syncer.report(id, FetchOutcome.Waiting)
     }
 
     /** Writes the sync log to the only folder that other apps can be let into. */

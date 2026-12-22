@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -173,6 +175,7 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
         seed {
             account("w", "Werkstatt")
         }
+        host.change { it.copy(fetching = setOf("w")) }
         show()
         text("Werkstatt wird geladen …").assertIsDisplayed()
         text("Die letzten 90 Tage werden geladen").assertIsDisplayed()
@@ -267,6 +270,16 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
         text("Offline").assertIsDisplayed()
         inList("Noch nicht abgerufen")
         text("Alles erledigt").assertDoesNotExist()
+    }
+
+    @Test
+    fun neverFetchedOffersToFetch() {
+        seed { arbeit(syncedAt = null) }
+        show()
+        compose.onAllNodesWithText("Noch nicht abgerufen").assertCountEquals(2)
+        text("Arbeit wird geladen …").assertDoesNotExist()
+        button("Jetzt abrufen").performScrollTo().performClick()
+        assertEquals(listOf("fetchAll"), host.calls)
     }
 
     @Test

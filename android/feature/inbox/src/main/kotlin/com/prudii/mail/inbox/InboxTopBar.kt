@@ -97,7 +97,7 @@ private fun InboxState.status(time: MailTime): String {
         !online -> if (at == null) stringResource(R.string.sync_offline_never) else stringResource(R.string.sync_offline, at)
         firstFetch != null -> stringResource(R.string.sync_first, firstFetch)
         syncing.isNotEmpty() -> stringResource(R.string.sync_running)
-        at == null -> where
+        at == null -> if (accounts > 0) stringResource(R.string.empty_unfetched) else where
         upToDate < accounts -> pluralStringResource(R.plurals.sync_partly, accounts, upToDate, accounts, at)
         else -> stringResource(R.string.sync_done, where, at)
     }

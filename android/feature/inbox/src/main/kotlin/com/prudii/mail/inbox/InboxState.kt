@@ -36,6 +36,8 @@ data class HostState(
     val countOnly: Set<String>,
     /** Accounts whose last fetch went wrong for another reason than the login. */
     val failing: Set<String> = emptySet(),
+    /** All accounts of the settings; a new one reaches the database a moment later. */
+    val known: Set<String> = emptySet(),
 )
 
 /** Only one is shown at a time. */

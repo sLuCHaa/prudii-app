@@ -13,9 +13,12 @@ import com.prudii.mail.mail.imap.ImapLoginException
 import com.prudii.mail.mail.imap.ImapSyncer
 import com.prudii.mail.sync.MailActions
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** A folder that was fetched less than this ago is not fetched again when it is opened. */
 private const val FRESH_MILLIS = 60_000L
@@ -37,9 +40,13 @@ class MailCore(
     private val loginVersion: (accountId: String) -> Int = { 0 },
     /** An account whose login was refused is not tried again until the user has signed in anew. */
     private val needsLogin: (accountId: String) -> Boolean = { false },
+    /** For the work that a screen starts; must allow blocking calls. */
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** Fetches the folder if it is older than a minute. */
-    suspend fun openFolder(folderId: Long) {
+    suspend fun openFolder(folderId: Long) = withContext(dispatcher) { fetchIfOld(folderId) }
+
+    private suspend fun fetchIfOld(folderId: Long) {
         val folder = db.folderDao().folder(folderId) ?: return
         val at = folder.syncedAt
         if (at != null && clock() - at in 0 until FRESH_MILLIS) return
@@ -58,7 +65,9 @@ class MailCore(
     }
 
     /** Several folders have one answer: what came counts most, then what went wrong. */
-    suspend fun loadOlder(scope: MailScope): OlderResult = when (scope) {
+    suspend fun loadOlder(scope: MailScope): OlderResult = withContext(dispatcher) { older(scope) }
+
+    private suspend fun older(scope: MailScope): OlderResult = when (scope) {
         is MailScope.Folder -> olderIn(scope.id)
         is MailScope.AllOf -> {
             val results = repository.folders().first().filter { it.role == scope.role }.map { olderIn(it.id) }
