@@ -6,6 +6,7 @@ import android.net.Network
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.OlderResult
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.inbox.HostState
 import com.prudii.mail.inbox.InboxHost
 import com.prudii.mail.proto.AccountState
@@ -37,6 +38,7 @@ internal class InboxBridge(
     override fun fixPause() = showAccounts()
     override fun openAccounts() = showAccounts()
     override suspend fun openFolder(folderId: Long) = sync.mail.openFolder(folderId)
+    override suspend fun openAll(role: FolderRole) = sync.mail.openAll(role)
     override suspend fun loadOlder(scope: MailScope): OlderResult = sync.mail.loadOlder(scope)
 }
 

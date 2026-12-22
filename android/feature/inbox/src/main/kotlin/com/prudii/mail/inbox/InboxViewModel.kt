@@ -349,6 +349,10 @@ class InboxViewModel(
     }
 
     private fun fetchFolder(scope: MailScope) {
+        if (scope is MailScope.AllOf) {
+            viewModelScope.launch { host.openAll(scope.role) }
+            return
+        }
         if (scope !is MailScope.Folder) return
         viewModelScope.launch {
             view.update { it.copy(opening = it.opening + scope.id) }

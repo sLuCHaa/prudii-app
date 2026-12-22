@@ -21,6 +21,9 @@ enum class OlderResult {
 
     /** It is not known whether there are any. */
     FAILED,
+
+    /** The server refused the login. */
+    NEEDS_LOGIN,
 }
 
 /**
@@ -29,4 +32,11 @@ enum class OlderResult {
  */
 interface MailSyncer {
     suspend fun sync(accountId: String): SyncResult
+}
+
+interface MailboxSyncer : MailSyncer {
+    /** A folder the user has just opened. */
+    suspend fun syncFolder(accountId: String, folderId: Long): SyncResult
+
+    suspend fun loadOlder(accountId: String, folderId: Long): OlderResult
 }

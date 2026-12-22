@@ -22,6 +22,9 @@ interface InboxHost {
     /** Fetches the folder unless it is fresh; returns when that is done. */
     suspend fun openFolder(folderId: Long)
 
+    /** The same for the folders of this kind in all accounts, e.g. all inboxes. */
+    suspend fun openAll(role: FolderRole) = Unit
+
     /** Loads the next older mails into the database. */
     suspend fun loadOlder(scope: MailScope): OlderResult
 }

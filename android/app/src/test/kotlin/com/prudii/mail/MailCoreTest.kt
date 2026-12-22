@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.OlderResult
+import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.OpState
 import com.prudii.mail.data.db.OpType
@@ -13,6 +14,7 @@ import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapLoginException
 import com.prudii.mail.mail.imap.ImapUnavailableException
+import com.prudii.mail.proto.FakeSyncer
 import com.prudii.mail.proto.FetchOutcome
 import com.prudii.mail.proto.GMAIL
 import com.prudii.mail.proto.IMAP
@@ -20,14 +22,17 @@ import com.prudii.mail.proto.OUTLOOK
 import com.prudii.mail.proto.PASSWORD
 import com.prudii.mail.proto.POP3
 import com.prudii.mail.proto.ProtoSync
+import com.prudii.mail.proto.MIN
 import com.prudii.mail.proto.ProtoTestBase
 import com.prudii.mail.proto.SaveResult
 import com.prudii.mail.proto.ServerSettings
 import com.prudii.mail.sync.SyncTrigger
+import java.util.concurrent.Executor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -469,6 +474,86 @@ class MailCoreTest : ProtoTestBase() {
         assertEquals(OlderResult.FAILED, runBlocking { sync.mail.loadOlder(MailScope.Folder(folder.id)) })
 
         assertEquals(connections, app.imap.configs.size)
+    }
+
+    /** The real app, with [fake] doing the syncing in place of IMAP. Everything runs at once. */
+    private fun fakeSync(fake: FakeSyncer) = ProtoSync(
+        app, app.imap, app.pop3, { app.now }, Executor { it.run() }.asCoroutineDispatcher(),
+        database = db, syncers = { fake },
+    )
+
+    @Test
+    fun olderNeedsLogin() {
+        addAccount("a")
+        val folder = runBlocking { db.folderDao().folders("a").single() }
+        val fake = FakeSyncer().apply { onOlder = { _, _ -> OlderResult.NEEDS_LOGIN } }
+        val timed = fakeSync(fake)
+
+        assertEquals("the screen shows a failure", OlderResult.FAILED, runBlocking { timed.mail.loadOlder(MailScope.Folder(folder.id)) })
+
+        assertTrue(account("a", timed).needsLogin)
+        assertEquals(FetchOutcome.LoginRejected, account("a", timed).outcome)
+    }
+
+    @Test
+    fun olderNeedsLoginOfAnOldLoginIsNotTold() {
+        addAccount("a")
+        val folder = runBlocking { db.folderDao().folders("a").single() }
+        val fake = FakeSyncer()
+        val timed = fakeSync(fake)
+        fake.onOlder = { _, _ ->
+            timed.save("a", IMAP, "neues-Wort-0815")
+            OlderResult.NEEDS_LOGIN
+        }
+
+        runBlocking { timed.mail.loadOlder(MailScope.Folder(folder.id)) }
+
+        assertFalse("the refusal was about the old password", account("a", timed).needsLogin)
+        assertFalse(account("a", timed).outcome == FetchOutcome.LoginRejected)
+    }
+
+    @Test
+    fun olderAcrossAccounts() {
+        addAccount("a")
+        addAccount("b", IMAP.copy(host = "other.test"))
+        val fake = FakeSyncer()
+        val timed = fakeSync(fake)
+        fun all() = runBlocking { timed.mail.loadOlder(MailScope.AllOf(FolderRole.INBOX)) }
+
+        assertEquals("none has more", OlderResult.NONE_LEFT, all())
+
+        fake.onOlder = { id, _ -> if (id == "a") OlderResult.NEEDS_LOGIN else OlderResult.NONE_LEFT }
+        assertEquals("one needs a login, the other has none", OlderResult.FAILED, all())
+
+        fake.onOlder = { id, _ -> if (id == "a") OlderResult.NEEDS_LOGIN else OlderResult.LOADED }
+        assertEquals("one needs a login, the other loaded", OlderResult.LOADED, all())
+    }
+
+    @Test
+    fun openAllFetchesEach() {
+        addAccount("a")
+        addAccount("b", IMAP.copy(host = "b.test"))
+        addAccount("c", IMAP.copy(host = "c.test"))
+        pass(2)
+        // Fetched a moment ago.
+        addAccount("d", IMAP.copy(host = "d.test"))
+        val fake = FakeSyncer().apply {
+            onSync = { id ->
+                when (id) {
+                    "b" -> SyncResult.NeedsLogin
+                    "c" -> SyncResult.RetryLater(app.now + 30 * MIN)
+                    else -> SyncResult.Ok(0)
+                }
+            }
+        }
+        val timed = fakeSync(fake)
+        timed.fetch("b")
+        timed.fetch("c")
+        assertTrue(account("b", timed).needsLogin)
+
+        runBlocking { timed.mail.openAll(FolderRole.INBOX) }
+
+        assertEquals("only the one that is old, has a login and is not held", listOf("a"), fake.folders.map { it.first })
     }
 
     private fun olderInAll() = runBlocking { sync.mail.loadOlder(MailScope.AllOf(FolderRole.INBOX)) }

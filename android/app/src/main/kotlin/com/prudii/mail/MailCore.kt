@@ -1,16 +1,17 @@
 package com.prudii.mail
 
 import android.util.Log
+import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.AccountLocks
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AccountInfo
 import com.prudii.mail.data.db.AccountMirror
 import com.prudii.mail.data.db.AppDatabase
-import com.prudii.mail.mail.imap.ImapLoginException
-import com.prudii.mail.mail.imap.ImapSyncer
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.sync.MailActions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -31,7 +32,8 @@ class MailCore(
     val db: AppDatabase,
     val repository: MailRepository,
     val actions: MailActions,
-    private val syncer: ImapSyncer,
+    /** The syncer for a kind of account; null if there is none. */
+    private val syncers: (AccountKind) -> MailboxSyncer?,
     private val locks: AccountLocks,
     private val clock: () -> Long = System::currentTimeMillis,
     /** Told what a fetch of an opened folder found, and of a login that was refused for older mails. */
@@ -40,17 +42,30 @@ class MailCore(
     private val loginVersion: (accountId: String) -> Int = { 0 },
     /** An account whose login was refused is not tried again until the user has signed in anew. */
     private val needsLogin: (accountId: String) -> Boolean = { false },
+    /** An account whose server asked for a break is not tried before it is over. */
+    private val onHold: (accountId: String) -> Boolean = { false },
     /** For the work that a screen starts; must allow blocking calls. */
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** Fetches the folder if it is older than a minute. */
     suspend fun openFolder(folderId: Long) = withContext(dispatcher) { fetchIfOld(folderId) }
 
+    /** The same for every folder of this kind in all accounts, e.g. all inboxes. */
+    suspend fun openAll(role: FolderRole) = withContext(dispatcher) {
+        repository.folders().first().filter { it.role == role }.forEach { fetchIfOld(it.id) }
+    }
+
+    private suspend fun syncerOf(accountId: String): MailboxSyncer? {
+        val kind = db.accountDao().accounts().find { it.id == accountId }?.kind ?: return null
+        return syncers(kind)
+    }
+
     private suspend fun fetchIfOld(folderId: Long) {
         val folder = db.folderDao().folder(folderId) ?: return
         val at = folder.syncedAt
         if (at != null && clock() - at in 0 until FRESH_MILLIS) return
-        if (needsLogin(folder.accountId)) return
+        if (needsLogin(folder.accountId) || onHold(folder.accountId)) return
+        val syncer = syncerOf(folder.accountId) ?: return
         try {
             val result = locks.withAccount(folder.accountId) {
                 val version = loginVersion(folder.accountId)
@@ -83,16 +98,18 @@ class MailCore(
     private suspend fun olderIn(folderId: Long): OlderResult {
         val accountId = db.folderDao().folder(folderId)?.accountId ?: return OlderResult.FAILED
         if (needsLogin(accountId)) return OlderResult.FAILED
+        val syncer = syncerOf(accountId) ?: return OlderResult.FAILED
         var version = 0
         try {
-            return locks.withAccount(accountId) {
+            val result = locks.withAccount(accountId) {
                 version = loginVersion(accountId)
                 syncer.loadOlder(accountId, folderId)
             }
+            if (result != OlderResult.NEEDS_LOGIN) return result
+            // The screen shows a failure; the account screen tells the rest.
+            onResult(accountId, SyncResult.NeedsLogin, version)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: ImapLoginException) {
-            onResult(accountId, SyncResult.NeedsLogin, version)
         } catch (e: Exception) {
             Log.w(TAG, "Older mails not loaded: ${e.javaClass.simpleName}")
         }

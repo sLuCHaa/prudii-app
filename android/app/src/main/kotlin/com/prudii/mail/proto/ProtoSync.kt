@@ -18,6 +18,7 @@ import com.prudii.mail.R
 import com.prudii.mail.data.AccountLocks
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AccountInfo
 import com.prudii.mail.data.db.AccountMirror
@@ -123,6 +124,8 @@ class ProtoSync(
     microsoftApi: MicrosoftAuthApi = MsalMicrosoftAuthApi(context, R.raw.msal_config),
     graph: GraphClient = OkHttpGraphClient(clock),
     database: AppDatabase = openDatabase(context),
+    /** For tests: the syncers to use in place of the real ones. */
+    syncers: ((AccountKind) -> MailboxSyncer?)? = null,
 ) {
     private val appContext = context.applicationContext ?: context
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -154,9 +157,15 @@ class ProtoSync(
 
     /** Set while the app is on the screen; then a first fetch that is not finished goes on at once. */
     @Volatile private var visible = false
+    private val imapSyncer = ImapSyncer(imapClient, { logins.imap(it) }, store, database, clock) {}
+
+    /** Outlook and POP3 have none yet. */
+    private val syncersOf: (AccountKind) -> MailboxSyncer? = syncers ?: { kind ->
+        imapSyncer.takeIf { kind == AccountKind.IMAP || kind == AccountKind.GMAIL }
+    }
     private val syncer: AccountSyncer = AccountSyncer(
         accounts, logins, imapClient, pop3Client, pop3States, pauses, log, clock,
-        tokens, graph, graphStates, bell, database, store, locks, mirrorGate,
+        tokens, graph, graphStates, bell, database, store, locks, mirrorGate, syncersOf,
         firstFetchOpen = ::goOn,
     )
 
@@ -170,7 +179,7 @@ class ProtoSync(
                 syncer.flush(id)
             }
         },
-        syncer = ImapSyncer(imapClient, { logins.imap(it) }, store, database, clock) {},
+        syncers = syncersOf,
         locks = locks,
         clock = clock,
         onResult = { id, result, version ->
@@ -180,6 +189,7 @@ class ProtoSync(
         },
         loginVersion = pauses::loginVersion,
         needsLogin = pauses::needsLogin,
+        onHold = { pauses.isOnHold(it, clock()) },
         dispatcher = dispatcher,
     )
 

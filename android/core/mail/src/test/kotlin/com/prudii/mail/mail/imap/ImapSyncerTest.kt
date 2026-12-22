@@ -28,7 +28,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -407,11 +406,12 @@ class ImapSyncerTest {
         assertEquals(OlderResult.FAILED, older())
     }
 
-    @Test fun aRefusedLoginOfLoadOlderReachesTheCaller() {
+    @Test fun olderNeedsLogin() {
         server.add("INBOX", 300)
         sync()
         server.hook = { throw ImapLoginException() }
-        assertThrows(ImapLoginException::class.java) { older() }
+        assertEquals(OlderResult.NEEDS_LOGIN, older())
+        assertTrue(troubles.isEmpty())
     }
 
     @Test fun olderMailsSurviveSync() {

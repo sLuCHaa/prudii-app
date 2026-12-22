@@ -12,6 +12,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.prudii.mail.data.CredentialsUnavailableException
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.MailSyncer
+import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.SyncEvents
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.mail.auth.TokenProvider
@@ -21,7 +22,7 @@ import com.prudii.mail.mail.graph.GraphStateStore
 import com.prudii.mail.mail.graph.OutlookProbe
 import com.prudii.mail.mail.imap.ImapActions
 import com.prudii.mail.mail.imap.ImapClient
-import com.prudii.mail.mail.imap.ImapSyncer
+import com.prudii.mail.mail.net.TroubleSink
 import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.Pop3Config
@@ -78,6 +79,8 @@ class AccountSyncer(
     private val store: MailStore,
     private val locks: AccountLocks,
     private val gate: AccountMirrorGate,
+    /** The syncer for a kind of account. Outlook and POP3 have none yet and use their probes. */
+    private val syncers: (AccountKind) -> MailboxSyncer?,
     /** Told after a run of an IMAP account whose first fetch is not finished. True if it goes on at once. */
     private val firstFetchOpen: (accountId: String, gotFurther: Boolean) -> Boolean,
 ) : MailSyncer {
@@ -100,12 +103,12 @@ class AccountSyncer(
         var timeLimit = false
         var ok = false
         try {
-            val trouble = Trouble()
+            val trouble = TroubleSink()
             val result = when (server.kind) {
                 AccountKind.POP3 -> pop3(accountId, trouble)
                 AccountKind.OUTLOOK -> OutlookProbe(tokens, graph, graphStates, clock) { trouble.last = it }
                     .sync(accountId)
-                else -> imap(accountId, trouble)
+                else -> imap(accountId, server.kind, trouble)
             }
             outcome = when (result) {
                 null -> FetchOutcome.PasswordMissing
@@ -146,17 +149,17 @@ class AccountSyncer(
         events.record(AccountKind.OUTLOOK, SyncWord.BELL_RETRY)
     }
 
-    private class Trouble(var last: ConnectionTrouble = ConnectionTrouble.SERVER)
-
     private fun ServerSettings.isImap() = kind == AccountKind.IMAP || kind == AccountKind.GMAIL
 
     /** Null without a readable password, as for [pop3]. Sends the waiting actions before it fetches. */
-    private suspend fun imap(accountId: String, trouble: Trouble): SyncResult? = locks.withAccount(accountId) {
-        val config = logins.imap(accountId) ?: return@withAccount null
-        gate.ensure(accountId)
-        if (sendActions(accountId, config).needsLogin) return@withAccount SyncResult.NeedsLogin
-        ImapSyncer(imapClient, { config }, store, db, clock) { trouble.last = it }.sync(accountId)
-    }
+    private suspend fun imap(accountId: String, kind: AccountKind, trouble: TroubleSink): SyncResult? =
+        locks.withAccount(accountId) {
+            val config = logins.imap(accountId) ?: return@withAccount null
+            val syncer = syncers(kind) ?: return@withAccount SyncResult.Failed
+            gate.ensure(accountId)
+            if (sendActions(accountId, config).needsLogin) return@withAccount SyncResult.NeedsLogin
+            withContext(trouble) { syncer.sync(accountId) }
+        }
 
     private suspend fun sendActions(accountId: String, config: com.prudii.mail.mail.imap.ImapConfig): PendingResult {
         val remote = ImapActions(imapClient) { config }
@@ -181,12 +184,17 @@ class AccountSyncer(
     }
 
     /** What the cursors of the folders say; changes when a run got further. */
-    private suspend fun progress(accountId: String): List<Triple<Long, Long?, Long?>> =
-        db.folderDao().folders(accountId).map { Triple(it.id, it.syncedUpTo, it.backfillTo) }
+    private suspend fun progress(accountId: String): List<FolderProgress> =
+        db.folderDao().folders(accountId).map { FolderProgress(it.id, it.syncedUpTo, it.backfillTo, it.syncLink) }
+
+    /** The link is a cursor too: a run that only moved it did get further. */
+    private data class FolderProgress(val id: Long, val syncedUpTo: Long?, val backfillTo: Long?, val syncLink: String?) {
+        override fun toString() = "FolderProgress(redacted)"
+    }
 
     private suspend fun continueFirstFetch(
         accountId: String,
-        before: List<Triple<Long, Long?, Long?>>,
+        before: List<FolderProgress>,
         timeLimit: Boolean,
     ): Boolean {
         val server = accounts.find(accountId)?.server ?: return false
@@ -203,7 +211,7 @@ class AccountSyncer(
         return firstFetchOpen(accountId, gotFurther)
     }
 
-    private suspend fun pop3(accountId: String, trouble: Trouble): SyncResult? {
+    private suspend fun pop3(accountId: String, trouble: TroubleSink): SyncResult? {
         val config = logins.pop3(accountId) ?: return null
         val client = object : Pop3Client {
             override suspend fun list(config: Pop3Config): Pop3Listing = try {

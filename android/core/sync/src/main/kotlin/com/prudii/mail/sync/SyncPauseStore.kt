@@ -57,7 +57,7 @@ class SyncPauseStore(context: Context, private val clock: () -> Long = System::c
         }
     }
 
-    internal fun isOnHold(accountId: String, now: Long): Boolean {
+    fun isOnHold(accountId: String, now: Long): Boolean {
         val clockMovedBack = now < prefs.getLong(heldAtKey(accountId), 0)
         return !clockMovedBack && prefs.getLong(holdKey(accountId), 0) > now
     }

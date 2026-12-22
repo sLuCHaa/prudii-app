@@ -2,7 +2,7 @@ package com.prudii.mail.mail.imap
 
 import android.database.sqlite.SQLiteException
 import com.prudii.mail.data.MailStore
-import com.prudii.mail.data.MailSyncer
+import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.NewMail
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.SyncResult
@@ -10,6 +10,7 @@ import com.prudii.mail.data.db.AppDatabase
 import com.prudii.mail.data.db.FolderEntity
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.net.reportTrouble
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -34,12 +35,12 @@ class ImapSyncer(
     private val db: AppDatabase,
     private val clock: () -> Long,
     private val onTrouble: (ConnectionTrouble) -> Unit,
-) : MailSyncer {
+) : MailboxSyncer {
     override suspend fun sync(accountId: String): SyncResult =
         guarded(accountId, { SyncResult.NeedsLogin }, SyncResult.Failed) { syncAccount(accountId) }
 
     /** A folder the user has just opened. */
-    suspend fun syncFolder(accountId: String, folderId: Long): SyncResult =
+    override suspend fun syncFolder(accountId: String, folderId: Long): SyncResult =
         guarded(accountId, { SyncResult.NeedsLogin }, SyncResult.Failed) {
             val folder = db.folderDao().folder(folderId)?.takeIf { it.accountId == accountId && it.selectable }
                 ?: return@guarded SyncResult.Ok(0)
@@ -49,11 +50,9 @@ class ImapSyncer(
     /**
      * 200 more, below the oldest one; from the top if the window was empty. Mails that have arrived since
      * the last sync are left to the next one, which counts them as new.
-     *
-     * @throws ImapLoginException if the login was refused
      */
-    suspend fun loadOlder(accountId: String, folderId: Long): OlderResult =
-        guarded(accountId, { throw it }, OlderResult.FAILED) {
+    override suspend fun loadOlder(accountId: String, folderId: Long): OlderResult =
+        guarded(accountId, { OlderResult.NEEDS_LOGIN }, OlderResult.FAILED) {
             val folder = db.folderDao().folder(folderId)?.takeIf { it.accountId == accountId && it.selectable }
             val syncedUpTo = folder?.syncedUpTo ?: return@guarded OlderResult.FAILED
             val state = open(folder.path, writable = false)
@@ -83,6 +82,7 @@ class ImapSyncer(
         } catch (e: ImapLoginException) {
             return onLogin(e)
         } catch (e: ImapUnavailableException) {
+            reportTrouble(e.trouble)
             onTrouble(e.trouble)
             return onFailed
         } catch (e: ImapException) {

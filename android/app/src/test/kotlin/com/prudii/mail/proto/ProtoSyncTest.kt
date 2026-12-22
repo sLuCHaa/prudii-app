@@ -19,10 +19,12 @@ import com.prudii.mail.sync.SlowReason
 import com.prudii.mail.sync.SyncBurstService
 import com.prudii.mail.sync.SyncTrigger
 import java.io.File
+import java.util.concurrent.Executor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -536,5 +538,29 @@ class ProtoSyncTest : ProtoTestBase() {
             val prefs = app.getSharedPreferences(name, Context.MODE_PRIVATE)
             assertFalse(name, PASSWORD in prefs.all.toString())
         }
+    }
+
+    @Test
+    fun progressSeesLink() {
+        addAccount("a")
+        val dao = sync.mail.db.folderDao()
+        val folder = runBlocking { dao.folders("a").single() }
+        runBlocking { dao.updateCursors(folder.id, null, null, null, null, null, null, null) }
+        val fake = FakeSyncer()
+        // Three runs that only move the link, then one that finishes.
+        fake.onSync = {
+            val n = fake.synced.size
+            if (n < 3) dao.updateLinkCursors(folder.id, "link-$n", null, null) else dao.updateLinkCursors(folder.id, "link-$n", 1, 0)
+            SyncResult.Ok(0)
+        }
+        val linked = ProtoSync(
+            app, app.imap, app.pop3, { app.now }, Executor { it.run() }.asCoroutineDispatcher(),
+            database = sync.mail.db, syncers = { fake },
+        )
+        linked.returnedToApp()
+
+        linked.fetch("a")
+
+        assertEquals("the first fetch went on while only the link changed", 4, fake.synced.size)
     }
 }
