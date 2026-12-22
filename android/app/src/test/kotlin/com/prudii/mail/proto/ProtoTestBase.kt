@@ -71,7 +71,7 @@ class FakeImap : ImapClient {
     override suspend fun inboxState(config: ImapConfig): FolderState {
         configs += config
         // As the real client does: the token is asked for when the login happens.
-        (config.auth as? ImapAuth.OAuth)?.let { it.token() }
+        (config.auth as? ImapAuth.OAuth)?.let { check(it.token().isNotEmpty()) }
         return answer()
     }
 
@@ -106,7 +106,9 @@ class FakeGoogle : GoogleAuthApi {
         return authorize()
     }
 
-    override fun grantFrom(data: Intent?): GoogleGrant = GoogleGrant.Token(FAKE_TOKEN)
+    var grant: (Intent?) -> GoogleGrant = { GoogleGrant.Token(FAKE_TOKEN) }
+
+    override fun grantFrom(data: Intent?): GoogleGrant = grant(data)
 
     override suspend fun clear(token: String) = Unit
 }

@@ -127,6 +127,8 @@ class AccountLogins(
             server
         } else {
             if (old.server.kind != server.kind || !old.server.user.equals(server.user, ignoreCase = true)) {
+                // MSAL keeps the login of the account the user picked by mistake.
+                server.loginId?.let { release(it) }
                 return SaveResult.OTHER_ACCOUNT
             }
             server.copy(user = old.server.user)
@@ -137,6 +139,7 @@ class AccountLogins(
             accounts.putServer(id, wanted)
             if (!sameMailbox) forgetState(id)
         } catch (_: IOException) {
+            server.loginId?.let { release(it) }
             return SaveResult.FAILED
         }
         val oldLogin = old?.server?.loginId
@@ -152,6 +155,9 @@ class AccountLogins(
         forgetState(id)
         if (loginId != null) release(loginId)
     }
+
+    /** For a login that was signed in but not used (another account, or a failed ask). */
+    suspend fun forgetLogin(loginId: String) = lock.withLock { release(loginId) }
 
     /** MSAL keeps one login for all accounts that use it, so it goes with the last one. */
     private suspend fun release(loginId: String) {

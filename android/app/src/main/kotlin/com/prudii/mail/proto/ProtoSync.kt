@@ -273,7 +273,10 @@ class ProtoSync(
             return false
         }
         // The user picked another account: its right does not help this one.
-        if (login.loginId != account.server.loginId) return false
+        if (login.loginId != account.server.loginId) {
+            logins.forgetLogin(login.loginId)
+            return false
+        }
         bell.forget(id)
         accounts.setIdle(id, IdleSupport.UNKNOWN)
         applyChanges()

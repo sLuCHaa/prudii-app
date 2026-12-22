@@ -38,6 +38,9 @@ import com.prudii.mail.mail.pop3.Pop3Security
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+/** Status code of a cancelled Google dialog. */
+private const val GOOGLE_CANCELED = 16
+
 /** What the sign-in buttons need from the rest of the app. */
 class SignInActions(
     val googleAvailable: () -> Boolean,
@@ -90,8 +93,8 @@ internal fun SignInSection(
     onSaved: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<SignInError?>(null) }
+    var busy by remember(kind) { mutableStateOf(false) }
+    var error by remember(kind) { mutableStateOf<SignInError?>(null) }
     // The account being asked for consent, while the Play services dialog is open.
     var consentFor by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -111,7 +114,7 @@ internal fun SignInSection(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GoogleAuthException) {
-                error = SignInError.Google(e.code)
+                if (e.code != GOOGLE_CANCELED) error = SignInError.Google(e.code)
             } catch (e: MicrosoftAuthException) {
                 if (e.trouble != MicrosoftTrouble.CANCELLED) error = SignInError.Microsoft(e.code ?: e.trouble.name)
             } finally {
@@ -124,10 +127,11 @@ internal fun SignInSection(
     val consent = rememberLauncherForActivityResult(StartIntentSenderForResult()) { result ->
         val email = consentFor
         consentFor = null
-        if (result.resultCode != Activity.RESULT_OK || email == null) {
+        if (email == null) {
             busy = false
             return@rememberLauncherForActivityResult
         }
+        // Not only on RESULT_OK: the data says whether it was a cancellation or a real error.
         step {
             if (actions.googleGrant(result.data) is GoogleGrant.Token) save(gmailServer(email))
         }

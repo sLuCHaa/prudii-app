@@ -148,11 +148,31 @@ class SignInTest : ProtoTestBase() {
         assertEquals(SaveResult.OTHER_ACCOUNT, signIn("g", GMAIL.copy(user = "gabi@gmail.test")))
         assertEquals(OUTLOOK, account("o").account.server)
         assertEquals(GMAIL, account("g").account.server)
-        assertTrue(app.microsoft.removed.isEmpty())
+        assertEquals("the foreign login does not stay in MSAL", listOf("login-2"), app.microsoft.removed)
 
         val shouting = OUTLOOK.copy(user = OUTLOOK_USER.uppercase())
         assertEquals(SaveResult.SAVED, signIn("o", shouting))
         assertEquals("the stored spelling stays", OUTLOOK, account("o").account.server)
+    }
+
+    @Test
+    fun aLoginOfAnotherAccountIsReleasedButNotOneInUse() {
+        addSignedIn("o", OUTLOOK)
+        addSignedIn("p", OUTLOOK.copy(user = "paul@outlook.test", loginId = "login-3"))
+
+        // Same login as account "p" uses: it must stay.
+        assertEquals(SaveResult.OTHER_ACCOUNT, signIn("o", OUTLOOK.copy(user = "paul@outlook.test", loginId = "login-3")))
+        assertTrue(app.microsoft.removed.isEmpty())
+    }
+
+    @Test
+    fun anImapAskAnsweredByAnotherLoginReleasesThatLogin() {
+        addSignedIn("o", OUTLOOK)
+        app.microsoft.signIn = { MicrosoftLogin("login-2", "otto@outlook.test") }
+
+        assertFalse(runBlocking { sync.askForImap("o", activity) })
+        assertEquals(listOf("login-2"), app.microsoft.removed)
+        assertEquals(OUTLOOK, account("o").account.server)
     }
 
     @Test
