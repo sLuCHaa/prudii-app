@@ -559,6 +559,8 @@ Die Messung ist knapp: 24 Mails je Nacht und Konto heißt, dass schon zwei spät
 - Die Breitprüfung über den ganzen Branch seit `3372e7d` (final-review) steht noch aus: sinnvoll nach Aufgabe 11. Git meldet CRLF->LF-Warnungen.
 - Das Skript `task-brief` kennt nur „Task“-Überschriften; Briefs wurden mit sed aus den „Aufgabe“-Abschnitten geschnitten (`.superpowers/`, git-ignoriert).
 
+**23.12.2026, Aufgabe 10 am Tablet geprüft:** Ergebnisse in `messung.md` (Abschnitt „Gerätetest Etappe 1 nachgeholt“). Offen: Prudii erscheint nicht in Samsungs Liste „Nie in den Standby“ (Auswahl); Signatur-SHA-1 weicht ab (Test-Schlüssel fehlt auf PC 1); `idle-lost` ohne Netzänderung einmal beobachtet; Router-Trennung nicht prüfbar. Aufgabe 11 nicht begonnen.
+
 **Nächster Schritt:** Worker 2C (Aufgaben 10 und 11) auf PC 1 mit Tablet. Vorher muss der Koordinator den Branch pushen (Rechnerwechsel, Abschnitt 5). Aufgabe 11 braucht die echten Zugänge des Besitzers.
 
 **Offene Vermutungen, prüft Aufgabe 11:**

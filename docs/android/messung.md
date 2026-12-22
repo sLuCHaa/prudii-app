@@ -54,3 +54,20 @@ Mit Akku-Freigabe und Samsung-Eintrag:
 - Akku: höchstens 3 Prozentpunkte mehr je Nacht als „aus“, beim 2-Minuten-Weg höchstens 5.
 
 Ein knappes Ergebnis: die Nacht wiederholen, das Ziel nicht ändern.
+
+## Gerätetest Etappe 1 nachgeholt (SM-X710, 22.12.2026, Aufgabe 10)
+
+Lokaler Mailserver (GreenMail) auf dem Rechner im selben WLAN, Test-Zertifikat als Benutzer-CA auf dem Tablet, Debug-Build ohne Akku-Ausnahme am Anfang. Uhr des Tablets etwa 11 s hinter dem Rechner.
+
+| Prüfung | Ergebnis |
+|---|---|
+| `CredentialStoreDeviceTest` | bestanden (3 Tests, 0 Fehler) |
+| Signatur-SHA-1 | weicht ab: Test-Schlüssel liegt nicht auf diesem Rechner, es signierte der Debug-Schlüssel |
+| Eine Stunde Bildschirm aus, IMAP Sofort, POP3 5 Min. | bestanden: IMAP holte jede der 8 Mails binnen 2 s, POP3 jede im nächsten Takt, alle `ok`; einmal `idle-lost` mit sofortigem Wiederaufbau (Ursache offen) |
+| Doze 15 Min. ohne Ausnahme | beobachtet: 27 Minuten Doze, kein Abruf, erst beim Verlassen von Doze ein Abruf (`watchdog`) |
+| Doze 5 Min. mit Ausnahme | bestanden: 30 Minuten Doze, Abrufe mit `doze=true` und `ok`, IMAP Sofort auch in Doze |
+| WLAN 5 Min. aus | bestanden: `idle-lost`, POP3 `failed`, nach WLAN an sofort IMAP-Abruf mit der Mail aus der Pause |
+| Router trennt Netz, WLAN bleibt | nicht prüfbar (kein Zugriff auf den Router) |
+| Samsung-Liste | „Liste öffnen“ führt zu „Apps nie automatisch in Standby“, Prudii steht in der Auswahl nicht zur Verfügung (mit und ohne Akku-Ausnahme) |
+| Neustart, App aus Übersicht gewischt, Bucket rare | bestanden: nach Neustart ohne App-Start holte IMAP binnen 2 s; Wischen beendet den Dienst nicht; mit Ausnahme blieb der Bucket 5 (nicht änderbar), ohne Ausnahme `rare` (40): Sofort-Dienst endet, Abrufe laufen alle 15 Min. weiter |
+| Test-Zertifikat entfernt | bestanden |
