@@ -79,12 +79,15 @@ internal class FetchQueue(
                     givenUp = waiting
                     waiting = SyncRequest()
                 }
+            }
+            // Outside the lock, with the queue still busy: it reads the account list.
+            givenUp?.let { runner.logRequest(it, SyncWord.FETCH_GIVEN_UP) }
+            val empty = synchronized(lock) {
                 active = !waiting.isEmpty
                 stayAwake(active)
+                !active
             }
-            // Outside the lock: it reads the account list.
-            givenUp?.let { runner.logRequest(it, SyncWord.FETCH_GIVEN_UP) }
-            if (!isBusy) return onEmpty()
+            if (empty) return onEmpty()
         }
     }
 }
