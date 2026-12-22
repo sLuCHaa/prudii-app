@@ -8,6 +8,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.IdleSupport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -203,6 +204,9 @@ class InstantSyncService : Service() {
             // Otherwise it is about the server the account had before.
             if (loginVersion == core.pauses.loginVersion(accountId)) {
                 core.accounts.setIdle(accountId, IdleSupport.NO)
+                // Only the Outlook bell gives up on its own; plain IMAP just has no IDLE.
+                val kind = core.accounts.schedules().find { it.id == accountId }?.kind
+                if (kind == AccountKind.OUTLOOK) core.log.record(kind, SyncWord.BELL_OFF)
             }
         }
 

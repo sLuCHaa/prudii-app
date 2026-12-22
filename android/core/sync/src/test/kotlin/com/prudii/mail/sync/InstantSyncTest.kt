@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
@@ -167,6 +168,33 @@ class InstantSyncTest : SyncTestBase() {
         assertEquals(IdleSupport.NO, store.schedules().single().idle)
         assertEquals(listOf(now + 5 * MIN), syncAlarms.map { it.triggerAtMs })
         assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test
+    fun aRingAsksGraphOnce() = testScope.runTest {
+        store.put("o", SyncMode.INSTANT, lastRunAt = now, kind = AccountKind.OUTLOOK)
+        startService()
+        send(0, IdleEvent.Ready)
+        runCurrent()
+        val before = syncer.calls.size
+        send(0, IdleEvent.Changed)
+        runCurrent()
+        assertEquals(before + 1, syncer.calls.size)
+        assertEquals("o", syncer.calls.last())
+    }
+
+    @Test
+    fun givingUpIsLogged() = testScope.runTest {
+        store.put("o", SyncMode.INSTANT, lastRunAt = now, kind = AccountKind.OUTLOOK)
+        store.put("i", SyncMode.INSTANT, lastRunAt = now)
+        startService()
+        send(0, IdleEvent.NotSupported)
+        runCurrent()
+        assertEquals(listOf(SyncWord.BELL_OFF), loggedResults.filter { it == SyncWord.BELL_OFF })
+
+        send(1, IdleEvent.NotSupported)
+        runCurrent()
+        assertEquals(1, loggedResults.count { it == SyncWord.BELL_OFF })
     }
 
     @Test
