@@ -163,12 +163,14 @@ class ProtoSync(
         syncer = ImapSyncer(imapClient, { logins.imap(it) }, store, database, clock) {},
         locks = locks,
         clock = clock,
-        onResult = { id, result ->
+        onResult = { id, result, version ->
             if (result == SyncResult.NeedsLogin) {
-                pauses.pauseForLogin(id, pauses.loginVersion(id))
+                pauses.loginRejected(id, version)
                 syncer.report(id, FetchOutcome.LoginRejected)
             }
         },
+        loginVersion = pauses::loginVersion,
+        needsLogin = pauses::needsLogin,
     )
 
     init {
@@ -258,8 +260,9 @@ class ProtoSync(
     /** Goes on if the caller is cancelled. */
     suspend fun save(id: String, server: ServerSettings, password: String): SaveResult =
         scope.async {
+            val before = accounts.find(id)?.server
             val result = try {
-                logins.save(id, server, password)
+                logins.save(id, server, password).also { resetIfMoved(id, before) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -274,6 +277,17 @@ class ProtoSync(
             if (result == SaveResult.SAVED) startFetch(id, replace = true)
             result
         }.await()
+
+    /**
+     * The mail of the old server must not stay under the account. Waits for a fetch on the account, which is
+     * given up first, because it uses the old login.
+     */
+    private suspend fun resetIfMoved(id: String, before: ServerSettings?) {
+        val after = accounts.find(id)?.server ?: return
+        if (before == null || before.sameMailboxAs(after)) return
+        synchronized(fetches) { fetches[id] }?.cancel()
+        locks.withAccount(id) { store.resetAccount(id) }
+    }
 
     /** Goes on if the caller is cancelled. */
     suspend fun saveSignIn(id: String, server: ServerSettings): SaveResult =
@@ -347,7 +361,8 @@ class ProtoSync(
 
     fun delete(id: String) = change {
         logins.delete(id)
-        mirrorGate.delete(id)
+        // Under the lock of the account: a fetch that is still on has ended before the rows go.
+        locks.withAccount(id) { mirrorGate.delete(id) }
         syncer.report(id, null)
     }
 

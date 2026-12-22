@@ -116,6 +116,17 @@ open class MailStore(private val db: AppDatabase) {
     /** How many of the rows with these ids are unread (stored value, as the server gave it). */
     suspend fun unreadAmong(ids: List<Long>): Int = if (ids.isEmpty()) 0 else db.mailDao().unreadAmong(ids)
 
+    /**
+     * The account now points to another mailbox: its folders, mails and cursors are the old server's and go. The
+     * account row stays. Waiting actions are never deleted; they fail, because their mails are gone.
+     */
+    suspend fun resetAccount(accountId: String) {
+        db.withTransaction {
+            db.pendingOpDao().failWaiting(accountId, OpReason.NOT_FOUND)
+            for (folder in db.folderDao().folders(accountId)) db.folderDao().delete(folder.id)
+        }
+    }
+
     /** The lowest UID of the rows that have one; null if there is none. */
     suspend fun lowestUid(folderId: Long): Long? = db.mailDao().lowestUid(folderId)
 

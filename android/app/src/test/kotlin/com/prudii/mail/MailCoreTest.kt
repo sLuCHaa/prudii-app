@@ -6,6 +6,7 @@ import com.prudii.mail.data.db.OpState
 import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.PendingOpEntity
 import com.prudii.mail.mail.imap.FolderState
+import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapLoginException
 import com.prudii.mail.proto.FetchOutcome
 import com.prudii.mail.proto.GMAIL
@@ -42,9 +43,8 @@ class MailCoreTest : ProtoTestBase() {
 
     /** Two fetches: the first one only notes where the inbox stands, the second one loads what came after. */
     private fun accountWithMails(id: String = "a", server: com.prudii.mail.proto.ServerSettings = IMAP) {
+        app.imap.since = listOf(1L, 2L, 3L)
         addAccount(id, server)
-        app.imap.answer = { FolderState(1, 9, 8) }
-        sync.fetch(id)
     }
 
     @Test
@@ -55,6 +55,7 @@ class MailCoreTest : ProtoTestBase() {
             {"id":"g","kind":"GMAIL","host":"imap.gmail.com","port":993,"security":"TLS","user":"gerda@gmail.test","mode":"EVERY_15","idle":"UNKNOWN"},
             {"id":"o","kind":"OUTLOOK","host":"outlook.office365.com","port":993,"security":"TLS","user":"olaf@outlook.test","loginId":"login-1","mode":"EVERY_15","idle":"UNKNOWN"}
         ]"""
+        addAccount("i", IMAP)
         val prefs = app.getSharedPreferences("proto-accounts", Context.MODE_PRIVATE)
         prefs.edit().putString("accounts", json).commit()
         val before = prefs.getString("accounts", null)
@@ -68,6 +69,8 @@ class MailCoreTest : ProtoTestBase() {
         )
         assertEquals("the settings are not touched", before, prefs.getString("accounts", null))
         assertEquals(4, next.currentState().accounts.size)
+        assertEquals(ImapAuth.Password(PASSWORD), runBlocking { next.instantConfig("i") }?.auth)
+        assertEquals("login-1", next.currentState().accounts.first { it.account.id == "o" }.account.server.loginId)
         assertEquals("anna", next.currentState().accounts.first { it.account.id == "i" }.account.server.user)
     }
 
@@ -231,5 +234,41 @@ class MailCoreTest : ProtoTestBase() {
         pass(2)
         runBlocking { sync.mail.openFolder(folder.id) }
         assertEquals(connections + 1, app.imap.configs.size)
+    }
+
+    @Test
+    fun aRefusedLoginOfAnOldPasswordDoesNotPauseTheNewOne() {
+        accountWithMails()
+        val folder = runBlocking { db.folderDao().folders("a").single() }
+        pass(2)
+        var once = true
+        app.imap.onConnect = {
+            if (once) {
+                once = false
+                // The user saves a new password while the old one is refused.
+                sync.save("a", IMAP, "neues-Wort-0815")
+                throw ImapLoginException()
+            }
+        }
+
+        runBlocking { sync.mail.openFolder(folder.id) }
+
+        assertFalse("the refusal was about the old password", account("a").needsLogin)
+    }
+
+    @Test
+    fun aFolderIsNotOpenedOnAnAccountThatNeedsALogin() {
+        accountWithMails()
+        val folder = runBlocking { db.folderDao().folders("a").single() }
+        app.imap.onConnect = { throw ImapLoginException() }
+        sync.fetch("a")
+        assertTrue(account("a").needsLogin)
+        val connections = app.imap.configs.size
+        pass(2)
+
+        runBlocking { sync.mail.openFolder(folder.id) }
+        assertFalse(runBlocking { sync.mail.loadOlder(com.prudii.mail.data.MailScope.Folder(folder.id)) })
+
+        assertEquals(connections, app.imap.configs.size)
     }
 }

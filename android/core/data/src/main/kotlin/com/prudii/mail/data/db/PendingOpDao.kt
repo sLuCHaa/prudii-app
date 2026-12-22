@@ -23,6 +23,10 @@ interface PendingOpDao {
     @Query("UPDATE pending_ops SET state = 'FAILED', reason = :reason WHERE id = :id AND state = 'WAITING'")
     suspend fun fail(id: Long, reason: OpReason): Int
 
+    /** Every waiting action of the account; their mails are going away. */
+    @Query("UPDATE pending_ops SET state = 'FAILED', reason = :reason WHERE accountId = :accountId AND state = 'WAITING'")
+    suspend fun failWaiting(accountId: String, reason: OpReason): Int
+
     @Query("SELECT * FROM pending_ops WHERE id = :id")
     suspend fun byId(id: Long): PendingOpEntity?
 

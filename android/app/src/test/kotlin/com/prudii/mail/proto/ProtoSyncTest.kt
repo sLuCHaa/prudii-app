@@ -3,6 +3,10 @@ package com.prudii.mail.proto
 import android.content.Context
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
+import com.prudii.mail.data.db.OpReason
+import com.prudii.mail.data.db.OpState
+import com.prudii.mail.data.db.OpType
+import com.prudii.mail.data.db.PendingOpEntity
 import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapLoginException
@@ -208,31 +212,65 @@ class ProtoSyncTest : ProtoTestBase() {
         assertEquals(2, app.imap.configs.size)
     }
 
-    @Test
-    fun aNewServerIsFetchedWithItsOwnHost() {
-        addAccount("a")
-        app.imap.answer = { FolderState(1, 50, 49) }
-        save("a", IMAP.copy(host = "other.test"))
-        assertEquals("other.test", app.imap.configs.last().host)
-        assertTrue(account("a").outcome is FetchOutcome.Ok)
+    private fun storedMails(id: String) = runBlocking { sync.mail.db.accountDao().mailCount(id) }
 
-        save("a", IMAP.copy(host = "other.test"), password = "")
-        assertEquals("other.test", app.imap.configs.last().host)
-        assertTrue(account("a").outcome is FetchOutcome.Ok)
+    /** A mail of the old server with an action that waits for later. */
+    private fun withWaitingAction(id: String): Long {
+        app.imap.since = listOf(1L, 2L)
+        addAccount(id)
+        assertTrue(storedMails(id) > 0)
+        val db = sync.mail.db
+        val folder = runBlocking { db.folderDao().folders(id).single() }
+        val mail = runBlocking { db.mailDao().inRange(folder.id, 0, Long.MAX_VALUE).first() }
+        return runBlocking {
+            db.pendingOpDao().insert(
+                PendingOpEntity(
+                    accountId = id, mailId = mail.id, type = OpType.READ, value = true, targetFolderId = null, revision = 1,
+                    started = false, attempts = 0, state = OpState.WAITING, reason = null, notBefore = Long.MAX_VALUE,
+                    createdAt = 0,
+                ),
+            )
+        }
     }
 
     @Test
-    fun aNewServerNeedsItsPasswordEvenIfTheFirstSaveFailed() {
-        addAccount("a")
+    fun aNewServerForgetsTheMailOfTheOldOne() {
+        val op = withWaitingAction("a")
+        app.imap.since = emptyList()
+
+        assertEquals(SaveResult.SAVED, save("a", IMAP.copy(host = "other.test")))
+
+        val db = sync.mail.db
+        assertEquals("the mail of the old server is gone", 0, storedMails("a"))
+        assertEquals("the account stays", listOf("a"), runBlocking { db.accountDao().accounts().map { it.id } })
+        val kept = runBlocking { db.pendingOpDao().byId(op) }!!
+        assertEquals("a waiting action is never deleted", OpState.FAILED, kept.state)
+        assertEquals(OpReason.NOT_FOUND, kept.reason)
+    }
+
+    @Test
+    fun theSameServerKeepsItsMail() {
+        val op = withWaitingAction("a")
+
+        assertEquals(SaveResult.SAVED, save("a", IMAP.copy(port = 1993), password = ""))
+
+        assertTrue(storedMails("a") > 0)
+        assertEquals(OpState.WAITING, runBlocking { sync.mail.db.pendingOpDao().byId(op) }!!.state)
+    }
+
+    @Test
+    fun aSaveThatChangesNothingKeepsTheMail() {
+        withWaitingAction("a")
         val moved = IMAP.copy(host = "other.test")
         FakeAndroidKeyStore.broken = true
         assertEquals(SaveResult.FAILED, save("a", moved))
         FakeAndroidKeyStore.broken = false
-        assertEquals("the old password is gone", SaveResult.PASSWORD_NEEDED, save("a", moved, password = ""))
+        assertEquals(SaveResult.PASSWORD_NEEDED, save("a", moved, password = ""))
+        assertTrue("nothing changed, nothing goes", storedMails("a") > 0)
 
-        app.imap.answer = { FolderState(1, 50, 49) }
+        app.imap.since = emptyList()
         assertEquals(SaveResult.SAVED, save("a", moved))
-        assertTrue(account("a").outcome is FetchOutcome.Ok)
+        assertEquals(0, storedMails("a"))
     }
 
     @Test

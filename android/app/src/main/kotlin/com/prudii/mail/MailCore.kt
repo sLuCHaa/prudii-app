@@ -30,16 +30,24 @@ class MailCore(
     private val locks: AccountLocks,
     private val clock: () -> Long = System::currentTimeMillis,
     /** Told what a fetch of an opened folder found, e.g. a refused login. */
-    private val onResult: (accountId: String, result: SyncResult) -> Unit = { _, _ -> },
+    private val onResult: (accountId: String, result: SyncResult, loginVersionBefore: Int) -> Unit = { _, _, _ -> },
+    /** The version of the login, to be read before a call; see [onResult]. */
+    private val loginVersion: (accountId: String) -> Int = { 0 },
+    /** An account whose login was refused is not tried again until the user has signed in anew. */
+    private val needsLogin: (accountId: String) -> Boolean = { false },
 ) {
     /** Fetches the folder if it is older than a minute. */
     suspend fun openFolder(folderId: Long) {
         val folder = db.folderDao().folder(folderId) ?: return
         val at = folder.syncedAt
         if (at != null && clock() - at in 0 until FRESH_MILLIS) return
+        if (needsLogin(folder.accountId)) return
         try {
-            val result = locks.withAccount(folder.accountId) { syncer.syncFolder(folder.accountId, folderId) }
-            onResult(folder.accountId, result)
+            val result = locks.withAccount(folder.accountId) {
+                val version = loginVersion(folder.accountId)
+                syncer.syncFolder(folder.accountId, folderId) to version
+            }
+            onResult(folder.accountId, result.first, result.second)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -61,6 +69,7 @@ class MailCore(
 
     private suspend fun olderIn(folderId: Long): Boolean {
         val folder = db.folderDao().folder(folderId) ?: return false
+        if (needsLogin(folder.accountId)) return false
         return try {
             locks.withAccount(folder.accountId) { syncer.loadOlder(folder.accountId, folderId) }
         } catch (e: CancellationException) {

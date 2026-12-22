@@ -176,7 +176,7 @@ class AccountSyncer(
             }
         }
         if (result?.needsLogin == true) {
-            pauses.pauseForLogin(accountId, loginVersion)
+            pauses.loginRejected(accountId, loginVersion)
             report(accountId, FetchOutcome.LoginRejected)
         }
     }

@@ -32,6 +32,24 @@ import org.robolectric.RobolectricTestRunner
 private const val CLOCK = 1_800_000_000_000L
 private val TODAY = LocalDate.ofInstant(Instant.ofEpochMilli(CLOCK), ZoneOffset.UTC)
 
+/**
+ * GreenMail brings its own certificate, and this test runs in Robolectric's class loader, where [TestTls] may have made
+ * another one for the same JVM. The server is on localhost and made by the test, so it is trusted as it is.
+ */
+private val trustingSockets: javax.net.ssl.SSLSocketFactory = javax.net.ssl.SSLContext.getInstance("TLS").apply {
+    init(
+        null,
+        arrayOf<javax.net.ssl.TrustManager>(
+            object : javax.net.ssl.X509TrustManager {
+                override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) = Unit
+                override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) = Unit
+                override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+            },
+        ),
+        null,
+    )
+}.socketFactory
+
 /** The whole way: ImapSyncer, the real SessionMailbox over TLS, and GreenMail as the server. */
 @RunWith(RobolectricTestRunner::class)
 class ImapSyncerGreenMailTest {
@@ -39,6 +57,7 @@ class ImapSyncerGreenMailTest {
     private lateinit var server: GreenMail
     private lateinit var syncer: ImapSyncer
     private var now = CLOCK
+    private var trouble: Any? = null
 
     @Before
     fun setUp() {
@@ -46,12 +65,11 @@ class ImapSyncerGreenMailTest {
         context.deleteDatabase("greenmail-syncer.db")
         db = Room.databaseBuilder(context, AppDatabase::class.java, "greenmail-syncer.db").allowMainThreadQueries().build()
         runBlocking { db.accountDao().insertAccount(AccountEntity("a", AccountKind.IMAP, "a", 0, 0)) }
-        TestTls.clientSockets // creates the certificate before the server reads it
         server = GreenMail(ServerSetup(0, "localhost", ServerSetup.PROTOCOL_IMAPS)).also { it.start() }
         server.setUser("user@example.org", "user", "secret")
         val config = ImapConfig("localhost", server.imaps.port, "user", ImapAuth.Password("secret"))
-        val client = AngusImapClient(TestTls.clientSockets, ImapTimeouts()) { System.nanoTime() / 1_000_000 }
-        syncer = ImapSyncer(client, ImapConfigLookup { config }, MailStore(db), db, { now }, {})
+        val client = AngusImapClient(trustingSockets, ImapTimeouts()) { System.nanoTime() / 1_000_000 }
+        syncer = ImapSyncer(client, ImapConfigLookup { config }, MailStore(db), db, { now }) { trouble = it }
     }
 
     @After
@@ -76,7 +94,9 @@ class ImapSyncerGreenMailTest {
         return inbox.appendMessage(message, flags, Date.from(arrived.atTime(12, 0).toInstant(ZoneOffset.UTC)))
     }
 
-    private fun sync() = runBlocking { syncer.sync("a") }
+    private fun sync(): SyncResult = runBlocking { syncer.sync("a") }.also {
+        if (it == SyncResult.Failed) org.junit.Assert.fail("the sync failed, trouble: $trouble")
+    }
 
     private fun stored() = runBlocking {
         val inbox = db.folderDao().folders("a").first { it.path == "INBOX" }
@@ -101,7 +121,7 @@ class ImapSyncerGreenMailTest {
         // A flag set on the server by someone else shows up in the next run.
         val one = stored().first { it.subject == "one" }
         runBlocking {
-            AngusImapClient(TestTls.clientSockets, ImapTimeouts()) { System.nanoTime() / 1_000_000 }
+            AngusImapClient(trustingSockets, ImapTimeouts()) { System.nanoTime() / 1_000_000 }
                 .mailbox(ImapConfig("localhost", server.imaps.port, "user", ImapAuth.Password("secret"))) {
                     open("INBOX", writable = true)
                     setFlag(one.remoteId!!.toLong(), MailFlag.SEEN, true)

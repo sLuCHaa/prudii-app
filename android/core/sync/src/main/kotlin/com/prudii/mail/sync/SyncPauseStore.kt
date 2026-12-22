@@ -26,9 +26,14 @@ class SyncPauseStore(context: Context) {
     /** Changes with every [loginChanged]: tells results of an old login from those of the new one. */
     fun loginVersion(accountId: String): Int = loginVersions[accountId] ?: 0
 
-    /** Ignored if the login changed since [version] was read: the result is about the old one. */
+    /**
+     * The server refused the login. [versionBeforeTheCall] is [loginVersion] as read BEFORE the call that was
+     * refused; the pause is ignored if the login changed since, because the result is about the old one.
+     */
+    fun loginRejected(accountId: String, versionBeforeTheCall: Int) = pauseForLogin(accountId, versionBeforeTheCall)
+
     @Synchronized
-    fun pauseForLogin(accountId: String, version: Int) {
+    internal fun pauseForLogin(accountId: String, version: Int) {
         if (version != loginVersion(accountId)) return
         save { putBoolean(loginKey(accountId), true) }
     }
