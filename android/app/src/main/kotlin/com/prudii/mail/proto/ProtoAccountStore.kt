@@ -26,9 +26,11 @@ data class ServerSettings(
     val port: Int,
     val security: Pop3Security,
     val user: String,
+    /** MSAL account id of an Outlook account; no secret. */
+    val loginId: String? = null,
 ) {
     fun sameMailboxAs(other: ServerSettings) =
-        kind == other.kind && host == other.host && user == other.user
+        kind == other.kind && host == other.host && user == other.user && loginId == other.loginId
 
     override fun toString() = "ServerSettings(redacted)"
 }
@@ -54,6 +56,9 @@ class ProtoAccountStore(context: Context) : AccountStore {
     val accounts: StateFlow<List<ProtoAccount>> = state.asStateFlow()
 
     fun find(id: String): ProtoAccount? = state.value.find { it.id == id }
+
+    /** True if an account uses this Microsoft login. */
+    fun usesLogin(loginId: String): Boolean = state.value.any { it.server.loginId == loginId }
 
     /** Adds the account or changes its server. Throws [IOException] if it cannot be written. */
     fun putServer(id: String, server: ServerSettings) = edit { accounts ->
@@ -129,6 +134,7 @@ private fun ProtoAccount.toJson() = JSONObject()
     .put("port", server.port)
     .put("security", server.security.name)
     .put("user", server.user)
+    .put("loginId", server.loginId) // null leaves it out
     .put("mode", mode.name)
     .put("idle", idle.name)
     .put("lastRunAt", lastRunAt) // null leaves it out
@@ -143,6 +149,7 @@ private fun fromJson(json: JSONObject): ProtoAccount? = try {
             port = json.getInt("port"),
             security = Pop3Security.valueOf(json.getString("security")),
             user = json.getString("user"),
+            loginId = if (json.has("loginId")) json.getString("loginId") else null,
         ),
         mode = SyncMode.valueOf(json.getString("mode")),
         idle = IdleSupport.valueOf(json.getString("idle")),

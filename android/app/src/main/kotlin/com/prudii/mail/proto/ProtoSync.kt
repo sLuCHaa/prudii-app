@@ -2,15 +2,38 @@ package com.prudii.mail.proto
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.edit
+import com.prudii.mail.R
+import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.CredentialStore
+import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.SyncMode
+import com.prudii.mail.mail.auth.AccountTokens
+import com.prudii.mail.mail.auth.GoogleAuth
+import com.prudii.mail.mail.auth.GoogleAuthApi
+import com.prudii.mail.mail.auth.GoogleGrant
+import com.prudii.mail.mail.auth.MicrosoftAuth
+import com.prudii.mail.mail.auth.MicrosoftAuthApi
+import com.prudii.mail.mail.auth.MicrosoftAuthException
+import com.prudii.mail.mail.auth.MicrosoftLogin
+import com.prudii.mail.mail.auth.MsalMicrosoftAuthApi
+import com.prudii.mail.mail.auth.PlayGoogleAuthApi
+import com.prudii.mail.mail.auth.TokenAccount
+import com.prudii.mail.mail.auth.TokenResult
+import com.prudii.mail.mail.auth.TokenUse
+import com.prudii.mail.mail.graph.BellState
+import com.prudii.mail.mail.graph.GraphClient
+import com.prudii.mail.mail.graph.OkHttpGraphClient
+import com.prudii.mail.mail.graph.OutlookBell
+import com.prudii.mail.mail.graph.PrefsGraphStateStore
 import com.prudii.mail.mail.imap.AngusImapClient
 import com.prudii.mail.mail.imap.ImapClient
 import com.prudii.mail.mail.imap.PrefsImapStateStore
@@ -72,6 +95,9 @@ class ProtoSync(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Must allow blocking calls. */
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val googleApi: GoogleAuthApi = PlayGoogleAuthApi(context),
+    microsoftApi: MicrosoftAuthApi = MsalMicrosoftAuthApi(context, R.raw.msal_config),
+    graph: GraphClient = OkHttpGraphClient(clock),
 ) {
     private val appContext = context.applicationContext ?: context
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -85,17 +111,30 @@ class ProtoSync(
     private val pauses = SyncPauseStore(context)
     private val imapStates = PrefsImapStateStore(context)
     private val pop3States = PrefsPop3StateStore(context)
-    private val logins =
-        AccountLogins(accounts, CredentialStore(context), pauses, imapStates, pop3States)
+    private val graphStates = PrefsGraphStateStore(context)
+    private val bell = BellState(context)
+    private val microsoft = MicrosoftAuth(microsoftApi)
+    private val tokens = AccountTokens(
+        find = { id -> accounts.find(id)?.server?.let { TokenAccount(it.kind, it.user, it.loginId) } },
+        google = GoogleAuth(googleApi),
+        microsoft = microsoft,
+    )
+    private val logins = AccountLogins(
+        accounts, CredentialStore(context), pauses, imapStates, pop3States, graphStates, bell, tokens, microsoft,
+    )
     private val syncer = AccountSyncer(
         accounts, logins, imapClient, pop3Client, imapStates, pop3States, pauses, log, clock,
+        tokens, graph, graphStates, bell,
     )
+
+    /** The IMAP client of the instant service: for Outlook the bell, which never pauses the account. */
+    internal val instantClient = OutlookBell(imapClient, bell, clock)
 
     val core = SyncCore(
         context = context,
         accounts = accounts,
         syncer = syncer,
-        instantService = InstantSync(context, imapClient, logins::imap),
+        instantService = InstantSync(context, instantClient, logins::imap),
         clock = clock,
         dispatcher = dispatcher,
         log = log,
@@ -180,6 +219,73 @@ class ProtoSync(
             if (result == SaveResult.SAVED) startFetch(id, replace = true)
             result
         }.await()
+
+    /** Goes on if the caller is cancelled. */
+    suspend fun saveSignIn(id: String, server: ServerSettings): SaveResult =
+        scope.async {
+            val result = try {
+                logins.saveSignIn(id, server)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Account not saved: ${e.javaClass.simpleName}")
+                SaveResult.FAILED
+            }
+            if (result == SaveResult.SAVED) {
+                syncer.report(id, null)
+                applyChanges()
+                startFetch(id, replace = true)
+            }
+            result
+        }.await()
+
+    /** What the instant service does when the bell gives up; for tests. */
+    internal suspend fun setIdle(id: String, idle: IdleSupport) = accounts.setIdle(id, idle)
+
+    /** The IMAP login of the instant service; for tests. */
+    internal suspend fun instantConfig(id: String) = logins.imap(id)
+
+    fun googleAvailable() = googleApi.isAvailable()
+
+    fun googleChooser(): Intent = googleApi.chooseAccountIntent()
+
+    /** Throws [com.prudii.mail.mail.auth.GoogleAuthException]. */
+    suspend fun googleAuthorize(email: String): GoogleGrant = googleApi.authorize(email)
+
+    /** Throws [com.prudii.mail.mail.auth.GoogleAuthException]. */
+    fun googleGrant(data: Intent?): GoogleGrant = googleApi.grantFrom(data)
+
+    /** Throws [MicrosoftAuthException]. */
+    suspend fun microsoftSignIn(activity: Activity, loginHint: String?): MicrosoftLogin =
+        microsoft.signIn(activity, loginHint)
+
+    /** True if the Outlook account has the IMAP right, or if that cannot be told right now. */
+    suspend fun hasImapRight(id: String): Boolean =
+        tokens.token(id, TokenUse.OUTLOOK_IMAP) != TokenResult.NeedsLogin
+
+    /** Asks for the IMAP right; a granted right lets the bell try again at once. */
+    suspend fun askForImap(id: String, activity: Activity): Boolean {
+        val account = accounts.find(id) ?: return false
+        if (account.server.kind != AccountKind.OUTLOOK) return false
+        val login = try {
+            microsoft.askForImap(activity, account.server.user)
+        } catch (_: MicrosoftAuthException) {
+            return false
+        }
+        // The user picked another account: its right does not help this one.
+        if (login.loginId != account.server.loginId) return false
+        bell.forget(id)
+        accounts.setIdle(id, IdleSupport.UNKNOWN)
+        applyChanges()
+        return true
+    }
+
+    /** For "Sofort" on an Outlook account: asks if the IMAP right is missing. */
+    suspend fun askForImapIfMissing(id: String, activity: Activity) {
+        val account = accounts.find(id) ?: return
+        if (account.server.kind != AccountKind.OUTLOOK || hasImapRight(id)) return
+        askForImap(id, activity)
+    }
 
     fun delete(id: String) = change {
         logins.delete(id)

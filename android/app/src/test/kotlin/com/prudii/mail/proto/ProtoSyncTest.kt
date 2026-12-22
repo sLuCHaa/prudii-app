@@ -445,6 +445,28 @@ class ProtoSyncTest : ProtoTestBase() {
     }
 
     @Test
+    fun noTokenLeavesTheMemory() {
+        assertEquals(SaveResult.SAVED, runBlocking { sync.saveSignIn("g", GMAIL) })
+        assertEquals(SaveResult.SAVED, runBlocking { sync.saveSignIn("o", OUTLOOK) })
+        sync.fetch("g")
+        sync.fetch("o")
+        assertTrue("both fetches used the token", app.graph.tokens.isNotEmpty() && app.imap.configs.isNotEmpty())
+        val csv = runBlocking { sync.exportLog() }.readText()
+
+        assertFalse(FAKE_TOKEN in csv)
+        for (word in listOf(GMAIL_USER, OUTLOOK_USER)) assertFalse(word, word in csv)
+        for (file in dataFiles) assertFalse(file.name, FAKE_TOKEN in file.readText(Charsets.ISO_8859_1))
+        for (file in app.cacheDir.walkTopDown().filter { it.isFile }) {
+            assertFalse(file.name, FAKE_TOKEN in file.readText(Charsets.ISO_8859_1))
+        }
+        for (name in listOf("proto-accounts", "proto-settings", "credentials", "graph-state", "outlook-bell")) {
+            assertFalse(name, FAKE_TOKEN in app.getSharedPreferences(name, Context.MODE_PRIVATE).all.toString())
+        }
+        assertFalse(FAKE_TOKEN in sync.currentState().toString())
+        assertFalse(FAKE_TOKEN in app.imap.configs.toString())
+    }
+
+    @Test
     fun nothingThatNamesAnAccountOrItsPasswordLeaksIntoFiles() {
         addAccount("a", IMAP)
         app.pop3.answer = { throw Pop3UnavailableException("x") }

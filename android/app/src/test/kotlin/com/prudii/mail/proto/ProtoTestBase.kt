@@ -1,7 +1,9 @@
 package com.prudii.mail.proto
 
+import android.app.Activity
 import android.app.AlarmManager
 import android.content.Context
+import android.content.Intent
 import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -12,8 +14,17 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.prudii.mail.PrudiiApp
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.mail.auth.GoogleAuthApi
+import com.prudii.mail.mail.auth.GoogleGrant
+import com.prudii.mail.mail.auth.MicrosoftAuthApi
+import com.prudii.mail.mail.auth.MicrosoftAuthException
+import com.prudii.mail.mail.auth.MicrosoftLogin
+import com.prudii.mail.mail.auth.MicrosoftTrouble
+import com.prudii.mail.mail.graph.DeltaPage
+import com.prudii.mail.mail.graph.GraphClient
 import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.mail.imap.IdleEvent
+import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapClient
 import com.prudii.mail.mail.imap.ImapConfig
 import com.prudii.mail.mail.pop3.Pop3Client
@@ -39,15 +50,28 @@ internal const val START = 1_800_000_000_000L
 internal const val MIN = 60_000L
 internal const val PASSWORD = "geheim-Wort-4711"
 
+/** What the fake sign-ins hand out. It must never be found in a file, the log or an export. */
+internal const val FAKE_TOKEN = "tok-geheim-9f3a-4711"
+internal const val GMAIL_USER = "gerda@gmail.test"
+internal const val OUTLOOK_USER = "olaf@outlook.test"
+
+internal val GMAIL = ServerSettings(AccountKind.GMAIL, "imap.gmail.com", 993, Pop3Security.TLS, GMAIL_USER)
+internal val OUTLOOK = ServerSettings(
+    AccountKind.OUTLOOK, "outlook.office365.com", 993, Pop3Security.TLS, OUTLOOK_USER, "login-1",
+)
+
 internal val IMAP = ServerSettings(AccountKind.IMAP, "imap.test", 993, Pop3Security.TLS, "anna")
 internal val POP3 = ServerSettings(AccountKind.POP3, "pop.test", 995, Pop3Security.TLS, "bert")
 
 class FakeImap : ImapClient {
     val configs = mutableListOf<ImapConfig>()
     var answer: suspend () -> FolderState = { FolderState(uidValidity = 1, uidNext = 5, messages = 4) }
+    var idleScript: (ImapConfig) -> Flow<IdleEvent> = { flow { awaitCancellation() } }
 
     override suspend fun inboxState(config: ImapConfig): FolderState {
         configs += config
+        // As the real client does: the token is asked for when the login happens.
+        (config.auth as? ImapAuth.OAuth)?.let { it.token() }
         return answer()
     }
 
@@ -55,7 +79,7 @@ class FakeImap : ImapClient {
         config: ImapConfig,
         refreshMillis: () -> Long,
         renew: Flow<Unit>,
-    ): Flow<IdleEvent> = flow { awaitCancellation() }
+    ): Flow<IdleEvent> = idleScript(config)
 }
 
 class FakePop3 : Pop3Client {
@@ -68,10 +92,72 @@ class FakePop3 : Pop3Client {
     }
 }
 
+class FakeGoogle : GoogleAuthApi {
+    var available = true
+    var authorize: () -> GoogleGrant = { GoogleGrant.Token(FAKE_TOKEN) }
+    val authorized = mutableListOf<String>()
+
+    override fun isAvailable() = available
+
+    override fun chooseAccountIntent() = Intent()
+
+    override suspend fun authorize(email: String): GoogleGrant {
+        authorized += email
+        return authorize()
+    }
+
+    override fun grantFrom(data: Intent?): GoogleGrant = GoogleGrant.Token(FAKE_TOKEN)
+
+    override suspend fun clear(token: String) = Unit
+}
+
+class FakeMicrosoft : MicrosoftAuthApi {
+    var graph: () -> String = { FAKE_TOKEN }
+    var imap: () -> String = { FAKE_TOKEN }
+    var signIn: () -> MicrosoftLogin = { MicrosoftLogin("login-1", OUTLOOK_USER) }
+    val removed = mutableListOf<String>()
+    var signIns = 0
+    var imapAsks = 0
+
+    override suspend fun silent(loginId: String, scopes: List<String>, forceRefresh: Boolean) =
+        if (scopes.any { "IMAP" in it }) imap() else graph()
+
+    override suspend fun signIn(
+        activity: Activity,
+        scopes: List<String>,
+        alsoAuthorize: List<String>,
+        loginHint: String?,
+    ): MicrosoftLogin {
+        if (alsoAuthorize.isEmpty() && scopes.any { "IMAP" in it }) imapAsks++ else signIns++
+        return signIn()
+    }
+
+    override suspend fun remove(loginId: String) {
+        removed += loginId
+    }
+}
+
+fun microsoftTrouble(trouble: MicrosoftTrouble): () -> Nothing = { throw MicrosoftAuthException(trouble, "7") }
+
+class FakeGraph : GraphClient {
+    val tokens = mutableListOf<String>()
+    val links = mutableListOf<String?>()
+    var answer: suspend (String?) -> DeltaPage = { DeltaPage(emptyList(), emptyList(), null, "delta-1") }
+
+    override suspend fun inboxDelta(token: String, deltaLink: String?): DeltaPage {
+        tokens += token
+        links += deltaLink
+        return answer(deltaLink)
+    }
+}
+
 /** The real app without a network. Everything runs at once, on the calling thread. */
 class TestPrudiiApp : PrudiiApp() {
     val imap = FakeImap()
     val pop3 = FakePop3()
+    val google = FakeGoogle()
+    val microsoft = FakeMicrosoft()
+    val graph = FakeGraph()
     var now = START
 
     override fun onCreate() {
@@ -88,7 +174,10 @@ class TestPrudiiApp : PrudiiApp() {
     }
 
     public override fun createSync() =
-        ProtoSync(this, imap, pop3, { now }, Executor { it.run() }.asCoroutineDispatcher())
+        ProtoSync(
+            this, imap, pop3, { now }, Executor { it.run() }.asCoroutineDispatcher(),
+            google, microsoft, graph,
+        )
 }
 
 private class IdleWorkerFactory : WorkerFactory() {

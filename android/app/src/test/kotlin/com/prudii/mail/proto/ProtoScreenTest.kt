@@ -35,10 +35,14 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import com.prudii.mail.MainActivity
+import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.SyncMode
+import com.prudii.mail.mail.auth.MicrosoftLogin
+import com.prudii.mail.mail.auth.MicrosoftTrouble
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapLoginException
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -473,6 +477,83 @@ class ProtoScreenTest : ProtoTestBase() {
         }
         compose.onNode(hasText("Dauerhaft aktiv halten") and hasClickAction()).assertHeightIsAtLeast(48.dp)
     }
+
+    private fun openSignInForm(kind: String) {
+        launch()
+        button("Konto hinzufügen").tap()
+        button(kind).tap()
+    }
+
+    @Test
+    fun aCancelledSignInLeavesTheFormUsable() {
+        app.microsoft.signIn = microsoftTrouble(MicrosoftTrouble.CANCELLED)
+        openSignInForm("Outlook")
+        button("Mit Microsoft anmelden").tap()
+        compose.waitForIdle()
+
+        assertTrue(sync.currentState().accounts.isEmpty())
+        button("Mit Microsoft anmelden").assertIsEnabled()
+        compose.onNode(hasText("Microsoft hat die Anmeldung abgelehnt", substring = true)).assertDoesNotExist()
+        assertEquals(1, app.microsoft.signIns)
+
+        // The activity is rebuilt: kind and account id are kept, no field is shown.
+        scenario.recreate()
+        compose.waitForIdle()
+        button("Mit Microsoft anmelden").assertIsEnabled()
+        field("Server").assertDoesNotExist()
+
+        app.microsoft.signIn = { MicrosoftLogin("login-1", OUTLOOK_USER) }
+        button("Mit Microsoft anmelden").tap()
+        compose.waitForIdle()
+        assertEquals(OUTLOOK, sync.currentState().accounts.single().account.server)
+    }
+
+    @Test
+    fun aRefusedSignInNamesTheNumber() {
+        app.microsoft.signIn = microsoftTrouble(MicrosoftTrouble.REFUSED)
+        openSignInForm("Outlook")
+        button("Mit Microsoft anmelden").tap()
+        compose.waitForIdle()
+
+        text("Microsoft hat die Anmeldung abgelehnt (Fehler 7).").assertExists()
+        assertTrue(sync.currentState().accounts.isEmpty())
+    }
+
+    @Test
+    fun withoutPlayServicesTheFormExplainsTheAppPassword() {
+        app.google.available = false
+        openSignInForm("Gmail")
+
+        text("Dieses Gerät hat keine Google-Dienste. Nimm IMAP mit einem App-Passwort.").assertExists()
+        button("Mit Google anmelden").assertDoesNotExist()
+    }
+
+    @Test
+    fun anOutlookAccountWithoutTheBellOffersToAllowImap() {
+        addSignedIn("o", OUTLOOK)
+        sync.setMode("o", SyncMode.INSTANT)
+        runBlocking { sync.setIdle("o", IdleSupport.NO) }
+        launch()
+
+        text("Zurzeit alle 2 Minuten. Schneller geht es, wenn IMAP in Outlook eingeschaltet ist.")
+            .assertExists()
+        button("IMAP erlauben").tap()
+        compose.waitForIdle()
+        assertEquals(1, app.microsoft.imapAsks)
+        assertEquals(IdleSupport.UNKNOWN, account("o").account.idle)
+    }
+
+    @Test
+    fun anAccountThatNeedsALoginOffersToSignInAgain() {
+        app.microsoft.graph = microsoftTrouble(MicrosoftTrouble.NEEDS_LOGIN)
+        addSignedIn("o", OUTLOOK)
+        launch()
+
+        button("Neu anmelden").assertExists()
+    }
+
+    private fun addSignedIn(id: String, server: ServerSettings) =
+        assertEquals(SaveResult.SAVED, runBlocking { sync.saveSignIn(id, server) })
 }
 
 private fun MainActivity.callSaveState(state: Bundle) =

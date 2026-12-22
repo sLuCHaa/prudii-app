@@ -44,6 +44,7 @@ fun AccountFormPane(
     saved: ProtoAccount?,
     onChange: (AccountForm) -> Unit,
     onSave: suspend (ServerSettings, password: String) -> SaveResult,
+    signIn: SignInActions,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -89,9 +90,19 @@ fun AccountFormPane(
         if (saved == null) {
             Choice(
                 R.string.form_kind,
-                listOf(AccountKind.IMAP to "IMAP", AccountKind.POP3 to "POP3"),
+                listOf(
+                    AccountKind.GMAIL to stringResource(R.string.form_kind_gmail),
+                    AccountKind.OUTLOOK to stringResource(R.string.form_kind_outlook),
+                    AccountKind.IMAP to "IMAP",
+                    AccountKind.POP3 to "POP3",
+                ),
                 form.kind,
             ) { change(form.withKind(it)) }
+        }
+        if (form.kind == AccountKind.GMAIL || form.kind == AccountKind.OUTLOOK) {
+            SignInSection(form.kind, form.id, saved, signIn, onSaved = onClose)
+            TextButton(onClose) { Text(stringResource(R.string.cancel)) }
+            return@Column
         }
         Field(
             form.host, { change(form.copy(host = it)) }, R.string.form_host,

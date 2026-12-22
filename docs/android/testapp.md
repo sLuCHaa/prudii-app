@@ -16,12 +16,15 @@ Die App heißt „Prudii“.
 
 ## 2. Konto anlegen
 
-1. Tippe auf **Konto hinzufügen** und wähle IMAP oder POP3.
-2. Trage Server, Port, Benutzername und Passwort ein. IMAP nutzt meist Port 993. POP3 nutzt 995 mit TLS oder 110 mit STARTTLS.
-3. Tippe auf **Speichern**. Die App ruft sofort ab und zeigt das Ergebnis.
+1. Tippe auf **Konto hinzufügen** und wähle Gmail, Outlook, IMAP oder POP3.
+2. Gmail und Outlook: Tippe auf **Mit Google anmelden** oder **Mit Microsoft anmelden** und melde dich im Fenster an. Es gibt keine Felder und kein Passwort in der App.
+3. IMAP und POP3: Trage Server, Port, Benutzername und Passwort ein. IMAP nutzt meist Port 993. POP3 nutzt 995 mit TLS oder 110 mit STARTTLS. Tippe dann auf **Speichern**.
+4. Die App ruft sofort ab und zeigt das Ergebnis.
 
-- **Gmail:** Die Anmeldung über Google kommt erst in Etappe 2. Bis dahin geht es mit IMAP, Server `imap.gmail.com` und einem App-Passwort aus deinem Google-Konto. Dein normales Passwort funktioniert nicht.
-- **Outlook:** kommt in Etappe 2.
+- **Gmail:** Die App holt über IMAP, mit einem Token von Google. Das Token bleibt nur im Arbeitsspeicher. Hat das Gerät keine Google-Dienste, nimm IMAP mit Server `imap.gmail.com` und einem App-Passwort aus deinem Google-Konto. Dein normales Passwort funktioniert nicht.
+- **Outlook:** Die App holt über Microsoft Graph. Für „Sofort“ braucht sie zusätzlich IMAP. Schalte dafür **IMAP** in Outlook ein, und erlaube es in der App mit **IMAP erlauben**, wenn bei „Sofort“ steht „Zurzeit alle 2 Minuten“. Ohne IMAP läuft das Konto trotzdem, nur alle 2 Minuten. Einen Tag später fragt die App noch einmal nach.
+- **Neu anmelden:** Meldet die Karte „Neu anmelden“, tippe darauf und melde dich mit demselben Konto an. Mit einem anderen Konto ändert sich nichts. Lege es dann als neues Konto an.
+- **Fehler bei der Anmeldung:** Der Text nennt eine Nummer, zum Beispiel „Fehler 10“. Schreib sie mit auf. Bei Google heißt 10: Paketname oder SHA-1 passen nicht.
 - **Erster Abruf:** meldet immer null neue Mails, denn die App merkt sich dabei nur den Stand.
 
 Unter **Neue Mails holen** wählst du je Konto „Sofort“, einen Abstand in Minuten oder „Nur von Hand“. POP3 kann kein „Sofort“.
@@ -35,13 +38,13 @@ Unter **Neue Mails holen** wählst du je Konto „Sofort“, einen Abstand in Mi
 
 ## 4. Laufen lassen
 
-Lass das Gerät eine Stunde mit ausgeschaltetem Bildschirm liegen und schick dir zwischendurch ein paar Mails. Am besten läuft dabei ein IMAP-Konto auf „Sofort“ und ein POP3-Konto alle 5 Minuten.
+Lass das Gerät eine Stunde mit ausgeschaltetem Bildschirm liegen und schick dir zwischendurch ein paar Mails. Am besten läuft dabei ein IMAP- oder Gmail-Konto auf „Sofort“ und ein POP3-Konto alle 5 Minuten.
 
 Steht beim nächsten Öffnen „Dein Gerät hat Prudii angehalten“, notiere das mit Uhrzeit. Genau solche Lücken suchen wir.
 
 ## 5. Protokoll teilen
 
-Tippe auf **Protokoll teilen**. Die Datei enthält Zeiten, Kontoart, Netz und Ergebnis der Abrufe, aber keine Adressen, Passwörter und Mails. Schreib Gerät, Android-Version und One-UI-Version dazu.
+Tippe auf **Protokoll teilen**. Die Datei enthält Zeiten, Kontoart, Netz, Ergebnis und die Zahl neuer Mails (Spalte `newMails`) der Abrufe, aber keine Adressen, Passwörter und Mails. Schreib Gerät, Android-Version und One-UI-Version dazu.
 
 ## Mit lokalem Mailserver testen
 
@@ -56,4 +59,4 @@ Das ist wichtig: Solange es installiert ist, vertraut der Debug-Build ihm auch b
 
 ## Passwörter
 
-Die App verschlüsselt Passwörter mit einem Schlüssel aus dem Android Keystore, der das Gerät nicht verlässt. Sie stehen nicht im Protokoll und nicht in Backups. Nach einem Gerätewechsel gibst du sie neu ein.
+Die App verschlüsselt Passwörter mit einem Schlüssel aus dem Android Keystore, der das Gerät nicht verlässt. Sie stehen nicht im Protokoll und nicht in Backups. Tokens von Google und Microsoft liegen nie in Dateien der App; Microsofts Bibliothek legt ihr eigenes Konto verschlüsselt ab, auch das nicht im Backup. Nach einem Gerätewechsel gibst du sie neu ein.

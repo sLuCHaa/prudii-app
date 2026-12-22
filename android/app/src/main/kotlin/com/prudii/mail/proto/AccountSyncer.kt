@@ -2,9 +2,15 @@ package com.prudii.mail.proto
 
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.CredentialsUnavailableException
+import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.SyncEvents
 import com.prudii.mail.data.SyncResult
+import com.prudii.mail.mail.auth.TokenProvider
+import com.prudii.mail.mail.graph.BellState
+import com.prudii.mail.mail.graph.GraphClient
+import com.prudii.mail.mail.graph.GraphStateStore
+import com.prudii.mail.mail.graph.OutlookProbe
 import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.mail.imap.ImapClient
 import com.prudii.mail.mail.imap.ImapConfig
@@ -19,6 +25,7 @@ import com.prudii.mail.mail.pop3.Pop3Probe
 import com.prudii.mail.mail.pop3.Pop3StateStore
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.sync.SyncPauseStore
+import com.prudii.mail.sync.SyncWord
 import com.prudii.mail.sync.isTimeLimit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -56,6 +63,10 @@ class AccountSyncer(
     private val pauses: SyncPauseStore,
     private val events: SyncEvents,
     private val clock: () -> Long,
+    private val tokens: TokenProvider,
+    private val graph: GraphClient,
+    private val graphStates: GraphStateStore,
+    private val bell: BellState,
 ) : MailSyncer {
     private val state = MutableStateFlow<Map<String, FetchOutcome>>(emptyMap())
 
@@ -69,12 +80,17 @@ class AccountSyncer(
     override suspend fun sync(accountId: String): SyncResult {
         val server = accounts.find(accountId)?.server ?: return SyncResult.Failed
         val loginVersion = pauses.loginVersion(accountId)
+        if (server.kind == AccountKind.OUTLOOK) tryTheBellAgain(accountId)
         // Null if there is nothing to tell.
         var outcome: FetchOutcome? = FetchOutcome.Failed(ConnectionTrouble.SERVER)
         try {
             val trouble = Trouble()
-            val result =
-                if (server.kind == AccountKind.POP3) pop3(accountId, trouble) else imap(accountId, trouble)
+            val result = when (server.kind) {
+                AccountKind.POP3 -> pop3(accountId, trouble)
+                AccountKind.OUTLOOK -> OutlookProbe(tokens, graph, graphStates, clock) { trouble.last = it }
+                    .sync(accountId)
+                else -> imap(accountId, trouble)
+            }
             outcome = when (result) {
                 null -> FetchOutcome.PasswordMissing
                 is SyncResult.Ok -> FetchOutcome.Ok(result.newMails)
@@ -100,6 +116,13 @@ class AccountSyncer(
                 withContext(NonCancellable) { logins.forgetState(accountId) }
             }
         }
+    }
+
+    /** After the bell gave up, a new day (or hour) may find IMAP switched on. */
+    private suspend fun tryTheBellAgain(accountId: String) {
+        if (!bell.retryDue(accountId, clock())) return
+        accounts.setIdle(accountId, IdleSupport.UNKNOWN)
+        events.record(AccountKind.OUTLOOK, SyncWord.BELL_RETRY)
     }
 
     private class Trouble(var last: ConnectionTrouble = ConnectionTrouble.SERVER)

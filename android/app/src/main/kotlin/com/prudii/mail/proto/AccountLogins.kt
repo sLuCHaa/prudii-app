@@ -1,8 +1,17 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.CredentialStore
 import com.prudii.mail.data.CredentialsNotSavedException
 import com.prudii.mail.data.CredentialsUnavailableException
+import com.prudii.mail.mail.auth.MicrosoftAuth
+import com.prudii.mail.mail.auth.MicrosoftAuthException
+import com.prudii.mail.mail.auth.TokenProvider
+import com.prudii.mail.mail.auth.TokenUse
+import com.prudii.mail.mail.auth.imapAuth
+import com.prudii.mail.mail.graph.BellState
+import com.prudii.mail.mail.graph.GraphStateStore
+import com.prudii.mail.mail.graph.OUTLOOK_IMAP_HOST
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapConfig
 import com.prudii.mail.mail.imap.ImapStateStore
@@ -13,7 +22,16 @@ import java.io.IOException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class SaveResult { SAVED, PASSWORD_NEEDED, FAILED }
+enum class SaveResult {
+    SAVED,
+    PASSWORD_NEEDED,
+    FAILED,
+
+    /** A sign-in for an existing account came back with another mailbox. Nothing changed. */
+    OTHER_ACCOUNT,
+}
+
+internal const val GMAIL_HOST = "imap.gmail.com"
 
 /**
  * Keeps server, secret, pauses and probe state of an account in step. The lock makes sure
@@ -25,6 +43,10 @@ class AccountLogins(
     private val pauses: SyncPauseStore,
     private val imapStates: ImapStateStore,
     private val pop3States: Pop3StateStore,
+    private val graphStates: GraphStateStore,
+    private val bell: BellState,
+    private val tokens: TokenProvider,
+    private val microsoft: MicrosoftAuth,
 ) {
     private val lock = Mutex()
 
@@ -32,8 +54,19 @@ class AccountLogins(
      * Null without an account or a usable password. Throws [CredentialsUnavailableException]
      * if the password may be readable later.
      */
-    suspend fun imap(accountId: String): ImapConfig? = login(accountId) { server, password ->
-        ImapConfig(server.host, server.port, server.user, ImapAuth.Password(password))
+    suspend fun imap(accountId: String): ImapConfig? = lock.withLock {
+        val server = accounts.find(accountId)?.server ?: return null
+        when (server.kind) {
+            // Tokens come from the sign-in; there is no password.
+            AccountKind.GMAIL ->
+                ImapConfig(GMAIL_HOST, 993, server.user, tokens.imapAuth(accountId, TokenUse.GMAIL_IMAP))
+            AccountKind.OUTLOOK ->
+                ImapConfig(OUTLOOK_IMAP_HOST, 993, server.user, tokens.imapAuth(accountId, TokenUse.OUTLOOK_IMAP))
+            else -> ImapConfig(
+                server.host, server.port, server.user,
+                ImapAuth.Password(secrets.load(accountId) ?: return null),
+            )
+        }
     }
 
     /** See [imap]. */
@@ -84,15 +117,56 @@ class AccountLogins(
             SaveResult.SAVED
         }
 
+    /**
+     * Saves an account that signed in with Google or Microsoft. For an existing account the
+     * mailbox must be the same (upper and lower case do not count), or nothing changes.
+     */
+    suspend fun saveSignIn(id: String, server: ServerSettings): SaveResult = lock.withLock {
+        val old = accounts.find(id)
+        val wanted = if (old == null) {
+            server
+        } else {
+            if (old.server.kind != server.kind || !old.server.user.equals(server.user, ignoreCase = true)) {
+                return SaveResult.OTHER_ACCOUNT
+            }
+            server.copy(user = old.server.user)
+        }
+        val sameMailbox = old != null && old.server.sameMailboxAs(wanted)
+        pauses.loginChanged(id)
+        try {
+            accounts.putServer(id, wanted)
+            if (!sameMailbox) forgetState(id)
+        } catch (_: IOException) {
+            return SaveResult.FAILED
+        }
+        val oldLogin = old?.server?.loginId
+        if (oldLogin != null && oldLogin != wanted.loginId) release(oldLogin)
+        SaveResult.SAVED
+    }
+
     suspend fun delete(id: String) = lock.withLock {
+        val loginId = accounts.find(id)?.server?.loginId
         secrets.delete(id)
         accounts.remove(id)
         pauses.loginChanged(id)
         forgetState(id)
+        if (loginId != null) release(loginId)
+    }
+
+    /** MSAL keeps one login for all accounts that use it, so it goes with the last one. */
+    private suspend fun release(loginId: String) {
+        if (accounts.usesLogin(loginId)) return
+        try {
+            microsoft.remove(loginId)
+        } catch (_: MicrosoftAuthException) {
+            // Only a leftover in MSAL's own store; the app no longer knows the login.
+        }
     }
 
     suspend fun forgetState(id: String) {
         imapStates.forget(id)
         pop3States.forget(id)
+        graphStates.forget(id)
+        bell.forget(id)
     }
 }

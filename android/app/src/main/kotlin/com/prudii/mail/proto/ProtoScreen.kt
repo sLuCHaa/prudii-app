@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.R
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.sync.SamsungBattery
@@ -87,6 +88,8 @@ class ProtoActions(
     val sleepSettingsDone: () -> Unit,
     val allowNotifications: () -> Unit,
     val shareLog: () -> Unit,
+    val signIn: SignInActions,
+    val allowImap: (id: String) -> Unit,
 )
 
 @Composable
@@ -105,10 +108,17 @@ fun ProtoRoute(sync: ProtoSync) {
         if (!opened) tell(R.string.open_failed)
     }
 
+    val activity = LocalActivity.current
     val actions = ProtoActions(
         saveAccount = sync::save,
         deleteAccount = sync::delete,
-        setMode = sync::setMode,
+        setMode = { id, mode ->
+            sync.setMode(id, mode)
+            // "Sofort" for Outlook needs the IMAP right; asking costs nothing if it is there.
+            if (mode == SyncMode.INSTANT && activity != null) {
+                scope.launch { sync.askForImapIfMissing(id, activity) }
+            }
+        },
         fetch = sync::fetch,
         setKeepAlive = sync::setKeepAlive,
         allowBattery = { orTell(context.askForBattery()) },
@@ -117,6 +127,17 @@ fun ProtoRoute(sync: ProtoSync) {
         allowNotifications = notificationRequest(sync::refresh) {
             orTell(context.openNotificationSettings())
         },
+        signIn = SignInActions(
+            googleAvailable = sync::googleAvailable,
+            googleChooser = sync::googleChooser,
+            googleAuthorize = sync::googleAuthorize,
+            googleGrant = sync::googleGrant,
+            microsoftSignIn = { hint ->
+                sync.microsoftSignIn(checkNotNull(activity) { "no activity" }, hint)
+            },
+            save = sync::saveSignIn,
+        ),
+        allowImap = { id -> activity?.let { scope.launch { sync.askForImap(id, it) } } },
         shareLog = {
             scope.launch {
                 try {
@@ -172,6 +193,7 @@ fun ProtoScreen(state: ProtoState, actions: ProtoActions, messages: SnackbarHost
                 saved = state.accounts.find { it.account.id == open.id }?.account,
                 onChange = { form = it },
                 onSave = { server, password -> actions.saveAccount(open.id, server, password) },
+                signIn = actions.signIn,
                 // A late answer must not close the form of another account.
                 onClose = { if (form?.id == open.id) form = null },
                 modifier = modifier,
@@ -275,9 +297,19 @@ private fun AccountCard(
         )
         Button(actions.allowBattery) { Text(stringResource(R.string.battery_allow)) }
     }
-    if (state.slower == SlowReason.NO_IDLE) Text(stringResource(R.string.slower_no_idle))
+    val outlookNoBell = account.server.kind == AccountKind.OUTLOOK &&
+        account.mode == SyncMode.INSTANT && account.idle == IdleSupport.NO
+    if (outlookNoBell) {
+        Text(stringResource(R.string.slower_outlook_imap))
+        Button({ actions.allowImap(account.id) }) { Text(stringResource(R.string.imap_allow)) }
+    } else if (state.slower == SlowReason.NO_IDLE) {
+        Text(stringResource(R.string.slower_no_idle))
+    }
     FetchStatus(state)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.needsLogin && account.server.kind.signsIn()) {
+            Button(onEdit) { Text(stringResource(R.string.login_again)) }
+        }
         val fetchLabel = stringResource(R.string.fetch_now_label, name)
         val editLabel = stringResource(R.string.edit_label, name)
         val deleteLabel = stringResource(R.string.delete_label, name)
@@ -335,7 +367,8 @@ private fun FetchStatus(state: AccountState) = Column {
     val status = when {
         state.fetching -> stringResource(R.string.fetching)
         // After a restart of the app, when the reason is not known any more.
-        state.needsLogin && outcome == null -> stringResource(R.string.login_needed)
+        state.needsLogin && (outcome == null || state.account.server.kind.signsIn()) ->
+            stringResource(R.string.login_needed)
         state.needsLogin && outcome != FetchOutcome.PasswordMissing -> stringResource(R.string.outcome_login)
         outcome != null -> outcomeText(outcome)
         else -> return@Column
@@ -465,3 +498,5 @@ internal fun Hint(text: String) = Text(
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     style = MaterialTheme.typography.bodyMedium,
 )
+
+private fun AccountKind.signsIn() = this == AccountKind.GMAIL || this == AccountKind.OUTLOOK

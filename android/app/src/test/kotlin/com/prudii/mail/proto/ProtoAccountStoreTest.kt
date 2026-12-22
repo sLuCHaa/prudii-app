@@ -39,6 +39,27 @@ class ProtoAccountStoreTest {
     }
 
     @Test
+    fun accountsOfStageOneAreStillRead() {
+        prefs.edit().putString(
+            "accounts",
+            """[{"id":"a","kind":"IMAP","host":"imap.test","port":993,"security":"TLS","user":"anna",""" +
+                """"mode":"EVERY_15","idle":"UNKNOWN"}]""",
+        ).commit()
+
+        val read = ProtoAccountStore(context).accounts.value.single()
+        assertEquals("a", read.id)
+        assertNull(read.server.loginId)
+        assertEquals(IMAP, read.server)
+    }
+
+    @Test
+    fun theLoginIdIsStoredAndPartOfTheMailbox() {
+        store.putServer("o", OUTLOOK)
+        assertEquals("login-1", ProtoAccountStore(context).find("o")?.server?.loginId)
+        assertFalse(OUTLOOK.sameMailboxAs(OUTLOOK.copy(loginId = "login-2")))
+    }
+
+    @Test
     fun backgroundUpdatesAndEditsDoNotOverwriteEachOther() {
         store.putServer("a", IMAP)
         store.putServer("b", POP3)
