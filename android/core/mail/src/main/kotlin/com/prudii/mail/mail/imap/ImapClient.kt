@@ -5,6 +5,7 @@ import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.net.trouble
 import java.io.IOException
 import javax.net.ssl.SSLSocketFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -119,7 +120,15 @@ class AngusImapClient internal constructor(
         suspend fun refusedToken(): Boolean {
             val auth = config.auth as? ImapAuth.OAuth ?: return false
             if (!tokenGiven) return false
-            auth.onRefused()
+            try {
+                auth.onRefused()
+            } catch (e: ImapException) {
+                throw e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw ImapUnavailableException(e.javaClass.simpleName, e.trouble())
+            }
             return true
         }
     }
@@ -158,9 +167,19 @@ class AngusImapClient internal constructor(
             IdleConnection(ImapSession(tls, timeouts), timeouts, elapsedMillis) { trySend(it) }
         val first = Attempt(config)
         var end = once(first.config).run(first.config, refreshMillis, renew)
-        if (end == IdleEvent.NeedsLogin && first.refusedToken()) {
-            val second = Attempt(config).config
-            end = once(second).run(second, refreshMillis, renew)
+        if (end == IdleEvent.NeedsLogin) {
+            val renewed = try {
+                first.refusedToken()
+            } catch (_: ImapLoginException) {
+                false
+            } catch (e: ImapUnavailableException) {
+                end = IdleEvent.Lost(0, e.trouble)
+                false
+            }
+            if (renewed) {
+                val second = Attempt(config).config
+                end = once(second).run(second, refreshMillis, renew)
+            }
         }
         send(end)
     }.buffer(Channel.UNLIMITED) // a slow collector must not block the reading thread

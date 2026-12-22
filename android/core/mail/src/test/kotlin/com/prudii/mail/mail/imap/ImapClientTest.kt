@@ -326,9 +326,11 @@ class ImapClientTest {
         assertEquals(1, refused)
 
         val idleServer = renewing(emptySet())
-        val idleConfig = oauthConfig(idleServer) { "old" }
+        var idleRefused = 0
+        val idleConfig = oauthConfig(idleServer, { idleRefused++ }) { "old" }
         assertEquals(listOf(IdleEvent.NeedsLogin), client.idle(idleConfig, rarely).toList())
         assertEquals(2, loginCommands(idleServer))
+        assertEquals(1, idleRefused)
     }
 
     @Test
@@ -340,9 +342,39 @@ class ImapClientTest {
             ImapAuth.OAuth("a", { refused++ }) { asked++; throw ImapLoginException() },
         )
         assertThrows(ImapLoginException::class.java) { runBlocking { client.inboxState(config) } }
+        assertEquals(1, asked)
         assertEquals(listOf(IdleEvent.NeedsLogin), client.idle(config, rarely).toList())
+        assertEquals(2, asked)
         assertEquals(0, refused)
-        assertEquals(2, asked) // once per call
+    }
+
+    @Test
+    fun aFailingRenewalEndsAsTheFailureNotAsACrash(): Unit = runBlocking {
+        val server = renewing(emptySet())
+        fun config(failure: Exception) = oauthConfig(server, { throw failure }) { "old" }
+
+        val io = config(IOException("x"))
+        val e = assertThrows(ImapUnavailableException::class.java) { runBlocking { client.inboxState(io) } }
+        assertEquals(ConnectionTrouble.UNREACHABLE, e.trouble)
+        assertEquals(listOf(IdleEvent.Lost(0, ConnectionTrouble.UNREACHABLE)), client.idle(io, rarely).toList())
+
+        val other = config(IllegalStateException("x"))
+        val o = assertThrows(ImapUnavailableException::class.java) { runBlocking { client.inboxState(other) } }
+        assertEquals(ConnectionTrouble.SERVER, o.trouble)
+        assertEquals(listOf(IdleEvent.Lost(0, ConnectionTrouble.SERVER)), client.idle(other, rarely).toList())
+
+        val signedOut = config(ImapLoginException())
+        assertThrows(ImapLoginException::class.java) { runBlocking { client.inboxState(signedOut) } }
+        assertEquals(listOf(IdleEvent.NeedsLogin), client.idle(signedOut, rarely).toList())
+    }
+
+    @Test
+    fun cancellationInTheRenewalPropagates() {
+        val server = renewing(emptySet())
+        val config = oauthConfig(server, { throw kotlinx.coroutines.CancellationException("c") }) { "old" }
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            runBlocking { client.inboxState(config) }
+        }
     }
 
     @Test
