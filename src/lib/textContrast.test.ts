@@ -90,6 +90,12 @@ describe.each([
     expect(ratio(text, over(accent, t("--c-bg"), 0.12))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(named)("reads in the sidebar count pill with accent %s", (name) => {
+    const accent = rgb(accentHex(name, dark));
+    const text = accent.map((v) => (dark ? v * 0.65 + 255 * 0.35 : v * 0.55)) as Rgb;
+    expect(ratio(text, over(accent, t("--c-sidebar"), 0.2))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("defines the text token per theme", () => {
     expect(scope).toContain(dark ? "--c-accent-text: color-mix(in srgb, var(--c-accent) 65%, white)" : "--c-accent-text: color-mix(in srgb, var(--c-accent) 55%, black)");
   });
