@@ -608,6 +608,31 @@ class MailCoreTest : ProtoTestBase() {
     }
 
     @Test
+    fun pauseHoldsAccount() {
+        accountWithMails()
+        val mail = runBlocking { db.mailDao().inRange(db.folderDao().folders("a").single().id, 0, Long.MAX_VALUE).first() }
+        val until = app.now + 5_000
+        val remote = FakeRemote { com.prudii.mail.mail.ActionResult.Pause(until) }
+        val next = ProtoSync(
+            app, app.imap, app.pop3, { app.now }, Executor { it.run() }.asCoroutineDispatcher(),
+            database = db, actions = { remote },
+        )
+        runBlocking { next.mail.actions.markRead(setOf(mail.id), true) }
+        assertEquals("the first one asks for a break", 1, remote.calls)
+
+        runBlocking { next.mail.actions.markRead(setOf(mail.id), false) }
+        app.imap.calls.clear()
+        next.fetch("a")
+        assertEquals("nothing is sent in the break", 1, remote.calls)
+        assertTrue("nothing is fetched in the break", app.imap.calls.isEmpty())
+        assertEquals(FetchOutcome.Waiting, account("a", next).outcome)
+
+        app.now = until
+        runBlocking { next.mail.actions.markRead(setOf(mail.id), true) }
+        assertEquals("after the break it goes on", 2, remote.calls)
+    }
+
+    @Test
     fun aServerChangeSendsNothingToTheNewServer() {
         accountWithMails()
         val mail = runBlocking { db.mailDao().inRange(db.folderDao().folders("a").single().id, 0, Long.MAX_VALUE).first() }

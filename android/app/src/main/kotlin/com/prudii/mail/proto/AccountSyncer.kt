@@ -20,8 +20,8 @@ import com.prudii.mail.mail.graph.BellState
 import com.prudii.mail.mail.graph.GraphClient
 import com.prudii.mail.mail.graph.GraphStateStore
 import com.prudii.mail.mail.graph.OutlookProbe
-import com.prudii.mail.mail.imap.ImapActions
-import com.prudii.mail.mail.imap.ImapClient
+import com.prudii.mail.mail.RemoteActions
+import com.prudii.mail.mail.imap.ImapConfig
 import com.prudii.mail.mail.net.TroubleSink
 import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.pop3.Pop3Client
@@ -65,7 +65,6 @@ private const val FLUSH_LIMIT_MILLIS = 90_000L
 class AccountSyncer(
     private val accounts: ProtoAccountStore,
     private val logins: AccountLogins,
-    private val imapClient: ImapClient,
     private val pop3Client: Pop3Client,
     private val pop3States: Pop3StateStore,
     private val pauses: SyncPauseStore,
@@ -83,6 +82,8 @@ class AccountSyncer(
     private val syncers: (AccountKind) -> MailboxSyncer?,
     /** Told after a run of an IMAP account whose first fetch is not finished. True if it goes on at once. */
     private val firstFetchOpen: (accountId: String, gotFurther: Boolean) -> Boolean,
+    /** Sends the waiting actions of an IMAP login. */
+    private val remoteActions: (ImapConfig) -> RemoteActions,
 ) : MailSyncer {
     private val state = MutableStateFlow<Map<String, FetchOutcome>>(emptyMap())
 
@@ -157,20 +158,28 @@ class AccountSyncer(
             val config = logins.imap(accountId) ?: return@withAccount null
             val syncer = syncers(kind) ?: return@withAccount SyncResult.Failed
             gate.ensure(accountId)
-            if (sendActions(accountId, config).needsLogin) return@withAccount SyncResult.NeedsLogin
+            val sent = sendActions(accountId, config)
+            if (sent.needsLogin) return@withAccount SyncResult.NeedsLogin
+            // The server asked for a break: no fetch now either.
+            sent.notBefore?.let { return@withAccount SyncResult.RetryLater(it) }
             withContext(trouble) { syncer.sync(accountId) }
         }
 
-    private suspend fun sendActions(accountId: String, config: com.prudii.mail.mail.imap.ImapConfig): PendingResult {
-        val remote = ImapActions(imapClient) { config }
+    /** A break the server asked for lands in the pause store, so that nothing is sent or fetched before its end. */
+    private suspend fun sendActions(accountId: String, config: ImapConfig): PendingResult {
+        val remote = remoteActions(config)
         val kinds = setOf(AccountKind.IMAP, AccountKind.GMAIL)
-        return PendingOpRunner(db, { if (it in kinds) remote else null }, events, clock).run(accountId)
+        val loginVersion = pauses.loginVersion(accountId)
+        val result = PendingOpRunner(db, { if (it in kinds) remote else null }, events, clock).run(accountId)
+        result.notBefore?.let { pauses.hold(accountId, it, clock(), loginVersion) }
+        return result
     }
 
     /** Sends the waiting actions of an account now, unless a fetch is on; waits its turn. */
     suspend fun flush(accountId: String) {
         val server = accounts.find(accountId)?.server ?: return
         if (!server.isImap() || pauses.needsLogin(accountId)) return
+        if (pauses.isOnHold(accountId, clock())) return
         val loginVersion = pauses.loginVersion(accountId)
         val result = withTimeoutOrNull(FLUSH_LIMIT_MILLIS) {
             locks.withAccount(accountId) {

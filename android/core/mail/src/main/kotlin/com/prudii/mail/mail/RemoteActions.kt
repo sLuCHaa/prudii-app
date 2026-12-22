@@ -18,6 +18,15 @@ sealed interface ActionResult {
     /** Network, time limit, server busy. */
     data object RetryLater : ActionResult
     data object NeedsLogin : ActionResult
+
+    /** The mail is in the target folder now, under this id. */
+    data class Moved(val remoteId: String) : ActionResult {
+        // Ids may hold personal data.
+        override fun toString() = "Moved(redacted)"
+    }
+
+    /** The server asks for a break; ends the run, no attempt counted. */
+    data class Pause(val notBeforeMillis: Long) : ActionResult
 }
 
 interface RemoteActions {

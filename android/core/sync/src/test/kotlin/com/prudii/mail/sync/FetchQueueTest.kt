@@ -60,7 +60,60 @@ class FetchQueueTest : SyncTestBase() {
     }
 
     @Test
-    fun aFailedFetchIsNotRepeatedForever() = testScope.runTest {
+    fun missedSignalGetsAlarm() = testScope.runTest {
+        store.put("a", lastRunAt = now)
+        val end = now + 3 * MIN
+        core.pauses.hold("a", end, now, version = 0)
+        val queue = newQueue()
+        queue.fetch("a")
+        runCurrent()
+        assertEquals(emptyList<String>(), syncer.calls)
+        assertEquals("one alarm, at the end of the break", listOf(end), alarmTimes)
+
+        advanceTimeBy(3 * MIN)
+        runCurrent()
+        queue.fetchDue()
+        runCurrent()
+        assertEquals(listOf("a"), syncer.calls)
+        queue.fetchDue()
+        runCurrent()
+        assertEquals("exactly one fetch", listOf("a"), syncer.calls)
+    }
+
+    @Test
+    fun holdWithoutSignal() = testScope.runTest {
+        store.put("a", lastRunAt = now)
+        core.pauses.hold("a", now + 3 * MIN, now, version = 0)
+        core.scheduler.reschedule()
+        assertEquals(listOf(now + 5 * MIN), alarmTimes)
+    }
+
+    @Test
+    fun earlierAlarmWins() = testScope.runTest {
+        store.put("a", lastRunAt = now)
+        val start = now
+        core.pauses.hold("a", start + 8 * MIN, start, version = 0)
+        val queue = newQueue()
+        queue.fetch("a")
+        runCurrent()
+        assertEquals(listOf(start + 5 * MIN), alarmTimes)
+
+        advanceTimeBy(5 * MIN)
+        runCurrent()
+        queue.fetchDue()
+        runCurrent()
+        assertEquals("skipped in the break", emptyList<String>(), syncer.calls)
+        assertEquals(listOf(start + 8 * MIN), alarmTimes)
+
+        advanceTimeBy(3 * MIN)
+        runCurrent()
+        queue.fetchDue()
+        runCurrent()
+        assertEquals(listOf("a"), syncer.calls)
+    }
+
+    @Test
+    fun aFailedFetchIsNotRepeatedForever()= testScope.runTest {
         store.put("a")
         syncer.onSync = { SyncResult.Failed }
         val queue = newQueue()

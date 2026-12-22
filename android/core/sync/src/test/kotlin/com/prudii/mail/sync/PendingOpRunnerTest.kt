@@ -326,4 +326,51 @@ class PendingOpRunnerTest {
         runner.run("a")
         assertEquals(OpState.FAILED, db.pendingOpDao().byId(readId)!!.state)
     }
+
+    @Test fun movedKeepsRow() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        val archive = db.folderDao().folders("a").first { it.role == FolderRole.ARCHIVE }.id
+        queue.archive(setOf(mail))
+        now += UNDO_MILLIS
+        fake.script = { call ->
+            if (call.kind == "move") queue.markRead(setOf(mail), true)
+            if (call.kind == "move") ActionResult.Moved("B") else ActionResult.Done
+        }
+        val result = runner.run("a")
+        assertEquals(1, result.done)
+        val row = db.mailDao().byId(mail)!!
+        assertEquals(archive, row.folderId)
+        assertEquals("B", row.remoteId)
+        assertEquals(listOf(com.prudii.mail.data.db.OpType.READ), db.pendingOpDao().forMail(mail).map { it.type })
+
+        fake.calls.clear()
+        runner.run("a")
+        val ref = fake.calls.single().ref
+        assertEquals("B", ref.remoteId)
+        assertEquals("Archive", ref.folderPath)
+        assertTrue(db.pendingOpDao().forMail(mail).isEmpty())
+    }
+
+    @Test fun doneMoveAsBefore() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        queue.archive(setOf(mail))
+        now += UNDO_MILLIS
+        fake.script = { ActionResult.Done }
+        assertEquals(1, runner.run("a").done)
+        assertNull(db.mailDao().byId(mail))
+        assertTrue(db.pendingOpDao().forMail(mail).isEmpty())
+    }
+
+    @Test fun pauseEndsRun() = runBlocking {
+        val mails = listOf("1", "2", "3").map { db.mail("a", inbox, it) }
+        mails.forEach { queue.markRead(setOf(it), true) }
+        fake.script = { ActionResult.Pause(5_000) }
+        val result = runner.run("a")
+        assertEquals(1, fake.calls.size)
+        assertEquals(5_000L, result.notBefore)
+        assertEquals(3, result.waiting)
+        assertEquals(0, result.done)
+        assertEquals(0, result.failed)
+        mails.forEach { assertEquals(0, db.pendingOpDao().forMail(it).single().attempts) }
+    }
 }

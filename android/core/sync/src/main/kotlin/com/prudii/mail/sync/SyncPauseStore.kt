@@ -25,6 +25,7 @@ class SyncPauseStore(context: Context, private val clock: () -> Long = System::c
             remove(loginAtKey(accountId))
             remove(holdKey(accountId))
             remove(heldAtKey(accountId))
+            remove(missedKey(accountId))
         }
     }
 
@@ -48,8 +49,23 @@ class SyncPauseStore(context: Context, private val clock: () -> Long = System::c
         return true
     }
 
+    /** A fetch was dropped because the account was on hold: it is made up for when the break ends. */
     @Synchronized
-    internal fun hold(accountId: String, notBefore: Long, now: Long, version: Int) {
+    fun missed(accountId: String) {
+        save { putBoolean(missedKey(accountId), true) }
+    }
+
+    fun hasMissed(accountId: String): Boolean = prefs.getBoolean(missedKey(accountId), false)
+
+    /** A fetch took place after the break. */
+    @Synchronized
+    fun fetched(accountId: String) {
+        if (hasMissed(accountId)) save { remove(missedKey(accountId)) }
+    }
+
+    /** The server asks for a break until [notBefore]. Ignored if the login changed since [version] was read. */
+    @Synchronized
+    fun hold(accountId: String, notBefore: Long, now: Long, version: Int) {
         if (version != loginVersion(accountId)) return
         save {
             putLong(holdKey(accountId), notBefore)
@@ -75,4 +91,5 @@ class SyncPauseStore(context: Context, private val clock: () -> Long = System::c
     private fun loginAtKey(id: String) = "loginAt:$id"
     private fun holdKey(id: String) = "hold:$id"
     private fun heldAtKey(id: String) = "heldAt:$id"
+    private fun missedKey(id: String) = "missed:$id"
 }

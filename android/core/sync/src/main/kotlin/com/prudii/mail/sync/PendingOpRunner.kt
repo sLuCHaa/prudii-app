@@ -17,7 +17,7 @@ const val MAX_ATTEMPTS = 10
 const val UNDO_MILLIS = 5_000L
 
 /** [done] and [failed] count this run; [waiting] is what still waits for the account. */
-data class PendingResult(val done: Int, val waiting: Int, val failed: Int, val needsLogin: Boolean)
+data class PendingResult(val done: Int, val waiting: Int, val failed: Int, val needsLogin: Boolean, val notBefore: Long? = null)
 
 /**
  * Sends the waiting actions of an account. The stored mail rows keep the server state; an action covers it in the
@@ -41,6 +41,7 @@ class PendingOpRunner(
         var done = 0
         var failed = 0
         var needsLogin = false
+        var notBefore: Long? = null
         // Mails with an action on hold: their later actions wait too, so that READ still goes before MOVE.
         val onHold = HashSet<Long>()
         for (planned in due) {
@@ -83,9 +84,14 @@ class PendingOpRunner(
                 ActionResult.Refused -> if (refuse(kind, op)) failed++
                 ActionResult.Done -> when (settle(kind, op, gone = false)) { Outcome.DONE -> done++; Outcome.FAILED -> failed++ }
                 ActionResult.Gone -> when (settle(kind, op, gone = true)) { Outcome.DONE -> done++; Outcome.FAILED -> failed++ }
+                is ActionResult.Moved -> when (settle(kind, op, gone = false, movedTo = result.remoteId)) {
+                    Outcome.DONE -> done++
+                    Outcome.FAILED -> failed++
+                }
+                is ActionResult.Pause -> { notBefore = result.notBeforeMillis; break }
             }
         }
-        return PendingResult(done, dao.waitingCount(accountId), failed, needsLogin)
+        return PendingResult(done, dao.waitingCount(accountId), failed, needsLogin, notBefore)
     }
 
     private suspend fun send(remote: RemoteActions, accountId: String, op: PendingOpEntity, ref: RemoteMailRef, targetPath: String?): ActionResult =
@@ -108,8 +114,11 @@ class PendingOpRunner(
 
     private enum class Outcome { DONE, FAILED }
 
-    /** The server accepted the action or has no such mail. All changes land in one transaction. */
-    private suspend fun settle(kind: AccountKind, sent: PendingOpEntity, gone: Boolean): Outcome {
+    /**
+     * The server accepted the action or has no such mail. All changes land in one transaction. [movedTo]: a move that
+     * left the mail in the target folder under this id; the row goes along with its other actions.
+     */
+    private suspend fun settle(kind: AccountKind, sent: PendingOpEntity, gone: Boolean, movedTo: String? = null): Outcome {
         var outcome = Outcome.DONE
         db.withTransaction {
             val ops = db.pendingOpDao()
@@ -135,6 +144,11 @@ class PendingOpRunner(
                 }
                 OpType.MOVE -> when {
                     gone -> { if (fail(kind, sent)) outcome = Outcome.FAILED }
+                    movedTo != null && sent.targetFolderId != null && db.folderDao().folder(sent.targetFolderId!!) != null -> {
+                        // The mail is there under a new id. A tap since the request keeps its action, now on the new place.
+                        mails.moveTo(sent.mailId, sent.targetFolderId!!, movedTo, mails.byId(sent.mailId)?.seenAt)
+                        if (unchanged) ops.delete(sent.id)
+                    }
                     unchanged -> {
                         ops.delete(sent.id)
                         dropMail(sent.mailId)

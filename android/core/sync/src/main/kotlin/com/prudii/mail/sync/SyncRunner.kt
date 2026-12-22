@@ -153,6 +153,7 @@ class SyncRunner internal constructor(
         val loginVersion = pauses.loginVersion(account.id)
         val result = try {
             accounts.markRun(account.id, startedAt)
+            pauses.fetched(account.id)
             syncer.sync(account.id).also { remember(account.id, it, loginVersion) }
         } catch (e: CancellationException) {
             // While this run is active, the cancellation is the syncer's own failure and must

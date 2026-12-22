@@ -49,7 +49,9 @@ import com.prudii.mail.mail.graph.GraphClient
 import com.prudii.mail.mail.graph.OkHttpGraphClient
 import com.prudii.mail.mail.graph.OutlookBell
 import com.prudii.mail.mail.graph.PrefsGraphStateStore
+import com.prudii.mail.mail.RemoteActions
 import com.prudii.mail.mail.imap.AngusImapClient
+import com.prudii.mail.mail.imap.ImapConfig
 import com.prudii.mail.mail.imap.ImapClient
 import com.prudii.mail.mail.imap.ImapActions
 import com.prudii.mail.mail.imap.ImapSyncer
@@ -126,6 +128,8 @@ class ProtoSync(
     database: AppDatabase = openDatabase(context),
     /** For tests: the syncers to use in place of the real ones. */
     syncers: ((AccountKind) -> MailboxSyncer?)? = null,
+    /** For tests: the remote actions of an IMAP login in place of the real ones. */
+    actions: ((ImapConfig) -> RemoteActions)? = null,
 ) {
     private val appContext = context.applicationContext ?: context
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -164,9 +168,10 @@ class ProtoSync(
         imapSyncer.takeIf { kind == AccountKind.IMAP || kind == AccountKind.GMAIL }
     }
     private val syncer: AccountSyncer = AccountSyncer(
-        accounts, logins, imapClient, pop3Client, pop3States, pauses, log, clock,
+        accounts, logins, pop3Client, pop3States, pauses, log, clock,
         tokens, graph, graphStates, bell, database, store, locks, mirrorGate, syncersOf,
         firstFetchOpen = ::goOn,
+        remoteActions = actions ?: { config -> ImapActions(imapClient) { config } },
     )
 
     /** What the screens read and do with mails. */

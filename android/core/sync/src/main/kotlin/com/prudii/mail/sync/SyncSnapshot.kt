@@ -20,16 +20,27 @@ internal class SyncSnapshot(
     private val accounts: List<AccountSchedule>,
     private val onHold: Set<String>,
     private val device: DeviceState,
+    /** The end of the break of each account on hold. */
+    private val holdEnds: Map<String, Long> = emptyMap(),
+    /** Accounts with a fetch dropped during a break. */
+    missed: Set<String> = emptySet(),
+    private val onMissed: (String) -> Unit = {},
 ) {
+    private val missed = missed.toMutableSet()
+
     fun due(toleranceMillis: Long): List<DueAccount> {
-        val ids = dueAccounts(accounts.filter { it.id !in onHold }, device, toleranceMillis)
+        val ids = dueAccounts(accounts.filter { it.id !in onHold }, device, toleranceMillis) +
+            accounts.filter { it.id in missed && it.id !in onHold }.map { it.id }
         return accounts.filter { it.id in ids }
             .map { DueAccount(it.id, it.kind, plannedRunAt(it, device)) }
     }
 
-    /** Leaves out accounts on hold, also those asked for by id. */
+    /** Leaves out accounts on hold, also those asked for by id; those are noted, to be fetched after the break. */
     fun select(request: SyncRequest, toleranceMillis: Long): List<DueAccount> {
         val due = if (request.due) due(toleranceMillis) else emptyList()
+        for (id in request.ids) {
+            if (id in onHold && accounts.any { it.id == id } && missed.add(id)) onMissed(id)
+        }
         val rest = request.ids - due.map { it.id }.toSet() - onHold
         return due + accounts.filter { it.id in rest }.map { DueAccount(it.id, it.kind, plannedAt = null) }
     }
@@ -38,13 +49,18 @@ internal class SyncSnapshot(
      * Accounts in [ranAt] are planned as if they had run at that time. Accounts on hold count
      * as run now, otherwise they would be overdue and set off an alarm every second.
      */
-    fun plan(ranAt: Map<String, Long> = emptyMap()): SyncPlan = planSync(
-        accounts.map { account ->
-            val lastRunAt = if (account.id in onHold) device.now else ranAt[account.id]
-            if (lastRunAt == null) account else account.copy(lastRunAt = lastRunAt)
-        },
-        device,
-    )
+    fun plan(ranAt: Map<String, Long> = emptyMap()): SyncPlan {
+        val plan = planSync(
+            accounts.map { account ->
+                val lastRunAt = if (account.id in onHold) device.now else ranAt[account.id]
+                if (lastRunAt == null) account else account.copy(lastRunAt = lastRunAt)
+            },
+            device,
+        )
+        // A fetch dropped in a break gets its own alarm at the end of it; the earlier of the two counts.
+        val wakeAt = missed.filter { it in onHold }.mapNotNull { holdEnds[it] }.minOrNull() ?: return plan
+        return plan.copy(nextAlarmAt = minOf(plan.nextAlarmAt ?: wakeAt, wakeAt))
+    }
 
     /** The plan for when all of [due] start now. */
     fun planWhileRunning(due: List<DueAccount>): SyncPlan = plan(due.associate { it.id to device.now })
@@ -64,7 +80,9 @@ internal class SyncSnapshotReader(
         val active = activeAccounts()
         val device = deviceState()
         val onHold = active.map { it.id }.filter { pauses.isOnHold(it, device.now) }.toSet()
-        return SyncSnapshot(active, onHold, device)
+        val holdEnds = onHold.associateWith { pauses.heldUntil(it) }
+        val missed = active.map { it.id }.filter { pauses.hasMissed(it) }.toSet()
+        return SyncSnapshot(active, onHold, device, holdEnds, missed, onMissed = pauses::missed)
     }
 
     /** See [SyncCore.pausedSince]. */
