@@ -593,6 +593,7 @@
       "loadImagesNever": "Nie",
       "password": "Passwort",
       "passwordDesc": "Leer lassen, um das aktuelle Passwort beizubehalten. Nur eingeben, wenn du es ändern möchtest.",
+      "storageUnprotected": "Kein Schlüsselbund gefunden. Gespeicherte Passwörter sind nur durch Dateirechte geschützt.",
       "passwordPlaceholder": "Neues Passwort eingeben...",
       "oauthHint": "Dieses Konto verwendet OAuth-Anmeldung (Google/Microsoft). Um es nach einem Backup wiederherzustellen, entferne das Konto und füge es über die Anmeldung erneut hinzu.",
       "saveFailed": "Einstellungen konnten nicht gespeichert werden",

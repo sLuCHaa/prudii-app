@@ -175,7 +175,7 @@ pub fn count_starred_mails(db: State<'_, Database>) -> Result<u32, String> {
 /// Used by spawned tasks that don't have access to the main Database state.
 fn delete_pending_op_bg(db_path: &std::path::Path, mail_id: &str, op_type: &str) {
     if let Ok(conn) = rusqlite::Connection::open(db_path) {
-        let _ = conn.execute_batch("PRAGMA busy_timeout=5000;");
+        let _ = conn.execute_batch("PRAGMA secure_delete=FAST; PRAGMA busy_timeout=5000;");
         let _ = conn.execute(
             "DELETE FROM pending_ops WHERE mail_id = ?1 AND op_type = ?2",
             rusqlite::params![mail_id, op_type],
@@ -188,7 +188,7 @@ fn delete_pending_op_bg(db_path: &std::path::Path, mail_id: &str, op_type: &str)
 /// so the stored ID must be refreshed or later body fetches / mail ops 404.
 fn update_mail_message_id_bg(db_path: &std::path::Path, mail_id: &str, new_graph_id: &str) {
     if let Ok(conn) = rusqlite::Connection::open(db_path) {
-        let _ = conn.execute_batch("PRAGMA busy_timeout=5000;");
+        let _ = conn.execute_batch("PRAGMA secure_delete=FAST; PRAGMA busy_timeout=5000;");
         let _ = conn.execute(
             "UPDATE mails SET message_id = ?1 WHERE id = ?2",
             rusqlite::params![new_graph_id, mail_id],

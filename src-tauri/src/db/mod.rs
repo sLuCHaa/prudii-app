@@ -27,11 +27,11 @@ impl Database {
         let conn = Connection::open(&db_path)?;
         // WAL mode allows concurrent readers with one writer, preventing UI freezes during sync
         // busy_timeout prevents immediate SQLITE_BUSY errors during concurrent access
-        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=30000;")?;
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA secure_delete=FAST; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=30000;")?;
         mail_sort::register_functions(&conn)?;
 
         let read_conn = Connection::open(&db_path)?;
-        read_conn.execute_batch("PRAGMA busy_timeout=30000; PRAGMA query_only=ON;")?;
+        read_conn.execute_batch("PRAGMA secure_delete=FAST; PRAGMA busy_timeout=30000; PRAGMA query_only=ON;")?;
         mail_sort::register_functions(&read_conn)?;
 
         let db = Self {
@@ -72,7 +72,7 @@ impl Database {
         let prev_version: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap_or(0);
 
         // Run all ALTER TABLE migrations (silently ignore "duplicate column" errors)
-        // Legacy: stored_password column kept for schema compat but no longer used (keyring only)
+        // stored_password holds the sealed account secret (see credentials.rs)
         let _ = conn.execute_batch("ALTER TABLE attachments ADD COLUMN declared_inline INTEGER NOT NULL DEFAULT 0;");
         let _ = conn.execute_batch("ALTER TABLE accounts ADD COLUMN stored_password TEXT DEFAULT '';");
         let _ = conn.execute_batch("ALTER TABLE accounts ADD COLUMN signature_html TEXT DEFAULT '';");

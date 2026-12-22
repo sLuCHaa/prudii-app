@@ -13,7 +13,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useAccounts } from "../../hooks/useAccounts";
 import { useRemoveAccount } from "../../hooks/useRemoveAccount";
 import { useScroller } from "../../hooks/useScroller";
-import { updateAccountSignature, updateAccountSyncInterval, updateAccountSettings, storeAccountPassword, syncAccount, getAppSettings, updateAppSettings, registerMailtoHandler, unregisterMailtoHandler, isMailtoHandler } from "../../lib/tauri";
+import { updateAccountSignature, updateAccountSyncInterval, updateAccountSettings, storeAccountPassword, syncAccount, getAppSettings, updateAppSettings, registerMailtoHandler, unregisterMailtoHandler, isMailtoHandler, credentialStorageStatus } from "../../lib/tauri";
 import { changeLanguage, getLanguagePreference, type AppLanguage } from "../../lib/i18n";
 import { AccountSignatureSection } from "./AccountSignatureSection";
 import { BackupRestore } from "./BackupRestore";
@@ -140,6 +140,11 @@ export function AccountSettings({
   const queryClient = useQueryClient();
   const dialog = useDialog();
   const isPop3 = account.incoming_protocol === "pop3";
+  const { data: storageStatus } = useQuery({
+    queryKey: ["credential-storage-status"],
+    queryFn: credentialStorageStatus,
+    staleTime: Infinity,
+  });
 
   const [displayName, setDisplayName] = useState(account.display_name);
   const [color, setColor] = useState(account.color);
@@ -425,6 +430,13 @@ export function AccountSettings({
                   </div>
                 </SettingsBlock>
               </SettingsGroup>
+            )}
+
+            {storageStatus === "unprotected" && (
+              <div className="flex items-start gap-2 px-1" role="note">
+                <Shield className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                <p className="text-xs text-text-secondary">{t("settings.account.storageUnprotected")}</p>
+              </div>
             )}
 
             <SettingsGroup title={t("settings.account.serverSettings")} icon={<Server className="w-4 h-4" />}>

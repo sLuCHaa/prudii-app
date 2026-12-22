@@ -1661,7 +1661,7 @@ pub async fn sync_account(
     let provider = account.provider.clone();
     let credential = if let Some(pw) = password {
         // When password is provided directly (e.g. from Account Wizard),
-        // also store it in the keyring so other commands can access it later
+        // also store it so other commands can access it later
         if credentials::store_password(&account_id, &pw).is_err() {
             log::warn!("[sync] Password not persisted, session cache only");
         }

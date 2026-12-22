@@ -317,7 +317,7 @@ pub fn create_account(
 
     drop(conn);
 
-    // Stored in the system credential manager (never as plaintext in the DB). A failed
+    // Sealed into the database copy. A failed
     // persist keeps the account usable this session via the in-memory cache, so the row stays.
     if credentials::store_password(&account.id, &request.password).is_err() {
         log::warn!("[accounts] Password for the new account not persisted, session cache only");
@@ -444,6 +444,13 @@ pub fn update_account_settings(
 
         Ok(())
     })
+}
+
+#[tauri::command]
+pub async fn credential_storage_status() -> Result<String, String> {
+    tokio::task::spawn_blocking(|| crate::credentials::storage_status().to_string())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
