@@ -525,8 +525,33 @@ class MailCoreTest : ProtoTestBase() {
         fake.onOlder = { id, _ -> if (id == "a") OlderResult.NEEDS_LOGIN else OlderResult.NONE_LEFT }
         assertEquals("one needs a login, the other has none", OlderResult.FAILED, all())
 
+        assertEquals("a was asked, and its refusal counted", listOf("a", "b"), fake.olders.takeLast(2))
+        assertTrue(account("a", timed).needsLogin)
+
+        // A new login, so that the guard does not hide a second refusal.
+        assertEquals(SaveResult.SAVED, runBlocking { timed.save("a", IMAP, "neues-Wort-0815") })
+        assertFalse(account("a", timed).needsLogin)
+        fake.olders.clear()
         fake.onOlder = { id, _ -> if (id == "a") OlderResult.NEEDS_LOGIN else OlderResult.LOADED }
         assertEquals("one needs a login, the other loaded", OlderResult.LOADED, all())
+        assertEquals("a was asked again", listOf("a", "b"), fake.olders)
+    }
+
+    @Test
+    fun openFolderSkipsAnAccountOnHold() {
+        addAccount("a")
+        val folder = runBlocking { db.folderDao().folders("a").single() }
+        pass(2)
+        val fake = FakeSyncer().apply { onSync = { SyncResult.RetryLater(app.now + 30 * MIN) } }
+        val timed = fakeSync(fake)
+        timed.fetch("a")
+
+        runBlocking { timed.mail.openFolder(folder.id) }
+        assertTrue("held", fake.folders.isEmpty())
+
+        pass(31)
+        runBlocking { timed.mail.openFolder(folder.id) }
+        assertEquals("the hold is over", listOf("a"), fake.folders.map { it.first })
     }
 
     @Test

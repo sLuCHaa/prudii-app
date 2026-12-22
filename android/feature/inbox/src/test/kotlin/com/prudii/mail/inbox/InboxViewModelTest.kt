@@ -192,6 +192,18 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun openingAllInboxesFetchesThemAndShowsIt() = test {
+        box.account("a", "Arbeit")
+        box.folder("a", syncedAt = null)
+        host.openedAll = CompletableDeferred()
+        val model = model()
+        assertEquals(listOf(FolderRole.INBOX), host.allOpened)
+        assertEquals(setOf("a"), model.now.syncing)
+        host.openedAll.complete(Unit)
+        assertTrue(model.now.syncing.isEmpty())
+    }
+
+    @Test
     fun aDeletedFolderLeadsBackToTheInbox() = test {
         box.account("a", "Arbeit")
         box.folder("a")

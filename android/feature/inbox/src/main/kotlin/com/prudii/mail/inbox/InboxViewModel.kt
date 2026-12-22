@@ -350,7 +350,16 @@ class InboxViewModel(
 
     private fun fetchFolder(scope: MailScope) {
         if (scope is MailScope.AllOf) {
-            viewModelScope.launch { host.openAll(scope.role) }
+            viewModelScope.launch {
+                // The same indicator as for one folder: the folders of the role that are being fetched.
+                val ids = repository.folders().first().filter { it.role == scope.role }.map { it.id }.toSet()
+                view.update { it.copy(opening = it.opening + ids) }
+                try {
+                    host.openAll(scope.role)
+                } finally {
+                    view.update { it.copy(opening = it.opening - ids) }
+                }
+            }
             return
         }
         if (scope !is MailScope.Folder) return

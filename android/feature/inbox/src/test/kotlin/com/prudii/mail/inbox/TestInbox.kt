@@ -75,6 +75,15 @@ internal class FakeHost : InboxHost {
         opened.await()
     }
 
+    /** Kept apart from [calls]: every view model of an inbox scope asks for this when it starts. */
+    val allOpened = mutableListOf<FolderRole>()
+    var openedAll = CompletableDeferred(Unit)
+
+    override suspend fun openAll(role: FolderRole) {
+        allOpened += role
+        openedAll.await()
+    }
+
     override suspend fun loadOlder(scope: MailScope): OlderResult {
         calls += "loadOlder"
         return older.await()

@@ -73,7 +73,9 @@ internal fun inboxState(
         role == FolderRole.INBOX && app.online && times[it.id] == null && it.id in app.fetching
     }
     val allHere = times.values.none { it == null } && scopeFolders.all { it.complete || it.accountId in app.countOnly }
-    val opening = folders.filter { it.id in view.opening && (scope as? MailScope.Folder)?.id == it.id }.map { it.accountId }
+    val opening = folders.filter {
+        it.id in view.opening && ((scope as? MailScope.Folder)?.id == it.id || (scope as? MailScope.AllOf)?.role == it.role)
+    }.map { it.accountId }
     return InboxState(
         title = folder?.name.orEmpty(),
         role = role,
