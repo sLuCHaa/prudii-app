@@ -10,6 +10,9 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Call
 import okhttp3.EventListener
+import okio.Buffer
+import org.json.JSONObject
+import com.prudii.mail.data.MailFlags
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -140,5 +143,246 @@ class GraphClientTest {
         server.takeRequest()
         job.cancelAndJoin()
         assertTrue(canceled.isCompleted || kotlinx.coroutines.withTimeoutOrNull(5000) { canceled.await() } != null)
+    }
+
+    // ---- mail client ----
+
+    private val immutable = "IdType=\"ImmutableId\""
+
+    private val oneMail = """{"id":"m1","subject":"S1","from":{"emailAddress":{"name":"Nora","address":"nora@example.test"}},
+        "toRecipients":[{"emailAddress":{"address":"to@example.test"}}],"ccRecipients":[{"emailAddress":{"address":"cc@example.test"}}],
+        "receivedDateTime":"2023-11-14T22:13:20Z","isRead":false,"flag":{"flagStatus":"flagged"},"hasAttachments":false,
+        "internetMessageId":"<m1@example.test>","body":{"contentType":"html","content":"<p>Hello</p>"},"parentFolderId":"f1"}"""
+
+    private fun bigBody(bytes: Long) = MockResponse.Builder().code(200)
+        .body(Buffer().apply { write(ByteArray(bytes.toInt()) { 'x'.code.toByte() }) }).build()
+
+    @Test
+    fun everyRequestAsksForImmutableIds() = runBlocking {
+        server.enqueue(json("""{"value":[]}"""))
+        client.folders("t")
+        server.enqueue(json("""{"id":"i1"}"""))
+        client.wellKnown("t", listOf("inbox"))
+        server.enqueue(json("""{"value":[${oneMail.replace("\"hasAttachments\":false", "\"hasAttachments\":true")}],"@odata.deltaLink":"d"}"""))
+        server.enqueue(json("""{"responses":[{"id":"0","status":200,"body":{"value":[]}}]}"""))
+        client.delta("t", "f1", null, 1_700_000_000_000)
+        server.enqueue(json("""{"value":[]}"""))
+        client.older("t", "f1", 1_700_000_000_000, 200, null)
+        server.enqueue(json("""{"responses":[{"id":"0","status":200,"body":{"parentFolderId":"f1","isRead":true,"flag":{"flagStatus":"notFlagged"}}}]}"""))
+        client.places("t", listOf("m1"))
+        server.enqueue(json("{}"))
+        client.setRead("t", "m1", true)
+        server.enqueue(json("{}"))
+        client.setStarred("t", "m1", true)
+        server.enqueue(json("""{"id":"m2"}"""))
+        client.move("t", "m1", "f2")
+        server.enqueue(fail(204, ""))
+        client.delete("t", "m1")
+        assertEquals(10, server.requestCount)
+        var parts = 0
+        repeat(10) {
+            val request = server.takeRequest()
+            assertTrue(request.target, request.headers.values("Prefer").joinToString(",").contains(immutable))
+            if (request.url.encodedPath.endsWith("/\$batch")) {
+                val list = JSONObject(request.body!!.utf8()).getJSONArray("requests")
+                for (i in 0 until list.length()) {
+                    parts++
+                    assertEquals(immutable, list.getJSONObject(i).getJSONObject("headers").getString("Prefer"))
+                }
+            }
+        }
+        assertEquals(2, parts)
+    }
+
+    @Test
+    fun firstPageQuery() = runBlocking {
+        server.enqueue(json("""{"value":[],"@odata.nextLink":"${server.url("/v1.0/step?\$skiptoken=1")}"}"""))
+        val page = client.delta("t", "f1", null, 1_700_000_000_000)
+        val first = server.takeRequest()
+        assertEquals("/v1.0/me/mailFolders/f1/messages/delta", first.url.encodedPath)
+        assertEquals("receivedDateTime ge 2023-11-14T22:13:20Z", first.url.queryParameter("\$filter"))
+        assertEquals("receivedDateTime desc", first.url.queryParameter("\$orderby"))
+        assertTrue(first.headers.values("Prefer").joinToString(",").contains("odata.maxpagesize=25"))
+        assertEquals("Bearer t", first.headers["Authorization"])
+        server.enqueue(json("""{"value":[],"@odata.deltaLink":"d"}"""))
+        val second = client.delta("t", "f1", page.nextLink, 0)
+        assertEquals("d", second.deltaLink)
+        assertEquals("/v1.0/step?\$skiptoken=1", server.takeRequest().target)
+    }
+
+    @Test
+    fun bigPageFallsBack() = runBlocking {
+        server.enqueue(bigBody((16L shl 20) + 1))
+        server.enqueue(json("""{"value":[],"@odata.deltaLink":"d"}"""))
+        assertEquals("d", client.delta("t", "f1", null, 1_700_000_000_000).deltaLink)
+        val first = server.takeRequest()
+        val retry = server.takeRequest()
+        assertEquals(first.target, retry.target)
+        assertTrue(first.headers.values("Prefer").joinToString(",").contains("odata.maxpagesize=25"))
+        assertTrue(retry.headers.values("Prefer").joinToString(",").contains("odata.maxpagesize=1"))
+        server.enqueue(bigBody((16L shl 20) + 1))
+        server.enqueue(bigBody((32L shl 20) + 1))
+        val e = assertThrows(GraphUnavailableException::class.java) {
+            runBlocking { client.delta("t", "f1", null, 1_700_000_000_000) }
+        }
+        assertEquals(ConnectionTrouble.SERVER, e.trouble)
+    }
+
+    @Test
+    fun foreignLinkRefused() = runBlocking {
+        server.enqueue(json("""{"value":[],"@odata.nextLink":"${other.url("/v1.0/x")}"}"""))
+        val page = client.delta("t", "f1", null, 0)
+        assertThrows(GraphUnavailableException::class.java) {
+            runBlocking { client.delta("t", "f1", page.nextLink, 0) }
+        }
+        assertThrows(GraphUnavailableException::class.java) {
+            runBlocking { client.older("t", "f1", 0, 200, other.url("/v1.0/y").toString()) }
+        }
+        assertEquals(0, other.requestCount)
+    }
+
+    @Test
+    fun parsesMail() = runBlocking {
+        val bare = """{"id":"m2","receivedDateTime":"2023-11-14T22:13:21Z","isRead":true,"flag":{"flagStatus":"notFlagged"},
+            "hasAttachments":false,"body":{"contentType":"text","content":"plain words"},"parentFolderId":"f1"}"""
+        server.enqueue(json("""{"value":[$oneMail,$bare,{"id":"m3","@removed":{"reason":"deleted"}}],"@odata.deltaLink":"d"}"""))
+        val page = client.delta("t", "f1", null, 0)
+        assertEquals(listOf("m3"), page.removedIds)
+        val a = page.mails[0]
+        assertEquals("f1", a.folderId)
+        assertEquals("m1", a.mail.remoteId)
+        assertEquals("<m1@example.test>", a.mail.messageId)
+        assertEquals("S1", a.mail.subject)
+        assertEquals("Nora", a.mail.fromName)
+        assertEquals("nora@example.test", a.mail.fromAddress)
+        assertEquals("to@example.test, cc@example.test", a.mail.recipients)
+        assertEquals(1_700_000_000_000, a.mail.receivedAt)
+        assertEquals(MailFlags(read = false, starred = true), a.mail.flags)
+        assertEquals("<p>Hello</p>", a.mail.html)
+        assertTrue(a.mail.text.contains("Hello"))
+        val b = page.mails[1].mail
+        assertEquals("", b.subject)
+        assertEquals("", b.fromAddress)
+        assertEquals("", b.fromName)
+        assertNull(b.messageId)
+        assertNull(b.html)
+        assertEquals("plain words", b.text)
+        assertEquals(MailFlags(read = true, starred = false), b.flags)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun attachmentNamesComeByBatch() = runBlocking {
+        server.enqueue(json("""{"value":[${oneMail.replace("\"hasAttachments\":false", "\"hasAttachments\":true")}],"@odata.deltaLink":"d"}"""))
+        server.enqueue(
+            json(
+                """{"responses":[{"id":"0","status":200,"body":{"value":[{"name":"a.pdf","size":10,"isInline":false},{"name":"i.png","size":1,"isInline":true}]}}]}""",
+            ),
+        )
+        val page = client.delta("t", "f1", null, 0)
+        assertEquals(listOf("a.pdf"), page.mails[0].mail.attachments.map { it.name })
+        assertEquals(10L, page.mails[0].mail.attachments[0].bytes)
+    }
+
+    @Test
+    fun foldersWithChildren() = runBlocking {
+        server.enqueue(
+            json(
+                """{"value":[{"id":"inbox1","displayName":"In","parentFolderId":"root","totalItemCount":5,"unreadItemCount":2,"childFolderCount":1},
+                {"@odata.type":"#microsoft.graph.mailSearchFolder","id":"s1","displayName":"Search","parentFolderId":"root","totalItemCount":0,"unreadItemCount":0,"childFolderCount":0}],
+                "@odata.nextLink":"${server.url("/v1.0/me/mailFolders?\$skiptoken=2")}"}""",
+            ),
+        )
+        server.enqueue(
+            json("""{"value":[{"id":"arch","displayName":"Arch","parentFolderId":"root","totalItemCount":1,"unreadItemCount":0,"childFolderCount":0}]}"""),
+        )
+        server.enqueue(
+            json("""{"value":[{"id":"kid","displayName":"Kid","parentFolderId":"inbox1","totalItemCount":3,"unreadItemCount":1,"childFolderCount":0}]}"""),
+        )
+        val all = client.folders("t")
+        assertEquals(listOf("inbox1", "arch", "kid"), all.map { it.id }.sortedBy { listOf("inbox1", "arch", "kid").indexOf(it) })
+        assertEquals(setOf("inbox1", "arch", "kid"), all.map { it.id }.toSet())
+        assertEquals(GraphFolder("kid", "Kid", "inbox1", 3, 1), all.first { it.id == "kid" })
+        assertEquals(3, server.requestCount)
+        server.takeRequest()
+        server.takeRequest()
+        assertEquals("/v1.0/me/mailFolders/inbox1/childFolders", server.takeRequest().url.encodedPath)
+    }
+
+    @Test
+    fun batchMixed() = runBlocking {
+        server.enqueue(
+            json(
+                """{"responses":[
+                {"id":"0","status":200,"body":{"parentFolderId":"f9","isRead":true,"flag":{"flagStatus":"flagged"}}},
+                {"id":"1","status":404,"body":{"error":{"code":"ErrorItemNotFound"}}},
+                {"id":"2","status":429,"headers":{"Retry-After":"7"},"body":{}}]}""",
+            ),
+        )
+        val busy = assertThrows(GraphBusyException::class.java) {
+            runBlocking { client.places("t", listOf("a", "b", "c")) }
+        }
+        assertEquals(7L, busy.retryAfterSeconds)
+        server.enqueue(
+            json(
+                """{"responses":[
+                {"id":"0","status":200,"body":{"parentFolderId":"f9","isRead":true,"flag":{"flagStatus":"flagged"}}},
+                {"id":"1","status":404,"body":{}}]}""",
+            ),
+        )
+        val map = client.places("t", listOf("a", "b"))
+        assertEquals(MailPlace("f9", MailFlags(read = true, starred = true)), map["a"])
+        assertTrue(map.containsKey("b"))
+        assertNull(map["b"])
+    }
+
+    @Test
+    fun batchesAreCappedAtTwenty() = runBlocking {
+        fun answer(n: Int) = json("""{"responses":[${(0 until n).joinToString(",") { """{"id":"$it","status":404,"body":{}}""" }}]}""")
+        server.enqueue(answer(20))
+        server.enqueue(answer(5))
+        val map = client.places("t", (1..25).map { "m$it" })
+        assertEquals(25, map.size)
+        assertEquals(20, JSONObject(server.takeRequest().body!!.utf8()).getJSONArray("requests").length())
+        assertEquals(5, JSONObject(server.takeRequest().body!!.utf8()).getJSONArray("requests").length())
+    }
+
+    @Test
+    fun statusCodes() = runBlocking {
+        fun status(code: Int): Throwable {
+            server.enqueue(fail(code))
+            return assertThrows(Throwable::class.java) { runBlocking { client.setRead("t", "m1", true) } }
+        }
+        assertTrue(status(401) is GraphLoginException)
+        assertTrue(status(404) is GraphGoneException)
+        assertTrue(status(410) is DeltaExpiredException)
+        assertTrue(status(429) is GraphBusyException)
+        assertTrue(status(503) is GraphBusyException)
+        assertTrue(status(403) is GraphRefusedException)
+        assertTrue(status(400) is GraphRefusedException)
+        assertTrue(status(500) is GraphUnavailableException)
+    }
+
+    @Test
+    fun theRequestsCarryTheirData() = runBlocking {
+        server.enqueue(json("{}"))
+        client.setRead("t", "m1", true)
+        val read = server.takeRequest()
+        assertEquals("PATCH", read.method)
+        assertEquals("/v1.0/me/messages/m1", read.url.encodedPath)
+        assertTrue(JSONObject(read.body!!.utf8()).getBoolean("isRead"))
+        server.enqueue(json("{}"))
+        client.setStarred("t", "m1", false)
+        assertEquals("notFlagged", JSONObject(server.takeRequest().body!!.utf8()).getJSONObject("flag").getString("flagStatus"))
+        server.enqueue(json("""{"id":"m9"}"""))
+        assertEquals("m9", client.move("t", "m1", "f2"))
+        val move = server.takeRequest()
+        assertEquals("/v1.0/me/messages/m1/move", move.url.encodedPath)
+        assertEquals("f2", JSONObject(move.body!!.utf8()).getString("destinationId"))
+        server.enqueue(fail(204, ""))
+        client.delete("t", "m1")
+        assertEquals("DELETE", server.takeRequest().method)
+        server.enqueue(fail(404))
+        assertEquals(emptyMap<String, String>(), client.wellKnown("t", listOf("archive")))
     }
 }
