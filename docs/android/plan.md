@@ -1,12 +1,12 @@
 # Prudii Mail für Android: Plan
 
-> **Für Worker:** Pflicht-Skill `superpowers:subagent-driven-development`. Lies nur „Regeln für alle Etappen“, deine Etappe und den „Stand“. Schritte haben Kästchen (`- [ ]`) zum Abhaken.
+> **Für Worker:** Pflicht-Skill `superpowers:subagent-driven-development`. Lies nur „Regeln für alle Etappen“ (4.3), deine Etappe und den „Stand“. Etappe 1 nennt dazu einzelne Absätze aus Abschnitt 3. Schritte haben Kästchen (`- [ ]`) zum Abhaken.
 
-**Ziel:** Eine native Android-App in Kotlin, die Mails direkt beim Anbieter holt und neue Mails meldet, ohne eigenen Server.
+**Ziel:** Eine native Android-App in Kotlin für Handy und Tablet, die Mails aller vier Kontoarten (IMAP, Gmail, Outlook, POP3) direkt beim Anbieter holt und neue Mails meldet, ohne eigenen Server.
 
-**Architektur:** Kotlin und Compose im Ordner `android/` dieses Repos. Das Handy spricht direkt mit IMAP, SMTP, POP3 und Microsoft Graph. Ein zentraler Planer entscheidet je Konto zwischen Dauerverbindung, 5-Minuten-Wecker und WorkManager.
+**Architektur:** Kotlin und Compose im Ordner `android/` dieses Repos. Das Gerät spricht direkt mit IMAP, SMTP, POP3 und Microsoft Graph. Ein zentraler Planer entscheidet je Konto zwischen Dauerverbindung, Wecker und WorkManager.
 
-**Technik:** Kotlin, Jetpack Compose, Room, Hilt, WorkManager, Angus Mail, OkHttp, jsoup. Versionen stehen in Abschnitt 4.
+**Technik:** Kotlin, Jetpack Compose, Room, Hilt, WorkManager, Angus Mail, OkHttp, MSAL, jsoup. Versionen stehen in Abschnitt 4.
 
 **Auftrag:** Bestandsaufnahme und Plan für die Android-App; die Abrufzeit soll einstellbar sein (etwa 5, 15 und 30 Minuten). Diese Datei ist Auftrag und Plan zugleich. Stand der Recherche: 22.12.2026, App-Version 1.9.8.
 
@@ -16,13 +16,24 @@
 
 ## Das Wichtigste zuerst
 
-- **Prudii hat keinen Mail-Server.** Echtes Push über Google (FCM) braucht aber einen. Der Server müsste die Zugangsdaten der Nutzer kennen, und das bräche das README-Versprechen „No server ever sees them“ (`README.md:40`).
-- **Empfehlung: kein Server, sondern eine Auswahl je Konto:**
-  - **Sofort** für IMAP und Gmail: Das Handy hält eine Verbindung offen. Dafür gibt es eine kleine dauerhafte Benachrichtigung.
-  - **Alle 5 Minuten**: mit genauen Weckern. Der Nutzer muss einmal den Akku auf „Uneingeschränkt“ stellen. Eine dauerhafte Benachrichtigung ist nicht nötig.
-  - **15, 30 oder 60 Minuten**: sparsam und ohne Sonderrechte. Im Tiefschlaf des Handys kommen Mails später.
-  - **Nur von Hand**.
-- **Zuerst wird gemessen.** Etappe 1 baut nur den Abruf und testet ihn über Nacht auf echten Handys. Erst danach lohnt sich der Rest.
+- **Kein eigener Server.** Echtes Push über Google (FCM) bräuchte einen, der die Zugangsdaten der Nutzer kennt. Das bräche das README-Versprechen „No server ever sees them“ (`README.md:40`).
+- **Entschieden (Besitzer, 22.12.2026):**
+  - Bei „Sofort“ gibt es eine dauerhafte Benachrichtigung, und die App bittet um die Akku-Freigabe.
+  - Verteilt wird vorerst als APK.
+  - IMAP, Gmail, Outlook und POP3 sind alle dabei. Ohne eine davon erscheint keine Version.
+  - Getestet wird auf einem Samsung-Handy und einem Samsung-Tablet.
+  - Bei Google und Microsoft kann nur der Besitzer etwas anlegen. Die Schritte stehen in Abschnitt 5.
+- **So schnell kommt neue Post je Kontoart:**
+
+| Kontoart | Schnellste Einstellung | Technik |
+|---|---|---|
+| IMAP | Sofort, meist Sekunden | offene Verbindung (IDLE) |
+| Gmail | Sofort, meist Sekunden | offene Verbindung (IDLE) |
+| Outlook | Sofort: Sekunden, sonst etwa 2 Minuten | IDLE nur als Klingel, sonst Nachfragen bei Graph alle 2 Minuten |
+| POP3 | alle 5 Minuten, kein „Sofort“ | das Protokoll kann neue Mails nicht von sich aus melden |
+
+- **Zuerst wird gemessen.** Etappe 1 baut den Abruf für IMAP und POP3, Etappe 2 ergänzt Gmail und Outlook und misst alles auf beiden Samsung-Geräten.
+- **Frist für die APK:** Google verlangt weltweit geprüfte Entwickler, auch für Apps außerhalb des Play Stores. Der Start ist im Januar 2027, bis März 2027 soll es überall gelten [Q15]. Der Besitzer muss Prudii vorher anmelden (Abschnitt 5, Teil C).
 
 ---
 
@@ -43,7 +54,7 @@ Prudii ist eine Tauri-2-App: Kern in Rust, Oberfläche in React, Daten in SQLite
 | Rücksprung nach der Anmeldung | lokaler Port am PC | `st/oauth.rs:157,193` |
 | Token erneuern | vorhanden | `st/oauth.rs:313`, `st/credentials.rs:312` |
 
-Android braucht **eigene OAuth-Clients** bei Google und Microsoft. Die Desktop-Clients passen nicht, weil Google den Rücksprung über einen lokalen Port auf Android nicht mehr vorsieht [Q12].
+Android braucht bei Google einen **eigenen OAuth-Client**, weil Google den Rücksprung über einen lokalen Port auf Android nicht mehr vorsieht [Q12]. Bei Microsoft genügt die vorhandene App-Registrierung, ergänzt um die Plattform Android (Abschnitt 5, Teil B).
 
 ### 1.3 Protokolle und Abruf
 
@@ -91,24 +102,27 @@ Für Mails gibt es **kein Backend**. `api.prudii.com` dient nur Anmeldung, Lizen
 
 ---
 
-## 2. Was in die Android-App gehört (Vorschlag)
+
+## 2. Was in die Android-App gehört
 
 | Version 1 | Später | Nicht |
 |---|---|---|
-| IMAP/SMTP mit Passwort | Outlook über Graph | KI über Ollama (läuft am PC) |
-| Gmail über Google-Anmeldung | POP3 mit Quellen-Regel und Warnhinweis | Proton Bridge (läuft am PC) |
-| Gemeinsamer Posteingang, Ordner, Unterhaltungen | Übernahme aus dem PC-Backup | eigener Updater |
-| Lesen, Suchen, Anhänge | Zurückstellen, Vorlagen, geplantes Senden | Export, mehrere Fenster |
-| Schreiben, Antworten, Weiterleiten, Signatur | Kategorien, Abmelden, Regeln, Abwesenheit | eigener Mail-Server oder Push-Dienst |
-| Gelesen, Stern, Archiv, Verschieben, Löschen, auch offline | Aufgaben und Kalender | |
-| Benachrichtigung mit Knöpfen, Abrufzeit je Konto | Team und Lizenz | |
+| **Alle vier Kontoarten:** IMAP, Gmail, Outlook, POP3 | Zurückstellen, Vorlagen, geplantes Senden | KI über Ollama (läuft am PC) |
+| Gemeinsamer Posteingang, Ordner, Unterhaltungen | Kategorien, Abmelden, Regeln, Abwesenheit | Proton Bridge (läuft am PC) |
+| Lesen, Suchen, Anhänge | Aufgaben und Kalender | Export |
+| Schreiben, Antworten, Weiterleiten, Signatur | Team und Lizenz | eigener Mail-Server oder Push-Dienst |
+| Gelesen, Stern, Archiv, Verschieben, Löschen, auch offline | Play Store | |
+| Benachrichtigung mit Knöpfen, Abrufzeit je Konto | | |
 | Tracker-Schutz, Betrugswarnung, hell/dunkel, 7 Sprachen | | |
+| Eigene Ansicht für Tablets | | |
+| Update-Hinweis in der App, Übernahme aus dem PC-Backup | | |
 
 Anders als am Desktop:
 - **Bilder aus dem Netz** sind zuerst blockiert. Am Desktop lädt die App sie standardmäßig (`st/db/mod.rs:87`).
-- **Erster Abruf** nur die letzten 90 Tage; ältere Mails kommen auf Wunsch nach.
+- **Erster Abruf** nur die letzten 90 Tage; ältere Mails kommen auf Wunsch nach. POP3 kennt kein Datum in der Liste: Dort lädt die App zuerst die neuesten 200 Mails.
 - **Offline-Aktionen** gehen nie still verloren. Was nicht klappt, zeigt die App.
 - **Senden** bekommt einen echten Postausgang.
+- **POP3 lässt Mails auf dem Server liegen.** Löscht ein Gerät sie dort, fehlen sie auf Handy, Tablet und PC, sofern diese sie noch nicht geholt haben. Gelesen und Ordner gleicht POP3 zwischen Geräten nicht ab. Beides sagt die App beim Einrichten.
 
 ---
 
@@ -116,7 +130,7 @@ Anders als am Desktop:
 
 ### 3.1 Die Android-Regeln
 
-- **Doze (Tiefschlaf):** Liegt das Handy still, sperrt Android Netz, Wecker und Jobs und öffnet nur kurze Fenster [Q1].
+- **Doze (Tiefschlaf):** Liegt das Gerät still, sperrt Android Netz, Wecker und Jobs und öffnet nur kurze Fenster [Q1].
 - **WorkManager:** wiederholt frühestens alle 15 Minuten und wartet im Doze auf ein Fenster [Q2].
 - **App Standby:** Selten genutzte Apps dürfen weniger. In der Stufe „selten“ gibt es 1 Wecker je Stunde und kein Netz, in „eingeschränkt“ 1 Wecker am Tag [Q3][Q4].
 - **Wecker im Doze:** ohne Sonderrecht höchstens 7 je Stunde [Q3]. Die Doku nennt an anderen Stellen Abstände von 9 bis 15 Minuten [Q1][Q5]. Darauf lassen sich 5 Minuten nicht bauen.
@@ -127,57 +141,107 @@ Anders als am Desktop:
   - Dienste dürfen aus dem Hintergrund starten [Q6].
 - **Vordergrunddienst:**
   - `dataSync` endet nach 6 Stunden am Tag und ist für Dauerbetrieb ungeeignet [Q7].
-  - `specialUse` hat keine solche Grenze, Google prüft den Grund aber im Play Store [Q8].
+  - `specialUse` hat keine solche Grenze. Google prüft den Grund nur im Play Store [Q8].
   - `shortService` darf etwa 3 Minuten laufen und braucht keine Extra-Berechtigung [Q8].
-- **Play-Regel:** Den direkten Dialog für die Akku-Ausnahme erlaubt Google nur, wenn die Kernfunktion sonst leidet. E-Mail steht nicht in der Beispieltabelle. Der Weg über die Systemeinstellungen ist den meisten Apps erlaubt [Q1]. **Wir nehmen die Systemeinstellungen.**
-- **`USE_EXACT_ALARM`** ist nur für Wecker- und Kalender-Apps erlaubt [Q9]. Wir nutzen es nicht.
+- **Dialog für die Akku-Freigabe:** Die APK nutzt den direkten Dialog (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`), ein Tipp genügt. Die Einschränkung dafür ist eine Play-Regel [Q1]. Kommt die App später in den Play Store, muss dieser Punkt neu geprüft werden.
+- **`USE_EXACT_ALARM`** ist nur für Wecker- und Kalender-Apps gedacht [Q9]. Wir nutzen es nicht.
 
 ### 3.2 Die Wege im Vergleich
 
 „Weckungen“ sind gerechnet, nicht gemessen. „Wachzeit“ nimmt 10 Sekunden je Weckung an.
 
-| Weg | Neue Mail kommt nach | Weckungen/Tag | Wachzeit/Tag | Dauerhafte Benachrichtigung | Grenze |
-|---|---|---|---|---|---|
-| **Sofort** (IDLE im `specialUse`-Dienst) | meist Sekunden | etwa 58, dazu eine je Mail | etwa 10 min | **ja** | nur IMAP; Play-Prüfung; Hersteller können den Dienst stoppen |
-| **5 min** (genauer Wecker) | bis etwa 5 min | 288 | etwa 48 min | **nein**, höchstens kurz beim Abruf | nur mit Akku „Uneingeschränkt“ |
-| **15 min** (WorkManager) | wach bis etwa 15 min, im Doze deutlich später | bis 96 | bis 16 min | nein | Android bündelt und verschiebt |
-| **30 min** (WorkManager) | wach bis etwa 30 min, im Doze später | bis 48 | bis 8 min | nein | wie oben |
-| Push über eigenen Server | Sekunden | je Mail | gering | nein | **ausgeschlossen:** Server mit Zugangsdaten der Nutzer |
+| Weg | Neue Mail kommt nach | Weckungen/Tag | Wachzeit/Tag | Dauerhafte Benachrichtigung |
+|---|---|---|---|---|
+| **Sofort mit IDLE** (IMAP, Gmail, Outlook-Klingel) | meist Sekunden | etwa 58, dazu eine je Mail | etwa 10 min | **ja** |
+| **Sofort ohne IDLE** (Outlook, Graph alle 2 min) | bis etwa 2 min | 720 | etwa 120 min | **ja** |
+| **5 min** (genauer Wecker) | bis etwa 5 min | 288 | etwa 48 min | **nein**, höchstens kurz beim Abruf |
+| **15 min** (WorkManager) | wach bis etwa 15 min, im Doze deutlich später | bis 96 | bis 16 min | nein |
+| **30 min** (WorkManager) | wach bis etwa 30 min, im Doze später | bis 48 | bis 8 min | nein |
 
-**Zum Akku:** Eine Prozentzahl wäre heute geraten. Klar ist: 5 Minuten weckt das Handy dreimal so oft wie 15 Minuten, und „Sofort“ weckt es oft seltener als der 5-Minuten-Takt. Thunderbird berichtet aus einem einzelnen privaten Test, dass zwischen 15-Minuten-Abruf und IDLE kein Unterschied zu merken war [Q10]. Etappe 1 misst es für Prudii.
+**Zum Akku:** Eine Prozentzahl wäre heute geraten. „Sofort“ mit IDLE weckt das Gerät seltener als der 5-Minuten-Takt. Der 2-Minuten-Weg für Outlook ist rechnerisch der teuerste, darum ist er nur der Ersatz. Thunderbird berichtet aus einem einzelnen privaten Test, dass zwischen 15-Minuten-Abruf und IDLE kein Unterschied zu merken war [Q10]. Etappe 2 misst es für Prudii.
 
-### 3.3 Empfehlung
+### 3.3 Abruf je Kontoart
 
-**Kein Server. „Sofort“ als Vorschlag für IMAP und Gmail, sonst 5 Minuten mit Akku-Freigabe oder 15 Minuten ohne.** Die App fragt beim ersten Konto und erklärt beide Folgen in einem Satz.
+| | IMAP | Gmail | Outlook | POP3 |
+|---|---|---|---|---|
+| **Mails holen** | IMAP | IMAP mit Google-Anmeldung | Graph mit Delta-Link | POP3 |
+| **Neues erkennen** | `UIDNEXT`, `UIDVALIDITY` | wie IMAP | Delta-Link je Ordner | Vergleich der UIDL-Liste |
+| **„Sofort“** | IDLE | IDLE | IDLE als Klingel, sonst Graph alle 2 min | nicht wählbar |
+| **Ersatz, wenn IDLE fehlt** | alle 5 min | alle 5 min | Graph alle 2 min | entfällt |
+| **5, 15, 30, 60 min, von Hand** | ja | ja | ja | ja |
+| **Vorschlag beim Einrichten** | Sofort | Sofort | Sofort | 5 min |
+| **Senden** | SMTP | SMTP mit Google-Anmeldung | Graph | SMTP |
+
+**Ohne Akku-Freigabe** holt jedes Konto, das alle 2 oder 5 Minuten laufen soll, nur alle 15 Minuten. Die App zeigt das am Konto an.
 
 ### 3.4 So geht „alle 5 Minuten“ zuverlässig, auch im Doze
 
-1. Der Nutzer wählt 5 Minuten. Die App erklärt den Grund und öffnet die Akku-Einstellung. Danach prüft sie `isIgnoringBatteryOptimizations`.
+1. Der Nutzer wählt 5 Minuten. Die App erklärt den Grund und öffnet den Akku-Dialog. Danach prüft sie `isIgnoringBatteryOptimizations`.
 2. Die App stellt **einen** Wecker mit `setExactAndAllowWhileIdle` für das nächste fällige Konto. Alle fälligen Konten laufen zusammen.
 3. Klingelt er, stellt die App **zuerst den nächsten Wecker** und startet dann den Abruf. So reißt die Kette auch bei einem Absturz nicht.
 4. Der Abruf läuft als `shortService` mit eigener Grenze von 90 Sekunden. Android zeigt solche Benachrichtigungen meist erst nach 10 Sekunden [Q11]. Bei kurzen Abrufen sieht der Nutzer darum meist nichts.
 5. Nach Neustart, App-Update und Änderung der Uhrzeit baut die App die Kette neu auf.
 6. Ein WorkManager-Job alle 15 Minuten prüft, ob die Kette noch lebt, und repariert sie.
-7. **Ohne Akku-Freigabe** verspricht die App keine 5 Minuten. Sie holt alle 15 Minuten und zeigt: „Zurzeit alle 15 Minuten. Für 5 Minuten Akku freigeben.“
-8. **Reservelösung** für schwierige Handys: Schalter „Dauerhaft aktiv halten“. Dann läuft der Dienst durch, mit dauerhafter Benachrichtigung.
+7. **Ohne Akku-Freigabe** verspricht die App keine 5 Minuten. Sie zeigt: „Zurzeit alle 15 Minuten. Für 5 Minuten Akku freigeben.“
+8. **Reservelösung:** Schalter „Dauerhaft aktiv halten“. Dann läuft der Dienst durch, mit dauerhafter Benachrichtigung. Er ersetzt die Akku-Freigabe nicht.
 
-Läuft wegen eines anderen Kontos schon „Sofort“, holt derselbe Dienst auch die Takt-Konten ab.
+Läuft wegen eines anderen Kontos schon „Sofort“, holt derselbe Dienst auch die Takt-Konten ab. **Der Wecker bleibt trotzdem gestellt**, denn ein Dienst allein weckt den schlafenden Prozessor nicht.
 
 ### 3.5 So geht „Sofort“
 
-- Eine IDLE-Verbindung je Konto, nur für INBOX. Andere Ordner kommen alle 15 Minuten.
+**Für jede IDLE-Verbindung (IMAP, Gmail, Outlook-Klingel):**
+- Eine Verbindung je Konto, nur für INBOX. Andere Ordner kommen alle 15 Minuten.
 - Erneuern spätestens nach 25 Minuten, gemeinsam für alle Konten mit einem Wecker.
 - Viele Netze trennen stille Verbindungen früher. Bricht eine Verbindung zweimal vor dem Erneuern ab, wird der Abstand halbiert, mindestens aber 5 Minuten.
 - Nach Netzwechsel sofort neu verbinden. Nach Fehlern warten: 30 s, 60 s, 120 s, höchstens 300 s.
 - Wakelock nur beim Arbeiten, nicht beim Warten.
-- Kann der Server kein IDLE, wechselt das Konto auf 5 oder 15 Minuten und sagt das.
 
-### 3.6 Was offen ist, bis gemessen wurde
+**IMAP:** Kann der Server kein IDLE, läuft das Konto alle 5 Minuten und die App sagt das.
+
+**Gmail:** Gleicher Weg, Anmeldung mit XOAUTH2. Vor jedem Verbinden holt die App ein gültiges Token. Trennt Google die Verbindung nach Ablauf des Tokens, ist das ein normales Neuverbinden, kein Fehler.
+
+**Outlook, zwei Stufen:**
+1. **Klingel:** Die App hält eine IMAP-Verbindung zu `outlook.office365.com:993` mit dem Recht `https://outlook.office.com/IMAP.AccessAsUser.All` [Q16]. Meldet sie etwas, holt die App die Mail über Graph. So gibt es nur einen Datenbestand und keine doppelten Mails.
+2. **Nachfragen:** Klappt die Klingel nicht, fragt der Dienst alle 2 Minuten den Delta-Link des Posteingangs ab. Graph erlaubt 10.000 Anfragen in 10 Minuten je Postfach und höchstens 4 gleichzeitig [Q17]. Das reicht weit.
+
+Die Klingel kann aus drei Gründen fehlen:
+- Bei Outlook.com ist IMAP ab Werk aus. Der Nutzer schaltet es unter „E-Mail“ → „Weiterleitung und IMAP“ ein [Q18].
+- Microsoft beschreibt dort selbst Verbindungsfehler, wenn mehrere Programme dasselbe Konto über IMAP nutzen [Q18].
+- Firmen können IMAP sperren.
+
+Nach drei Fehlern hintereinander schaltet die App auf Stufe 2 und versucht die Klingel einmal am Tag wieder. Sie zeigt: „Zurzeit alle 2 Minuten. Schneller geht es, wenn IMAP in Outlook eingeschaltet ist.“ Graph-Rechte und IMAP-Recht brauchen getrennte Tokens. Lehnt jemand nur das IMAP-Recht ab, läuft das Konto trotzdem.
+
+**POP3:** „Sofort“ steht nicht zur Wahl, mit dem Satz: „POP3 kann neue Mails nicht sofort melden. Schneller geht es, wenn du das Konto als IMAP einrichtest.“ Außerdem gilt:
+- Jeder Abruf ist eine neue Sitzung: anmelden, UIDL-Liste holen, neue Mails laden, abmelden. Der Server sperrt das Postfach in dieser Zeit [Q19]. Darum nie zwei Sitzungen zugleich.
+- Meldet der Server „Postfach gesperrt“ oder „zu oft angemeldet“, wartet die App bis zum nächsten Takt und verdoppelt dann den Abstand bis höchstens 60 Minuten. Handy, Tablet und PC können sich hier in die Quere kommen.
+- Die `LIST`-Größen und Mails lädt die App nur, wenn die UIDL-Liste Neues zeigt.
+
+### 3.6 Samsung: Akkuregeln
+
+**Was Samsung zusätzlich tut** (Seite für Entwickler [Q13] und Hilfeseite [Q20]):
+
+| Stufe | Wann | Folge |
+|---|---|---|
+| Standby-Apps („Sleeping apps“) | etwa 3 Tage nicht benutzt und auffälliger Verbrauch | Jobs, Wecker und Vordergrunddienste werden eingeschränkt |
+| Tiefschlaf-Apps („Deep sleeping apps“) | lange nicht benutzt, derzeit 16 Tage | läuft nur noch, wenn man sie öffnet; **keine Benachrichtigungen** |
+| Nie in den Standby („Never sleeping apps“) | der Nutzer trägt die App ein | wird nicht automatisch schlafen gelegt |
+
+Samsung sagt zu: Seit One UI 6 laufen Vordergrunddienste von Apps mit Ziel Android 14 wie vorgesehen, wenn sie Androids Regeln einhalten [Q13]. **Wie diese Zusage zu den Standby-Regeln passt, sagt Samsung nicht.** Gefährdet sind vor allem Nutzer, die nur Benachrichtigungen lesen und die App tagelang nicht öffnen, und das selten benutzte Tablet.
+
+**Was die App darum auf Samsung-Geräten tut:**
+1. Nach der Akku-Freigabe kommt ein zweiter Schritt: „Trage Prudii bei ‚Nie in den Standby‘ ein.“ Der Knopf öffnet die Liste direkt. Samsung nennt dafür die Aktion `com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY`, das Paket `com.samsung.android.lool` und `activity_type = 2` [Q13]. Öffnet sie sich nicht, zeigt die App ihre System-Infoseite und den Weg in Worten: Einstellungen → Akku → Limits für Nutzung im Hintergrund.
+2. Die App kann diese Liste nicht auslesen. Sie fragt deshalb nur „Erledigt?“ und behauptet nichts.
+3. Sie erkennt Lücken: War der letzte Abruf viel länger her als eingestellt, zeigt sie beim Öffnen „Dein Gerät hat Prudii angehalten“ mit demselben Knopf.
+4. Handy und Tablet müssen getrennt eingerichtet werden.
+
+### 3.7 Was offen ist, bis gemessen wurde
 
 - Die Android-Doku ist sich uneinig, ob ein Vordergrunddienst **ohne** Akku-Freigabe im Doze Netz hat [Q1][Q3].
-- Samsung und Xiaomi stoppen Apps zusätzlich. Samsung hat zugesagt, dass Dienste von Apps ab Ziel-Android 14 seit One UI 6 laufen. Für die neuesten Versionen gibt es keine geprüfte Aussage [Q13].
+- Ob die Akku-Freigabe allein auf Samsung reicht oder „Nie in den Standby“ zusätzlich nötig ist.
 - Wie lange Gmail eine IDLE-Verbindung mit OAuth hält. Vermutung: etwa eine Stunde, dann neu anmelden.
-- Ob Outlook über IMAP brauchbar IDLE kann. Darum planen wir dort Graph mit Takt.
+- Wie zuverlässig die Outlook-Klingel ist, bei Outlook.com und bei Firmenkonten.
+- Was der 2-Minuten-Weg für Outlook an Akku kostet.
+- Wie oft Anbieter eine POP3-Anmeldung erlauben.
 
 ---
 
@@ -192,282 +256,589 @@ Läuft wegen eines anderen Kontos schon „Sofort“, holt derselbe Dienst auch 
 | Regeln aus Rust | nach Kotlin übertragen, gegen dieselben JSON-Testfälle geprüft | gilt für `st/scam/`, später `st/categorize/`, `st/sieve/` |
 | Gmail | IMAP mit XOAUTH2 statt REST | eine Maschine für alle IMAP-Konten, IDLE inklusive |
 | Google-Anmeldung | `AuthorizationClient` der Play-Dienste; ohne Play-Dienste App-Passwort | von Google für Android vorgesehen [Q12] |
-| Outlook | Graph mit Delta-Links, Anmeldung mit MSAL | IDLE dort ungeklärt |
+| Outlook | Graph für alle Daten und das Senden, IMAP nur als Klingel | gleiche Logik wie am Desktop, ein Datenbestand |
+| Microsoft-Anmeldung | MSAL mit der **vorhandenen** App-Registrierung (`st/oauth.rs`, `microsoft_config`), ergänzt um die Plattform Android | keine zweite Registrierung, keine zweite Prüfung |
+| POP3 | eigener Abgleich nach dem Vorbild `st/pop3/sync.rs`, Löschen auf dem Server ab Werk aus | mehrere Geräte teilen sich ein Postfach |
 | Zugangsdaten | AES-GCM mit Schlüssel aus dem Android Keystore, nie im Klartext | `security-crypto` ist veraltet |
 | Datenbank | Room, nicht extra verschlüsselt, `allowBackup=false` | liegt im geschützten App-Bereich |
 | Suche | FTS4 | von Room direkt unterstützt |
 | HTML-Mails | jsoup-Filter, dann WebView ohne JavaScript und ohne Netz | Vorbild `src/lib/sanitize.ts:168-285` |
+| Tablet | eine App, Liste und Mail nebeneinander über `ListDetailSceneStrategy` | siehe 4.5 |
+| Verteilung | signierte APK über GitHub Releases, eigener Update-Hinweis | siehe 4.6 |
 
-**Bibliotheken (Maven, 22.12.2026):** Kotlin 2.5.0, AGP 9.5.3, Compose BOM 2026.12.00, Room 2.8.5, WorkManager 2.12.0, Navigation3 1.2.2, Paging 3.5.3, WebKit 1.18.0, DataStore 1.3.0, Hilt 2.61, OkHttp 5.5.1, jsoup 1.24.1, Angus Mail 2.0.5 (EPL-2.0), play-services-auth 22.0.0, MSAL 8.7.1. Tests: GreenMail 2.1.18, Turbine 1.2.1, Robolectric 4.18.1.
+**Bibliotheken (Maven, 22.12.2026):** Kotlin 2.5.0, AGP 9.5.3, Compose BOM 2026.12.00, Material 3 Adaptive 1.3.0 (`adaptive`, `adaptive-layout`, `adaptive-navigation3`), Room 2.8.5, WorkManager 2.12.0, Navigation3 1.2.2, Paging 3.5.3, WebKit 1.18.0, DataStore 1.3.0, Hilt 2.61, OkHttp 5.5.1, jsoup 1.24.1, Angus Mail 2.0.5 (EPL-2.0), play-services-auth 22.0.0, MSAL 8.7.1. Tests: GreenMail 2.1.18, Turbine 1.2.1, Robolectric 4.18.1.
 
 ### 4.2 Module
 
 | Modul | Aufgabe |
 |---|---|
 | `android/app` | Start, Navigation, Hilt, Manifest |
-| `android/core/sync` | Planer, Wecker, Dienste, Wächter |
-| `android/core/mail` | IMAP, SMTP, später POP3 und Graph |
+| `android/core/sync` | Planer, Wecker, Dienste, Wächter, Samsung-Hilfe |
+| `android/core/mail` | IMAP, SMTP, POP3, Graph, Anmeldung |
 | `android/core/data` | Room, Zugangsdaten, Repositories |
 | `android/core/rules` | reine Kotlin-Regeln: Betrug, HTML-Filter, Tracker |
 | `android/feature/*` | Bildschirme: `inbox`, `reader`, `compose`, `accounts`, `settings` |
+| `android/feature/update` | Update-Hinweis der APK; eigenes Modul, damit es für den Play Store wegfallen kann |
+
+**Abhängigkeiten, nur in diese Richtung:** `app` → `feature/*` → `core/sync` → `core/mail` → `core/data`. Gemeinsame Typen (`AccountKind`, `SyncMode`, `IdleSupport`, `AccountSchedule`, `AccountStore`, `SyncResult`, `MailSyncer`) liegen in `core/data`, Paket `com.prudii.mail.data`. So kann `core/mail` sie umsetzen, ohne `core/sync` zu kennen.
 
 ### 4.3 Regeln für alle Etappen
 
-- App-ID `com.prudii.mail`, Testversion `com.prudii.mail.debug`. `minSdk 29`, `targetSdk 36` (Play verlangt 36 seit 31.08.2026 [Q14]).
+- App-ID `com.prudii.mail`, Testversion `com.prudii.mail.debug`. `minSdk 29`, `targetSdk 36`, `compileSdk 37`.
 - Kein eigener Server, keine Telemetrie, kein FCM.
 - Zugangsdaten, Betreffs und Mailinhalte stehen nie im Log.
 - TLS ist Pflicht, Zertifikatsfehler lassen sich nicht wegklicken.
 - Wartende Aktionen und Entwürfe werden nie still gelöscht.
 - POP3 löscht auf dem Server nur, wenn die Quelle lokal gesichert ist. Der Warnhinweis ist sichtbar.
-- Alle Texte in den 7 Sprachen en, de, es, fr, pt, ru, zh.
+- **Alle vier Kontoarten:** Jede Funktion ab Etappe 3 wird für IMAP, Gmail, Outlook und POP3 getestet. Geht etwas bei einer Art nicht, sagt die App es.
+- **Handy und Tablet:** Jeder Bildschirm wird bei 400, 700 und 1280 dp Breite getestet.
+- Schlüsseldateien und Passwörter kommen nie ins Repo. **Das Repo ist öffentlich.**
+- Alle Texte in den 7 Sprachen en, de, es, fr, pt, ru, zh. Ausnahme: Der Testbildschirm der Etappen 1 und 2 ist nur deutsch.
 - Test zuerst, dann Code. Ein Commit je Aufgabe. Push erst am Ende der Etappe.
-- **Etappen 2 bis 7:** Vor dem Bauen schreibt ein Plan-Worker `docs/android/etappe-N.md` mit Einzelschritten. Ziel, Schnittstellen, Tests und Abnahme von hier gelten dabei fest. So fließen die Messwerte aus Etappe 1 ein.
+- **Etappen 2 bis 8:** Vor dem Bauen schreibt ein Plan-Worker `docs/android/etappe-N.md` mit Einzelschritten. Ziel, Schnittstellen, Tests und Abnahme von hier gelten dabei fest. So fließen die Messwerte aus Etappe 2 ein.
 
 ### 4.4 Worauf Prüfer besonders achten
 
-1. Der Nutzer nimmt die Akku-Freigabe später zurück → App wechselt sichtbar auf 15 Minuten (Etappe 1, Aufgabe 2).
+1. Der Nutzer nimmt die Akku-Freigabe später zurück → App wechselt sichtbar auf 15 Minuten (Etappe 1, Aufgaben 2 und 6).
 2. Die Uhr wird verstellt → kein Abruf-Sturm und keine tote Kette (Etappe 1, Aufgaben 2 und 3).
-3. Die Verbindung bricht nach dem Senden, vor der Antwort → keine zweite Mail (Etappe 5).
-4. Passwort geändert oder Zugriff entzogen → eine klare Meldung, keine endlosen Anmeldeversuche (Etappe 3).
-5. Der Server vergibt neue `UIDVALIDITY` → Ordner neu laden, wartende Aktionen behalten, keine Flut alter Meldungen (Etappe 2).
+3. Die Verbindung bricht nach dem Senden, vor der Antwort → keine zweite Mail (Etappe 7).
+4. Passwort geändert oder Zugriff entzogen → eine klare Meldung, keine endlosen Anmeldeversuche (Etappe 1, Aufgaben 4 und 5; Etappe 5).
+5. Der Server vergibt neue `UIDVALIDITY` oder alle UIDL ändern sich → Ordner neu laden, wartende Aktionen behalten, keine Flut alter Meldungen (Etappen 3 und 4).
+
+### 4.5 Tablet
+
+- **Breite entscheidet, nicht das Gerät.** Das gilt auch für geteilten Bildschirm und Samsung DeX.
+
+| Breite des Fensters | Ansicht |
+|---|---|
+| unter 600 dp | eine Spalte, Navigation unten |
+| 600 bis 839 dp | eine Spalte, Navigation als schmale Leiste links |
+| 840 bis 1199 dp | Liste und Mail nebeneinander, Leiste links |
+| ab 1200 dp | Ordner, Liste und Mail nebeneinander |
+
+- Mit `targetSdk 36` ignoriert Android 16 ab 600 dp gesperrte Ausrichtungen [Q21]. Jeder Bildschirm muss also in Hoch- und Querformat gehen.
+- Drehen oder Größe ändern behält gewählte Mail, Scrollstelle und angefangenen Text.
+- Beim Schreiben ist der Text höchstens 840 dp breit.
+- Tastatur: Pfeile wechseln die Mail, Entf löscht, Strg+N schreibt neu, Strg+Eingabe sendet, Strg+F sucht.
+- Handy und Tablet melden beide. Wird eine Mail auf einem Gerät gelesen, verschwindet die Meldung auf dem anderen beim nächsten Abgleich. Bei POP3 geht das nicht.
+
+### 4.6 Verteilung als APK
+
+**Ablauf:**
+- Tag `android-vX.Y.Z` startet `.github/workflows/android-release.yml`. Der Desktop-Ablauf reagiert nur auf `v*` (`.github/workflows/release.yml:16-18`) und bleibt unberührt.
+- **Ein Android-Release darf nie „Latest“ sein.** Der Desktop-Updater liest `releases/latest/download/latest.json` (`src-tauri/tauri.conf.json:63-66`). Wäre ein Android-Release „Latest“, fände kein Desktop mehr Updates. Darum immer `gh release create … --latest=false`, und der Ablauf prüft danach, dass „Latest“ noch ein `v*`-Tag ist.
+- Ein fester Release mit dem Tag `android-stable` enthält nur `android-latest.json` mit `versionCode`, `versionName`, `url`, `sha256` und `notes`.
+
+**Updates in der App:**
+- Die App liest `android-latest.json` einmal am Tag und beim Tippen auf „Nach Updates suchen“. Sie schickt dabei nichts über den Nutzer mit. Die Prüfung lässt sich abschalten.
+- Sie lädt die APK erst nach einem Tipp auf „Aktualisieren“ und prüft dann `sha256`, App-ID und höheren `versionCode`. Android prüft zusätzlich, dass die Signatur gleich ist.
+- Installiert wird mit `PackageInstaller`. Beim ersten Mal fragt Android, ob Prudii Apps installieren darf. Spätere Updates können ohne Nachfrage laufen, müssen es aber nicht [Q22]. Die App muss beide Fälle können.
+- Nie installieren, während eine Mail gesendet wird. Nach dem Update baut die App den Abruf neu auf.
+
+**Hürden, die der Nutzer sieht:**
+- **Samsung Auto Blocker** blockiert Apps von außerhalb der Stores und Befehle über USB. Auf vielen Geräten ist er ab Werk an [Q23]. Zum Installieren und für **jedes Update** muss er aus sein: Einstellungen → Sicherheit und Datenschutz → Auto Blocker. Die Anleitung nennt auch den Nachteil: Danach fehlt dieser Schutz für alle Apps. Bricht ein Update ab, zeigt die App diesen Hinweis.
+- **Entwickler-Prüfung von Google:** Ohne Anmeldung von App-ID und Schlüssel lässt sich die APK ab der weltweiten Einführung 2027 nur noch über ADB oder einen umständlichen Weg mit einem Tag Wartezeit installieren. Das gilt auch für Updates [Q15].
+
+**Schlüssel:** Der Veröffentlichungs-Schlüssel gehört dem Besitzer. Geht er verloren, sind keine Updates mehr möglich, und die Nutzer müssen neu installieren. Der Ablauf bekommt ihn als GitHub-Secret; dazu kommen zwei Sicherungen außerhalb von GitHub.
 
 ---
 
-### Etappe 1: Abruf-Prototyp und Messung
+### Übersicht der Etappen
 
-**Ergebnis:** Eine schlichte Testapp mit einem IMAP-Konto, allen Abruf-Arten und einem Messprotokoll. Danach entscheidet der Besitzer über den Rest.
+| Etappe | Ergebnis | Vorher vom Besitzer nötig |
+|---|---|---|
+| 1 | Testapp: Abruf für IMAP und POP3, Samsung-Hilfe | Zustimmung zu den Android-SDK-Lizenzen (5, Teil A) |
+| 2 | Testapp mit allen vier Kontoarten, Messung auf Handy und Tablet | Google und Microsoft (5, Teil B), Testgeräte |
+| 3 | Datenbank, Abgleich IMAP und Gmail | Entscheidung nach der Messung |
+| 4 | Abgleich Outlook und POP3 | – |
+| 5 | Konten einrichten, alle vier Arten | – |
+| 6 | Lesen und Benachrichtigungen, Handy und Tablet | – |
+| 7 | Schreiben und Postausgang | – |
+| 8 | Übernahme vom PC, APK, Updates | Schlüssel und Google-Entwicklerkonto (5, Teil C) |
 
-#### Aufgabe 1: Projekt anlegen
+---
 
-**Dateien:** neu `android/settings.gradle.kts`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts`, `android/app/src/main/AndroidManifest.xml`, `android/core/{sync,mail,data}/build.gradle.kts`, `.github/workflows/android.yml` (nur bei Änderungen in `android/**`).
+### Etappe 1: Abruf-Kern für IMAP und POP3
 
-- [ ] Projekt mit den Versionen aus 4.1 und `allowBackup="false"` anlegen.
-- [ ] Test `ManifestTest.backupIsDisabled` in `android/app/src/test/`: `assertFalse(applicationInfo.flags and FLAG_ALLOW_BACKUP != 0)`.
+**Ergebnis:** Eine schlichte Testapp als APK. Sie holt IMAP- und POP3-Konten in allen Abruf-Arten, führt durch die Samsung-Einstellungen und schreibt ein Messprotokoll. Gmail lässt sich schon mit einem App-Passwort testen.
+
+**Nicht in dieser Etappe:** Google- und Microsoft-Anmeldung, Mails speichern oder anzeigen, Senden. Die Testapp zählt nur neue Mails.
+
+**Vorher lesen:** 3.4, 3.5 (nur „Für jede IDLE-Verbindung“, „IMAP“ und „POP3“), 3.6, 4.2 und 4.3. Der Desktop-Code muss nicht gelesen werden.
+
+**Grundpaket:** `com.prudii.mail`. Kurzformen für Pfade:
+- `SYNC` = `android/core/sync/src/main/kotlin/com/prudii/mail/sync`
+- `MAIL` = `android/core/mail/src/main/kotlin/com/prudii/mail/mail`
+- `DATA` = `android/core/data/src/main/kotlin/com/prudii/mail/data`
+- `APP` = `android/app/src/main/kotlin/com/prudii/mail`
+
+Tests liegen im selben Paket unter `src/test`.
+
+#### Aufgabe 1: Werkzeuge und Projekt anlegen
+
+**Dateien:** neu `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/gradle/libs.versions.toml`, Gradle-Wrapper, `android/.gitignore`, `android/app/build.gradle.kts`, `android/app/src/main/AndroidManifest.xml`, `android/core/{sync,mail,data}/build.gradle.kts`, `.github/workflows/android.yml` (nur bei Änderungen in `android/**`), `docs/android/fingerabdruecke.md`.
+
+Auf PC 1 fehlen Java, Android-SDK und `adb` (geprüft am 22.12.2026).
+
+- [ ] Java: `winget install --id EclipseAdoptium.Temurin.21.JDK`. Prüfen: `java -version` nennt 21.
+- [ ] Android „Command line tools“ für Windows von https://developer.android.com/studio nach `%LOCALAPPDATA%\Android\Sdk\cmdline-tools\latest` entpacken und `ANDROID_HOME` setzen. **Den Lizenzen stimmt der Besitzer zu.** Liegt die Zustimmung nicht vor, über den Koordinator fragen.
+- [ ] `sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"`. Prüfen: `adb version`.
+- [ ] Projekt mit den Versionen aus 4.1 anlegen, `allowBackup="false"`, Berechtigungen `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+- [ ] Fester Test-Schlüssel außerhalb des Repos: `keytool -genkeypair -keystore %USERPROFILE%\.prudii\android-test.jks -alias prudii-test -keyalg RSA -keysize 4096 -validity 10000`. Pfad und Passwort stehen in `%USERPROFILE%\.gradle\gradle.properties` als `prudii.testKeystore` und `prudii.testKeystorePassword`. Fehlen sie, zum Beispiel in der CI, nimmt der Debug-Build den üblichen Debug-Schlüssel. Ein bereits vorhandener Test-Schlüssel wird nie überschrieben.
+- [ ] `./gradlew :app:signingReport` ausführen. SHA-1, SHA-256 und den Microsoft-Hash des Test-Schlüssels in `docs/android/fingerabdruecke.md` eintragen. Fingerabdrücke sind nicht geheim. Den Microsoft-Hash liefert in Git Bash: `keytool -exportcert -alias prudii-test -keystore ~/.prudii/android-test.jks | openssl sha1 -binary | openssl base64`.
+- [ ] Test `ManifestTest.backupIsDisabled`: `assertEquals(0, applicationInfo.flags and FLAG_ALLOW_BACKUP)`.
 - [ ] `./gradlew testDebugUnitTest lintDebug assembleDebug` in `android/` → `BUILD SUCCESSFUL`.
-- [ ] Commit `feat(android): project skeleton`.
+- [ ] `git status` zeigt keine `.jks`-Datei und keine `local.properties`. Commit `feat(android): project skeleton`.
 
 #### Aufgabe 2: Planer als reine Funktion
 
-**Dateien:** neu `android/core/sync/src/main/kotlin/com/prudii/mail/sync/SyncPlanner.kt`; Test `.../src/test/.../SyncPlannerTest.kt`.
+**Dateien:** neu `DATA/AccountSchedule.kt` (die drei Aufzählungen `AccountKind`, `SyncMode`, `IdleSupport` und `AccountSchedule`), `SYNC/SyncPlanner.kt` (der Rest); Test `SyncPlannerTest.kt`.
 
-**Liefert:**
+**Liefert** (Outlook ist schon enthalten, damit Etappe 2 den Planer nicht umbauen muss):
 
 ```kotlin
+enum class AccountKind { IMAP, GMAIL, OUTLOOK, POP3 }
 enum class SyncMode { INSTANT, EVERY_5, EVERY_15, EVERY_30, EVERY_60, MANUAL }
-data class AccountSchedule(val id: String, val mode: SyncMode, val supportsIdle: Boolean, val lastRunAt: Long?)
+enum class IdleSupport { UNKNOWN, YES, NO }        // UNKNOWN wird wie YES versucht
+enum class SlowReason { NEEDS_BATTERY_ACCESS, NO_IDLE, POP3_HAS_NO_INSTANT }
+data class AccountSchedule(
+    val id: String, val kind: AccountKind, val mode: SyncMode,
+    val idle: IdleSupport, val lastRunAt: Long?,
+)
 data class DeviceState(val now: Long, val unrestricted: Boolean, val keepAlive: Boolean)
 data class SyncPlan(
     val idleAccounts: Set<String>,
     val runService: Boolean,
-    val nextAlarmAt: Long?,          // Epoch-Millis, nur für 5 min ohne laufenden Dienst
-    val workerMinutes: Int?,         // 15, 30, 60 oder null
-    val degraded: Set<String>,       // Konten, die langsamer laufen als gewählt
+    val nextAlarmAt: Long?,              // Epoch-Millis; auch bei laufendem Dienst gesetzt
+    val workerMinutes: Int?,             // 15, 30, 60 oder null
+    val slower: Map<String, SlowReason>, // Konten, die langsamer laufen als gewählt
 )
 fun planSync(accounts: List<AccountSchedule>, device: DeviceState): SyncPlan
+fun dueAccounts(accounts: List<AccountSchedule>, device: DeviceState): Set<String>
 ```
 
-- [ ] Tests schreiben (`now = 1_000_000_000`, `M = 60_000L`):
-  - `fiveMinutesUnrestricted`: letzter Lauf vor 2 min → `nextAlarmAt == now + 3*M`, `runService == false`, `workerMinutes == 15` (Wächter).
-  - `fiveMinutesRestricted`: `nextAlarmAt == null`, `workerMinutes == 15`, `degraded == setOf("a")`.
-  - `fiveMinutesKeepAlive`: `runService == true`, `nextAlarmAt == null`, `degraded` leer.
-  - `instant`: `idleAccounts == setOf("a")`, `runService == true`, `workerMinutes == 15`.
-  - `instantWithoutIdle`, freigegeben → verhält sich wie `EVERY_5`, `degraded == setOf("a")`.
-  - `overdue`: letzter Lauf vor 20 min → `nextAlarmAt == now + 1_000`.
-  - `clockMovedBack`: `lastRunAt = now + 60*M` → `nextAlarmAt == now + 5*M`.
+**Regeln:**
+- `INSTANT` mit `YES` oder `UNKNOWN` → `idleAccounts`, außer bei POP3. Der WorkManager holt diese Konten zusätzlich alle 15 Minuten ab.
+- `INSTANT` mit `NO` → Outlook alle 2 Minuten, IMAP und Gmail alle 5, Grund `NO_IDLE`. POP3 mit `INSTANT` → alle 5, Grund `POP3_HAS_NO_INSTANT`.
+- Alles unter 15 Minuten ohne Akku-Freigabe → 15 Minuten, Grund `NEEDS_BATTERY_ACCESS`. Dieser Grund geht den anderen vor.
+- `nextAlarmAt` ist der früheste Termin aller Konten unter 15 Minuten. Nie gelaufen oder überfällig → `now + 1_000`. `lastRunAt` in der Zukunft → `now + Abstand`.
+- `runService`, wenn es ein IDLE-Konto gibt, ein Konto alle 2 Minuten läuft oder `keepAlive` an ist und `nextAlarmAt` nicht `null` ist.
+- `workerMinutes`: 15, sobald ein IDLE-Konto oder ein Wecker existiert; sonst der kleinste Abstand; `null`, wenn alles von Hand läuft.
+- `dueAccounts`: fällig ist ein Konto, das nie lief, dessen `lastRunAt` in der Zukunft liegt oder dessen Abstand bis auf 30 Sekunden um ist. `MANUAL` ist nie fällig.
+
+- [ ] Tests schreiben (`now = 1_000_000_000L`, `M = 60_000L`, Konto `"a"`, IMAP, mit Freigabe, wenn nicht anders genannt):
+  - `fiveMinutes`: letzter Lauf vor 2 min → `nextAlarmAt == now + 3*M`, `runService == false`, `workerMinutes == 15`, `slower` leer.
+  - `fiveMinutesRestricted`: ohne Freigabe → `nextAlarmAt == null`, `workerMinutes == 15`, `slower == mapOf("a" to NEEDS_BATTERY_ACCESS)`.
+  - `fiveMinutesKeepAlive`: letzter Lauf vor 2 min → `runService == true`, `nextAlarmAt == now + 3*M`.
+  - `instant`: `idleAccounts == setOf("a")`, `runService == true`, `nextAlarmAt == null`, `workerMinutes == 15`; ebenso für `GMAIL` und `OUTLOOK`.
+  - `instantWithoutIdle`: `idle = NO`, eben gelaufen → `nextAlarmAt == now + 5*M`, Grund `NO_IDLE`, `runService == false`.
+  - `outlookWithoutIdle`: `idle = NO`, eben gelaufen → `nextAlarmAt == now + 2*M`, `runService == true`, Grund `NO_IDLE`.
+  - `outlookWithoutIdleRestricted`: → kein Wecker, kein Dienst, `workerMinutes == 15`, Grund `NEEDS_BATTERY_ACCESS`.
+  - `pop3Instant`: `idleAccounts` leer, eben gelaufen → `nextAlarmAt == now + 5*M`, Grund `POP3_HAS_NO_INSTANT`.
+  - `instantPlusPop3`: IMAP sofort und POP3 alle 5, eben gelaufen → `runService == true` **und** `nextAlarmAt == now + 5*M`.
+  - `overdue`: letzter Lauf vor 20 min bei 5 min → `nextAlarmAt == now + 1_000`.
+  - `clockMovedBack`: `lastRunAt = now + 60*M` → `nextAlarmAt == now + 5*M` und `dueAccounts == setOf("a")`.
   - `onlyThirty`: `workerMinutes == 30`, kein Wecker, kein Dienst.
-  - `manualOnly`: alles leer oder `null`.
+  - `manualOnly`: alles leer, `false` oder `null`; `dueAccounts` leer.
 - [ ] Test starten → schlägt fehl, `planSync` fehlt. Umsetzen. `./gradlew :core:sync:testDebugUnitTest` → grün.
 - [ ] Commit `feat(android): sync planner`.
 
 #### Aufgabe 3: Wecker, kurzer Dienst und Wächter
 
-**Dateien:** neu in `android/core/sync/src/main/kotlin/com/prudii/mail/sync/`: `SyncScheduler.kt`, `SyncAlarmReceiver.kt`, `RescheduleReceiver.kt`, `SyncBurstService.kt`, `WatchdogWorker.kt`, `SyncLog.kt`; Tests mit Robolectric.
+**Dateien:** neu `DATA/{AccountStore,MailSyncer}.kt` (dort auch `SyncResult`) und in `SYNC`: `SyncScheduler.kt`, `SyncRunner.kt`, `SyncAlarmReceiver.kt`, `RescheduleReceiver.kt`, `SyncBurstService.kt`, `WatchdogWorker.kt`, `SyncLog.kt`; Tests mit Robolectric.
 
-**Nutzt:** `planSync`. **Liefert:**
+**Nutzt:** `planSync`, `dueAccounts`. **Liefert:**
 
 ```kotlin
-interface MailSyncer { suspend fun sync(accountIds: Set<String>): SyncOutcome }
-data class SyncOutcome(val newMails: Int, val failed: Set<String>)
+interface AccountStore {
+    suspend fun schedules(): List<AccountSchedule>
+    suspend fun markRun(id: String, at: Long)
+    suspend fun setIdle(id: String, idle: IdleSupport)
+}
+sealed interface SyncResult {
+    data class Ok(val newMails: Int) : SyncResult
+    data class RetryLater(val notBeforeMillis: Long) : SyncResult
+    data object NeedsLogin : SyncResult
+    data object Failed : SyncResult
+}
+interface MailSyncer { suspend fun sync(accountId: String): SyncResult }
+class SyncRunner { suspend fun runDue(trigger: String): Map<String, SyncResult> }  // nie zwei Läufe zugleich
 class SyncScheduler { fun apply(plan: SyncPlan); suspend fun reschedule() }
-data class SyncLogEntry(val plannedAt: Long?, val startedAt: Long, val endedAt: Long,
+data class SyncLogEntry(val kind: AccountKind, val plannedAt: Long?, val startedAt: Long, val endedAt: Long,
     val trigger: String, val doze: Boolean, val bucket: Int, val network: String, val result: String)
 ```
 
 - [ ] Tests:
   - `receiverArmsNextAlarmBeforeSync`: `MailSyncer` wirft einen Fehler → in `ShadowAlarmManager` steht trotzdem genau ein neuer Wecker.
-  - `rescheduleOnBoot`, `...OnPackageReplaced`, `...OnTimeSet` → genau ein Wecker.
+  - `rescheduleOnBoot`, `rescheduleOnPackageReplaced`, `rescheduleOnTimeSet` → genau ein Wecker.
   - `burstStopsAfter90Seconds`: hängender `MailSyncer` → Dienst beendet, Protokoll `timeout`.
   - `watchdogRepairsMissingAlarm`: kein Wecker gestellt, 5 min gewählt → danach genau einer.
-  - `parallelTriggersRunOnce`: zwei Auslöser zugleich → `sync` läuft einmal.
-- [ ] Umsetzen mit `setExactAndAllowWhileIdle(RTC_WAKEUP, …)`, Diensttyp `shortService` ab API 34, `onTimeout` ruft `stopSelf()`. `SyncLog` schreibt keine Kontonamen und Inhalte.
-- [ ] Tests grün. Commit `feat(android): reliable five minute alarm chain`.
+  - `parallelTriggersRunOnce`: zwei Auslöser zugleich → `sync("a")` läuft einmal.
+  - `oneBrokenAccountDoesNotStopOthers`: `"a"` wirft einen Fehler → `"b"` wird trotzdem geholt.
+  - `needsLoginPausesAccount`: Ergebnis `NeedsLogin` → weitere Auslöser rufen `sync` für dieses Konto nicht mehr auf, bis neue Zugangsdaten gespeichert sind.
+  - `retryLaterIsRespected`: `RetryLater(now + 10*M)` → vorher kein weiterer Aufruf.
+- [ ] Umsetzen mit `setExactAndAllowWhileIdle(RTC_WAKEUP, …)`, Diensttyp `shortService` ab API 34, `onTimeout` ruft `stopSelf()`. `SyncLog` schreibt keine Kontonamen und keine Inhalte.
+- [ ] Tests grün. Commit `feat(android): reliable alarm chain`.
 
-#### Aufgabe 4: IMAP-Zugang und IDLE-Dienst
+#### Aufgabe 4: IMAP und „Sofort“
 
-**Dateien:** neu `android/core/mail/src/main/kotlin/com/prudii/mail/imap/{ImapClient,IdleConnection}.kt`, `android/core/sync/.../InstantSyncService.kt`; Tests mit GreenMail.
+**Dateien:** neu `MAIL/imap/{ImapClient,IdleConnection,ImapProbe}.kt`, `SYNC/InstantSyncService.kt`; Tests mit GreenMail.
 
 **Liefert:**
 
 ```kotlin
 data class ImapConfig(val host: String, val port: Int, val user: String, val auth: ImapAuth)
-sealed interface ImapAuth { data class Password(val value: String) : ImapAuth; data class OAuth(val token: String) : ImapAuth }
+sealed interface ImapAuth {
+    data class Password(val value: String) : ImapAuth
+    data class OAuth(val token: suspend () -> String) : ImapAuth   // vor jedem Verbinden neu gefragt
+}
 data class FolderState(val uidValidity: Long, val uidNext: Long, val messages: Int)
 interface ImapClient {
     suspend fun inboxState(config: ImapConfig): FolderState
     fun idle(config: ImapConfig, refreshMillis: () -> Long): Flow<IdleEvent>
 }
-sealed interface IdleEvent { data object Ready : IdleEvent; data object Changed : IdleEvent; data class Lost(val afterMillis: Long) : IdleEvent }
+sealed interface IdleEvent {
+    data object Ready : IdleEvent
+    data object Changed : IdleEvent
+    data object NotSupported : IdleEvent
+    data object NeedsLogin : IdleEvent
+    data class Lost(val afterMillis: Long) : IdleEvent
+}
+class ImapProbe : MailSyncer            // zählt neue Mails über uidNext
 fun nextRefresh(currentMinutes: Int, earlyDrops: Int): Int
 fun backoffSeconds(attempt: Int): Int
 ```
 
-- [ ] Tests: `newMailEmitsChanged` (Mail an GreenMail → `Changed` in 5 s); `serverCloseEmitsLost`; `nextRefresh(25, 1) == 25`, `nextRefresh(25, 2) == 12`, `nextRefresh(6, 2) == 5`; `backoffSeconds(1..5) == 30, 60, 120, 300, 300`; `noIdleCapability` → Konto erhält `supportsIdle = false`.
-- [ ] Umsetzen. Zeitlimits: Verbinden 20 s, Lesen 30 s, beim IDLE Lesen = Erneuerung + 60 s. Dienst mit `specialUse` samt Begründung im Manifest, Benachrichtigung mit niedriger Wichtigkeit.
-- [ ] Tests grün. Commit `feat(android): imap idle service`.
+- [ ] Tests:
+  - `newMailEmitsChanged`: Mail an GreenMail → `Changed` in 5 s.
+  - `serverCloseEmitsLost`.
+  - `noIdleCapability` → `NotSupported`, danach `AccountStore.setIdle(id, NO)`.
+  - `wrongPasswordTriesOnce` → `NeedsLogin`, genau eine Anmeldung am Server.
+  - `oauthTokenIsFetchedPerConnect`: zweimal verbinden → `token` zweimal aufgerufen.
+  - `newUidValidityCountsNothing`: neue `uidValidity` → `Ok(0)`, neuer Stand gespeichert.
+  - `nextRefresh(25, 1) == 25`, `nextRefresh(25, 2) == 12`, `nextRefresh(6, 2) == 5`.
+  - `backoffSeconds(1..5) == 30, 60, 120, 300, 300`.
+- [ ] Umsetzen. Zeitlimits: Verbinden 20 s, Lesen 30 s, beim IDLE Lesen = Erneuerung + 60 s. Dienst mit `specialUse` samt Begründung im Manifest, Benachrichtigung „Prudii wartet auf neue Mails“ mit niedriger Wichtigkeit.
+- [ ] Tests grün. Commit `feat(android): imap instant sync`.
 
-#### Aufgabe 5: Testbildschirm
+#### Aufgabe 5: POP3-Abruf
 
-**Dateien:** neu `android/app/src/main/kotlin/com/prudii/mail/proto/ProtoScreen.kt`; Test `ProtoScreenTest.kt`.
+**Dateien:** neu `MAIL/pop3/{Pop3Client,Pop3Probe}.kt`; Tests mit GreenMail und einem kleinen Testserver für Fehlerantworten.
 
-- [ ] Test: Bei 5 min ohne Freigabe steht dort „Zurzeit alle 15 Minuten. Für 5 Minuten Akku freigeben.“, dazu ein Knopf zu `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`. Bei Rückkehr in die App wird neu geplant.
-- [ ] Umsetzen: Konto, Abruf-Art, Schalter „Dauerhaft aktiv halten“, Protokoll als CSV teilen. Das Passwort bleibt im Prototyp nur im Keystore-verschlüsselten Feld.
+**Liefert:**
+
+```kotlin
+enum class Pop3Security { TLS, STARTTLS }
+data class Pop3Config(val host: String, val port: Int, val security: Pop3Security, val user: String, val password: String)
+sealed interface Pop3Listing {
+    data class Uidls(val values: List<String>, val loginDelaySeconds: Int?) : Pop3Listing
+    data object InUse : Pop3Listing            // Antwort [IN-USE]
+    data object TooSoon : Pop3Listing          // Antwort [LOGIN-DELAY]
+    data object NeedsLogin : Pop3Listing
+}
+interface Pop3Client { suspend fun list(config: Pop3Config): Pop3Listing }
+fun newUidls(known: Set<String>?, server: List<String>): Set<String>   // known == null: erster Abruf
+fun pop3BackoffMinutes(intervalMinutes: Int, failures: Int): Int
+class Pop3Probe : MailSyncer
+```
+
+- [ ] Tests:
+  - `firstRunReportsNothing`: `newUidls(null, listOf("1","2"))` ist leer.
+  - `findsOnlyNew`: `newUidls(setOf("1"), listOf("1","2","2")) == setOf("2")`.
+  - `allUidlsChanged`: 50 bekannte, 50 ganz andere → Protokoll `uidl-reset`, `Ok(0)`, neue Liste gespeichert.
+  - `neverDeletes`: Testserver schreibt die Befehle mit → kein `DELE`, am Ende `QUIT`.
+  - `inUseWaits`: `-ERR [IN-USE]` → `RetryLater`, kein `NeedsLogin`.
+  - `loginDelayWaits`: `CAPA` meldet `LOGIN-DELAY 900` → nächster Abruf frühestens nach 15 min.
+  - `starttlsIsRequired`: Server ohne `STLS` → Fehler, Passwort wurde nicht gesendet.
+  - `pop3BackoffMinutes(5, 1) == 10`, `(5, 2) == 20`, `(5, 4) == 60`.
+- [ ] Umsetzen. `[IN-USE]` und `[LOGIN-DELAY]` stehen in RFC 2449 [Q19]. Ein `-ERR` bei der Anmeldung ohne Code gilt als `NeedsLogin`.
+- [ ] Tests grün. Commit `feat(android): pop3 polling`.
+
+#### Aufgabe 6: Testbildschirm und Samsung-Hilfe
+
+**Dateien:** neu `APP/proto/{ProtoScreen,ProtoAccountStore}.kt`, `SYNC/SamsungBattery.kt`, `DATA/CredentialStore.kt`; Tests `ProtoScreenTest.kt`, `SamsungBatteryTest.kt`, `CredentialStoreTest.kt`.
+
+**Liefert:**
+
+```kotlin
+object SamsungBattery {
+    fun isSamsung(manufacturer: String = Build.MANUFACTURER): Boolean
+    fun neverSleepingIntent(): Intent
+    fun fallbackIntent(packageName: String): Intent      // ACTION_APPLICATION_DETAILS_SETTINGS
+}
+fun wasPaused(lastRunAt: Long, now: Long, intervalMinutes: Int): Boolean  // Lücke über 3 Abstände und über 60 min
+class CredentialStore { fun save(accountId: String, secret: String); fun load(accountId: String): String?; fun delete(accountId: String) }
+```
+
+- [ ] Tests:
+  - 5 min ohne Freigabe → „Zurzeit alle 15 Minuten. Für 5 Minuten Akku freigeben.“ und ein Knopf mit `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` für das eigene Paket. Bei Rückkehr in die App wird neu geplant.
+  - Freigabe zurückgenommen → derselbe Text erscheint wieder.
+  - `neverSleepingIntent()` hat Aktion, Paket und `activity_type = 2` wie in 3.6. Ist sie nicht startbar, öffnet sich `fallbackIntent`.
+  - Hersteller „Google“ → kein Samsung-Schritt.
+  - POP3 → „Sofort“ ist nicht wählbar, der Satz aus 3.5 steht dort.
+  - `wasPaused`: 5 min gewählt, Lücke 61 min → `true`; Lücke 59 min → `false`; 60 min gewählt, Lücke 150 min → `false`.
+  - Die Datei des `CredentialStore` enthält das Passwort nicht als Text. Den echten Android Keystore prüft ein Test auf dem Gerät.
+- [ ] Umsetzen: mehrere Konten (IMAP oder POP3), Abruf-Art je Konto, Schalter „Dauerhaft aktiv halten“, Knopf „Jetzt abrufen“, Benachrichtigungs-Erlaubnis, Protokoll als CSV teilen. Der Bildschirm lässt sich drehen und bei 1280 dp Breite bedienen.
 - [ ] Tests grün. Commit `feat(android): sync test screen`.
 
-#### Aufgabe 6: Messen auf echten Handys
+#### Aufgabe 7: Abnahme und Übergabe
 
-**Datei:** neu `docs/android/messung.md`.
+- [ ] `./gradlew testDebugUnitTest lintDebug assembleDebug` → `BUILD SUCCESSFUL`. APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
+- [ ] `docs/android/testapp.md` für den Besitzer schreiben: APK installieren (Auto Blocker aus, siehe 4.6), Konto anlegen, zwei Akku-Schritte, Protokoll teilen.
+- [ ] Ist ein Testgerät angeschlossen: installieren, je ein IMAP- und POP3-Konto 1 Stunde laufen lassen, dazu der Doze-Schnelltest aus Etappe 2. Ist keins da, das im „Stand“ als offen vermerken.
+- [ ] „Stand“ in dieser Datei ergänzen und committen.
 
-- [ ] Doze-Schnelltest je Handy: `adb shell dumpsys battery unplug`, `adb shell dumpsys deviceidle force-idle`, 30 min warten, dann `adb shell dumpsys deviceidle unforce` und `adb shell dumpsys battery reset`.
-- [ ] Nachttest, je 8 Stunden ohne Kabel, auf Pixel, Samsung und Xiaomi: aus (Vergleich), 15 min, 5 min mit Freigabe, Sofort mit und ohne Freigabe. Alle 20 min kommt eine Testmail.
-- [ ] Vorher `adb shell dumpsys batterystats --reset`, danach `adb shell dumpsys batterystats com.prudii.mail.debug` sichern.
-- [ ] Eintragen: Handy, Android-Version, Abstand Median/95 %/Maximum, Verzögerung der Mail, Akku in mAh und Prozent, Abbrüche.
-- [ ] Extra prüfen: Neustart, Wechsel WLAN/Mobilfunk, Stufe „selten“ (`adb shell am set-standby-bucket com.prudii.mail.debug rare`), App aus der Übersicht wischen.
-
-**Abnahme (Zielwerte, Vorschlag):**
-- 5 min mit Freigabe: 95 % der Abstände höchstens 7 min, keiner über 15 min.
-- Sofort: 95 % der Mails in 60 s.
-- Akku: höchstens 3 Prozentpunkte mehr je Nacht als „aus“.
-- Wird ein Ziel verfehlt, geht die Empfehlung aus 3.3 mit Zahlen zurück an den Besitzer, bevor Etappe 2 beginnt.
+**Abnahme:** Alle Tests grün, APK gebaut, Fingerabdrücke für den Besitzer eingetragen. **Kein Schritt braucht Zugang zu Google oder Microsoft.**
 
 ---
 
-### Etappe 2: Daten und IMAP-Abgleich
+### Etappe 2: Gmail, Outlook und Messung
+
+**Ziel:** Alle vier Kontoarten laufen in der Testapp, und Messwerte auf beiden Samsung-Geräten zeigen, was die App versprechen darf.
+
+**Voraussetzung vom Besitzer:** Abschnitt 5, Teil B, mit den Fingerabdrücken des Test-Schlüssels. Der Code lässt sich vorher bauen, die Messung nicht.
+
+**Dateien:** `MAIL/auth/{TokenProvider,GoogleAuth,MicrosoftAuth}.kt`, `MAIL/graph/{GraphClient,OutlookProbe,OutlookBell}.kt`, `docs/android/messung.md`.
+
+**Schnittstellen:**
+
+```kotlin
+sealed interface TokenResult { data class Ok(val token: String) : TokenResult; data object NeedsLogin : TokenResult; data object Offline : TokenResult }
+enum class TokenUse { GMAIL_IMAP, GRAPH, OUTLOOK_IMAP }
+interface TokenProvider { suspend fun token(accountId: String, use: TokenUse): TokenResult }
+interface GraphClient { suspend fun inboxDelta(token: String, deltaLink: String?): DeltaPage }
+data class DeltaPage(val changedIds: List<String>, val removedIds: List<String>, val nextLink: String?, val deltaLink: String?)
+class OutlookProbe : MailSyncer
+```
+
+**Vorgaben:** Die Client-ID für Microsoft steht in `st/oauth.rs` und ist nicht geheim. Google erkennt die App an App-ID und Fingerabdruck. Die Anmeldung fragt zuerst nur die Graph-Rechte ab (`Mail.ReadWrite`, `Mail.Send`) und das IMAP-Recht gleich mit über `withOtherScopesToAuthorize`. Klappt das bei privaten Konten nicht, fragt die App das IMAP-Recht erst, wenn „Sofort“ gewählt wird.
+
+**Tests:**
+- Token abgelaufen → einmal still erneuert, dann derselbe Befehl. Offline → kein `NeedsLogin`.
+- Klingel meldet sich → genau eine Delta-Abfrage, keine Mail über IMAP geladen.
+- Klingel scheitert 3-mal hintereinander → `setIdle(id, NO)`, ab da alle 2 Minuten; am nächsten Tag ein neuer Versuch.
+- IMAP-Recht abgelehnt → Konto läuft weiter, alle 2 Minuten.
+- Graph 410 → neuer Delta-Link, `Ok(0)`. Graph 429 → `RetryLater` laut `Retry-After`.
+- Zwei Google- und zwei Microsoft-Konten → jedes bekommt sein eigenes Token.
+
+**Messung auf Samsung-Handy und Samsung-Tablet:**
+- [ ] Vorher notieren: Modell, Android- und One-UI-Version, Auto Blocker, Stufe der App im Akku-Menü. Für `adb` muss der Auto Blocker aus sein, denn er sperrt Befehle über USB.
+- [ ] Doze-Schnelltest: `adb shell dumpsys battery unplug`, `adb shell dumpsys deviceidle force-idle`, 30 min warten, dann `adb shell dumpsys deviceidle unforce` und `adb shell dumpsys battery reset`.
+- [ ] Nächte ohne Kabel, je 8 Stunden, beide Geräte zugleich. Alle 20 min geht an jedes Konto eine Testmail:
+
+| Nacht | Einstellung | Konten |
+|---|---|---|
+| 1 | alles aus, Vergleich für den Akku | keine |
+| 2 | 15 min, ohne Akku-Freigabe | alle vier |
+| 3 | 5 min, mit Freigabe | alle vier |
+| 4 | Sofort mit IDLE, mit Freigabe | IMAP, Gmail, Outlook-Klingel |
+| 5 | Sofort mit IDLE, **ohne** Freigabe | wie Nacht 4 |
+| 6 | Outlook alle 2 min, mit Freigabe | nur Outlook |
+
+- [ ] Vorher `adb shell dumpsys batterystats --reset`, danach `adb shell dumpsys batterystats com.prudii.mail.debug` sichern.
+- [ ] Samsung-Dauertest: Die App 4 Tage nicht öffnen, einmal mit und einmal ohne Eintrag bei „Nie in den Standby“, jeweils mit Akku-Freigabe. Danach die Stufe im Akku-Menü und die Lücken im Protokoll prüfen. Zusätzlich die App von Hand auf „Tiefschlaf“ setzen und prüfen, ob `wasPaused` anspringt.
+- [ ] 24 Stunden „Sofort“ mit Gmail und Outlook: Hält die Anmeldung? Wie oft bricht die Verbindung ab?
+- [ ] Je Gerät: Neustart, Wechsel WLAN/Mobilfunk (Tablet: WLAN aus und an), App aus der Übersicht wischen, `adb shell am set-standby-bucket com.prudii.mail.debug rare`.
+- [ ] In `docs/android/messung.md` eintragen: Abstand und Verzögerung je Kontoart (Median, 95 %, Maximum), Akku in mAh und Prozent, Abbrüche.
+
+**Abnahme (Zielwerte, Vorschlag), mit Akku-Freigabe und Samsung-Eintrag:**
+- 5 min: 95 % der Abstände höchstens 7 min, keiner über 15 min, für alle vier Kontoarten.
+- Sofort mit IDLE: 95 % der Mails in 60 s. Outlook alle 2 min: 95 % in 3 min.
+- Akku: höchstens 3 Prozentpunkte mehr je Nacht als „aus“, beim 2-Minuten-Weg höchstens 5.
+- Wird ein Ziel verfehlt, geht das mit Zahlen zurück an den Besitzer, bevor Etappe 3 beginnt.
+
+---
+
+### Etappe 3: Daten, Abgleich für IMAP und Gmail
 
 **Ziel:** Mails liegen sicher und vollständig lokal; Aktionen gehen auch offline.
 
-**Dateien:** `android/core/data/.../db/` (`AppDatabase`, `AccountEntity`, `FolderEntity`, `MailEntity`, `MailFts`, `PendingOpEntity`), `.../CredentialStore.kt`, `android/core/mail/.../ImapSyncer.kt`, `.../PendingOpRunner.kt`.
+**Dateien:** `android/core/data/.../db/` (`AppDatabase`, `AccountEntity`, `FolderEntity`, `MailEntity`, `MailFts`, `PendingOpEntity`), `MAIL/imap/ImapSyncer.kt`, `android/core/sync/.../PendingOpRunner.kt`.
 
-**Schnittstellen:** `ImapSyncer : MailSyncer`; `CredentialStore.save(accountId, Secret)/load(accountId)/delete(accountId)`; `PendingOpRunner.run(accountId): PendingResult`; `PendingOp.state: WAITING | FAILED`.
+**Schnittstellen:** `ImapSyncer : MailSyncer`; `PendingOpRunner.run(accountId): PendingResult`; `PendingOp.state: WAITING | FAILED`; `RemoteActions` mit `markRead`, `star`, `move`, `delete`, je Kontoart eine Umsetzung. Das Datenmodell trägt von Anfang an alle vier Arten: `remoteId` ist UID, Graph-ID oder UIDL.
 
 **Tests:**
 - Neue `UIDVALIDITY` → Ordner neu geladen, wartende Aktionen noch da (Zuordnung über Message-ID), 0 Meldungen für alte Mails.
 - Aktion scheitert 10-mal → Zustand `FAILED`, Zeile bleibt, App zeigt sie mit „Nochmal“ und „Verwerfen“.
 - Offline gelesen, danach Abgleich → bleibt gelesen.
 - 100.000 Mails auf dem Server → erster Abruf lädt nur 90 Tage.
-- Datenbankdatei enthält nach `save` das Passwort nicht als Text.
+- Gmail: Mail mit zwei Labels → in „Alle Nachrichten“ keine zweite Meldung.
 - Abbruch mitten im Abruf → nächster Lauf ohne Lücke und ohne Doppel.
 
-**Abnahme:** Tests gegen GreenMail grün; Probelauf mit je einem Konto bei GMX, WEB.DE und einem eigenen Server.
+**Abnahme:** Tests gegen GreenMail grün; Probelauf mit je einem Konto bei Gmail, GMX, WEB.DE und einem eigenen Server.
 
-### Etappe 3: Konten und Anmeldung
+### Etappe 4: Abgleich für Outlook und POP3
 
-**Ziel:** Ein Konto ist in wenigen Schritten eingerichtet.
+**Ziel:** Die beiden anderen Kontoarten können dasselbe, soweit ihr Protokoll es erlaubt.
 
-**Dateien:** `android/feature/accounts/`, `android/core/data/.../ProviderPresets.kt` (Werte aus `src/lib/providers.ts:21-135`), `android/core/mail/.../auth/{GoogleAuth,TokenProvider}.kt`.
+**Dateien:** `MAIL/graph/{GraphSyncer,GraphActions}.kt`, `MAIL/pop3/{Pop3Syncer,Pop3Store}.kt`. Vorbild am Desktop: `st/outlook/sync.rs:331`, `st/pop3/sync.rs:45-147`, `st/pop3/store.rs:70`.
 
-**Schnittstelle:** `TokenProvider.accessToken(accountId): TokenResult` mit `Ok | NeedsLogin | Offline`.
+**Schnittstellen:** `GraphSyncer : MailSyncer`, `Pop3Syncer : MailSyncer`, beide mit `RemoteActions`. Bei POP3 wirken alle Aktionen nur auf dem Gerät, außer dem Löschen auf dem Server.
 
-**Voraussetzung vom Besitzer:** Android-Client in der Google Cloud, je einer für Test- und Play-Signatur.
+**Tests:**
+- Graph 410 → Ordner neu, wartende Aktionen bleiben, 0 Meldungen für alte Mails. Graph 429 → wartet laut `Retry-After`.
+- Outlook: Mail wandert am PC in einen Ordner → auf dem Gerät genau einmal da.
+- POP3: Quelle nicht gespeichert → kein `DELE`. Speichern scheitert bei vollem Speicher → kein `DELE`.
+- POP3: Löschen auf dem Server ist aus; beim Einschalten erscheint ein sichtbarer Warnkasten, der auch die anderen Geräte nennt.
+- POP3: Mail auf dem Server gelöscht → bleibt lokal erhalten.
+- POP3: 5.000 Mails auf dem Server → erster Abruf lädt die neuesten 200, der Rest kommt auf Wunsch.
+- POP3: alle UIDL neu vergeben → Zuordnung über Message-ID, keine doppelten Mails.
+
+**Abnahme:** Outlook.com, ein Microsoft-365-Konto (falls vorhanden) und ein POP3-Konto laufen je 24 h auf Handy **und** Tablet zugleich, ohne Verlust und ohne Doppel.
+
+### Etappe 5: Konten einrichten
+
+**Ziel:** Ein Konto jeder Art ist in wenigen Schritten eingerichtet, samt Akku-Freigabe und Samsung-Eintrag.
+
+**Dateien:** `android/feature/accounts/`, `android/core/data/.../ProviderPresets.kt` (Werte aus `src/lib/providers.ts:21-135`).
 
 **Tests:**
 - Falsches Passwort → genau ein Versuch, Konto auf „Anmeldung nötig“, Abruf pausiert, eine Benachrichtigung.
-- Token abgelaufen → einmal still erneuert, dann derselbe Befehl.
-- Offline → kein „Anmeldung nötig“.
-- Vorlagen stimmen mit der Desktop-Liste überein; Proton Bridge fehlt absichtlich.
-- Abruf-Auswahl zeigt je Art ihre Folge an.
+- Vorlagen stimmen mit der Desktop-Liste überein; Proton Bridge fehlt absichtlich. GMX und WEB.DE bieten IMAP und POP3, IMAP ist vorgewählt.
+- Die Abruf-Auswahl zeigt je Kontoart nur, was geht, und die Folge in einem Satz.
+- Outlook ohne IMAP-Recht → Hinweis mit Weg zum Einschalten, Konto läuft trotzdem.
+- Firmenkonto, das eine Freigabe durch den Administrator braucht → verständlicher Text statt Fehlernummer.
+- Gerät ohne Play-Dienste → Gmail über App-Passwort.
 
-**Abnahme:** Gmail läuft 24 h im Modus „Sofort“ ohne neue Anmeldung.
+**Abnahme:** Alle vier Kontoarten auf Handy und Tablet eingerichtet; „Sofort“ läuft bei Gmail und Outlook 24 h ohne neue Anmeldung.
 
-### Etappe 4: Lesen und Benachrichtigungen
+### Etappe 6: Lesen und Benachrichtigungen
 
-**Ziel:** Die App ist als Leser im Alltag nutzbar.
+**Ziel:** Die App ist als Leser im Alltag nutzbar, auf Handy und Tablet.
 
-**Dateien:** `android/feature/{inbox,reader,settings}/`, `android/core/rules/.../{HtmlSanitizer,ScamCheck,TrackerFilter}.kt`, `android/app/.../MailNotifier.kt`, gemeinsame Testfälle in `test-fixtures/`.
+**Dateien:** `android/feature/{inbox,reader,settings}/`, `android/app/.../MailNavigation.kt`, `android/core/rules/.../{HtmlSanitizer,ScamCheck,TrackerFilter}.kt`, `android/app/.../MailNotifier.kt`, gemeinsame Testfälle in `test-fixtures/`.
 
-**Schnittstellen:** `HtmlSanitizer.clean(html, allowRemoteImages): String`; `ScamCheck.check(mail): ScamResult`; `MailNotifier.show(accountId, mails)`.
+**Schnittstellen:** `HtmlSanitizer.clean(html, allowRemoteImages): String`; `ScamCheck.check(mail): ScamResult`; `MailNotifier.show(accountId, mails)` und `cancel(mailIds)`.
 
 **Tests:**
 - `<script>`, `onerror=`, `javascript:` und `<form>` sind nach dem Filter weg.
 - Blockierte Bilder: Der Test-Webserver bekommt 0 Anfragen.
 - Betrugsprüfung in Kotlin und Rust liefert für jede Datei in `test-fixtures/scam/` dasselbe.
 - 3 neue Mails → eine Gruppe mit 3 Einträgen; dieselbe Mail nie zweimal.
-- Knöpfe „Gelesen“, „Archiv“, „Löschen“ wirken auch offline.
+- Knöpfe „Gelesen“, „Archiv“, „Löschen“ wirken auch offline und bei allen vier Kontoarten. POP3 hat kein Archiv auf dem Server, dort bleibt es lokal.
+- Mail auf dem Tablet gelesen → Meldung auf dem Handy verschwindet beim nächsten Abgleich.
 - Benachrichtigung auf dem Sperrbildschirm ohne Inhalt, wenn der Nutzer das so einstellt.
+- Ansichten nach der Tabelle in 4.5 bei 400, 700, 1000 und 1280 dp. Drehen und geteilter Bildschirm behalten Mail und Scrollstelle.
+- Zurück-Taste: bei einer Spalte von der Mail zur Liste, bei zwei Spalten aus der App.
 
-**Abnahme:** 50.000 Mails scrollen flüssig, TalkBack bedient Liste und Leser, alle 7 Sprachen sind vollständig.
+**Abnahme:** 50.000 Mails scrollen flüssig auf beiden Geräten, TalkBack und Tastatur bedienen Liste und Leser, alle 7 Sprachen sind vollständig.
 
-### Etappe 5: Schreiben und Postausgang
+### Etappe 7: Schreiben und Postausgang
 
 **Ziel:** Mails gehen genau einmal hinaus, auch bei schlechtem Netz.
 
-**Dateien:** `android/feature/compose/`, `android/core/data/.../OutboxEntity.kt`, `android/core/mail/.../{SmtpSender,OutboxWorker}.kt`.
+**Dateien:** `android/feature/compose/`, `android/core/data/.../OutboxEntity.kt`, `MAIL/send/{SmtpSender,GraphSender}.kt`, `android/core/sync/.../OutboxWorker.kt`.
 
-**Schnittstelle:** `OutboxState { QUEUED, SENDING, SENT, UNCERTAIN, FAILED }`; die Message-ID entsteht beim Einreihen und bleibt fest.
+**Schnittstellen:** `MailSender.send(mime, messageId): SendResult`, umgesetzt von `SmtpSender` (IMAP, Gmail, POP3) und `GraphSender` (Outlook); `OutboxState { QUEUED, SENDING, SENT, UNCERTAIN, FAILED }`. Die Message-ID entsteht beim Einreihen und bleibt fest.
 
 **Tests:**
-- Verbindung bricht nach `DATA`, vor der Antwort → `UNCERTAIN`. Liegt die Message-ID in „Gesendet“, wird daraus `SENT`. Sonst fragt die App, statt von selbst neu zu senden.
+- Verbindung bricht nach `DATA` oder nach der Graph-Anfrage, vor der Antwort → `UNCERTAIN`. Liegt die Message-ID in „Gesendet“, wird daraus `SENT`. Sonst fragt die App, statt von selbst neu zu senden.
+- POP3 hat kein „Gesendet“ auf dem Server → bei `UNCERTAIN` fragt die App immer.
+- Outlook: Die Message-ID bleibt beim Senden über Graph erhalten. Falls nicht, sucht die App über ein eigenes Kopfzeilenfeld.
 - Zwei Worker zugleich → eine Mail.
-- App nach dem Schreiben beendet → Entwurf ist noch da.
+- App nach dem Schreiben beendet oder Tablet gedreht → Entwurf ist noch da.
 - „Rückgängig“ in 5 s → nichts gesendet.
-- Gmail legt gesendete Mails selbst ab → keine zweite Kopie.
+- Gmail und Outlook legen gesendete Mails selbst ab → keine zweite Kopie. IMAP → eine Kopie in „Gesendet“. POP3 → Kopie nur auf dem Gerät.
 
-**Abnahme:** 20 Mails im Flugmodus schreiben, Netz an → genau 20 kommen an.
+**Abnahme:** Je Kontoart 20 Mails im Flugmodus schreiben, Netz an → genau 20 kommen an.
 
-### Etappe 6: Outlook und POP3
-
-**Ziel:** Die übrigen Kontoarten kommen dazu.
-
-**Dateien:** `android/core/mail/.../graph/{GraphClient,GraphSyncer}.kt`, `.../pop3/{Pop3Client,Pop3Syncer}.kt`.
-
-**Schnittstellen:** beide liefern `MailSyncer`. „Sofort“ ist hier nicht wählbar.
-
-**Voraussetzung vom Besitzer:** Android-Plattform in der Microsoft-App-Registrierung.
-
-**Tests:**
-- Graph 410 → Ordner neu, wartende Aktionen bleiben. Graph 429 → wartet laut `Retry-After`.
-- POP3: Quelle nicht gespeichert → kein `DELE`. Speichern scheitert bei vollem Speicher → kein `DELE`.
-- Löschen auf dem Server ist aus; beim Einschalten erscheint ein sichtbarer Warnkasten.
-
-**Abnahme:** Je ein echtes Outlook- und POP3-Konto läuft 24 h im 5-Minuten-Takt.
-
-### Etappe 7: Übernahme vom PC und Veröffentlichung
+### Etappe 8: Übernahme vom PC, APK und Updates
 
 **Ziel:** Umstieg leicht machen und die App ausliefern.
 
-**Dateien:** `android/core/data/.../BackupImporter.kt`, `android/feature/settings/ImportScreen.kt`, `docs/android/play.md`, `.github/workflows/android-release.yml`.
+**Voraussetzung vom Besitzer:** Abschnitt 5, Teil C.
 
-**Schnittstelle:** `BackupImporter.read(uri, passphrase?): ImportPreview` und `apply(preview, selection)`.
+**Dateien:** `android/core/data/.../BackupImporter.kt`, `android/feature/settings/ImportScreen.kt`, `android/feature/update/{UpdateChecker,ApkInstaller,UpdateScreen}.kt`, `.github/workflows/android-release.yml`, `docs/android/installieren.md`.
+
+**Schnittstellen:** `BackupImporter.read(uri, passphrase?): ImportPreview` und `apply(preview, selection)`; `UpdateChecker.check(): UpdateInfo?`; `ApkInstaller.install(file, info): InstallResult` mit `Done | NeedsUserAction | Blocked | Invalid`.
 
 **Tests:**
 - Backup vom Desktop mit und ohne `credentials.enc`; falsches Passwort → klare Meldung, nichts übernommen.
 - Neuere Backup-Version → abgelehnt, nichts verändert.
-- OAuth-Konten → „Bitte neu anmelden“. Tokens vom PC werden nicht genutzt.
+- Google- und Microsoft-Konten → „Bitte neu anmelden“. Tokens vom PC werden nicht genutzt.
+- POP3-Konto aus dem Backup → „Auf dem Server löschen“ ist auf Android aus, auch wenn es am PC an war.
 - ZIP mit `../` im Pfad oder riesigem Inhalt → abgelehnt.
+- Update: falsche `sha256`, fremde App-ID oder kleinerer `versionCode` → `Invalid`, Datei gelöscht.
+- Update während `SENDING` → wartet. Installation abgebrochen → Hinweis auf den Auto Blocker.
+- Release-Ablauf in einem Test-Repo: „Latest“ bleibt der Desktop-Release.
 
-**Abnahme:** Play-Angaben fertig (Begründung mit Video für `specialUse`, Datenschutz-Formular), geschlossener Test bestanden, Signaturschlüssel beim Besitzer gesichert. Team/Lizenz nur, falls in Abschnitt 5 gewünscht.
+**Abnahme:** Neuinstallation und ein Update auf Handy und Tablet nach `docs/android/installieren.md`; Konten, Entwürfe und Abruf überstehen das Update; App-ID und Schlüssel sind bei Google angemeldet; der Schlüssel ist zweifach gesichert. Danach läuft der Desktop-Updater nachweislich weiter.
 
 ---
 
-## 5. Offene Fragen an den Besitzer
+## 5. Was der Besitzer selbst anlegen muss
 
-1. **Kleine Dauer-Anzeige:** Ist eine leise, dauerhafte Benachrichtigung in Ordnung, wenn Mails dafür sofort kommen? *Vorschlag: ja, abschaltbar.*
-2. **Akku-Freigabe:** Darf die App bitten, den Akku auf „Uneingeschränkt“ zu stellen? Ohne das gehen 5 Minuten nicht zuverlässig. *Vorschlag: ja.*
-3. **Verteilung:** Play Store, eigene Datei (APK) oder beides? *Vorschlag: Play Store zuerst.*
-4. **Konten zuerst:** Reichen am Anfang IMAP und Gmail, oder müssen Outlook oder POP3 gleich dabei sein? *Vorschlag: IMAP und Gmail.*
-5. **Test-Handys:** Welche Handys gibt es zum Testen? Am besten ein Pixel, ein Samsung und ein Xiaomi.
-6. **Zugänge:** Wer hat Zugriff auf die Google-Cloud- und Microsoft-Anmeldung von Prudii? Ist die Prüfung durch Google fertig?
-7. **Daten vom PC:** Reicht eine einmalige Übernahme aus dem Backup? Ein laufender Abgleich von Regeln, Aufgaben und Kalender bräuchte einen Server. *Vorschlag: einmalige Übernahme.*
-8. **Team und Lizenz:** Soll „Team“ in die Android-App, und zählt das Handy als eigenes Gerät? *Vorschlag: Version 1 ohne Team und kostenlos.*
+Diese Schritte kann kein Worker übernehmen. Passwörter und Schlüsseldateien nie in den Chat oder ins Repo legen. Fingerabdrücke, App-IDs und Client-IDs sind nicht geheim. Die Menüs können etwas anders heißen.
+
+### Teil A: Vor Etappe 1
+
+1. [ ] Den Lizenzen des Android-SDK zustimmen: https://developer.android.com/studio/terms. Eine kurze Antwort „ja“ an den Koordinator genügt.
+
+### Teil B: Vor der Messung in Etappe 2
+
+Die Werte dafür stehen nach Etappe 1 in `docs/android/fingerabdruecke.md`.
+
+**Google** (https://console.cloud.google.com, das Projekt mit der Nummer 759670840729, zu dem die Desktop-Anmeldung gehört):
+
+1. [ ] „Google Auth Platform“ → „Clients“ → „Create client“ → Typ „Android“ [Q12].
+2. [ ] Name „Prudii Android Test“, Paketname `com.prudii.mail.debug`, SHA-1 des Test-Schlüssels.
+3. [ ] „Audience“ öffnen und den „Publishing status“ ablesen:
+   - **„Testing“:** Die Anmeldung läuft nach 7 Tagen ab, und nur bis zu 100 eingetragene Testnutzer dürfen hinein [Q24]. Die Test-Adressen dort eintragen.
+   - **„In production“:** nichts zu tun.
+4. [ ] „Data Access“ öffnen: `https://mail.google.com/` muss in der Liste stehen.
+5. [ ] „Verification Center“ öffnen und dem Koordinator schreiben, ob die Prüfung für dieses Recht fertig ist. Ohne sie sehen Nutzer eine Warnung. Eine teure Sicherheitsprüfung verlangt Google nur, wenn Daten über einen Server laufen [Q25]. Das tut Prudii nicht. Ob das neue Android-Programm eine neue Prüfung auslöst, sagt Google dort.
+
+**Microsoft** (https://entra.microsoft.com, vorhandene App mit der ID `f36e7ea4-f87e-4e7c-bcc3-7a4764f73f16`):
+
+1. [ ] „App registrations“ → „All applications“ → diese App öffnen.
+2. [ ] „Overview“: Bei „Supported account types“ müssen Firmenkonten **und** private Microsoft-Konten stehen.
+3. [ ] „Authentication“ → „Add a platform“ → „Android“ [Q26]. Paketname `com.prudii.mail.debug`, „Signature hash“ = Microsoft-Hash des Test-Schlüssels. Die Seite zeigt danach eine Adresse mit `msauth://`. Diese dem Koordinator schicken.
+4. [ ] „API permissions“ → „Add a permission“ → „Microsoft Graph“ → „Delegated permissions“: `IMAP.AccessAsUser.All` hinzufügen. `Mail.ReadWrite`, `Mail.Send`, `offline_access`, `openid` und `email` müssen schon da sein. Die vorhandenen Einträge für den Desktop nicht ändern.
+5. [ ] „Branding & properties“: Steht dort ein geprüfter Herausgeber? Ohne ihn können viele Firmenkonten nicht selbst zustimmen, ihr Administrator muss es tun. Private Konten betrifft das nicht. Die Prüfung ist kostenlos, braucht aber ein geprüftes Partner-Konto einer Firma [Q27]. **Sie ist für Version 1 nicht nötig.**
+6. [ ] Im Outlook.com-Testkonto IMAP einschalten: „Einstellungen“ → „E-Mail“ → „Weiterleitung und IMAP“ [Q18].
+
+**Testkonten und Geräte:**
+
+1. [ ] Je ein Konto bei IMAP, Gmail, Outlook.com und POP3 nur für Tests, möglichst ohne echte Post. Die Zugangsdaten gibt der Besitzer selbst am Gerät ein.
+2. [ ] Auf Handy und Tablet Modell, Android- und One-UI-Version ablesen: „Einstellungen“ → „Telefoninfo“ beziehungsweise „Tablet-Info“ → „Softwareinformationen“.
+3. [ ] Den Auto Blocker für die Testzeit ausschalten und danach wieder einschalten: „Einstellungen“ → „Sicherheit und Datenschutz“ → „Auto Blocker“.
+
+### Teil C: Vor der ersten veröffentlichten APK, am besten vor März 2027
+
+1. [ ] **Schlüssel erzeugen**, im eigenen Terminal, mit eigenem Passwort: `keytool -genkeypair -keystore prudii-release.jks -alias prudii -keyalg RSA -keysize 4096 -validity 10000`. Datei und Passwort an zwei getrennten Orten sichern, zum Beispiel Passwort-Manager und USB-Stick im Schrank. **Ohne sie gibt es nie wieder ein Update.**
+2. [ ] Fingerabdrücke ablesen: `keytool -list -v -keystore prudii-release.jks -alias prudii`. Den Microsoft-Hash liefert der Befehl aus Etappe 1, Aufgabe 1, mit dieser Datei.
+3. [ ] **Google-Anmeldung:** einen zweiten Android-Client anlegen wie in Teil B, aber mit `com.prudii.mail` und dem SHA-1 dieses Schlüssels.
+4. [ ] **Microsoft:** eine zweite Android-Plattform mit `com.prudii.mail` und dem Hash dieses Schlüssels hinzufügen.
+5. [ ] **Google-Entwicklerkonto** in der „Android Developer Console“ anlegen [Q15]:
+
+| | Eingeschränkte Verteilung | Volle Verteilung |
+|---|---|---|
+| Kosten | kostenlos | 25 US-Dollar |
+| Ausweis | nicht nötig | nötig |
+| Geräte | höchstens 50, jedes einzeln freigegeben | keine solche Grenze |
+| Gedacht für | Hobby und Familie, ohne Gewinnabsicht | öffentliche Apps |
+| Wechsel | später zu „voll“ möglich | nicht zurück |
+
+   **Empfehlung: volle Verteilung**, weil Prudii öffentlich ist und „Team“ Geld kostet. Ein vorhandenes Play-Console-Konto kann dafür genügen.
+6. [ ] Dort unter „Packages“ `com.prudii.mail` mit dem SHA-256 des Schlüssels eintragen. Verlangt Google einen Nachweis, baut ein Worker die Test-APK, und der Besitzer signiert sie. `com.prudii.mail.debug` auch eintragen, wenn die Testversion nicht über USB installiert wird.
+7. [ ] In GitHub unter „Settings“ → „Secrets and variables“ → „Actions“ vier Secrets anlegen: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+
+---
+
+## 6. Offene Fragen an den Besitzer
+
+**Beantwortet am 22.12.2026:** Dauer-Anzeige ja, Akku-Freigabe ja, vorerst APK, alle vier Kontoarten, Samsung-Handy und Samsung-Tablet, Zugang zu Google und Microsoft nur beim Besitzer.
+
+**Noch offen:**
+1. **Entwicklerkonto:** Volle Verteilung für 25 US-Dollar mit Ausweis, oder erst eingeschränkt für bis zu 50 Geräte? *Vorschlag: volle Verteilung.*
+2. **Schlüssel bei GitHub:** Darf der Veröffentlichungs-Schlüssel als GitHub-Secret liegen, damit der Release von selbst läuft? Sonst signiert der Besitzer jede Version von Hand. *Vorschlag: ja.*
+3. **Geräte:** Welche Modelle und welche One-UI-Version sind es, und hat das Tablet Mobilfunk?
+4. **Google-Prüfung:** Ist das Projekt „In production“ und die Prüfung für Gmail fertig? (Teil B, Google, Schritte 3 und 5.)
+5. **Outlook in Firmen:** Müssen Microsoft-365-Firmenkonten von Anfang an ohne Administrator gehen? Dann braucht es die Herausgeber-Prüfung. *Vorschlag: nein, zuerst private Konten.*
+6. **Daten vom PC:** Reicht eine einmalige Übernahme aus dem Backup? Ein laufender Abgleich von Regeln, Aufgaben und Kalender bräuchte einen Server. *Vorschlag: einmalige Übernahme.*
+7. **Team und Lizenz:** Soll „Team“ in die Android-App, und zählt das Handy als eigenes Gerät? *Vorschlag: Version 1 ohne Team und kostenlos.*
+
+Keine dieser Fragen hält Etappe 1 auf. Dafür fehlt nur die Zustimmung aus Teil A.
 
 ---
 
@@ -485,29 +856,49 @@ fun backoffSeconds(attempt: Int): Int
 - [Q10] Thunderbird für Android, RFC 0005: https://github.com/thunderbird/thunderbird-android
 - [Q11] Verzögerte Dienst-Benachrichtigung: https://developer.android.com/about/versions/12/behavior-changes-all
 - [Q12] Google OAuth für Apps: https://developers.google.com/identity/protocols/oauth2/native-app
-- [Q13] Hersteller: https://dontkillmyapp.com/samsung und https://dontkillmyapp.com/xiaomi
-- [Q14] Play-Zielversion: https://developer.android.com/google/play/requirements/target-sdk
+- [Q13] Samsung, App-Verwaltung für Entwickler: https://developer.samsung.com/mobile/app-management.html
+- [Q14] Play-Zielversion, erst für den Play Store wichtig: https://developer.android.com/google/play/requirements/target-sdk
+- [Q15] Entwickler-Prüfung: Zeitplan https://developer.android.com/developer-verification/guides/distributor-resources, eingeschränktes Konto https://developer.android.com/developer-verification/guides/limited-distribution, Fragen und Antworten https://developer.android.com/developer-verification/guides/faq, Anmeldung https://developer.android.com/developer-verification/guides/android-developer-console
+- [Q16] Microsoft, IMAP mit OAuth: https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth
+- [Q17] Microsoft Graph, Grenzwerte: https://learn.microsoft.com/en-us/graph/throttling-limits
+- [Q18] Outlook.com, IMAP und POP: https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com
+- [Q19] POP3: https://www.rfc-editor.org/rfc/rfc1939 (Sperre des Postfachs) und https://www.rfc-editor.org/rfc/rfc2449 (`LOGIN-DELAY`, `IN-USE`)
+- [Q20] Samsung, Apps im Standby: https://www.samsung.com/us/support/answer/ANS10003442/
+- [Q21] Android 16 auf großen Bildschirmen: https://developer.android.com/about/versions/16/behavior-changes-16
+- [Q22] Updates ohne Nachfrage: https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams
+- [Q23] Samsung Auto Blocker: https://www.samsung.com/us/support/answer/ANS10003636/
+- [Q24] Google, Testnutzer und Ablauf: https://support.google.com/cloud/answer/15549945
+- [Q25] Google, Prüfung für eingeschränkte Rechte: https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification
+- [Q26] Microsoft-Anmeldung in Android: https://learn.microsoft.com/en-us/entra/identity-platform/tutorial-mobile-app-android-prepare-app
+- [Q27] Microsoft, geprüfter Herausgeber: https://learn.microsoft.com/en-us/entra/identity-platform/publisher-verification-overview
 
 ---
 
 ## Stand
 
-**22.12.2026:** Bestandsaufnahme und Plan fertig. Es wurde kein Code geändert, gebaut oder gemessen.
+**22.12.2026, zweite Fassung:** Plan an die Antworten des Besitzers angepasst. Es wurde kein Code geändert, gebaut oder gemessen.
 
-**Schon ausgewertet, nicht noch einmal suchen:** alle Fundstellen in Abschnitt 1, die Quellen Q1 bis Q14.
+**Schon ausgewertet, nicht noch einmal suchen:** alle Fundstellen in Abschnitt 1, die Quellen Q1 bis Q27.
 
-**Gegen den Code geprüft und anders als angenommen:**
-- `pending_ops` werden doch verworfen (Outlook) oder bleiben liegen (IMAP), siehe 1.3.
+**Geprüft:**
+- PC 1 hat kein Java, kein Android-SDK und kein `adb`.
+- Das Repo ist öffentlich. Der Desktop-Updater hängt an `releases/latest` (4.6).
+- `withOtherScopesToAuthorize` gibt es in MSAL für Android, GreenMail kennt IDLE (beides im Quellcode nachgesehen).
+- Google nennt für das eingeschränkte Konto höchstens 50 Geräte. Ältere Beiträge mit 20 sind überholt.
+- `pending_ops` am Desktop werden verworfen (Outlook) oder bleiben liegen (IMAP), siehe 1.3.
 - Backups können Zugangsdaten enthalten, verschlüsselt und auf Wunsch, siehe 1.4.
+
+**Gegenüber der ersten Fassung berichtigt:** Der Wecker bleibt auch bei laufendem Dienst gestellt, denn ohne ihn schläft der Prozessor (3.4).
 
 **Ausgeschlossen:**
 - FCM und eigener Server; Gmail-Push über Pub/Sub und Graph-Webhooks, denn beide brauchen einen Server.
 - `dataSync` als Dauerdienst; `USE_EXACT_ALARM`; WorkManager für 5 Minuten; Rust-Kern über UniFFI.
+- Outlook ganz über IMAP: Fällt IMAP aus, wäre das Konto tot. „Sofort“ für POP3: Das Protokoll kann es nicht.
 
-**Offene Vermutungen:** siehe 3.6. Alle werden in Etappe 1 oder 3 gemessen.
+**Offene Vermutungen:** siehe 3.7. Alle werden in Etappe 2 gemessen.
 
 **Später beachten:**
 - Ab `targetSdk 37` braucht Zugriff auf Geräte im Heimnetz eine eigene Erlaubnis (`ACCESS_LOCAL_NETWORK`). Das betrifft Mail-Server im Heimnetz.
-- Google verlangt ab 2027 weltweit geprüfte Entwickler, auch für Apps außerhalb des Play Stores: https://developer.android.com/developer-verification
+- Für den Play Store: Update-Modul entfernen, Akku-Dialog und `specialUse` neu begründen, Zielversion prüfen [Q14].
 
-**Nächster Schritt:** Der Besitzer beantwortet Abschnitt 5, vor allem die Fragen 1, 2 und 5. Danach startet Etappe 1, Aufgabe 1.
+**Nächster Schritt:** Der Besitzer stimmt den SDK-Lizenzen zu (Abschnitt 5, Teil A). Danach startet Etappe 1, Aufgabe 1. Teil B kann beginnen, sobald `docs/android/fingerabdruecke.md` da ist.
