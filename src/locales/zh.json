@@ -333,6 +333,7 @@
     "copyEmail": "复制邮箱地址",
     "newMailTo": "新邮件给 {{name}}",
     "print": "打印",
+    "more": "更多",
     "imagesBlocked": {
       "message": "为保护隐私，外部图片已被阻止。",
       "load": "加载图片"

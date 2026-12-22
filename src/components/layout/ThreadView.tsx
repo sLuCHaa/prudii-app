@@ -1,7 +1,7 @@
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useState, useRef, useCallback, memo, useMemo } from "react";
 import { Tooltip } from "../ui/Tooltip";
 import { parseISO } from "date-fns";
-import { FileText, Image, Film, Music, File, Download, ChevronDown, ChevronRight, ChevronUp, MessageSquare, Copy, Check, Code, Eye, FileCode, FileType, Printer, MailMinus, UserMinus, ImageOff, FileWarning, FolderOpen, ClipboardList, ClipboardPlus, Ellipsis, Archive, Paperclip, Forward, Reply, ReplyAll, TrashIcon, Exclamation } from "../icons";
+import { FileText, Image, Film, Music, File, Download, ChevronDown, ChevronRight, ChevronUp, MessageSquare, Copy, Check, Code, Eye, FileCode, FileType, Printer, MailMinus, UserMinus, ImageOff, FileWarning, FolderOpen, ClipboardList, ClipboardPlus, Ellipsis, Sparkles, MessageSquareReply, Archive, Paperclip, Forward, Reply, ReplyAll, TrashIcon, Exclamation } from "../icons";
 import { LightThread } from "../motion/LightThread";
 import { StarToggleIcon } from "../motion/StarToggleIcon";
 import { SkeletonText } from "../ui/Skeleton";
@@ -47,8 +47,9 @@ import { decodeFileUrl } from "../../lib/outgoingHtml";
 import { TrackingIndicator } from "./TrackingIndicator";
 import { ScamBanner } from "../scam/ScamBanner";
 import { MailSourceView } from "./MailSourceView";
-import { AiSummaryButton, AiSummaryPanel } from "../ai/AiSummary";
-import { AiReplyButton, AiReplySuggestionsPanel } from "../ai/AiReplySuggestions";
+import { AiSummaryPanel } from "../ai/AiSummary";
+import { AiReplySuggestionsPanel } from "../ai/AiReplySuggestions";
+import { moreActions } from "./readerActions";
 import { useDialog } from "../ui/DialogProvider";
 import { confirmMailDelete, mayDeleteOnPop3Server, withDeleteLock } from "../../lib/pop3Delete";
 import { ContextMenu } from "../ui/ContextMenu";
@@ -1714,7 +1715,8 @@ export function ThreadView({ mail }: ThreadViewProps) {
   const isInTrash = currentFolder?.folder_type === "trash";
   const [showAiSummary, setShowAiSummary] = useState(false);
   const [showAiReplies, setShowAiReplies] = useState(false);
-  const [taskMenu, setTaskMenu] = useState<{ x: number; y: number } | null>(null);
+  const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null);
+  const aiEnabled = useAppStore((s) => s.appSettings.ai_enabled);
   const [taskPickerOpen, setTaskPickerOpen] = useState(false);
   const linkedTasks = useMailTasks(mail.id);
   const [taskFromMailOpen, setTaskFromMailOpen] = useState(false);
@@ -1916,6 +1918,38 @@ export function ThreadView({ mail }: ThreadViewProps) {
   const latestMail = threadMails[0];
   const threadCount = threadMails.length;
   const isSingleMail = !loading && threadCount <= 1;
+
+  const unsubscribeOffer = listStatus?.subscription ? "none" : (listStatus?.offer ?? "none");
+  const moreEntries: MenuEntry[] = (() => {
+    const out: MenuEntry[] = [];
+    const ids = moreActions({ aiEnabled: !!aiEnabled, offer: unsubscribeOffer });
+    for (const id of ids) {
+      if (id === "aiSummary" || id === "unsubscribe") out.push({ kind: "separator" });
+      if (id === "tasks") {
+        out.push({
+          kind: "item", id, label: t("tasks.title"), icon: <ClipboardList className="w-4 h-4" />,
+          submenu: [
+            { kind: "item", id: "createTask", label: t("tasks.createFromMail"), icon: <ClipboardList className="w-4 h-4" />, onSelect: () => setTaskFromMailOpen(true) },
+            { kind: "item", id: "addToTask", label: t("tasks.addToTask"), icon: <ClipboardPlus className="w-4 h-4" />, onSelect: () => setTaskPickerOpen(true) },
+          ],
+        });
+      } else if (id === "print") {
+        out.push({ kind: "item", id, label: t("mailDetail.print"), icon: <Printer className="w-4 h-4" />, onSelect: () => { void handlePrint(); } });
+      } else if (id === "aiSummary") {
+        out.push({ kind: "item", id, label: isSingleMail ? t("ai.summarize") : t("ai.summarizeThread"), icon: <Sparkles className="w-4 h-4" />, selected: showAiSummary, onSelect: () => setShowAiSummary((v) => !v) });
+      } else if (id === "aiReply") {
+        out.push({ kind: "item", id, label: t("ai.suggestReply"), icon: <MessageSquareReply className="w-4 h-4" />, selected: showAiReplies, onSelect: () => setShowAiReplies((v) => !v) });
+      } else if (id === "unsubscribe") {
+        const block = unsubscribeOffer === "block";
+        out.push({
+          kind: "item", id, label: t(block ? "unsubscribe.block" : "unsubscribe.title"),
+          icon: block ? <UserMinus className="w-4 h-4" /> : <MailMinus className="w-4 h-4" />,
+          disabled: unsubscribeBusy, onSelect: () => setUnsubscribeMode(block ? "block" : "unsubscribe"),
+        });
+      }
+    }
+    return out;
+  })();
   // The opened mail alone, then the whole thread a few frames later, flashes a different layout (most visibly in chat view).
   const holdThread = useLoadingHold(loading, mail.id, 250);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -1950,16 +1984,17 @@ export function ThreadView({ mail }: ThreadViewProps) {
   return (
     <div className="relative isolate flex flex-col h-full bg-bg-secondary">
       <ReadingAmbient />
-      <div className="px-5 py-2 bg-surface border-b border-border">
+      <div className="@container px-5 py-2 bg-surface border-b border-border">
         <div className="flex justify-end gap-3 items-center">
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex flex-nowrap items-center gap-0.5 shrink-0">
             <Tooltip label={t("mailDetail.reply")} shortcut="Mod+R">
               <button
                 aria-label={t("mailDetail.reply")}
                 onClick={() => openCompose("reply", mail)}
-                className="p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary"
+                className="flex items-center gap-1.5 p-2 rounded-lg bg-accent-soft text-accent-text hover:brightness-95 transition"
               >
                 <Reply className="w-5 h-5" />
+                <span className="hidden @min-[480px]:inline text-sm font-medium pr-0.5">{t("mailDetail.reply")}</span>
               </button>
             </Tooltip>
             <Tooltip label={t("mailDetail.replyAll")} shortcut="Mod+Shift+R">
@@ -1980,39 +2015,15 @@ export function ThreadView({ mail }: ThreadViewProps) {
                 <Forward className="w-5 h-5" />
               </button>
             </Tooltip>
-            <Tooltip label={t("tasks.title")}>
+            <div className="w-px h-4 bg-border mx-0.5" />
+            <Tooltip label={t("mailDetail.archive")} shortcut="E">
               <button
-                aria-label={t("tasks.title")}
-                aria-haspopup="menu"
-                aria-expanded={taskMenu !== null}
-                // While the menu is open its outside-mousedown handler would close it
-                // right before this click could toggle it back open.
-                onMouseDown={(e) => { if (taskMenu) e.stopPropagation(); }}
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setTaskMenu((open) => (open ? null : { x: r.left, y: r.bottom + 4 }));
-                }}
-                className="p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary"
-              >
-                <ClipboardList className="w-5 h-5" />
-              </button>
-            </Tooltip>
-            <Tooltip label={t("mailDetail.print")}>
-              <button
-                aria-label={t("mailDetail.print")}
-                onClick={handlePrint}
-                className="p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary"
-              >
-                <Printer className="w-5 h-5" />
-              </button>
-            </Tooltip>
-            <Tooltip label={t("mailDetail.archiveConversation")} shortcut="E">
-              <button
-                aria-label={t("mailDetail.archiveConversation")}
+                aria-label={t("mailDetail.archive")}
                 onClick={handleArchive}
-                className="p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary"
+                className="flex items-center gap-1.5 p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary"
               >
                 <Archive className="w-5 h-5" />
+                <span className="hidden @min-[480px]:inline text-sm pr-0.5">{t("mailDetail.archive")}</span>
               </button>
             </Tooltip>
             <Tooltip label={t("mailDetail.deleteConversation")}>
@@ -2024,21 +2035,26 @@ export function ThreadView({ mail }: ThreadViewProps) {
                 <TrashIcon size={20} dangerHover />
               </button>
             </Tooltip>
-            <div className="w-px h-4 bg-border mx-0.5" />
-            <AiSummaryButton mailId={mail.id} threadMode={!isSingleMail} onToggle={() => setShowAiSummary((v) => !v)} active={showAiSummary} />
-            <AiReplyButton mailId={latestMail.id} onToggle={() => setShowAiReplies((v) => !v)} active={showAiReplies} />
-            {listStatus?.subscription ? null : listStatus && listStatus.offer !== "none" ? (
-              <Tooltip label={t(listStatus.offer === "block" ? "unsubscribe.block" : "unsubscribe.title")}>
+            <div className="w-2" />
+            <Tooltip label={t("mailDetail.more")}>
               <button
-                aria-label={t(listStatus.offer === "block" ? "unsubscribe.block" : "unsubscribe.title")}
-                onClick={() => setUnsubscribeMode(listStatus.offer === "block" ? "block" : "unsubscribe")}
-                disabled={unsubscribeBusy}
-                className="p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary disabled:opacity-50"
+                aria-label={t("mailDetail.more")}
+                aria-haspopup="menu"
+                aria-expanded={moreMenu !== null}
+                // While the menu is open its outside-mousedown handler would close it
+                // right before this click could toggle it back open.
+                onMouseDown={(e) => { if (moreMenu) e.stopPropagation(); }}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMoreMenu((open) => (open ? null : { x: r.right - 220, y: r.bottom + 4 }));
+                }}
+                className={`p-2 rounded-lg hover:bg-hover transition-colors ${
+                  showAiSummary || showAiReplies || moreMenu ? "bg-accent-soft text-accent-text" : "text-text-secondary"
+                }`}
               >
-                {listStatus.offer === "block" ? <UserMinus className="w-5 h-5" /> : <MailMinus className="w-5 h-5" />}
+                <Ellipsis className="w-5 h-5" />
               </button>
-              </Tooltip>
-            ) : null}
+            </Tooltip>
             {unsubscribeMode && (
               <UnsubscribeDialog
                 mode={unsubscribeMode}
@@ -2113,8 +2129,8 @@ export function ThreadView({ mail }: ThreadViewProps) {
         </div>
       </div>
 
-      {taskMenu && (
-        <ContextMenu entries={taskMenuEntries} x={taskMenu.x} y={taskMenu.y} onClose={() => setTaskMenu(null)} ariaLabel={t("tasks.title")} />
+      {moreMenu && (
+        <ContextMenu entries={moreEntries} x={moreMenu.x} y={moreMenu.y} onClose={() => setMoreMenu(null)} ariaLabel={t("mailDetail.more")} />
       )}
 
       {taskPickerOpen && (

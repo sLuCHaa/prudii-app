@@ -24,25 +24,6 @@ const TONE_COLORS: Record<string, string> = {
   concise: "border-orange-500/30 bg-orange-500/5",
 };
 
-export function AiReplyButton({ mailId, onToggle, active }: AiReplySuggestionsProps & { onToggle: () => void; active: boolean }) {
-  const { t } = useTranslation();
-  const appSettings = useAppStore((s) => s.appSettings);
-
-  if (!appSettings.ai_enabled) return null;
-
-  return (
-    <button
-      title={t("ai.suggestReply")}
-      onClick={onToggle}
-      className={`p-2 rounded-lg hover:bg-hover transition-colors ${
-        active ? "text-accent bg-accent/10" : "text-text-tertiary"
-      }`}
-    >
-      <MessageSquareReply className="w-4 h-4" />
-    </button>
-  );
-}
-
 export function AiReplySuggestionsPanel({ mailId, threadMode }: AiReplySuggestionsProps) {
   const { t } = useTranslation();
   const openCompose = useAppStore((s) => s.openCompose);

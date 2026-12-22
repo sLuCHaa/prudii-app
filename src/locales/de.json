@@ -334,6 +334,7 @@
     "copyEmail": "E-Mail-Adresse kopieren",
     "newMailTo": "Neue E-Mail an {{name}}",
     "print": "Drucken",
+    "more": "Mehr",
     "imagesBlocked": {
       "message": "Externe Bilder aus Datenschutzgründen blockiert.",
       "load": "Bilder laden"
