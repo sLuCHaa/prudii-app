@@ -456,10 +456,10 @@ Texte und Maße stehen in den Mockups. Hier steht nur, was dort fehlt oder abwei
 
 **Liefert:** `PrudiiTheme(content)`; `LocalMailColors` mit `star`, `signal`, `signalContainer`, `warning`, `warningContainer`, `textFaint`; `@Composable fun Avatar(name: String, address: String, size: Dp = 40.dp)`; `fun avatarColors(address: String): Pair<Color, Color>`; `fun initials(name: String, address: String): String`.
 
-- [ ] Fehlschlagende Tests: `avatarColors` und `initials` liefern für 10 erfundene Adressen (`…@example.org`) dasselbe wie `src/lib/gradientFromEmail.ts`, Emoji im Namen zerreißt kein Zeichen. Jede Textfarbe hat auf ihrem Grund mindestens 4,5:1, hell und dunkel.
-- [ ] Laufen lassen, erwartet: rot. `./gradlew :core:ui:testDebugUnitTest`
-- [ ] Umsetzen. Im Repo liegen nur `woff2`, Android braucht TTF oder OTF. Die Dateien **unverändert vom Hersteller (Fontshare)** nehmen, vorher die Lizenz lesen und beilegen. Erlaubt sie die Weitergabe in einem öffentlichen Repo nicht eindeutig, die Systemschrift nehmen und im „Stand“ vermerken. Nur die benutzten Phosphor-Symbole als Vektoren übernehmen, MIT-Text beilegen.
-- [ ] Tests grün, Prüfung grün. Commit: `feat(android): shared look`
+- [x] Fehlschlagende Tests: `avatarColors` und `initials` liefern für 10 erfundene Adressen (`…@example.org`) dasselbe wie `src/lib/gradientFromEmail.ts`, Emoji im Namen zerreißt kein Zeichen. Jede Textfarbe hat auf ihrem Grund mindestens 4,5:1, hell und dunkel.
+- [x] Laufen lassen, erwartet: rot. `./gradlew :core:ui:testDebugUnitTest`
+- [x] Umsetzen. Im Repo liegen nur `woff2`, Android braucht TTF oder OTF. Die Dateien **unverändert vom Hersteller (Fontshare)** nehmen, vorher die Lizenz lesen und beilegen. Erlaubt sie die Weitergabe in einem öffentlichen Repo nicht eindeutig, die Systemschrift nehmen und im „Stand“ vermerken. Nur die benutzten Phosphor-Symbole als Vektoren übernehmen, MIT-Text beilegen.
+- [x] Tests grün, Prüfung grün. Commit: `feat(android): shared look`
 
 ### Aufgabe 11: Mailliste und Zustände
 
@@ -484,7 +484,7 @@ fun dateGroup(receivedAt: Long, now: Long, zone: ZoneId): DateGroup
 
 Nur ein Banner zugleich, Vorrang: Anmeldung, gescheiterte Aktionen, angehalten, offline, erster Abruf.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `dateGroup`: Mitternacht, Zeitumstellung, Datum in der Zukunft → heute, 7 Tage alt → letzte Woche, 8 Tage → älter.
   - Je Zustand aus den Mockups ein Test auf Titelzeile, Text und Knopf: aktuell, lädt, offline, Anmeldung abgelaufen, erster Abruf, angehalten, leer.
   - `noAccounts`: Hinweis und Knopf zum Anlegen, der zum vorhandenen Kontobildschirm führt.
@@ -495,15 +495,15 @@ Nur ein Banner zugleich, Vorrang: Anmeldung, gescheiterte Aktionen, angehalten, 
   - `newMailKeepsThePlace`: neue Mail kommt, während die Liste gescrollt ist → Scrollstelle bleibt.
   - `StringsTest`: alle 7 Sprachen haben dieselben Schlüssel und Platzhalter.
   - Alle Bildschirmtests bei 400, 700 und 1280 dp, dazu einmal mit Schriftgröße 200 %.
-- [ ] Laufen lassen, erwartet: rot. `./gradlew :feature:inbox:testDebugUnitTest`
-- [ ] Umsetzen. `MainActivity` startet mit der Liste. Der Testbildschirm bleibt unverändert erreichbar.
-- [ ] Tests grün, Prüfung grün. Commit: `feat(android): mail list`
+- [x] Laufen lassen, erwartet: rot. `./gradlew :feature:inbox:testDebugUnitTest`
+- [x] Umsetzen. `MainActivity` startet mit der Liste. Der Testbildschirm bleibt unverändert erreichbar.
+- [x] Tests grün, Prüfung grün. Commit: `feat(android): mail list`
 
 ### Aufgabe 12: Ordner, Tablet und Textansicht
 
 **Dateien:** Neu: `INBOX/{FolderDrawer,FolderRail,MailLayout,MailTextScreen}.kt`, Tests `FolderDrawerTest`, `MailLayoutTest`, `MailTextScreenTest`.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - Schublade: oben die Konten, darunter Ordner. Tipp auf ein Konto wechselt die Ordner, die Schublade bleibt offen. „Alle“ zeigt zusammengefasste Ordner. Reihenfolge: Posteingang, Gesendet, Entwürfe, Archiv, Spam, Papierkorb, dann eigene. Unten „Konten und Abruf“ zum Testbildschirm.
   - Leerer Ordner und leerer Papierkorb zeigen den passenden Text.
   - Breite 400: eine Spalte. 1280 × 800: Leiste, Liste und Mail. 800 × 1280: Liste und Mail, Leiste hinter dem Menü. 700 × 500 im geteilten Bildschirm: eine Spalte.
@@ -512,23 +512,23 @@ Nur ein Banner zugleich, Vorrang: Anmeldung, gescheiterte Aktionen, angehalten, 
   - Öffnen einer ungelesenen Mail erzeugt genau eine Aktion `READ`, auch offline.
   - Textansicht: Betreff, Absender, Empfänger, Zeit, Text, Namen der Anhänge und „Anhänge und Formatierung kommen später.“ Links im Text sind nicht antippbar. Enthält der Text `<b>`, steht er so da.
   - Die offene Mail wird am PC gelöscht → Hinweis statt leerer Fläche.
-- [ ] Laufen lassen, erwartet: rot. `./gradlew :feature:inbox:testDebugUnitTest`
-- [ ] Umsetzen mit `ListDetailPaneScaffold`. Hochformat mit 800 dp braucht die zweite Spalte ausdrücklich, von selbst kommt sie erst ab 840 dp.
-- [ ] Tests grün, Prüfung grün. Commit: `feat(android): folders and tablet layout`
+- [x] Laufen lassen, erwartet: rot. `./gradlew :feature:inbox:testDebugUnitTest`
+- [x] Umsetzen mit `ListDetailPaneScaffold`. Hochformat mit 800 dp braucht die zweite Spalte ausdrücklich, von selbst kommt sie erst ab 840 dp.
+- [x] Tests grün, Prüfung grün. Commit: `feat(android): folders and tablet layout`
 
 ### Aufgabe 13: Aktionen in der Oberfläche
 
 **Dateien:** Neu: `INBOX/{SelectionBar,FailedActionsSheet}.kt`, Tests `SelectionTest`, `FailedActionsTest`. Ändern: `InboxScreen.kt`, `InboxViewModel.kt`, `MailTextScreen.kt`.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - Wischen nach rechts archiviert, nach links legt in den Papierkorb. „Rückgängig“ holt die Mail zurück. Kam es zu spät: „Schon auf dem Server. Du findest die Mail im Archiv.“
   - Jede Wisch-Aktion gibt es auch als TalkBack-Aktion und in der Auswahl.
   - Langer Druck startet die Auswahl, „3 ausgewählt“, Menü mit den vier Einträgen aus den Mockups. Zurück beendet nur die Auswahl. Sie überlebt das Drehen.
   - `NoFolder(ARCHIVE)` → „Dieses Konto hat keinen Archivordner.“, die Mail bleibt in der Liste.
   - Im Papierkorb heißt Löschen „Endgültig löschen“ und fragt vorher.
   - Banner „2 Aktionen haben nicht geklappt“ öffnet die Liste: Betreff, Konto, was geplant war, Grund, **„Nochmal“** und **„Verwerfen“**. „Verwerfen“ sagt vorher, was dann gilt, zum Beispiel „Die Mail liegt wieder im Posteingang“.
-- [ ] Laufen lassen, erwartet: rot. `./gradlew :feature:inbox:testDebugUnitTest`
-- [ ] Umsetzen. Prüfung und `./gradlew assembleDebug` grün. Commit: `feat(android): swipe, select and undo`. „Stand“ schreiben.
+- [x] Laufen lassen, erwartet: rot. `./gradlew :feature:inbox:testDebugUnitTest`
+- [x] Umsetzen. Prüfung und `./gradlew assembleDebug` grün. Commit: `feat(android): swipe, select and undo`. „Stand“ schreiben.
 
 ---
 
@@ -621,3 +621,36 @@ Der Test läuft in einer **zweiten App** neben der vorhandenen. So bleiben deren
 - Gmail `UID MOVE` nach „Alle Nachrichten“/Papierkorb ist weiter nur mit echtem Konto prüfbar.
 
 **Nächster Schritt:** Worker 3D, Aufgabe 10. Berichte der Prüfer liegen lokal unter `.superpowers/sdd/etappe-3/` (nicht im Repo).
+
+**22.12.2026, Worker 3D fertig (Aufgaben 10 bis 13), lokal committet, nicht gepusht.** Commits: `041f273` und `39fa6ca` (gemeinsames Aussehen, Fix), `831e8fe` und `c91ea98` (Mailliste, Fix), `fb2b3ca` (Ordner, Tablet, Textansicht), `cfcf9d8` (Wischen, Auswahl, Rückgängig), `4363543` und `68e641f` (Fixes nach der Abschlussprüfung). `./gradlew testDebugUnitTest lintDebug assembleDebug` ist am Ende grün. Je Aufgabe ein Prüfer, dazu Abschlussprüfung und Nachprüfung der Fixes: nichts Kritisches oder Wichtiges offen. **Auf einem Gerät lief noch nichts**, nur Robolectric-Tests und Bilder.
+
+**Festgelegt beim Bauen:**
+- **Schrift:** Systemschrift. Die Fontshare-Lizenz (ITF FFL 2.0) verbietet die Weitergabe über Repositories und öffentliche Server; Einbetten in Apps ist erlaubt. Gelesen wurde eine Kopie der Lizenz, die Seite des Herstellers war nicht lesbar. Die Typografie steht zentral in `PrudiiTheme`, ein Tausch ist eine Stelle.
+- **`loadOlder`** liefert `OlderResult` (`LOADED`, `NONE_LEFT`, `FAILED`) statt `Boolean`, sonst sähe ein Serverfehler wie das Ende des Postfachs aus. Es lädt jetzt auch in Ordnern, die nur Mails vor den 90 Tagen haben.
+- **`InboxHost`** hat zusätzlich `openFolder` und `loadOlder`. Umgesetzt in `app/…/InboxBridge.kt`.
+- **`FailedOp`** kennt Konto, geplanten Wert, Quell- und Zielordner (nur Abfrage, Schema bleibt 1).
+- **Erster Abruf:** Er läuft in Teilen weiter und gibt die Sperre dazwischen frei, damit andere Konten drankommen. Beim Öffnen der App werden nie abgerufene Posteingänge einmal je Prozess geholt, nicht offline und nicht bei abgelehnter Anmeldung.
+- **Status:** „x von y Konten aktuell“ zählt nur Konten, deren Mails die App zeigt (ohne Outlook und POP3).
+- **`READ`** entsteht einmal je Öffnen. „Als ungelesen markieren“ in der offenen Mail bleibt.
+- Weiße Initialen auf hellen Avatar-Verläufen liegen unter 4,5:1, wie auf dem Desktop; der Name steht daneben.
+- Stern in der Listenzeile ist nicht antippbar; es geht über Auswahl, Mail und TalkBack.
+- Bilder für den Vergleich: Tests mit `PRUDII_SHOTS` schreiben sie nach `.superpowers/sdd/etappe-3/shots/`.
+
+**In Aufgabe 14 auf dem Gerät prüfen:** Wischgefühl und Haptik, Ränder und Aussparungen, Zurück-Geste mit Vorschau, TalkBack, Lage der Dialoge (im Testbild oben links), Scrollstelle nach Prozessende, erster Abruf über 90 s mit zweitem Konto.
+
+**Offen, nicht behoben:**
+- Der Kontobildschirm hat nur das Zurück des Systems, kein sichtbares Zeichen, dass die Liste dahinter liegt (er sollte unverändert bleiben).
+- Bricht der erste Abruf mit Zeitlimit ab, steht über schon geladenen Mails „noch nicht abgerufen“.
+- Ist der Speicher beim ersten Spiegeln der Konten voll, bleibt der Posteingang leer und ohne Menüknopf (`InboxViewModel.kt:98`).
+- Seltenes Zeitfenster: eine Fortsetzung des ersten Abrufs geht bis zum nächsten Abruf verloren (`ProtoSync.kt:482`). Ein Server, der `UIDVALIDITY` bei jeder Verbindung ändert, lässt den Abruf bei offener App immer neu beginnen (`AccountSyncer.kt:200`).
+- Die Fortsetzung hält keinen Wakelock; geht der Bildschirm aus, kann ein geplanter Lauf auf die Sperre warten.
+- Kommt das Netz bei offener App zurück, startet kein Abruf von selbst.
+- „Alle“-Ordner lösen beim Öffnen keinen Abruf aus. Braucht ein Konto eine Anmeldung, meldet „Ältere laden“ dort immer einen Fehlschlag.
+- „Keine Mails aus den letzten 90 Tagen“ steht auch da, wenn neuere Mails nur durch wartende Aktionen verdeckt sind.
+- Alte Mails mit hoher UID (nachträglich in einen Ordner verschoben) findet „Ältere laden“ nicht.
+- Ansicht „Markiert“ bei Gmail: Eine weitere geladene Kopie könnte nach Archivieren oder Löschen sichtbar bleiben (nur aus der Abfrage geschlossen).
+- Quer mit 800 dp Höhe ist die Ordnerleiste ab drei Konten unten abgeschnitten, sie lässt sich scrollen.
+- Im Filter „Ungelesen“ verschwindet eine geöffnete Mail sofort aus der Liste (Produktfrage).
+- Die Übersetzungen (es, fr, pt, ru, zh) hat kein Muttersprachler geprüft.
+
+**Nächster Schritt:** Worker 3E, Aufgabe 14. Berichte und Prüfungen liegen lokal unter `.superpowers/sdd/etappe-3/` (nicht im Repo).
