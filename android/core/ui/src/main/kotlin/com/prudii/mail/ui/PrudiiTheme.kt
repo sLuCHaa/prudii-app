@@ -1,0 +1,46 @@
+package com.prudii.mail.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+
+// The one place to swap the font. The desktop's fonts may not be redistributed in this repository.
+private val AppFont: FontFamily = FontFamily.Default
+
+private fun style(size: Float, line: Float, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontFamily = AppFont, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
+
+// Sizes and weights from the mockups; unread rows make their weight heavier at the place of use.
+private val AppTypography = Typography().run {
+    copy(
+        displayLarge = displayLarge.copy(fontFamily = AppFont),
+        displayMedium = displayMedium.copy(fontFamily = AppFont),
+        displaySmall = displaySmall.copy(fontFamily = AppFont),
+        headlineLarge = headlineLarge.copy(fontFamily = AppFont),
+        headlineMedium = headlineMedium.copy(fontFamily = AppFont),
+        headlineSmall = style(24f, 29f, FontWeight.Bold), // subject of an open mail
+        titleLarge = style(21f, 26f, FontWeight.Bold), // screen title
+        titleMedium = style(15.5f, 22f, FontWeight.SemiBold), // sender of an open mail
+        titleSmall = style(15f, 21f, FontWeight.Medium), // sender in the list
+        bodyLarge = style(16f, 25f), // mail text
+        bodyMedium = style(14.5f, 20f), // subject in the list
+        bodySmall = style(13.5f, 19f), // preview, banner, details
+        labelLarge = style(14.5f, 20f, FontWeight.SemiBold), // buttons
+        labelMedium = style(13.5f, 18f, FontWeight.Medium), // chips, snackbar
+        labelSmall = style(12.5f, 17f), // time, group headings
+    )
+}
+
+@Composable
+fun PrudiiTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    CompositionLocalProvider(LocalMailColors provides if (dark) DarkMail else LightMail) {
+        MaterialTheme(if (dark) DarkScheme else LightScheme, typography = AppTypography, content = content)
+    }
+}

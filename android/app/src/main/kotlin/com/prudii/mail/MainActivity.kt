@@ -8,7 +8,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.prudii.mail.proto.ProtoRoute
-import com.prudii.mail.proto.PrudiiTheme
+import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
