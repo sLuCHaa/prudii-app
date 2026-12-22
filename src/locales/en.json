@@ -1606,6 +1606,24 @@
         "title": "Safer sign-in on the Mac",
         "text": "On macOS, the sign-in token is now stored in the Keychain app instead of in the database."
       }
+    },
+    "v1_9_9": {
+      "design": {
+        "title": "A fresher look",
+        "text": "Folders, the mail list and the reader have a lighter design. Unread mail shows in the accent colour, and the subject sits above each mail."
+      },
+      "pop3": {
+        "title": "Clearer POP3 deletion notice",
+        "text": "Removing mail from the server with POP3 is off by default. Before you turn it on, a clear warning box explains the deletion deadline."
+      },
+      "keyboard": {
+        "title": "Keyboard, send errors and license",
+        "text": "Mail actions can be reached with the keyboard. Send errors now explain in plain words what went wrong, and the license form is easier to use."
+      },
+      "security": {
+        "title": "Passwords and tokens encrypted",
+        "text": "On macOS and Linux, passwords and sign-in tokens are now stored encrypted."
+      }
     }
   },
   "calendar": {

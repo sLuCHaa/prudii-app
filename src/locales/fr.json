@@ -1606,6 +1606,24 @@
         "title": "Accès plus sûr sur Mac",
         "text": "Sur macOS, le jeton de connexion est désormais enregistré dans l’app Trousseau d’accès (Keychain) au lieu de la base de données."
       }
+    },
+    "v1_9_9": {
+      "design": {
+        "title": "Un look plus frais",
+        "text": "Les dossiers, la liste des messages et la lecture ont un design plus épuré. Les messages non lus apparaissent dans la couleur d’accent, et l’objet s’affiche au-dessus de chaque message."
+      },
+      "pop3": {
+        "title": "Avertissement POP3 plus clair",
+        "text": "La suppression des messages sur le serveur en POP3 est désactivée par défaut. Avant de l’activer, un avertissement bien visible explique le délai de suppression."
+      },
+      "keyboard": {
+        "title": "Clavier, erreurs d’envoi et licence",
+        "text": "Les actions sur les messages sont accessibles au clavier. Les erreurs d’envoi expliquent simplement ce qui n’a pas marché, et le formulaire de licence est plus facile à utiliser."
+      },
+      "security": {
+        "title": "Mots de passe et jetons chiffrés",
+        "text": "Sous macOS et Linux, les mots de passe et les jetons de connexion sont désormais stockés chiffrés."
+      }
     }
   },
   "calendar": {

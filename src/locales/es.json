@@ -1606,6 +1606,24 @@
         "title": "Acceso más seguro en Mac",
         "text": "En macOS, el token de inicio de sesión ahora se guarda en la app Llavero (Keychain) en lugar de en la base de datos."
       }
+    },
+    "v1_9_9": {
+      "design": {
+        "title": "Aspecto renovado",
+        "text": "Las carpetas, la lista de correos y el lector tienen un diseño más ligero. Los correos no leídos aparecen en el color de acento y el asunto va sobre cada correo."
+      },
+      "pop3": {
+        "title": "Aviso más claro sobre el borrado POP3",
+        "text": "Borrar correos en el servidor con POP3 está desactivado por defecto. Antes de activarlo, un aviso destacado explica el plazo de borrado."
+      },
+      "keyboard": {
+        "title": "Teclado, errores de envío y licencia",
+        "text": "Las acciones sobre los correos se pueden usar con el teclado. Los errores de envío explican con palabras sencillas qué ha fallado, y el formulario de licencia es más fácil de usar."
+      },
+      "security": {
+        "title": "Contraseñas y tokens cifrados",
+        "text": "En macOS y Linux, las contraseñas y los tokens de inicio de sesión ahora se guardan cifrados."
+      }
     }
   },
   "calendar": {

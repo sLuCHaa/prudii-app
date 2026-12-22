@@ -1606,6 +1606,24 @@
         "title": "Acesso mais seguro no Mac",
         "text": "No macOS, o token de login agora é guardado no app Chaves (Keychain) em vez de no banco de dados."
       }
+    },
+    "v1_9_9": {
+      "design": {
+        "title": "Visual renovado",
+        "text": "Pastas, lista de e-mails e leitor ganharam um design mais leve. E-mails não lidos aparecem na cor de destaque, e o assunto fica acima de cada e-mail."
+      },
+      "pop3": {
+        "title": "Aviso POP3 mais claro",
+        "text": "Apagar e-mails do servidor via POP3 vem desativado por padrão. Antes de ativar, um aviso em destaque explica o prazo de exclusão."
+      },
+      "keyboard": {
+        "title": "Teclado, erros de envio e licença",
+        "text": "As ações nos e-mails agora funcionam pelo teclado. Os erros de envio explicam em palavras simples o que deu errado, e o formulário de licença ficou mais fácil de usar."
+      },
+      "security": {
+        "title": "Senhas e tokens criptografados",
+        "text": "No macOS e no Linux, senhas e tokens de login agora são guardados criptografados."
+      }
     }
   },
   "calendar": {
