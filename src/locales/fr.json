@@ -593,6 +593,7 @@
       "loadImagesNever": "Jamais",
       "password": "Mot de passe",
       "passwordDesc": "Laisser vide pour garder le mot de passe actuel. Saisir uniquement pour le modifier.",
+      "storageUnprotected": "Aucun trousseau système n’a été trouvé. Les mots de passe enregistrés ne sont protégés que par les droits d’accès aux fichiers.",
       "passwordPlaceholder": "Saisir le nouveau mot de passe...",
       "oauthHint": "Ce compte utilise la connexion OAuth (Google/Microsoft). Pour le restaurer après une sauvegarde, supprimez le compte et ajoutez-le à nouveau via le processus de connexion.",
       "saveFailed": "Échec de l'enregistrement des paramètres",

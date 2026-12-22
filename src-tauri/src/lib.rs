@@ -1098,6 +1098,7 @@ pub fn run() {
             commands::accounts::list_accounts,
             commands::accounts::create_account,
             commands::accounts::store_account_password,
+            commands::accounts::credential_storage_status,
             commands::accounts::delete_account,
             commands::accounts::update_account_signature,
             commands::accounts::update_account_sync_interval,

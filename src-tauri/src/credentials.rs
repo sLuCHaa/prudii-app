@@ -48,6 +48,14 @@ pub(crate) fn sealing_key() -> Option<seal_key::Key> {
     seal_key::cached_key(|| open_db().is_none_or(|conn| seal_key::has_sealed_values(&conn)))
 }
 
+/// How stored account secrets are protected: "dpapi", "sealed" or "unprotected".
+pub fn storage_status() -> &'static str {
+    #[cfg(windows)]
+    return "dpapi";
+    #[cfg(not(windows))]
+    return if sealing_key().is_some() { "sealed" } else { "unprotected" };
+}
+
 /// Open a connection to the credentials DB with proper settings.
 /// NOTE: This creates a second SQLite connection separate from the Database mutex.
 /// Must use matching PRAGMAs to avoid SQLITE_BUSY conflicts.

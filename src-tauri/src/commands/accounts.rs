@@ -447,6 +447,13 @@ pub fn update_account_settings(
 }
 
 #[tauri::command]
+pub async fn credential_storage_status() -> Result<String, String> {
+    tokio::task::spawn_blocking(|| crate::credentials::storage_status().to_string())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn delete_account(
     app: tauri::AppHandle,
     db: State<'_, Database>,
