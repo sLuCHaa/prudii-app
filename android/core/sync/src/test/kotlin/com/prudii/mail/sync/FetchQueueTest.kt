@@ -44,4 +44,30 @@ class FetchQueueTest : SyncTestBase() {
         assertEquals(1, empties)
         assertEquals(1, awake.count { !it })
     }
+
+    @Test
+    fun aFailedFetchIsTriedOnceMore() = testScope.runTest {
+        store.put("a")
+        var first = true
+        syncer.onSync = { if (first) SyncResult.Failed.also { first = false } else SyncResult.Ok(0) }
+        val queue = newQueue()
+        queue.fetch("a")
+        runCurrent()
+        assertEquals(listOf("a"), syncer.calls)
+        advanceUntilIdle()
+        assertEquals(listOf("a", "a"), syncer.calls)
+        assertEquals(1, empties)
+    }
+
+    @Test
+    fun aFailedFetchIsNotRepeatedForever() = testScope.runTest {
+        store.put("a")
+        syncer.onSync = { SyncResult.Failed }
+        val queue = newQueue()
+        queue.fetch("a")
+        advanceUntilIdle()
+        advanceTimeBy(10 * MIN)
+        assertEquals(listOf("a", "a"), syncer.calls)
+        assertEquals(1, empties)
+    }
 }
