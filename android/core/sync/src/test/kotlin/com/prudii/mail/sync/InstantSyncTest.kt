@@ -185,6 +185,57 @@ class InstantSyncTest : SyncTestBase() {
     }
 
     @Test
+    fun newLoginReplacesTheConnectionAlthoughThePlanIsEqual() = testScope.runTest {
+        store.put("a", SyncMode.INSTANT, lastRunAt = now)
+        store.put("b", SyncMode.INSTANT, lastRunAt = now)
+        startService()
+        send(0, IdleEvent.Ready)
+        send(1, IdleEvent.Ready)
+
+        core.pauses.loginChanged("a")
+        core.scheduler.reschedule()
+        runCurrent()
+        assertEquals(listOf("a", "b", "a"), client.accounts)
+        assertEquals(listOf("b", "a"), client.open)
+    }
+
+    @Test
+    fun lateRejectionOfTheOldLoginDoesNotStopTheNewOne() = testScope.runTest {
+        store.put("a", SyncMode.INSTANT, lastRunAt = now)
+        startService()
+        core.pauses.loginChanged("a")
+        send(0, IdleEvent.NeedsLogin)
+        core.scheduler.reschedule()
+        runCurrent()
+        assertFalse(core.pauses.needsLogin("a"))
+        assertEquals(listOf("a", "a"), client.accounts)
+        assertEquals(listOf("a"), client.open)
+    }
+
+    @Test
+    fun newLoginCountsEvenIfThePausedPlanWasNeverSeen() = testScope.runTest {
+        store.put("a", SyncMode.INSTANT, lastRunAt = now)
+        startService()
+        core.pauses.pauseForLogin("a", version = 0)
+        core.scheduler.reschedule()
+        core.pauses.loginChanged("a")
+        core.scheduler.reschedule()
+        runCurrent()
+        assertEquals(listOf("a", "a"), client.accounts)
+        assertEquals(listOf("a"), client.open)
+    }
+
+    @Test
+    fun equalPlanWithoutANewLoginChangesNothing() = testScope.runTest {
+        store.put("a", SyncMode.INSTANT, lastRunAt = now)
+        startService()
+        send(0, IdleEvent.Ready)
+        core.scheduler.reschedule()
+        runCurrent()
+        assertEquals(listOf("a"), client.accounts)
+    }
+
+    @Test
     fun changeIsFetchedAlthoughNotDue() = testScope.runTest {
         store.put("a", SyncMode.INSTANT, lastRunAt = now)
         startService()

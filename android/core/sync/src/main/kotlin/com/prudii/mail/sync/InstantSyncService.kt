@@ -105,12 +105,13 @@ class InstantSyncService : Service() {
 
         fun start() {
             scope.launch {
-                sync.plan.filterNotNull().collect { plan ->
+                sync.latest.filterNotNull().collect { update ->
+                    val plan = update.plan
                     connections.setAccounts(if (plan.runService) plan.idleAccounts else emptySet())
                     stopIfUnwanted()
                 }
             }
-            if (sync.plan.value == null) {
+            if (sync.latest.value == null) {
                 core.scheduler.armProvisionalAlarm()
                 scope.launch { guarded("Plan") { core.scheduler.reschedule() } }
             }
@@ -203,7 +204,7 @@ class InstantSyncService : Service() {
         }
 
         private fun stopIfUnwanted() {
-            fun needed() = sync.plan.value?.runService != false || queue.isBusy
+            fun needed() = sync.latest.value?.plan?.runService != false || queue.isBusy
             if (needed()) return
             // Cleared first, so that a new plan from now on starts the service again.
             sync.service = null
