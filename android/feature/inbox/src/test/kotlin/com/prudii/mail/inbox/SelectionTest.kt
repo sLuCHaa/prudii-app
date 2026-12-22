@@ -93,11 +93,24 @@ class SelectionTest : LayoutTest() {
         text("3 Nachrichten archiviert").assertIsDisplayed()
         title("Posteingang").assertIsDisplayed()
         mail("Eins").assertDoesNotExist()
-        seed { sent(ids.getValue("Eins")) }
+        seed { arrived(ids.getValue("Eins")) }
         button("Rückgängig").tap()
         text("2 von 3 zurückgeholt. Der Rest war schon auf dem Server. Du findest die Mail im Archiv.").assertIsDisplayed()
         mail("Eins").assertDoesNotExist()
         mail("Zwei").assertIsDisplayed()
+    }
+
+    @Test
+    fun undoOfSeveralWithoutAnAnswer() {
+        mailbox()
+        show()
+        choose("Eins", "Zwei", "Drei")
+        label("Archivieren").tap()
+        seed { sent(ids.getValue("Eins")) }
+        seed { arrived(ids.getValue("Zwei")) }
+        button("Rückgängig").tap()
+        text("1 von 3 zurückgeholt. Beim Rest war es zu spät, die Bestätigung vom Server fehlt noch.").assertIsDisplayed()
+        mail("Drei").assertIsDisplayed()
     }
 
     @Test
@@ -107,7 +120,7 @@ class SelectionTest : LayoutTest() {
         choose("Eins", "Zwei")
         label("Löschen").tap()
         text("2 Nachrichten in den Papierkorb verschoben").assertIsDisplayed()
-        seed { listOf("Eins", "Zwei").forEach { sent(ids.getValue(it)) } }
+        seed { listOf("Eins", "Zwei").forEach { arrived(ids.getValue(it)) } }
         button("Rückgängig").tap()
         text("Schon auf dem Server. Du findest die Mails im Papierkorb.").assertIsDisplayed()
     }

@@ -31,7 +31,7 @@ internal fun MailListRow(row: MailRow, time: String, state: InboxState, model: I
         CustomAccessibilityAction(star) { model.star(listOf(row), !row.starred); true },
         CustomAccessibilityAction(read) { model.markRead(listOf(row), !row.read); true },
     )
-    SwipeRow(archive, remove) {
+    SwipeRow(archive, remove, model.undone) {
         MailRowItem(
             row,
             time,

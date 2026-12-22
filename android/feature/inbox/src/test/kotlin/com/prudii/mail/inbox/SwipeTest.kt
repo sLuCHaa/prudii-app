@@ -1,17 +1,30 @@
 package com.prudii.mail.inbox
 
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.OpType
+import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.PrudiiTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,7 +77,7 @@ class SwipeTest : LayoutTest() {
         mail("Kursplan").assertDoesNotExist()
         text("Nachricht in den Papierkorb verschoben").assertIsDisplayed()
         folder(FolderRole.INBOX)
-        seed { sent(plan) }
+        seed { arrived(plan) }
         button(UNDO).tap()
         text("Schon auf dem Server. Du findest die Mail im Papierkorb.").assertIsDisplayed()
         button(UNDO).assertDoesNotExist()
@@ -76,9 +89,40 @@ class SwipeTest : LayoutTest() {
         mailbox()
         show()
         swipe("Kursplan", right = true)
-        seed { sent(plan) }
+        seed { arrived(plan) }
         button(UNDO).tap()
         text("Schon auf dem Server. Du findest die Mail im Archiv.").assertIsDisplayed()
+    }
+
+    @Test
+    fun undoWithoutAnAnswerFromTheServerNamesNoPlace() {
+        mailbox()
+        show()
+        swipe("Kursplan", right = true)
+        seed { sent(plan) }
+        button(UNDO).tap()
+        text("Zu spät zum Zurückholen. Die Bestätigung vom Server fehlt noch.").assertIsDisplayed()
+        mail("Kursplan").assertDoesNotExist()
+        assertEquals(listOf(OpType.MOVE to null), ops(plan))
+    }
+
+    @Test
+    fun aSwipedRowStaysAwayUntilItIsTakenBack() {
+        val undone = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val archive = Swipe(PrudiiIcons.Archive, "Archivieren", Color.White, Color.Black) { CompletableDeferred(true) }
+        compose.activityRule.scenario.onActivity {
+            it.setContent {
+                PrudiiTheme { SwipeRow(archive, null, undone) { Box(Modifier.fillMaxWidth().height(80.dp).testTag("row")) } }
+            }
+        }
+        val row = compose.onNodeWithTag("row")
+        row.performTouchInput { swipeRight() }
+        compose.mainClock.advanceTimeBy(20_000)
+        compose.waitForIdle()
+        assertTrue(row.getUnclippedBoundsInRoot().left > 0.dp)
+        undone.tryEmit(Unit)
+        compose.waitForIdle()
+        assertEquals(0.dp, row.getUnclippedBoundsInRoot().left)
     }
 
     @Test
@@ -90,7 +134,7 @@ class SwipeTest : LayoutTest() {
         }
         show()
         swipe("Kursplan", right = true)
-        seed { sent(plan) }
+        seed { arrived(plan) }
         button(UNDO).tap()
         text("Schon auf dem Server. Du findest die Mail unter „Alle Mails“.").assertIsDisplayed()
     }

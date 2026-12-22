@@ -198,22 +198,22 @@ internal fun chunks(text: String): List<String> {
         part.clear()
     }
     var started = false
-    for (full in text.lineSequence()) {
-        var line = full
+    for (line in text.lineSequence()) {
         if (started && part.length + line.length >= CHUNK) {
             finish()
             started = false
         }
-        while (line.length > CHUNK) {
-            // At a space if there is one, and never inside a character.
-            val space = line.lastIndexOf(' ', CHUNK - 1)
-            var end = if (space > CHUNK / 2) space + 1 else CHUNK
+        var from = 0
+        while (line.length - from > CHUNK) {
+            // At a space if there is one in the second half, and never inside a character.
+            val space = (from + CHUNK - 1 downTo from + CHUNK / 2 + 1).firstOrNull { line[it] == ' ' }
+            var end = if (space != null) space + 1 else from + CHUNK
             if (line[end - 1].isHighSurrogate()) end--
-            parts += line.substring(0, end)
-            line = line.substring(end)
+            parts += line.substring(from, end)
+            from = end
         }
         if (started) part.append('\n')
-        part.append(line)
+        part.append(line, from, line.length)
         started = true
     }
     if (started) finish()

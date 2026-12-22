@@ -27,10 +27,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -70,6 +70,7 @@ fun InboxScreen(
     navigation: @Composable () -> Unit,
 ) {
     val current by viewModel.state.collectAsStateWithLifecycle()
+    val places = rememberSaveableStateHolder()
     FollowTheDay(viewModel)
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val state = current ?: return@Surface
@@ -83,8 +84,8 @@ fun InboxScreen(
                 SyncEdge(state.colors.filterKeys { it in state.syncing }.values.map { Color(it) })
                 if (fixedBanner) state.banner?.let { InboxBanner(it, viewModel, time) }
                 if (state.hasAccounts) FilterChips(state.filter, viewModel::setFilter)
-                // As text: the hash of an enum is another one after a restart, and the scroll place would be lost.
-                key(state.scope.saved(), state.filter) {
+                // Every list keeps its scroll place. As text, so that it can be saved.
+                places.SaveableStateProvider("${state.scope.saved()} ${state.filter}") {
                     MailList(state, viewModel, time, if (fixedBanner) null else state.banner, openMail, onOpen)
                 }
             }

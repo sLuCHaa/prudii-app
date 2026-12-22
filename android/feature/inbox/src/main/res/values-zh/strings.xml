@@ -100,6 +100,8 @@
     <string name="deleted">邮件已永久删除</string>
     <string name="late">服务器已处理。%1$s</string>
     <string name="late_partly">已恢复 %1$d/%2$d 封，其余的服务器已处理。%3$s</string>
+    <string name="late_open">已来不及撤销，服务器尚未确认。</string>
+    <string name="late_open_partly">已恢复 %1$d/%2$d 封，其余的已来不及撤销，服务器尚未确认。</string>
     <string name="late_archive">邮件在存档中。</string>
     <string name="late_archive_many">这些邮件在存档中。</string>
     <string name="late_all">邮件在“所有邮件”中。</string>

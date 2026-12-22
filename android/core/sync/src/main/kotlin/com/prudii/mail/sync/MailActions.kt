@@ -16,6 +16,9 @@ sealed interface QueueResult {
     data class NoFolder(val role: FolderRole) : QueueResult
 }
 
+/** Of the actions to undo: [back] were taken back, [open] were sent, but still wait or have failed. The rest is done. */
+data class Undone(val back: Int, val open: Int)
+
 /**
  * What the user does with mails. Nothing here touches the server or the mail rows: an action is queued, the queries
  * cover the stored state with it, and [PendingOpRunner] sends it. Moves and deletes wait [UNDO_MILLIS] first.
@@ -49,11 +52,10 @@ class MailActions(
         return QueueResult.Queued(queued)
     }
 
-    /** False for every action that is already on its way; the others are taken back. */
-    suspend fun undo(opIds: List<Long>): Boolean = db.withTransaction {
-        var all = true
-        for (id in opIds) if (db.pendingOpDao().deleteUnsent(id) == 0) all = false
-        all
+    /** An action that was sent once stays, even if it waits again or has failed: the server may have done it. */
+    suspend fun undo(opIds: List<Long>): Undone = db.withTransaction {
+        val back = opIds.count { db.pendingOpDao().deleteUnsent(it) > 0 }
+        Undone(back, opIds.count { db.pendingOpDao().byId(it) != null })
     }
 
     /** A failed action tries again from the start. */

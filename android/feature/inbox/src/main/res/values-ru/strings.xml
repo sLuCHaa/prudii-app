@@ -100,6 +100,8 @@
     <string name="deleted">Письмо удалено навсегда</string>
     <string name="late">Уже на сервере. %1$s</string>
     <string name="late_partly">Возвращено: %1$d из %2$d. Остальное уже было на сервере. %3$s</string>
+    <string name="late_open">Вернуть уже нельзя. Сервер ещё не подтвердил действие.</string>
+    <string name="late_open_partly">Возвращено: %1$d из %2$d. Остальное вернуть уже нельзя, сервер ещё не подтвердил действие.</string>
     <string name="late_archive">Письмо лежит в архиве.</string>
     <string name="late_archive_many">Письма лежат в архиве.</string>
     <string name="late_all">Письмо лежит в папке «Вся почта».</string>

@@ -100,6 +100,8 @@
     <string name="deleted">Nachricht endgültig gelöscht</string>
     <string name="late">Schon auf dem Server. %1$s</string>
     <string name="late_partly">%1$d von %2$d zurückgeholt. Der Rest war schon auf dem Server. %3$s</string>
+    <string name="late_open">Zu spät zum Zurückholen. Die Bestätigung vom Server fehlt noch.</string>
+    <string name="late_open_partly">%1$d von %2$d zurückgeholt. Beim Rest war es zu spät, die Bestätigung vom Server fehlt noch.</string>
     <string name="late_archive">Du findest die Mail im Archiv.</string>
     <string name="late_archive_many">Du findest die Mails im Archiv.</string>
     <string name="late_all">Du findest die Mail unter „Alle Mails“.</string>

@@ -83,5 +83,8 @@ class MailTextScreenTest : LayoutTest() {
         assertEquals("a$endless", parts.joinToString(""))
         assertTrue(parts.all { it.length <= 4_000 && !it.first().isLowSurrogate() })
         assertEquals(emptyList<String>(), chunks("\n \n"))
+        val words = chunks("Wochen ".repeat(10_000) + "Ende\nNeu")
+        assertEquals("Wochen ".repeat(10_000) + "Ende\nNeu", words.joinToString(""))
+        assertTrue("cut at a space", words.dropLast(1).all { it.length == 2_996 && it.endsWith(' ') })
     }
 }

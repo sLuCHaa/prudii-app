@@ -9,8 +9,6 @@ object PrudiiIcons {
     @DrawableRes val Close = R.drawable.ic_x
     @DrawableRes val Refresh = R.drawable.ic_arrows_clockwise
     @DrawableRes val More = R.drawable.ic_dots_three_vertical
-    @DrawableRes val CaretDown = R.drawable.ic_caret_down
-    @DrawableRes val CaretRight = R.drawable.ic_caret_right
     @DrawableRes val Settings = R.drawable.ic_gear_six
 
     @DrawableRes val Inbox = R.drawable.ic_tray

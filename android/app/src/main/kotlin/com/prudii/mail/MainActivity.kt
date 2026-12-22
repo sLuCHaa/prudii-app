@@ -20,6 +20,9 @@ import com.prudii.mail.inbox.InboxViewModel
 import com.prudii.mail.inbox.MailLayout
 import com.prudii.mail.proto.ProtoRoute
 import com.prudii.mail.ui.PrudiiTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -35,8 +38,11 @@ class MainActivity : ComponentActivity() {
     private val inbox by viewModels<InboxViewModel> {
         viewModelFactory {
             initializer {
-                val bridge = InboxBridge(sync, onlineStates(applicationContext), screens::openAccounts)
+                // Not on the main thread: every state reads the settings and asks the system.
+                val scope = CoroutineScope(Dispatchers.Default)
+                val bridge = InboxBridge(sync, onlineStates(applicationContext), scope, screens::openAccounts)
                 InboxViewModel(sync.mail.repository, sync.mail.actions, bridge, createSavedStateHandle())
+                    .apply { addCloseable { scope.cancel() } }
             }
         }
     }

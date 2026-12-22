@@ -3,6 +3,7 @@ package com.prudii.mail.inbox
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.adaptive.Posture
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -109,6 +110,9 @@ abstract class LayoutTest {
         mail(subject).performTouchInput { longClick() }
         compose.waitForIdle()
     }
+    /** Whether TalkBack calls it a tab. */
+    internal fun isTab(label: String) =
+        label(label).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role) == Role.Tab
     internal fun openMenu() = label("Menü").tap()
 
     internal suspend fun TestMailbox.twoAccounts(): Map<String, FolderEntity> {

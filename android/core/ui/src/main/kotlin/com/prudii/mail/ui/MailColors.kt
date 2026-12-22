@@ -13,6 +13,8 @@ data class MailColors(
     val warning: Color,
     val warningContainer: Color,
     val textFaint: Color,
+    /** Ground of a menu that lies over the list. */
+    val menu: Color,
 )
 
 internal val LightScheme = lightColorScheme(
@@ -92,6 +94,7 @@ internal val LightMail = MailColors(
     warning = Color(0xFF854D0E),
     warningContainer = Color(0xFFFCF1D8),
     textFaint = Color(0xFF62626A),
+    menu = Color(0xFFFFFFFF),
 )
 
 internal val DarkMail = MailColors(
@@ -101,6 +104,7 @@ internal val DarkMail = MailColors(
     warning = Color(0xFFFACC15),
     warningContainer = Color(0xFF30290F),
     textFaint = Color(0xFF9A9AA3),
+    menu = Color(0xFF29292D),
 )
 
 /** Set by [PrudiiTheme]. */

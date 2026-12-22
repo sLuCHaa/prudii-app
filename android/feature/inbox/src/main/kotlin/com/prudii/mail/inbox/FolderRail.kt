@@ -34,8 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.data.MailScope
@@ -52,21 +53,28 @@ internal fun FolderRail(menu: FolderMenu, scope: MailScope?, time: MailTime?, ac
         Box(Modifier.windowInsetsPadding(sides)) {
             // Large text needs more room, or words break.
             val width = if (LocalDensity.current.fontScale > 1.3f) 320.dp else 272.dp
-            if (unfolded) FolderList(menu, scope, time, actions, Modifier.width(width)) { MenuButton { unfolded = false } }
+            if (unfolded) FolderList(menu, scope, time, actions, Modifier.width(width)) { MenuButton(unfolded = true) { unfolded = false } }
             else Icons(menu, scope, actions) { unfolded = true }
         }
     }
 }
 
+/** [unfolded] is told by TalkBack; null if the button opens something else. */
 @Composable
-internal fun MenuButton(onClick: () -> Unit) = IconButton(onClick) {
+internal fun MenuButton(unfolded: Boolean? = null, onClick: () -> Unit) = IconButton(
+    onClick,
+    Modifier.semantics {
+        if (unfolded == true) collapse { onClick(); true }
+        if (unfolded == false) expand { onClick(); true }
+    },
+) {
     Icon(painterResource(PrudiiIcons.Menu), stringResource(R.string.menu), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
 private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onUnfold: () -> Unit) {
     Column(Modifier.width(88.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        MenuButton(onUnfold)
+        MenuButton(unfolded = false, onUnfold)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
             Arrangement.spacedBy(4.dp),
@@ -98,7 +106,7 @@ private fun FolderIcon(folder: MenuFolder, selected: Boolean, onClick: () -> Uni
     Box(
         Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(12.dp))
             .background(if (selected) scheme.primaryContainer else Color.Transparent)
-            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .selectable(selected, onClick = onClick)
             .semantics { contentDescription = spoken },
         Alignment.Center,
     ) {

@@ -100,6 +100,8 @@
     <string name="deleted">Mensagem excluída permanentemente</string>
     <string name="late">Já está no servidor. %1$s</string>
     <string name="late_partly">Recuperados: %1$d de %2$d. O resto já estava no servidor. %3$s</string>
+    <string name="late_open">Tarde demais para desfazer. Ainda falta a confirmação do servidor.</string>
+    <string name="late_open_partly">Recuperados: %1$d de %2$d. Para o resto era tarde demais e ainda falta a confirmação do servidor.</string>
     <string name="late_archive">Você encontra o e-mail no arquivo.</string>
     <string name="late_archive_many">Você encontra os e-mails no arquivo.</string>
     <string name="late_all">Você encontra o e-mail em “Todos os e-mails”.</string>

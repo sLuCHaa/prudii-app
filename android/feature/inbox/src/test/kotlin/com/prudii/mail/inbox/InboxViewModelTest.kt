@@ -12,8 +12,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -315,6 +317,41 @@ class InboxViewModelTest {
         assertEquals(Older.READY, model.now.older)
         model.open(MailScope.Starred(null))
         assertEquals("nothing older to fetch there", Older.HIDDEN, model.now.older)
+    }
+
+    @Test
+    fun theStarsOfADeletedAccountLeadBackToTheInbox() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        val model = model()
+        model.open(MailScope.Starred("b"))
+        assertEquals(MailScope.Starred("b"), model.now.scope)
+        com.prudii.mail.data.db.AccountMirror(db).delete("b")
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.now.scope)
+    }
+
+    @Test
+    fun aLateAnswerWaitsForTheNewerNotice() = runTest(StandardTestDispatcher()) {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        box.account("a", "Arbeit")
+        box.folder("a", role = FolderRole.ARCHIVE, path = "Archive")
+        val inbox = box.folder("a")
+        val (first, second) = List(2) { box.mail(inbox, "Mail $it") }
+        val model = model()
+        model.archive(setOf(first))
+        advanceUntilIdle()
+        val old = model.notice.value as Notice.Moved
+        box.arrived(first)
+        model.archive(setOf(second))
+        model.undo(old)
+        advanceUntilIdle()
+        val newer = model.notice.value as Notice.Moved
+        now += 9_000
+        model.hide(newer)
+        val late = model.notice.value as Notice.Late
+        assertEquals("it has its whole time", 0, model.age(late))
+        model.hide(late)
+        assertNull(model.notice.value)
     }
 
     @Test

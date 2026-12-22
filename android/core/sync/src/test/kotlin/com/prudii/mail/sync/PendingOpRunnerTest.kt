@@ -182,7 +182,7 @@ class PendingOpRunnerTest {
         val early = runner.run("a")
         assertEquals(0, fake.calls.size)
         assertEquals(1, early.waiting)
-        assertTrue(queue.undo(ids))
+        assertEquals(Undone(1, 0), queue.undo(ids))
         assertTrue(db.pendingOpDao().forMail(mail).isEmpty())
 
         val other = db.mail("a", inbox, "6")
@@ -190,7 +190,18 @@ class PendingOpRunnerTest {
         now += UNDO_MILLIS
         runner.run("a")
         assertEquals(1, fake.calls.size)
-        assertFalse(queue.undo(sent))
+        assertEquals("done", Undone(0, 0), queue.undo(sent))
+    }
+
+    @Test fun undoOfWhatTheServerHasNotConfirmed() = runBlocking {
+        val mails = listOf("5", "6", "7").map { db.mail("a", inbox, it) }
+        val ids = (queue.archive(mails.toSet()) as QueueResult.Queued).opIds
+        val dao = db.pendingOpDao()
+        dao.markStarted(ids[0], 1)
+        dao.markStarted(ids[1], 1)
+        dao.fail(ids[1], OpReason.REFUSED)
+        assertEquals(Undone(back = 1, open = 2), queue.undo(ids))
+        assertEquals("never dropped without a word", 2, mails.sumOf { dao.forMail(it).size })
     }
 
     @Test fun moveThenRead() = runBlocking {

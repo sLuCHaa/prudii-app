@@ -10,6 +10,8 @@ import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.db.FolderRole
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -34,6 +36,8 @@ class FolderDrawerTest : LayoutTest() {
             "Alle Posteingänge, 2 ungelesen", "Markiert", "Alle Gesendet", "Alle Entwürfe", "Alle Archiv", "Alle Spam", "Alle Papierkorb",
         )
         label("Alle Posteingänge, 2 ungelesen").assertIsSelected()
+        assertFalse(isTab("Alle Posteingänge, 2 ungelesen"))
+        assertTrue("the accounts are", isTab("Arbeit"))
         label("Messe 2027").assertDoesNotExist()
     }
 

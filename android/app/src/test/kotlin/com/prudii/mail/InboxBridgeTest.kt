@@ -9,8 +9,13 @@ import com.prudii.mail.mail.pop3.Pop3Security
 import com.prudii.mail.proto.FetchOutcome
 import com.prudii.mail.proto.ProtoTestBase
 import com.prudii.mail.proto.ServerSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -20,13 +25,28 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowConnectivityManager
 
 private val COUNTED = ServerSettings(AccountKind.POP3, "pop.example.org", 995, Pop3Security.TLS, "bert")
 
+/** The network goes at the very moment somebody starts to follow it. */
+@Implements(ConnectivityManager::class)
+class LosingNetwork : ShadowConnectivityManager() {
+    @Implementation
+    override fun registerDefaultNetworkCallback(networkCallback: ConnectivityManager.NetworkCallback) {
+        super.registerDefaultNetworkCallback(networkCallback)
+        networkCallback.onLost(activeNetwork!!)
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class InboxBridgeTest : ProtoTestBase() {
     private val online = MutableStateFlow(true)
     private var accountScreens = 0
-    private val bridge by lazy { InboxBridge(sync, online) { accountScreens++ } }
+    private val bridge by lazy { InboxBridge(sync, online, CoroutineScope(Dispatchers.Unconfined)) { accountScreens++ } }
 
     private fun now() = runBlocking { bridge.states.first() }
 
@@ -96,5 +116,37 @@ class InboxBridgeTest : ProtoTestBase() {
         callback.onLost(active)
         callback.onAvailable(active)
         assertEquals(listOf(true, false, true), seen)
+    }
+
+    @Test
+    @Config(shadows = [LosingNetwork::class])
+    fun aNetworkLostAtTheStartIsNotOverwritten() = runTest(UnconfinedTestDispatcher()) {
+        val seen = mutableListOf<Boolean>()
+        backgroundScope.launch { onlineStates(app).collect { seen += it } }
+        assertEquals(listOf(true, false), seen)
+    }
+
+    @Test
+    fun allWatchTheSameStates() = runTest(UnconfinedTestDispatcher()) {
+        var watched = 0
+        var ended = 0
+        val counted = flow {
+            watched++
+            try {
+                emitAll(online)
+            } finally {
+                ended++
+            }
+        }
+        val bridge = InboxBridge(sync, counted, CoroutineScope(Dispatchers.Unconfined)) {}
+        val seen = List(2) { mutableListOf<Boolean>() }
+        val watchers = seen.map { states -> launch { bridge.states.collect { states += it.online } } }
+        online.value = false
+        assertEquals(listOf(listOf(true, false), listOf(true, false)), seen)
+        assertEquals(1 to 0, watched to ended)
+        watchers.forEach { it.cancel() }
+        assertEquals("nobody looks any more", 1 to 1, watched to ended)
+        online.value = true
+        assertTrue("nothing old", bridge.states.first().online)
     }
 }

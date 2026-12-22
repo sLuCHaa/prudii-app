@@ -100,6 +100,8 @@
     <string name="deleted">Message supprimé définitivement</string>
     <string name="late">Déjà sur le serveur. %1$s</string>
     <string name="late_partly">Récupérés : %1$d sur %2$d. Le reste était déjà sur le serveur. %3$s</string>
+    <string name="late_open">Trop tard pour annuler. Le serveur n’a pas encore confirmé.</string>
+    <string name="late_open_partly">Récupérés : %1$d sur %2$d. Pour le reste, c’était trop tard et le serveur n’a pas encore confirmé.</string>
     <string name="late_archive">Tu trouveras l’e-mail dans les archives.</string>
     <string name="late_archive_many">Tu trouveras les e-mails dans les archives.</string>
     <string name="late_all">Tu trouveras l’e-mail dans « Tous les e-mails ».</string>

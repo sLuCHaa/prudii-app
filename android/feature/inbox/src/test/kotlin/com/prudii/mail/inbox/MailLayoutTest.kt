@@ -3,6 +3,9 @@ package com.prudii.mail.inbox
 import androidx.compose.material3.adaptive.HingeInfo
 import androidx.compose.material3.adaptive.Posture
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -13,6 +16,7 @@ import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.db.FolderRole
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -67,9 +71,12 @@ class MailLayoutTest : LayoutTest() {
         mailbox()
         show()
         label("Alle Posteingänge, 2 ungelesen").assertIsDisplayed()
+        assertFalse(isTab("Alle Posteingänge, 2 ungelesen"))
         assertListAndMail()
         // The menu unfolds the rail; the mail stays.
+        label("Menü").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
         openMenu()
+        label("Menü").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse))
         text("Alle Posteingänge").assertIsDisplayed()
         text("Dienstags um 19 Uhr").assertIsDisplayed()
         openMenu()
@@ -137,6 +144,42 @@ class MailLayoutTest : LayoutTest() {
         turn(PHONE)
         back()
         mail("Mail 123,").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun everyFolderAndFilterKeepsItsPlace() {
+        lateinit var own: MailScope
+        seed {
+            val folders = twoAccounts()
+            own = MailScope.Folder(folders.getValue("b-own").id)
+            for (number in 1..100) {
+                mail(folders.getValue("a"), "Mail $number,")
+                mail(folders.getValue("b-own"), "Messe $number,")
+            }
+        }
+        show()
+        fun scroll(index: Int) = repeat(2) {
+            list().performScrollToIndex(index)
+            compose.waitForIdle()
+        }
+        fun go(how: InboxViewModel.() -> Unit) {
+            model.how()
+            compose.waitForIdle()
+        }
+        scroll(60)
+        mail("Mail 61,").assertIsDisplayed()
+        go { open(own) }
+        mail("Messe 1,").assertIsDisplayed()
+        scroll(30)
+        go { openInbox() }
+        mail("Mail 61,").assertIsDisplayed()
+        go { setFilter(MailFilter.UNREAD) }
+        mail("Mail 1,").assertIsDisplayed()
+        go { setFilter(MailFilter.ALL) }
+        mail("Mail 61,").assertIsDisplayed()
+        go { open(own) }
+        mail("Messe 31,").assertIsDisplayed()
     }
 
     @Test

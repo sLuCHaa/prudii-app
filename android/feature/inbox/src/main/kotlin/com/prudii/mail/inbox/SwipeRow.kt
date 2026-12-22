@@ -42,7 +42,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** What a swipe to one side does. [act] tells whether the row goes; one that [asks] comes straight back. */
@@ -55,9 +56,9 @@ internal class Swipe(
     val act: () -> Deferred<Boolean>?,
 )
 
-/** A side without an action leaves the gesture to whatever lies around the row. In right-to-left languages the sides change. */
+/** [undone] brings a row back that was swiped away. A side without an action leaves the gesture to whatever lies around the row. In right-to-left languages the sides change. */
 @Composable
-internal fun SwipeRow(toEnd: Swipe?, toStart: Swipe?, content: @Composable () -> Unit) {
+internal fun SwipeRow(toEnd: Swipe?, toStart: Swipe?, undone: Flow<Unit>, content: @Composable () -> Unit) {
     val forward by rememberUpdatedState(toEnd)
     val backward by rememberUpdatedState(toStart)
     // Towards the end of the line; the layout mirrors it.
@@ -79,8 +80,8 @@ internal fun SwipeRow(toEnd: Swipe?, toStart: Swipe?, content: @Composable () ->
             // Also if the row is scrolled away or the device turned meanwhile: the user has decided.
             moved = swipe.act()
         }
-        // The list takes the row away; it only comes back if that does not happen.
-        if (moved?.await() == true) delay(1_000)
+        // The list takes the row away, however long that takes, unless the user is quicker with undoing it.
+        if (moved?.await() == true) undone.first()
         glide(0f)
         leaving = false
     }

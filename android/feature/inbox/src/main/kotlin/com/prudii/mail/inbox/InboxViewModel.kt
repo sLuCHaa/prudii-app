@@ -28,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -85,16 +86,24 @@ class InboxViewModel(
         view,
         day,
     ) { (accounts, folders), failed, app, view, day ->
-        val open = view.scope as? MailScope.Folder
-        if (open != null && folders.none { it.id == open.id }) open(Inbox)
+        val scope = view.scope
         // A new account reaches the database a moment after the settings.
-        if (accounts.isEmpty() && app.known.isNotEmpty()) null
-        else inboxState(accounts, folders, failed, app, view, day, zone())
+        val unsure = accounts.isEmpty() && app.known.isNotEmpty()
+        val gone = when (scope) {
+            is MailScope.Folder -> folders.none { it.id == scope.id }
+            is MailScope.Starred -> !unsure && scope.accountId != null && accounts.none { it.id == scope.accountId }
+            is MailScope.AllOf -> false
+        }
+        if (gone) open(Inbox)
+        if (unsure) null else inboxState(accounts, folders, failed, app, view, day, zone())
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val shownNotice = MutableStateFlow<Notice?>(null)
     val notice: StateFlow<Notice?> = shownNotice.asStateFlow()
+
+    /** Answers to an undo that wait for the end of the notice shown. They get their time when it is their turn. */
+    private val lateAnswers = ArrayDeque<(at: Long) -> Notice>()
 
     private val shownOverlay = MutableStateFlow<Overlay?>(null)
     val overlay: StateFlow<Overlay?> = shownOverlay.asStateFlow()
@@ -102,6 +111,9 @@ class InboxViewModel(
     /** Null until they are known. */
     val failed: StateFlow<List<FailedOp>?> =
         repository.failedOps().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Each time mails were taken back. */
+    internal val undone = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     /** Mails the user is just moving away: they are not "gone". */
     private var leaving = emptySet<Long>()
@@ -216,15 +228,21 @@ class InboxViewModel(
         // Only once, however often it is tapped.
         if (!shownNotice.compareAndSet(notice, null)) return
         act {
-            val back = notice.opIds.count { actions.undo(listOf(it)) }
-            if (back < notice.opIds.size) shownNotice.compareAndSet(null, Notice.Late(notice.went, back, notice.opIds.size, clock()))
+            val (back, open) = actions.undo(notice.opIds)
+            if (back > 0) undone.tryEmit(Unit)
+            if (back < notice.opIds.size) lateAnswers += { at -> Notice.Late(notice.went, back, open, notice.opIds.size, at) }
+            showLateAnswer()
         }
     }
 
     internal fun age(notice: Notice): Long = clock() - notice.at
 
     internal fun hide(notice: Notice) {
-        shownNotice.compareAndSet(notice, null)
+        if (shownNotice.compareAndSet(notice, null)) showLateAnswer()
+    }
+
+    private fun showLateAnswer() {
+        if (shownNotice.value == null) shownNotice.value = lateAnswers.removeFirstOrNull()?.invoke(clock())
     }
 
     fun showFailed() {

@@ -1,7 +1,6 @@
 package com.prudii.mail.inbox
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -31,6 +29,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.PrudiiIcons
 
 /** Stands in for the title line while mails are selected. */
@@ -81,7 +80,7 @@ internal fun MoreMenu(entries: List<MenuEntry>) = Box {
         { open = false },
         Modifier.widthIn(min = 254.dp),
         shape = RoundedCornerShape(16.dp),
-        containerColor = if (isSystemInDarkTheme()) Color(0xFF29292D) else MaterialTheme.colorScheme.background,
+        containerColor = LocalMailColors.current.menu,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

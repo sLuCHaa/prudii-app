@@ -214,7 +214,7 @@ private fun FolderLine(folder: MenuFolder, selected: Boolean, onClick: () -> Uni
     Row(
         Modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(if (selected) scheme.primaryContainer else Color.Transparent)
-            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .selectable(selected, onClick = onClick)
             .semantics { contentDescription = spoken }
             .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
         Arrangement.spacedBy(14.dp),

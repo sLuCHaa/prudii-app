@@ -12,19 +12,25 @@ import com.prudii.mail.proto.AccountState
 import com.prudii.mail.proto.FetchOutcome
 import com.prudii.mail.proto.ProtoState
 import com.prudii.mail.proto.ProtoSync
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.shareIn
 
 /** Connects the mail list with the fetches. Logins and the battery are settled on the account screen. */
 internal class InboxBridge(
     private val sync: ProtoSync,
     online: Flow<Boolean>,
+    scope: CoroutineScope,
     private val showAccounts: () -> Unit,
 ) : InboxHost {
+    /** Worked out once for all who watch, and only while somebody does. */
     override val states: Flow<HostState> = combine(sync.states, online, ::hostState).distinctUntilChanged()
+        .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
     override fun fetchAll() = sync.currentState().accounts.forEach { sync.fetch(it.account.id) }
     override fun signInAgain(accountId: String) = showAccounts()
@@ -64,8 +70,8 @@ internal fun onlineStates(context: Context): Flow<Boolean> = callbackFlow {
             trySend(false)
         }
     }
-    manager.registerDefaultNetworkCallback(callback)
-    // Without a network, the callback says nothing.
+    // Without a network, the callback says nothing. Before it, or this could overwrite something newer.
     trySend(manager.activeNetwork != null)
+    manager.registerDefaultNetworkCallback(callback)
     awaitClose { manager.unregisterNetworkCallback(callback) }
 }.distinctUntilChanged()

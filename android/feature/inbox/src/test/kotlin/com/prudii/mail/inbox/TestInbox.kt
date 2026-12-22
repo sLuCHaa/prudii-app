@@ -139,6 +139,12 @@ internal class TestMailbox(private val db: AppDatabase) {
     /** The action is on its way and cannot be taken back. */
     suspend fun sent(mailId: Long) = db.pendingOpDao().run { forMail(mailId).forEach { markStarted(it.id, it.revision) } }
 
+    /** The server has moved the mail: action and row are gone. */
+    suspend fun arrived(mailId: Long) {
+        db.pendingOpDao().deleteForMail(mailId)
+        remove(mailId)
+    }
+
     suspend fun ops(mailId: Long): List<Pair<OpType, Boolean?>> = db.pendingOpDao().forMail(mailId).map { it.type to it.value }
 
     suspend fun failedOp(

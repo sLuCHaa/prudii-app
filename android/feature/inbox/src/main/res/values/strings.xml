@@ -100,6 +100,8 @@
     <string name="deleted">Message permanently deleted</string>
     <string name="late">Already on the server. %1$s</string>
     <string name="late_partly">Brought back: %1$d of %2$d. The rest was already on the server. %3$s</string>
+    <string name="late_open">Too late to bring back. The server has not confirmed it yet.</string>
+    <string name="late_open_partly">Brought back: %1$d of %2$d. It was too late for the rest, and the server has not confirmed it yet.</string>
     <string name="late_archive">You will find the email in the archive.</string>
     <string name="late_archive_many">You will find the emails in the archive.</string>
     <string name="late_all">You will find the email under “All mail”.</string>

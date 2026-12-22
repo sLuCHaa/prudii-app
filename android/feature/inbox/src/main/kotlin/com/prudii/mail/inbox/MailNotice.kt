@@ -42,8 +42,8 @@ sealed class Notice(internal val at: Long) {
     /** Can be taken back. */
     internal class Moved(val went: Went, val opIds: List<Long>, at: Long) : Notice(at)
 
-    /** [back] of [total] mails were taken back; the others were already on their way. */
-    internal class Late(val went: Went, val back: Int, val total: Int, at: Long) : Notice(at)
+    /** [back] of [total] mails were taken back. The server has not confirmed [open] of the others; the rest has arrived. */
+    internal class Late(val went: Went, val back: Int, val open: Int, val total: Int, at: Long) : Notice(at)
 
     /** Nothing was moved; [several]: only some of the accounts lack the folder. */
     internal class NoFolder(val role: FolderRole, val several: Boolean, at: Long) : Notice(at)
@@ -116,7 +116,10 @@ private fun Notice.text(): String = when (this) {
         }
         if (opIds.size == 1) stringResource(one) else pluralStringResource(many, opIds.size, opIds.size)
     }
-    is Notice.Late -> {
+    // Where the mails are is only known once the server has confirmed it.
+    is Notice.Late -> if (open > 0) {
+        if (back == 0) stringResource(R.string.late_open) else stringResource(R.string.late_open_partly, back, total)
+    } else {
         val place = went.place(many = total - back > 1)
         val text = if (back == 0) stringResource(R.string.late, place) else stringResource(R.string.late_partly, back, total, place)
         text.trim()
