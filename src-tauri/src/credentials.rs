@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 mod migrate;
 pub(crate) mod seal_key;
+mod tidy;
 use seal_key::{LINK_COLUMN, PASSWORD_COLUMN};
 
 /// In-memory cache of secrets for the current app session (never written to disk).
@@ -25,9 +26,20 @@ pub fn init(db_path: PathBuf) {
 /// Seals plaintext copies left from earlier versions; meant for a background thread.
 #[cfg(not(windows))]
 pub fn seal_plaintext_copies() {
+    #[cfg(unix)]
+    if let Some(path) = DB_PATH.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        tidy::restrict_files(&path);
+    }
     if let Some(conn) = open_db() {
         migrate::run(&conn);
     }
+}
+
+/// One-time compaction once everything is sealed; `conn` is the app's own write connection
+/// so writers queue behind it instead of failing on a busy database.
+#[cfg(not(windows))]
+pub fn compact_after_sealing(conn: &Connection, db_path: &std::path::Path) {
+    tidy::compact_if_due(conn, db_path, tidy::free_space);
 }
 
 /// Key for secrets kept outside the account tables; same key and session cache.
@@ -41,12 +53,15 @@ pub(crate) fn sealing_key() -> Option<seal_key::Key> {
 /// Must use matching PRAGMAs to avoid SQLITE_BUSY conflicts.
 fn open_db() -> Option<Connection> {
     let path_guard = DB_PATH.lock().unwrap_or_else(|e| e.into_inner());
-    let db_path = path_guard.as_ref()?;
+    open_at(path_guard.as_ref()?)
+}
+
+fn open_at(db_path: &std::path::Path) -> Option<Connection> {
     let conn = Connection::open(db_path)
         .map_err(|e| log::error!("[credentials] Failed to open DB: {}", e))
         .ok()?;
     // Match main Database connection PRAGMAs
-    let _ = conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=30000;");
+    let _ = conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA secure_delete=FAST; PRAGMA busy_timeout=30000;");
     Some(conn)
 }
 

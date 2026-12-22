@@ -105,6 +105,9 @@ windows = { version = "0.62", features = [
 winreg = "0.55"
 tauri-winrt-notification = "0.7"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", features = ["NSColor", "NSColorSpace", "objc2-core-foundation"] }
 security-framework = "3"

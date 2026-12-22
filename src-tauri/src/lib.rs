@@ -836,7 +836,16 @@ pub fn run() {
             // Initialize credentials with DB path for fallback password storage
             credentials::init(app_data_dir.join("prudii.db"));
             #[cfg(not(windows))]
-            std::thread::spawn(credentials::seal_plaintext_copies);
+            {
+                let handle = app.handle().clone();
+                let db_path = app_data_dir.join("prudii.db");
+                std::thread::spawn(move || {
+                    credentials::seal_plaintext_copies();
+                    let db = handle.state::<Database>();
+                    let conn = db.lock_db();
+                    credentials::compact_after_sealing(&conn, &db_path);
+                });
+            }
             license::init(&app_data_dir.join("prudii.db"));
 
             // Read language setting from DB for tray menu labels

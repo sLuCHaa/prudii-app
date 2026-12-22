@@ -3667,6 +3667,7 @@ dependencies = [
  "iana-time-zone",
  "keyring",
  "lettre",
+ "libc",
  "log",
  "mail-parser",
  "objc2-app-kit",

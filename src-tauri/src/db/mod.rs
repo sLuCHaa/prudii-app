@@ -27,11 +27,11 @@ impl Database {
         let conn = Connection::open(&db_path)?;
         // WAL mode allows concurrent readers with one writer, preventing UI freezes during sync
         // busy_timeout prevents immediate SQLITE_BUSY errors during concurrent access
-        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=30000;")?;
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA secure_delete=FAST; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=30000;")?;
         mail_sort::register_functions(&conn)?;
 
         let read_conn = Connection::open(&db_path)?;
-        read_conn.execute_batch("PRAGMA busy_timeout=30000; PRAGMA query_only=ON;")?;
+        read_conn.execute_batch("PRAGMA secure_delete=FAST; PRAGMA busy_timeout=30000; PRAGMA query_only=ON;")?;
         mail_sort::register_functions(&read_conn)?;
 
         let db = Self {
