@@ -41,7 +41,10 @@ class PendingOpRunner(
         var done = 0
         var failed = 0
         var needsLogin = false
+        // Mails with an action on hold: their later actions wait too, so that READ still goes before MOVE.
+        val onHold = HashSet<Long>()
         for (planned in due) {
+            if (planned.mailId in onHold) continue
             // It may have been taken back or tapped again since the list was read.
             val op = dao.byId(planned.id)?.takeIf { it.state == com.prudii.mail.data.db.OpState.WAITING } ?: continue
             val mail = db.mailDao().byId(op.mailId)
@@ -60,10 +63,17 @@ class PendingOpRunner(
                 continue
             }
             val ref = RemoteMailRef(folder.path, remoteId, mail.messageId, op.attempts + if (op.started) 1 else 0)
-            dao.markStarted(op.id)
-            val result = send(remote, accountId, op, ref, targetPath)
+            // Taken back or tapped again since it was read: do not send what the user no longer wants.
+            if (dao.markStarted(op.id, op.revision) == 0) continue
+            val result = try {
+                send(remote, accountId, op, ref, targetPath)
+            } catch (e: java.io.IOException) {
+                // The network is down: every further action would wait for its time limit as well.
+                Log.w(TAG, "Network lost: ${e.javaClass.simpleName}")
+                break
+            }
             when (result) {
-                ActionResult.RetryLater -> break
+                ActionResult.RetryLater -> onHold += op.mailId
                 ActionResult.NeedsLogin -> { needsLogin = true; break }
                 ActionResult.Refused -> if (refuse(kind, op)) failed++
                 ActionResult.Done -> when (settle(kind, op, gone = false)) { Outcome.DONE -> done++; Outcome.FAILED -> failed++ }
@@ -82,6 +92,8 @@ class PendingOpRunner(
                 OpType.DELETE -> remote.delete(accountId, ref)
             }
         } catch (e: CancellationException) {
+            throw e
+        } catch (e: java.io.IOException) {
             throw e
         } catch (e: Exception) {
             // Never the message: it may name a folder or an address.
@@ -117,26 +129,32 @@ class PendingOpRunner(
                     }
                 }
                 OpType.MOVE -> when {
-                    gone -> { fail(kind, sent); outcome = Outcome.FAILED }
+                    gone -> { if (fail(kind, sent)) outcome = Outcome.FAILED }
                     unchanged -> {
-                        // The mail now lives under another number in the target folder; the next sync brings it.
-                        ops.deleteForMail(sent.mailId)
-                        mails.delete(sent.mailId)
+                        ops.delete(sent.id)
+                        dropMail(sent.mailId)
                     }
                     else -> {
                         // Tapped again while on its way: the server copy has an unknown number now.
                         mails.detach(sent.mailId)
-                        fail(kind, sent, OpReason.NOT_FOUND)
-                        outcome = Outcome.FAILED
+                        if (fail(kind, sent, OpReason.NOT_FOUND)) outcome = Outcome.FAILED
                     }
                 }
                 OpType.DELETE -> {
-                    ops.deleteForMail(sent.mailId)
-                    mails.delete(sent.mailId)
+                    ops.delete(sent.id)
+                    dropMail(sent.mailId)
                 }
             }
         }
         return outcome
+    }
+
+    /**
+     * The mail left its place on the server; the next sync brings it where it went. Other actions of the mail are never
+     * dropped: while one is left, the row stays, detached, and the reload rules settle it.
+     */
+    private suspend fun dropMail(mailId: Long) {
+        if (db.pendingOpDao().countForMail(mailId) == 0) db.mailDao().delete(mailId) else db.mailDao().detach(mailId)
     }
 
     /** Counts one refusal; true if this was the last one allowed. */
@@ -150,7 +168,8 @@ class PendingOpRunner(
     private suspend fun failOp(kind: AccountKind, op: PendingOpEntity): Boolean = db.withTransaction { fail(kind, op, OpReason.NOT_FOUND) }
 
     private suspend fun fail(kind: AccountKind, op: PendingOpEntity, reason: OpReason = OpReason.NOT_FOUND): Boolean {
-        db.pendingOpDao().fail(op.id, reason)
+        // Nothing changed if the action was no longer waiting.
+        if (db.pendingOpDao().fail(op.id, reason) == 0) return false
         events.record(kind, SyncWord.OP_FAILED)
         return true
     }

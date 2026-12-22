@@ -21,7 +21,7 @@ interface PendingOpDao {
 
     /** An action that already failed keeps its own reason. */
     @Query("UPDATE pending_ops SET state = 'FAILED', reason = :reason WHERE id = :id AND state = 'WAITING'")
-    suspend fun fail(id: Long, reason: OpReason)
+    suspend fun fail(id: Long, reason: OpReason): Int
 
     @Query("SELECT * FROM pending_ops WHERE id = :id")
     suspend fun byId(id: Long): PendingOpEntity?
@@ -41,8 +41,8 @@ interface PendingOpDao {
     @Update suspend fun update(op: PendingOpEntity)
 
     /** Written before the request: its answer may get lost. */
-    @Query("UPDATE pending_ops SET started = 1 WHERE id = :id")
-    suspend fun markStarted(id: Long)
+    @Query("UPDATE pending_ops SET started = 1 WHERE id = :id AND revision = :revision AND state = 'WAITING'")
+    suspend fun markStarted(id: Long, revision: Int): Int
 
     /** Only a refusal of the revision that was sent counts. */
     @Query("UPDATE pending_ops SET attempts = attempts + 1 WHERE id = :id AND revision = :revision AND state = 'WAITING'")

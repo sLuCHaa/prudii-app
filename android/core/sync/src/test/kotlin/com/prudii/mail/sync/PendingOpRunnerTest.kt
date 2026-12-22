@@ -229,4 +229,73 @@ class PendingOpRunnerTest {
         assertEquals("5", ref.remoteId)
         assertEquals("m5", ref.messageId)
     }
+
+    @Test fun retryLaterSkipsToTheNextMail() = runBlocking {
+        val m1 = db.mail("a", inbox, "1")
+        val m2 = db.mail("a", inbox, "2")
+        queue.markRead(setOf(m1), true)
+        queue.archive(setOf(m1))
+        queue.markRead(setOf(m2), true)
+        now += UNDO_MILLIS
+        fake.script = { if (it.ref.remoteId == "1") ActionResult.RetryLater else ActionResult.Done }
+        val result = runner.run("a")
+        // READ of mail 1 waits, so its MOVE is not sent out of order; mail 2 goes on.
+        assertEquals(listOf("1:read", "2:read"), fake.calls.map { it.ref.remoteId + ":" + it.kind })
+        assertEquals(1, result.done)
+        assertEquals(2, result.waiting)
+        assertFalse(result.needsLogin)
+    }
+
+    @Test fun oneThrowingActionDoesNotBlock() = runBlocking {
+        val m1 = db.mail("a", inbox, "1")
+        val m2 = db.mail("a", inbox, "2")
+        queue.markRead(setOf(m1, m2), true)
+        fake.script = { if (it.ref.remoteId == "1") error("broken") else ActionResult.Done }
+        val result = runner.run("a")
+        assertEquals(2, fake.calls.size)
+        assertEquals(1, result.done)
+    }
+
+    @Test fun networkErrorEndsTheRun() = runBlocking {
+        val m1 = db.mail("a", inbox, "1")
+        val m2 = db.mail("a", inbox, "2")
+        queue.markRead(setOf(m1, m2), true)
+        fake.script = { throw java.io.IOException("down") }
+        val result = runner.run("a")
+        assertEquals(1, fake.calls.size)
+        assertEquals(2, result.waiting)
+    }
+
+    @Test fun staleOpIsNotStarted() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        val id = (queue.markRead(setOf(mail), true) as QueueResult.Queued).opIds.single()
+        val op = db.pendingOpDao().byId(id)!!
+        queue.markRead(setOf(mail), false)
+        assertEquals(0, db.pendingOpDao().markStarted(id, op.revision))
+        assertFalse(db.pendingOpDao().byId(id)!!.started)
+        queue.discard(id)
+        assertEquals(0, db.pendingOpDao().markStarted(id, op.revision + 1))
+    }
+
+    @Test fun moveKeepsTheOtherActions() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        queue.archive(setOf(mail))
+        now += UNDO_MILLIS
+        fake.script = { queue.markRead(setOf(mail), true); ActionResult.Done }
+        runner.run("a")
+        val left = db.pendingOpDao().forMail(mail)
+        assertEquals(listOf(com.prudii.mail.data.db.OpType.READ), left.map { it.type })
+        assertNotNull(db.mailDao().byId(mail))
+    }
+
+    @Test fun moveKeepsAFailedAction() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        queue.markRead(setOf(mail), true)
+        val readId = db.pendingOpDao().forMail(mail).single().id
+        db.pendingOpDao().fail(readId, OpReason.REFUSED)
+        queue.archive(setOf(mail))
+        now += UNDO_MILLIS
+        runner.run("a")
+        assertEquals(OpState.FAILED, db.pendingOpDao().byId(readId)!!.state)
+    }
 }
