@@ -1614,7 +1614,7 @@
       },
       "pop3": {
         "title": "Aviso POP3 mais claro",
-        "text": "Apagar e-mails do servidor via POP3 vem desativado por padrão. Antes de ativar, um aviso em destaque explica o prazo de exclusão."
+        "text": "Por padrão, o POP3 exclui os e-mails do servidor após 14 dias. Um aviso em destaque agora mostra isso, e você pode escolher «Deixar no servidor» em vez disso."
       },
       "keyboard": {
         "title": "Teclado, erros de envio e licença",

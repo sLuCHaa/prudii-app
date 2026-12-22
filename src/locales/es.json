@@ -1614,7 +1614,7 @@
       },
       "pop3": {
         "title": "Aviso más claro sobre el borrado POP3",
-        "text": "Borrar correos en el servidor con POP3 está desactivado por defecto. Antes de activarlo, un aviso destacado explica el plazo de borrado."
+        "text": "Por defecto, POP3 elimina los correos del servidor tras 14 días. Un aviso destacado lo muestra ahora, y puedes elegir «Dejar en el servidor» en su lugar."
       },
       "keyboard": {
         "title": "Teclado, errores de envío y licencia",

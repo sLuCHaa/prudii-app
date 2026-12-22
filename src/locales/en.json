@@ -1614,7 +1614,7 @@
       },
       "pop3": {
         "title": "Clearer POP3 deletion notice",
-        "text": "Removing mail from the server with POP3 is off by default. Before you turn it on, a clear warning box explains the deletion deadline."
+        "text": "By default, POP3 deletes mail from the server after 14 days. A clear warning box now shows this, and you can choose “Leave on the server” instead."
       },
       "keyboard": {
         "title": "Keyboard, send errors and license",

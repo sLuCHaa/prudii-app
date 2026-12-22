@@ -1614,7 +1614,7 @@
       },
       "pop3": {
         "title": "Deutlicherer Hinweis zur POP3-Löschfrist",
-        "text": "Das Löschen von Mails auf dem Server per POP3 ist standardmäßig aus. Bevor du es einschaltest, erklärt ein deutlicher Warnhinweis die Löschfrist."
+        "text": "Voreingestellt ist bei POP3, Mails nach 14 Tagen vom Server zu löschen. Ein deutlicher Warnhinweis zeigt das jetzt, und du kannst stattdessen „Auf dem Server lassen“ wählen."
       },
       "keyboard": {
         "title": "Tastatur, Sendefehler und Lizenz",

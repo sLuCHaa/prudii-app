@@ -1614,7 +1614,7 @@
       },
       "pop3": {
         "title": "Avertissement POP3 plus clair",
-        "text": "La suppression des messages sur le serveur en POP3 est désactivée par défaut. Avant de l’activer, un avertissement bien visible explique le délai de suppression."
+        "text": "Par défaut, POP3 supprime les messages du serveur après 14 jours. Un avertissement bien visible l’indique désormais, et vous pouvez choisir « Laisser sur le serveur » à la place."
       },
       "keyboard": {
         "title": "Clavier, erreurs d’envoi et licence",
