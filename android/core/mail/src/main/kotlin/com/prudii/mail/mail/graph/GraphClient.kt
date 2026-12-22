@@ -99,6 +99,13 @@ class OkHttpGraphClient internal constructor(
     private fun isGraph(url: HttpUrl) =
         url.scheme == base.scheme && url.host == base.host && url.port == base.port
 
+    /** A malformed answer is no answer; the exception never carries a value of it. */
+    private inline fun <T> guard(block: () -> T): T = try {
+        block()
+    } catch (_: JSONException) {
+        throw GraphUnavailableException(ConnectionTrouble.SERVER)
+    }
+
     private fun prefer(pageSize: Int?) = if (pageSize == null) IMMUTABLE else "$IMMUTABLE, odata.maxpagesize=$pageSize"
 
     private fun seconds(millis: Long) = Instant.ofEpochSecond(millis / 1000).toString()
@@ -113,7 +120,7 @@ class OkHttpGraphClient internal constructor(
         base.newBuilder().encodedPath("/").addPathSegments("v1.0/me/messages").addPathSegment(id)
             .apply { if (tail != null) addPathSegments(tail) }.build()
 
-    override suspend fun inboxDelta(token: String, deltaLink: String?): DeltaPage {
+    override suspend fun inboxDelta(token: String, deltaLink: String?): DeltaPage = guard {
         val url = if (deltaLink == null) {
             base.newBuilder()
                 .addEncodedPathSegments("v1.0/me/mailFolders/inbox/messages/delta")
@@ -138,7 +145,7 @@ class OkHttpGraphClient internal constructor(
 
     // ---- folders ----
 
-    override suspend fun folders(token: String): List<GraphFolder> {
+    override suspend fun folders(token: String): List<GraphFolder> = guard {
         val result = mutableListOf<GraphFolder>()
         suspend fun list(first: HttpUrl, depth: Int) {
             val found = mutableListOf<JSONObject>()
@@ -151,7 +158,7 @@ class OkHttpGraphClient internal constructor(
             }
             val children = mutableListOf<String>()
             for (item in found) {
-                // Search folders hold no mails of their own.
+                // Search folders hold no mails of their own. Their root ("Search Folders") has no marker of its own; the syncer hides it.
                 if (item.optString("@odata.type").endsWith("mailSearchFolder")) continue
                 val id = item.getString("id")
                 result += GraphFolder(
@@ -174,7 +181,7 @@ class OkHttpGraphClient internal constructor(
 
     private fun HttpUrl.Builder.folderQuery() = addQueryParameter("\$top", "100").addQueryParameter("\$select", FOLDER_SELECT).build()
 
-    override suspend fun wellKnown(token: String, names: List<String>): Map<String, String> {
+    override suspend fun wellKnown(token: String, names: List<String>): Map<String, String> = guard {
         val result = linkedMapOf<String, String>()
         for (name in names) {
             val url = v1("me/mailFolders").addPathSegment(name).addQueryParameter("\$select", "id").build()
@@ -217,7 +224,7 @@ class OkHttpGraphClient internal constructor(
     }
 
     /** A page of 25 mails; too big for 16 MiB, the same link is asked again for a single mail. */
-    private suspend fun page(token: String, url: HttpUrl, size: Int?, folderId: String): MailPage {
+    private suspend fun page(token: String, url: HttpUrl, size: Int?, folderId: String): MailPage = guard {
         var reply = send(token, url, "GET", null, prefer(size), PAGE_BODY)
         if (reply.tooBig && reply.code == 200) {
             val small = if (url.queryParameter("\$top") != null) url.newBuilder().setQueryParameter("\$top", "1").build() else url
@@ -294,7 +301,7 @@ class OkHttpGraphClient internal constructor(
     )
 
     /** File names without embedded images, one list per id. */
-    private suspend fun attachments(token: String, ids: List<String>): List<List<AttachmentInfo>> {
+    private suspend fun attachments(token: String, ids: List<String>): List<List<AttachmentInfo>> = guard {
         val parts = batch(token, ids.map { "/me/messages/${segment(it)}/attachments?\$select=name,size,isInline" })
         return parts.map { part ->
             failure(part.status, part.retryAfter, part.body)?.let { if (it is GraphGoneException) return@map emptyList() else throw it }
@@ -305,7 +312,7 @@ class OkHttpGraphClient internal constructor(
         }
     }
 
-    override suspend fun places(token: String, ids: List<String>): Map<String, MailPlace?> {
+    override suspend fun places(token: String, ids: List<String>): Map<String, MailPlace?> = guard {
         val parts = batch(token, ids.map { "/me/messages/${segment(it)}?\$select=parentFolderId,isRead,flag" })
         val result = linkedMapOf<String, MailPlace?>()
         ids.forEachIndexed { i, id ->
@@ -324,7 +331,7 @@ class OkHttpGraphClient internal constructor(
     }
 
     /** Parts in the order of [urls]; asks in groups of 20, each part wanting immutable ids too. */
-    private suspend fun batch(token: String, urls: List<String>): List<Part> {
+    private suspend fun batch(token: String, urls: List<String>): List<Part> = guard {
         val result = mutableListOf<Part>()
         for (group in urls.chunked(BATCH_SIZE)) {
             val requests = JSONArray()
@@ -363,7 +370,7 @@ class OkHttpGraphClient internal constructor(
 
     override suspend fun move(token: String, id: String, folderId: String): String {
         val body = JSONObject().put("destinationId", folderId).toString()
-        return json(send(token, messageUrl(id, "move"), "POST", body, prefer(null), MAX_BODY)).getString("id")
+        return guard { json(send(token, messageUrl(id, "move"), "POST", body, prefer(null), MAX_BODY)).getString("id") }
     }
 
     override suspend fun delete(token: String, id: String) {
@@ -411,10 +418,10 @@ class OkHttpGraphClient internal constructor(
     private fun failure(code: Int, retryAfter: Long?, body: String?): GraphException? = when {
         code in 200..299 -> null
         code == 401 -> GraphLoginException()
+        code in 400..499 && body != null && errorCode(body) == "syncStateNotFound" -> DeltaExpiredException()
         code == 404 -> GraphGoneException()
         code == 410 -> DeltaExpiredException()
         code == 429 || code == 503 || code == 504 -> GraphBusyException(retryAfter)
-        code in 400..499 && body != null && errorCode(body) == "syncStateNotFound" -> DeltaExpiredException()
         code in 400..499 -> GraphRefusedException()
         else -> GraphUnavailableException(ConnectionTrouble.SERVER)
     }

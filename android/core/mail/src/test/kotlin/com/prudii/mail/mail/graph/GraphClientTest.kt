@@ -207,7 +207,10 @@ class GraphClientTest {
         server.enqueue(json("""{"value":[],"@odata.deltaLink":"d"}"""))
         val second = client.delta("t", "f1", page.nextLink, 0)
         assertEquals("d", second.deltaLink)
-        assertEquals("/v1.0/step?\$skiptoken=1", server.takeRequest().target)
+        val follow = server.takeRequest()
+        assertEquals("/v1.0/step?\$skiptoken=1", follow.target)
+        assertTrue(follow.headers.values("Prefer").joinToString(",").contains(immutable))
+        assertTrue(follow.headers.values("Prefer").joinToString(",").contains("odata.maxpagesize=25"))
     }
 
     @Test
@@ -300,7 +303,7 @@ class GraphClientTest {
             json("""{"value":[{"id":"kid","displayName":"Kid","parentFolderId":"inbox1","totalItemCount":3,"unreadItemCount":1,"childFolderCount":0}]}"""),
         )
         val all = client.folders("t")
-        assertEquals(listOf("inbox1", "arch", "kid"), all.map { it.id }.sortedBy { listOf("inbox1", "arch", "kid").indexOf(it) })
+        assertEquals(3, all.size)
         assertEquals(setOf("inbox1", "arch", "kid"), all.map { it.id }.toSet())
         assertEquals(GraphFolder("kid", "Kid", "inbox1", 3, 1), all.first { it.id == "kid" })
         assertEquals(3, server.requestCount)
@@ -384,5 +387,47 @@ class GraphClientTest {
         assertEquals("DELETE", server.takeRequest().method)
         server.enqueue(fail(404))
         assertEquals(emptyMap<String, String>(), client.wellKnown("t", listOf("archive")))
+    }
+
+    @Test
+    fun brokenItemsAreNoAnswer() = runBlocking {
+        fun broken(block: suspend () -> Unit) {
+            val e = assertThrows(GraphException::class.java) { runBlocking { block() } }
+            assertTrue(e is GraphUnavailableException)
+            assertTrue(e.message, !e.message.orEmpty().contains("SECRETSUBJ"))
+        }
+        server.enqueue(json("""{"value":[{"subject":"SECRETSUBJ"}]}"""))
+        broken { client.delta("t", "f1", null, 0) }
+        server.enqueue(json("""{"value":[{"displayName":"SECRETSUBJ"}]}"""))
+        broken { client.folders("t") }
+        server.enqueue(json("""{"responses":[1]}"""))
+        broken { client.places("t", listOf("a")) }
+        server.enqueue(json("""{"displayName":"SECRETSUBJ"}"""))
+        broken { client.move("t", "a", "f") }
+        server.enqueue(json("""{"displayName":"SECRETSUBJ"}"""))
+        broken { client.wellKnown("t", listOf("inbox")) }
+        server.enqueue(json("""{"value":[{"subject":"SECRETSUBJ"}]}"""))
+        broken { client.inboxDelta("t", null) }
+    }
+
+    @Test
+    fun anExpiredStateBeats404() = runBlocking {
+        server.enqueue(fail(404, """{"error":{"code":"syncStateNotFound"}}"""))
+        assertThrows(DeltaExpiredException::class.java) { runBlocking { client.inboxDelta("t", null) } }
+        server.enqueue(fail(404, """{"error":{"code":"syncStateNotFound"}}"""))
+        assertThrows(DeltaExpiredException::class.java) { runBlocking { client.delta("t", "f1", null, 0) } }
+        Unit
+    }
+
+    @Test
+    fun modelsDoNotPrintTheirData() {
+        val mail = com.prudii.mail.data.NewMail("id9", "<m9>", null, "SECRETSUBJ", "Nora", "nora@example.test", "r", 0, MailFlags(false, false), emptyList(), "BODYTEXT", null)
+        val all = listOf(
+            GraphFolder("id9", "SECRETSUBJ", null, 1, 1).toString(),
+            GraphMail("id9", mail).toString(),
+            MailPlace("id9", MailFlags(false, false)).toString(),
+            MailPage(listOf(GraphMail("id9", mail)), listOf("id9"), "https://x.test/SECRETSUBJ", "https://x.test/SECRETSUBJ").toString(),
+        ).joinToString()
+        assertTrue(all, !all.contains("SECRETSUBJ") && !all.contains("id9") && !all.contains("nora") && !all.contains("BODYTEXT"))
     }
 }
