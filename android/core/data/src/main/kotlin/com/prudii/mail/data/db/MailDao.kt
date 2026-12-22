@@ -12,7 +12,7 @@ internal const val READ_M = "COALESCE((SELECT o.value FROM pending_ops o WHERE o
 internal const val STAR_M = "COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = m.id AND o.type = 'STAR'), m.starred)"
 internal const val VISIBLE_M = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.mailId = m.id AND h.type IN ('MOVE', 'DELETE'))"
 private const val STAR_X = "COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = x.id AND o.type = 'STAR'), x.starred)"
-private const val VISIBLE_X = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.mailId = x.id AND h.type IN ('MOVE', 'DELETE'))"
+internal const val VISIBLE_X = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.mailId = x.id AND h.type IN ('MOVE', 'DELETE'))"
 
 private const val SELECT_ROW =
     "SELECT m.id AS id, m.accountId AS accountId, a.color AS accountColor, m.fromName AS fromName, m.fromAddress AS fromAddress, " +
@@ -78,6 +78,10 @@ interface MailDao {
 
     @Query("UPDATE mails SET read = :read, starred = :starred WHERE id = :id")
     suspend fun setFlags(id: Long, read: Boolean, starred: Boolean)
+
+    /** The copies of a Gmail mail in other labels carry the same flags. */
+    @Query("UPDATE mails SET read = :read, starred = :starred WHERE accountId = :accountId AND gmailId = :gmailId AND (read <> :read OR starred <> :starred)")
+    suspend fun setFlagsOfCopies(accountId: String, gmailId: String, read: Boolean, starred: Boolean)
 
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NOT NULL AND CAST(remoteId AS INTEGER) BETWEEN :fromUid AND :toUid")
     suspend fun inRange(folderId: Long, fromUid: Long, toUid: Long): List<MailEntity>

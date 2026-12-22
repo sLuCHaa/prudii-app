@@ -22,7 +22,8 @@ private const val INBOX = "INBOX"
 internal const val GMAIL_MESSAGE_ID = "X-GM-MSGID"
 
 private object GmailMessageId : FetchItem(GMAIL_MESSAGE_ID, null) {
-    override fun parseItem(r: FetchResponse): Any = r.readLong()
+    // Up to 2^64: as text, a signed number would turn the big ones into something else.
+    override fun parseItem(r: FetchResponse): Any = r.readAtom()
 }
 
 /** Refusals that pass by themselves: response codes of RFC 5530 and wordings without a code. */

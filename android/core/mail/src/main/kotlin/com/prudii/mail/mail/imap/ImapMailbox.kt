@@ -66,7 +66,7 @@ private class Head(
     val date: Date?,
     val envelope: ENVELOPE?,
     val structure: BODYSTRUCTURE?,
-    val gmailId: Long?,
+    val gmailId: String?,
 )
 
 internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
@@ -192,7 +192,7 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
                     date = r.getItem(INTERNALDATE::class.java)?.date,
                     envelope = r.getItem(ENVELOPE::class.java),
                     structure = r.getItem(BODYSTRUCTURE::class.java),
-                    gmailId = r.extensionItems?.get(GMAIL_MESSAGE_ID) as? Long,
+                    gmailId = (r.extensionItems?.get(GMAIL_MESSAGE_ID) as? String)?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) },
                 )
             }
             heads
@@ -208,7 +208,7 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
         return NewMail(
             remoteId = uid.toString(),
             messageId = envelope?.messageId?.takeIf { it.isNotBlank() },
-            gmailId = head.gmailId?.toString(),
+            gmailId = head.gmailId,
             subject = envelope?.subject?.let(::decodeHeader).orEmpty(),
             fromName = from?.personal?.let(::decodeHeader).orEmpty(),
             fromAddress = from?.address.orEmpty(),

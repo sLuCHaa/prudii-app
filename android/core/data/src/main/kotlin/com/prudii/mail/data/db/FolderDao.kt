@@ -6,6 +6,14 @@ import androidx.room.Query
 import com.prudii.mail.data.FolderRow
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Gmail copies (All Mail, Starred, Important) only count what has no other place in the account;
+ * a mail that is in the inbox counts there.
+ */
+private const val COUNTED_ONCE =
+    "(f.role NOT IN ('ALL', 'STARRED', 'IMPORTANT') OR m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
+        "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND fx.role NOT IN ('ALL', 'STARRED', 'IMPORTANT') AND " + VISIBLE_X + "))"
+
 @Dao
 interface FolderDao {
     @Query("SELECT COUNT(*) FROM accounts WHERE id = :accountId")
@@ -36,7 +44,7 @@ interface FolderDao {
 
     @Query(
         "SELECT f.id AS id, f.accountId AS accountId, f.name AS name, f.role AS role, " +
-            "(SELECT COUNT(*) FROM mails m WHERE m.folderId = f.id AND " + VISIBLE_M + " AND " + READ_M + " = 0) AS unread, " +
+            "(SELECT COUNT(*) FROM mails m WHERE m.folderId = f.id AND " + VISIBLE_M + " AND " + READ_M + " = 0 AND " + COUNTED_ONCE + ") AS unread, " +
             "f.syncedAt AS syncedAt, (f.syncedUpTo IS NULL) AS loading " +
             "FROM folders f WHERE f.selectable = 1 ORDER BY f.accountId, f.id",
     )

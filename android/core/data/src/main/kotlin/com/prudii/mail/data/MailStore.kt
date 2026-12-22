@@ -57,7 +57,7 @@ open class MailStore(private val db: AppDatabase) {
                 dao.reloadCandidates(folder.id, id, mail.receivedAt).singleOrNull()
             }
             if (known != null) {
-                dao.setFlags(known.id, mail.flags.read, mail.flags.starred)
+                if (known.read != mail.flags.read || known.starred != mail.flags.starred) setFlags(known, mail.flags.read, mail.flags.starred)
             } else if (reloaded != null) {
                 dao.reattach(reloaded.id, mail.remoteId, mail.flags.read, mail.flags.starred)
             } else {
@@ -80,6 +80,13 @@ open class MailStore(private val db: AppDatabase) {
         created
     }
 
+    /** One Gmail mail is one mail: the row and its copies in other labels change together. */
+    private suspend fun setFlags(mail: MailEntity, read: Boolean, starred: Boolean) {
+        val dao = db.mailDao()
+        dao.setFlags(mail.id, read, starred)
+        mail.gmailId?.let { dao.setFlagsOfCopies(mail.accountId, it, read, starred) }
+    }
+
     /** [present]: every UID the server has from [fromUid] to [toUid]. Rows missing there are removed. */
     suspend fun reconcile(folderId: Long, fromUid: Long, toUid: Long, present: Map<Long, MailFlags>) {
         db.withTransaction {
@@ -89,7 +96,7 @@ open class MailStore(private val db: AppDatabase) {
                 val uid = mail.remoteId?.toLongOrNull() ?: continue
                 val flags = present[uid]
                 when {
-                    flags != null -> if (flags.read != mail.read || flags.starred != mail.starred) dao.setFlags(mail.id, flags.read, flags.starred)
+                    flags != null -> if (flags.read != mail.read || flags.starred != mail.starred) setFlags(mail, flags.read, flags.starred)
                     db.pendingOpDao().countForMail(mail.id) > 0 -> dao.detach(mail.id)
                     else -> dao.delete(mail.id)
                 }

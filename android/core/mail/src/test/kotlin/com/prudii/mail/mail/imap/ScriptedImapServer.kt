@@ -124,3 +124,121 @@ internal class ScriptedImapServer(
         sockets.forEach { it.close() }
     }
 }
+
+/** One mail of a [GmailScript]; [gmailId] is the same for every copy in the labels. */
+internal class GmailMail(val uid: Long, val gmailId: String, var read: Boolean, var starred: Boolean, val messageId: String)
+
+internal class GmailBox(val path: String, val attributes: String, val selectable: Boolean = true) {
+    val mails = java.util.TreeMap<Long, GmailMail>()
+    var next = 1L
+}
+
+/**
+ * A server that talks like Gmail (or like a plain IMAP server if [gmail] is false): LIST with
+ * special-use attributes, EXAMINE, STATUS, UID SEARCH and UID FETCH, with X-GM-MSGID in the answer
+ * only for Gmail. Plug [capabilities] and [answer] into a [ScriptedImapServer].
+ */
+internal class GmailScript(val gmail: Boolean = true) {
+    val boxes = linkedMapOf<String, GmailBox>()
+    val capabilities get() = "IMAP4rev1 IDLE AUTH=PLAIN SPECIAL-USE" + if (gmail) " X-GM-EXT-1" else ""
+
+    fun box(path: String, attributes: String = "\\HasNoChildren", selectable: Boolean = true) =
+        boxes.getOrPut(path) { GmailBox(path, attributes, selectable) }
+
+    fun add(path: String, gmailId: String, read: Boolean = false, messageId: String = "<$gmailId@example.org>"): Long {
+        val b = box(path)
+        val uid = b.next++
+        b.mails[uid] = GmailMail(uid, gmailId, read, false, messageId)
+        return uid
+    }
+
+    /** Every copy of the mail changes, as on the real server. */
+    fun setRead(gmailId: String, read: Boolean) = boxes.values.forEach { b -> b.mails.values.filter { it.gmailId == gmailId }.forEach { it.read = read } }
+
+    private var selected: GmailBox? = null
+
+    private fun flags(m: GmailMail) = "FLAGS (${listOfNotNull("\\Seen".takeIf { m.read }, "\\Flagged".takeIf { m.starred }).joinToString(" ")})"
+
+    private val address = "((\"A\" NIL \"a\" \"example.org\"))"
+    private fun envelope(m: GmailMail) =
+        "ENVELOPE (\"Mon, 1 Dec 2026 10:00:00 +0000\" \"Subject ${m.uid}\" $address $address $address ((\"B\" NIL \"b\" \"example.org\")) NIL NIL NIL \"${m.messageId}\")"
+
+    private fun pathOf(raw: String) = raw.trim().removeSurrounding("\"")
+
+    fun answer(c: ScriptedImapServer.Connection, tag: String, line: String): Boolean = with(c) {
+        val command = line.substringAfter(' ')
+        when {
+            command.startsWith("LIST ") -> {
+                boxes.values.forEach { send("* LIST (${it.attributes}${if (it.selectable) "" else " \\Noselect"}) \"/\" \"${it.path}\"") }
+                send("$tag OK done")
+            }
+            command.startsWith("EXAMINE ") || command.startsWith("SELECT ") -> {
+                val b = boxes[pathOf(command.substringAfter(' '))]
+                if (b == null || !b.selectable) send("$tag NO no such folder") else {
+                    selected = b
+                    send("* ${b.mails.size} EXISTS")
+                    send("* OK [UIDVALIDITY 1] ok")
+                    send("* OK [UIDNEXT ${b.next}] ok")
+                    send("$tag OK [READ-ONLY] done")
+                }
+            }
+            command.startsWith("STATUS ") -> {
+                val b = boxes[pathOf(command.substringAfter(' ').substringBefore(" ("))]
+                if (b == null) send("$tag NO no such folder") else {
+                    send("* STATUS \"${b.path}\" (UIDVALIDITY 1 UIDNEXT ${b.next} MESSAGES ${b.mails.size})")
+                    send("$tag OK done")
+                }
+            }
+            command.startsWith("UID SEARCH ") -> search(tag, command.substringAfter("UID SEARCH "))
+            command.startsWith("UID FETCH ") -> fetch(tag, command.substringAfter("UID FETCH "))
+            else -> return false
+        }
+        true
+    }
+
+    private fun ScriptedImapServer.Connection.search(tag: String, criteria: String) {
+        val b = selected!!
+        val uids = when {
+            criteria.startsWith("SINCE ") -> b.mails.keys.toList()
+            criteria.startsWith("UID ") -> {
+                val (from, to) = criteria.substringAfter("UID ").split(':')
+                // Like a real server: "n:*" always includes the last mail.
+                val high = if (to == "*") Long.MAX_VALUE else to.toLong()
+                val low = from.toLong()
+                b.mails.keys.filter { it in low..high || (to == "*" && it == b.mails.lastKey()) }
+            }
+            else -> emptyList()
+        }
+        send("* SEARCH ${uids.joinToString(" ")}".trimEnd())
+        send("$tag OK done")
+    }
+
+    private fun ScriptedImapServer.Connection.fetch(tag: String, rest: String) {
+        val b = selected!!
+        val set = rest.substringBefore(' ')
+        val items = rest.substringAfter(' ').trim().removePrefix("(").removeSuffix(")")
+        if ("BODY.PEEK[" in items) {
+            val uid = set.toLong()
+            val m = b.mails[uid]
+            if (m != null) sendLiteral("* $uid FETCH (UID $uid BODY[1]<0>", "text ${m.uid}".toByteArray(), ")")
+            send("$tag OK done")
+            return
+        }
+        val uids = if (':' in set) {
+            val (from, to) = set.split(':')
+            b.mails.keys.filter { it in from.toLong()..to.toLong() }
+        } else set.split(',').map(String::toLong).filter { it in b.mails }
+        for (uid in uids) {
+            val m = b.mails.getValue(uid)
+            val line = StringBuilder("* $uid FETCH (UID $uid ${flags(m)}")
+            if ("INTERNALDATE" in items) line.append(" INTERNALDATE \"01-Dec-2026 10:00:00 +0000\"")
+            if ("ENVELOPE" in items) line.append(" ${envelope(m)}")
+            if ("BODYSTRUCTURE" in items) {
+                line.append(" BODYSTRUCTURE (\"TEXT\" \"PLAIN\" (\"CHARSET\" \"UTF-8\") NIL NIL \"7BIT\" 5 1 NIL NIL NIL)")
+            }
+            if ("X-GM-MSGID" in items && gmail) line.append(" X-GM-MSGID ${m.gmailId}")
+            send("$line)")
+        }
+        send("$tag OK done")
+    }
+}
