@@ -334,6 +334,7 @@
     "copyEmail": "E-Mail-Adresse kopieren",
     "newMailTo": "Neue E-Mail an {{name}}",
     "print": "Drucken",
+    "more": "Mehr",
     "imagesBlocked": {
       "message": "Externe Bilder aus Datenschutzgründen blockiert.",
       "load": "Bilder laden"
@@ -1604,6 +1605,24 @@
       "keychain": {
         "title": "Sicherer Zugang auf dem Mac",
         "text": "Auf macOS wird das Anmelde-Token jetzt in der Schlüsselbund-App (Keychain) gespeichert statt in der Datenbank."
+      }
+    },
+    "v1_9_9": {
+      "design": {
+        "title": "Frischerer Look",
+        "text": "Ordner, Mailliste und Lesebereich sind schlanker gestaltet. Ungelesene Mails erscheinen in der Akzentfarbe, und der Betreff steht über jeder Mail."
+      },
+      "pop3": {
+        "title": "Deutlicherer Hinweis zur POP3-Löschfrist",
+        "text": "Voreingestellt ist bei POP3, Mails nach 14 Tagen vom Server zu löschen. Ein deutlicher Warnhinweis zeigt das jetzt, und du kannst stattdessen „Auf dem Server lassen“ wählen."
+      },
+      "keyboard": {
+        "title": "Tastatur, Sendefehler und Lizenz",
+        "text": "Mail-Aktionen sind jetzt per Tastatur erreichbar. Sendefehler erklären in einfachen Worten, was schiefging, und das Lizenzformular ist leichter zu bedienen."
+      },
+      "security": {
+        "title": "Passwörter und Tokens verschlüsselt",
+        "text": "Auf macOS und Linux werden Passwörter und Anmelde-Tokens jetzt verschlüsselt gespeichert."
       }
     }
   },

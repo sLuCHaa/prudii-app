@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { RefreshCw, X, Sparkles } from "../icons";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { useAppStore } from "../../stores/appStore";
 import { summarizeMail, summarizeThread, clearAiCache } from "../../lib/tauri";
 import { Skeleton } from "../ui/Skeleton";
 import type { AiStreamEvent } from "../../types";
@@ -10,25 +9,6 @@ import type { AiStreamEvent } from "../../types";
 interface AiSummaryProps {
   mailId: string;
   threadMode?: boolean;
-}
-
-export function AiSummaryButton({ mailId, threadMode, onToggle, active }: AiSummaryProps & { onToggle: () => void; active: boolean }) {
-  const { t } = useTranslation();
-  const appSettings = useAppStore((s) => s.appSettings);
-
-  if (!appSettings.ai_enabled) return null;
-
-  return (
-    <button
-      title={threadMode ? t("ai.summarizeThread") : t("ai.summarize")}
-      onClick={onToggle}
-      className={`p-2 rounded-lg hover:bg-hover transition-colors ${
-        active ? "text-accent bg-accent/10" : "text-text-tertiary"
-      }`}
-    >
-      <Sparkles className="w-4 h-4" />
-    </button>
-  );
 }
 
 export function AiSummaryPanel({ mailId, threadMode }: AiSummaryProps) {

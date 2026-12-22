@@ -64,3 +64,50 @@ describe.each([
     expect(sign * (lum(t("--c-text-tertiary")) - lum(t("--c-text-secondary")))).toBeLessThanOrEqual(0);
   });
 });
+
+const named = ["terracotta", "blue", "purple", "green", "teal", "orange", "pink", "red", "amber"];
+
+function accentHex(name: string, dark: boolean): string {
+  const light = token(block(new RegExp(`^\\[data-accent="${name}"\\]\\s*\\{`, "m")), "--c-accent");
+  if (!dark) return light;
+  const m = css.match(new RegExp(`^\\.dark \\[data-accent="${name}"\\][^{]*\\{[^}]*?--c-accent:\\s*(#[0-9a-fA-F]{6})`, "m"));
+  return m ? m[1] : light;
+}
+
+describe.each([
+  ["light", /^:root\s*\{/m, false],
+  ["dark", /^\.dark\s*\{/m, true],
+])("accent text in the %s theme", (_name, selector, dark) => {
+  const scope = block(selector);
+  const t = (n: string) => rgb(token(scope, n));
+
+  it.each(named)("reads on the surfaces and the tint with accent %s", (name) => {
+    const accent = rgb(accentHex(name, dark));
+    const text = accent.map((v) => (dark ? v * 0.65 + 255 * 0.35 : v * 0.55)) as Rgb;
+    for (const surface of ["--c-bg", "--c-bg-secondary", "--c-hover"]) {
+      expect(ratio(text, t(surface))).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(ratio(text, over(accent, t("--c-bg"), 0.12))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(named)("reads in the sidebar count pill with accent %s", (name) => {
+    const accent = rgb(accentHex(name, dark));
+    const text = accent.map((v) => (dark ? v * 0.65 + 255 * 0.35 : v * 0.55)) as Rgb;
+    expect(ratio(text, over(accent, t("--c-sidebar"), 0.2))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("defines the text token per theme", () => {
+    expect(scope).toContain(dark ? "--c-accent-text: color-mix(in srgb, var(--c-accent) 65%, white)" : "--c-accent-text: color-mix(in srgb, var(--c-accent) 55%, black)");
+  });
+});
+
+describe("unread stripe colour", () => {
+  const start = css.indexOf(".mail-stripe-read {");
+  const area = css.slice(start, css.indexOf(".mail-stripe-star {", start));
+
+  it("uses the fixed blue only as the amber and orange fallbacks", () => {
+    expect(area.match(/#3b82f6/gi)).toHaveLength(2);
+    expect(area).toContain('[data-accent="amber"] { --c-unread: #3b82f6; }');
+    expect(area).toContain('[data-accent="orange"] { --c-unread: #3b82f6; }');
+  });
+});

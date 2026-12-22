@@ -303,8 +303,8 @@ function UnreadBadge({ count, className = "" }: { count: number; className?: str
   }, [count]);
 
   return (
-    <span className={`inline-flex overflow-hidden ${className}`}>
-      <span ref={ref} className="text-xs font-bold text-accent tabular-nums">
+    <span className={`inline-flex items-center justify-center overflow-hidden min-w-5 h-[18px] px-1.5 rounded-full bg-accent-soft ${className}`}>
+      <span ref={ref} className="text-[11px] font-semibold leading-none text-accent-text tabular-nums">
         {count}
       </span>
     </span>
@@ -803,18 +803,16 @@ export function AccountSection({ account, collapsed }: { account: AccountType; c
         onDragOver={(e) => handleDragOver(e, folder)}
         onDragLeave={(e) => handleDragLeave(e, folder)}
         onDrop={(e) => handleDrop(e, folder)}
-        className={`rounded-md text-sm py-1 px-2 ${
+        className={`rounded-md text-sm py-1.5 px-2.5 ${
           dragOverFolderId === folder.id
             ? "bg-accent/20 ring-2 ring-accent ring-inset text-accent folder-drop-target"
             : ""
         }`}
         leading={
           <span
-            className={`flex items-center justify-center w-6 h-6 rounded-full transition-colors ${
-              folder.color ? "text-white" : ""
-            }`}
+            className="flex items-center justify-center transition-colors"
             style={folder.color ? {
-              backgroundColor: FOLDER_COLORS.find(c => c.id === folder.color)?.bg || folder.color
+              color: FOLDER_COLORS.find(c => c.id === folder.color)?.bg || folder.color
             } : undefined}
           >
             {FOLDER_ICONS[folder.folder_type as FolderType] || FOLDER_ICONS.custom}
@@ -1509,6 +1507,7 @@ export function Sidebar() {
           <Tooltip label={t("sidebar.addAccount")}>
             <button
               onClick={() => setShowAccountWizard(true)}
+              aria-label={t("sidebar.addAccount")}
               className="p-1.5 rounded-md hover:bg-hover transition-colors text-text-secondary"
             >
               <Plus className="w-4 h-4" />
@@ -1562,6 +1561,15 @@ export function Sidebar() {
                 {t("sidebar.accounts")}
               </span>
               <div className="h-px flex-1 bg-linear-to-r from-border via-transparent to-transparent" />
+              <Tooltip label={t("sidebar.addAccount")}>
+                <button
+                  onClick={() => setShowAccountWizard(true)}
+                  aria-label={t("sidebar.addAccount")}
+                  className="p-1 -my-1 rounded-md hover:bg-hover transition-colors text-text-tertiary hover:text-text-secondary"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </Tooltip>
             </div>
 
             {accounts.map((account) => (
@@ -1575,6 +1583,13 @@ export function Sidebar() {
             <p className="text-sm text-text-tertiary mb-3">
               {t("sidebar.noAccounts")}
             </p>
+            <Button
+              variant="secondary"
+              icon={<Plus />}
+              onClick={() => setShowAccountWizard(true)}
+            >
+              {t("sidebar.addAccount")}
+            </Button>
           </div>
         )}
       </Scroller>
@@ -1583,17 +1598,7 @@ export function Sidebar() {
 
       <div className="p-3 border-t border-border">
         <MailExportProgress className="mb-3" />
-        <div className="flex items-center gap-2">
-          <div className="flex-1 min-w-0">
-            <Button
-              variant="secondary"
-              fullWidth
-              icon={<Plus />}
-              onClick={() => setShowAccountWizard(true)}
-            >
-              {t("sidebar.addAccount")}
-            </Button>
-          </div>
+        <div className="flex items-center justify-end">
           <Tooltip label={t("sidebar.collapseSidebar", { defaultValue: "Collapse sidebar" })} shortcut="Mod+B" className="shrink-0">
             <button
               onClick={toggleSidebar}

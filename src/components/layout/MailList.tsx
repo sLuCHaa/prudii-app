@@ -127,11 +127,11 @@ function DragPreview({
               <span className={`text-sm truncate ${!mail.is_read ? "font-semibold text-text" : "text-text-secondary"}`}>
                 {mail.from.name || mail.from.email}
               </span>
-              <span className="text-xs text-text-tertiary shrink-0 ml-2">
+              <span className={`text-xs shrink-0 ml-2 ${!mail.is_read ? "text-accent-text font-semibold" : "text-text-tertiary"}`}>
                 {formatMailDate(mail.date, appSettings.use_24h_clock)}
               </span>
             </div>
-            <div className={`text-sm truncate mb-0.5 ${!mail.is_read ? "font-medium text-text" : "text-text-secondary"}`}>
+            <div className={`text-sm truncate mb-0.5 ${!mail.is_read ? "font-semibold text-text" : "text-text-secondary"}`}>
               {mail.subject || t("compose.noSubject")}
             </div>
             <div className="text-xs text-text-tertiary truncate">
@@ -433,12 +433,12 @@ function SearchResultsList({ results, isLoading, selectedMailId, setSelectedMail
                       {result.folder_name}
                     </span>
                   )}
-                  <span className="text-xs text-text-tertiary">
+                  <span className={`text-xs ${!result.is_read ? "text-accent-text font-semibold" : "text-text-tertiary"}`}>
                     {formatMailDate(result.date, appSettings.use_24h_clock)}
                   </span>
                 </div>
               </div>
-              <div className={`mail-read-text text-sm mb-0.5 truncate ${!result.is_read ? "font-medium text-text" : "text-text-secondary"}`}>
+              <div className={`mail-read-text text-sm mb-0.5 truncate ${!result.is_read ? "font-semibold text-text" : "text-text-secondary"}`}>
                 {result.subject}
               </div>
               {result.snippet && (
@@ -950,8 +950,7 @@ function VirtualMailList({
                         : "bg-bg group-hover/mail:bg-hover"
                     }`}
                   >
-                  {/* Gold = starred, blue = unread — fixed colors so the two stay
-                      distinguishable whatever the theme or account color. */}
+                  {/* Gold = starred, accent = unread (blue under amber/orange so it stays apart from gold). */}
                   <MailStripe unread={!mail.is_read} starred={mail.is_starred} />
                   <div className="flex items-start gap-3">
                     {multiSelectMode ? (
@@ -1008,7 +1007,7 @@ function VirtualMailList({
                         {/* Not on the subject line: the hover actions cover its right end. */}
                         <ScamBadge mail={mail} />
                         <CategoryChip mail={mail} />
-                        <span className="shrink-0 text-xs text-text-tertiary tabular-nums">
+                        <span className={`shrink-0 text-xs tabular-nums ${!mail.is_read ? "text-accent-text font-semibold" : "text-text-tertiary"}`}>
                           {formatMailDate(mail.date, appSettings.use_24h_clock)}
                         </span>
                       </div>
@@ -1017,7 +1016,7 @@ function VirtualMailList({
                         <span
                           data-subject
                           className={`mail-read-text flex-1 min-w-0 truncate text-sm ${
-                            !mail.is_read ? "text-text" : "text-text-secondary"
+                            !mail.is_read ? "font-semibold text-text" : "text-text-secondary"
                           }`}
                         >
                           {mail.subject || t("compose.noSubject")}

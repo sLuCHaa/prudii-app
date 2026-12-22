@@ -334,6 +334,7 @@
     "copyEmail": "Copiar endereço de email",
     "newMailTo": "Novo e-mail para {{name}}",
     "print": "Imprimir",
+    "more": "Mais",
     "imagesBlocked": {
       "message": "Imagens externas bloqueadas por privacidade.",
       "load": "Carregar imagens"
@@ -1604,6 +1605,24 @@
       "keychain": {
         "title": "Acesso mais seguro no Mac",
         "text": "No macOS, o token de login agora é guardado no app Chaves (Keychain) em vez de no banco de dados."
+      }
+    },
+    "v1_9_9": {
+      "design": {
+        "title": "Visual renovado",
+        "text": "Pastas, lista de e-mails e leitor ganharam um design mais leve. E-mails não lidos aparecem na cor de destaque, e o assunto fica acima de cada e-mail."
+      },
+      "pop3": {
+        "title": "Aviso POP3 mais claro",
+        "text": "Por padrão, o POP3 exclui os e-mails do servidor após 14 dias. Um aviso em destaque agora mostra isso, e você pode escolher «Deixar no servidor» em vez disso."
+      },
+      "keyboard": {
+        "title": "Teclado, erros de envio e licença",
+        "text": "As ações nos e-mails agora funcionam pelo teclado. Os erros de envio explicam em palavras simples o que deu errado, e o formulário de licença ficou mais fácil de usar."
+      },
+      "security": {
+        "title": "Senhas e tokens criptografados",
+        "text": "No macOS e no Linux, senhas e tokens de login agora são guardados criptografados."
       }
     }
   },

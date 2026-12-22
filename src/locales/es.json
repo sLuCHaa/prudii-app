@@ -334,6 +334,7 @@
     "copyEmail": "Copiar dirección de correo",
     "newMailTo": "Nuevo correo a {{name}}",
     "print": "Imprimir",
+    "more": "Más",
     "imagesBlocked": {
       "message": "Imágenes externas bloqueadas por privacidad.",
       "load": "Cargar imágenes"
@@ -1604,6 +1605,24 @@
       "keychain": {
         "title": "Acceso más seguro en Mac",
         "text": "En macOS, el token de inicio de sesión ahora se guarda en la app Llavero (Keychain) en lugar de en la base de datos."
+      }
+    },
+    "v1_9_9": {
+      "design": {
+        "title": "Aspecto renovado",
+        "text": "Las carpetas, la lista de correos y el lector tienen un diseño más ligero. Los correos no leídos aparecen en el color de acento y el asunto va sobre cada correo."
+      },
+      "pop3": {
+        "title": "Aviso más claro sobre el borrado POP3",
+        "text": "Por defecto, POP3 elimina los correos del servidor tras 14 días. Un aviso destacado lo muestra ahora, y puedes elegir «Dejar en el servidor» en su lugar."
+      },
+      "keyboard": {
+        "title": "Teclado, errores de envío y licencia",
+        "text": "Las acciones sobre los correos se pueden usar con el teclado. Los errores de envío explican con palabras sencillas qué ha fallado, y el formulario de licencia es más fácil de usar."
+      },
+      "security": {
+        "title": "Contraseñas y tokens cifrados",
+        "text": "En macOS y Linux, las contraseñas y los tokens de inicio de sesión ahora se guardan cifrados."
       }
     }
   },

@@ -1,7 +1,7 @@
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useState, useRef, useCallback, memo, useMemo } from "react";
 import { Tooltip } from "../ui/Tooltip";
 import { parseISO } from "date-fns";
-import { FileText, Image, Film, Music, File, Download, ChevronDown, ChevronRight, ChevronUp, MessageSquare, Copy, Check, Code, Eye, FileCode, FileType, Printer, MailMinus, UserMinus, ImageOff, FileWarning, FolderOpen, ClipboardList, ClipboardPlus, Ellipsis, Archive, Paperclip, Forward, Reply, ReplyAll, TrashIcon, Exclamation } from "../icons";
+import { FileText, Image, Film, Music, File, Download, ChevronDown, ChevronRight, ChevronUp, MessageSquare, Copy, Check, Code, Eye, FileCode, FileType, Printer, MailMinus, UserMinus, ImageOff, FileWarning, FolderOpen, ClipboardList, ClipboardPlus, Ellipsis, Sparkles, MessageSquareReply, Archive, Paperclip, Forward, Reply, ReplyAll, TrashIcon, Exclamation } from "../icons";
 import { LightThread } from "../motion/LightThread";
 import { StarToggleIcon } from "../motion/StarToggleIcon";
 import { SkeletonText } from "../ui/Skeleton";
@@ -47,8 +47,9 @@ import { decodeFileUrl } from "../../lib/outgoingHtml";
 import { TrackingIndicator } from "./TrackingIndicator";
 import { ScamBanner } from "../scam/ScamBanner";
 import { MailSourceView } from "./MailSourceView";
-import { AiSummaryButton, AiSummaryPanel } from "../ai/AiSummary";
-import { AiReplyButton, AiReplySuggestionsPanel } from "../ai/AiReplySuggestions";
+import { AiSummaryPanel } from "../ai/AiSummary";
+import { AiReplySuggestionsPanel } from "../ai/AiReplySuggestions";
+import { moreActions } from "./readerActions";
 import { useDialog } from "../ui/DialogProvider";
 import { confirmMailDelete, mayDeleteOnPop3Server, withDeleteLock } from "../../lib/pop3Delete";
 import { ContextMenu } from "../ui/ContextMenu";
@@ -67,7 +68,6 @@ import { useMailFrameFit } from "../../hooks/useMailFrameFit";
 import { mailTextScale } from "../../lib/mailTextSize";
 import { useLoadingHold } from "../../hooks/useLoadingHold";
 import { landSubjectFly } from "../motion/subjectFly";
-import { prefersReducedMotion } from "../motion/tokens";
 import { markDocument, searchTerms, splitMatches, termPattern } from "../../lib/searchHighlight";
 import { useOpenCheckedLink } from "../../hooks/useOpenCheckedLink";
 
@@ -1715,7 +1715,8 @@ export function ThreadView({ mail }: ThreadViewProps) {
   const isInTrash = currentFolder?.folder_type === "trash";
   const [showAiSummary, setShowAiSummary] = useState(false);
   const [showAiReplies, setShowAiReplies] = useState(false);
-  const [taskMenu, setTaskMenu] = useState<{ x: number; y: number } | null>(null);
+  const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null);
+  const aiEnabled = useAppStore((s) => s.appSettings.ai_enabled);
   const [taskPickerOpen, setTaskPickerOpen] = useState(false);
   const linkedTasks = useMailTasks(mail.id);
   const [taskFromMailOpen, setTaskFromMailOpen] = useState(false);
@@ -1917,63 +1918,44 @@ export function ThreadView({ mail }: ThreadViewProps) {
   const latestMail = threadMails[0];
   const threadCount = threadMails.length;
   const isSingleMail = !loading && threadCount <= 1;
+
+  const unsubscribeOffer = listStatus?.subscription ? "none" : (listStatus?.offer ?? "none");
+  const moreEntries: MenuEntry[] = (() => {
+    const out: MenuEntry[] = [];
+    const ids = moreActions({ aiEnabled: !!aiEnabled, offer: unsubscribeOffer });
+    for (const id of ids) {
+      if (id === "aiSummary" || id === "unsubscribe") out.push({ kind: "separator" });
+      if (id === "tasks") {
+        out.push({
+          kind: "item", id, label: t("tasks.title"), icon: <ClipboardList className="w-4 h-4" />,
+          submenu: [
+            { kind: "item", id: "createTask", label: t("tasks.createFromMail"), icon: <ClipboardList className="w-4 h-4" />, onSelect: () => setTaskFromMailOpen(true) },
+            { kind: "item", id: "addToTask", label: t("tasks.addToTask"), icon: <ClipboardPlus className="w-4 h-4" />, onSelect: () => setTaskPickerOpen(true) },
+          ],
+        });
+      } else if (id === "print") {
+        out.push({ kind: "item", id, label: t("mailDetail.print"), icon: <Printer className="w-4 h-4" />, onSelect: () => { void handlePrint(); } });
+      } else if (id === "aiSummary") {
+        out.push({ kind: "item", id, label: isSingleMail ? t("ai.summarize") : t("ai.summarizeThread"), icon: <Sparkles className="w-4 h-4" />, selected: showAiSummary, onSelect: () => setShowAiSummary((v) => !v) });
+      } else if (id === "aiReply") {
+        out.push({ kind: "item", id, label: t("ai.suggestReply"), icon: <MessageSquareReply className="w-4 h-4" />, selected: showAiReplies, onSelect: () => setShowAiReplies((v) => !v) });
+      } else if (id === "unsubscribe") {
+        const block = unsubscribeOffer === "block";
+        out.push({
+          kind: "item", id, label: t(block ? "unsubscribe.block" : "unsubscribe.title"),
+          icon: block ? <UserMinus className="w-4 h-4" /> : <MailMinus className="w-4 h-4" />,
+          disabled: unsubscribeBusy, onSelect: () => setUnsubscribeMode(block ? "block" : "unsubscribe"),
+        });
+      }
+    }
+    return out;
+  })();
   // The opened mail alone, then the whole thread a few frames later, flashes a different layout (most visibly in chat view).
   const holdThread = useLoadingHold(loading, mail.id, 250);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (titleRef.current) landSubjectFly(mail.id, titleRef.current);
   }, [mail.id]);
-
-  // Reading down a long mail, the header folds to one line; the gap between the thresholds keeps it from flickering.
-  const headerRef = useRef<HTMLDivElement>(null);
-  const [compactHeader, setCompactHeader] = useState(false);
-  const headerBefore = useRef<{ height: number; title: DOMRect; font: number } | null>(null);
-  useEffect(() => {
-    const scroller = messagesScrollRef.current;
-    if (!scroller) return;
-    let compact = false;
-    // Only the reader's own scrolling folds it; the chat view opening at the newest bubble does not.
-    let byUser = false;
-    const markUser = () => { byUser = true; };
-    const inputs = ["wheel", "keydown", "pointerdown", "touchstart"] as const;
-    inputs.forEach((type) => window.addEventListener(type, markUser, { capture: true, passive: true }));
-    const onScroll = () => {
-      if (!byUser) return;
-      // Folding gives back up to ~50px of scroll; folding later than that keeps it from unfolding at once.
-      const want = compact ? scroller.scrollTop > 4 : scroller.scrollTop > 120;
-      const header = headerRef.current;
-      const title = titleRef.current;
-      if (want === compact || !header || !title) return;
-      headerBefore.current = { height: header.offsetHeight, title: title.getBoundingClientRect(), font: parseFloat(getComputedStyle(title).fontSize) || 16 };
-      compact = want;
-      setCompactHeader(want);
-    };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      scroller.removeEventListener("scroll", onScroll);
-      inputs.forEach((type) => window.removeEventListener(type, markUser, { capture: true }));
-    };
-  }, [messagesScrollRef]);
-  useLayoutEffect(() => {
-    const before = headerBefore.current;
-    const header = headerRef.current;
-    const title = titleRef.current;
-    const scroller = messagesScrollRef.current;
-    headerBefore.current = null;
-    if (!before || !header || !title || !scroller) return;
-    // The text below must not move when the header changes height above it.
-    scroller.scrollTop += header.offsetHeight - before.height;
-    if (prefersReducedMotion()) return;
-    const now = title.getBoundingClientRect();
-    const font = parseFloat(getComputedStyle(title).fontSize) || before.font;
-    title.animate(
-      [
-        { transform: `translate(${before.title.left - now.left}px, ${before.title.top - now.top}px) scale(${before.font / font})`, transformOrigin: "0 0" },
-        { transform: "none", transformOrigin: "0 0" },
-      ],
-      { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-    );
-  }, [compactHeader]); // eslint-disable-line react-hooks/exhaustive-deps
   // Until each body frame has its real height, everything below it sits against a placeholder and would jump.
   const [pendingFrames, setPendingFrames] = useState(0);
   const pendingFrame = useCallback(() => {
@@ -2002,31 +1984,17 @@ export function ThreadView({ mail }: ThreadViewProps) {
   return (
     <div className="relative isolate flex flex-col h-full bg-bg-secondary">
       <ReadingAmbient />
-      <div ref={headerRef} className={`px-5 ${compactHeader ? "py-1.5" : "py-3"} bg-surface border-b border-border`}>
-        <div className={`flex justify-between gap-3 ${compactHeader ? "items-center" : "items-start"}`}>
-          <div className="min-w-0 flex-1">
-            {/* Zweizeilig statt einzeilig abgeschnitten: ein langer Betreff
-                endet sonst mitten im Wort, und dies ist die einzige Stelle, an
-                der er ueberhaupt vollstaendig steht. title zeigt ihn ganz. */}
-            <h2 ref={titleRef} title={mail.subject} className={`${compactHeader ? "text-sm line-clamp-1" : "text-base line-clamp-2"} font-semibold text-text leading-snug select-text`}><MarkedText text={mail.subject} pattern={highlight} /></h2>
-            {!loading && threadCount > 1 && !compactHeader && (
-              <span className="inline-flex items-center gap-1.5 mt-1 text-xs text-text-tertiary">
-                <MessageSquare className="w-3.5 h-3.5" />
-                {t("mailDetail.message", { count: threadCount })}
-              </span>
-            )}
-          </div>
-
-          {/* Aktionen teilen sich die Kopfzeile, statt eine eigene zu belegen —
-              shrink-0, damit ein langer Betreff sie nie zusammendrueckt. */}
-          <div className="flex items-center gap-0.5 shrink-0">
+      <div className="@container px-5 py-2 bg-surface border-b border-border">
+        <div className="flex justify-end gap-3 items-center">
+          <div className="flex flex-nowrap items-center gap-0.5 shrink-0">
             <Tooltip label={t("mailDetail.reply")} shortcut="Mod+R">
               <button
                 aria-label={t("mailDetail.reply")}
                 onClick={() => openCompose("reply", mail)}
-                className="p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary"
+                className="flex items-center gap-1.5 p-2 rounded-lg bg-accent-soft text-accent-text hover:brightness-95 transition"
               >
                 <Reply className="w-5 h-5" />
+                <span className="hidden @min-[480px]:inline text-sm font-medium pr-0.5">{t("mailDetail.reply")}</span>
               </button>
             </Tooltip>
             <Tooltip label={t("mailDetail.replyAll")} shortcut="Mod+Shift+R">
@@ -2047,39 +2015,15 @@ export function ThreadView({ mail }: ThreadViewProps) {
                 <Forward className="w-5 h-5" />
               </button>
             </Tooltip>
-            <Tooltip label={t("tasks.title")}>
+            <div className="w-px h-4 bg-border mx-0.5" />
+            <Tooltip label={t("mailDetail.archive")} shortcut="E">
               <button
-                aria-label={t("tasks.title")}
-                aria-haspopup="menu"
-                aria-expanded={taskMenu !== null}
-                // While the menu is open its outside-mousedown handler would close it
-                // right before this click could toggle it back open.
-                onMouseDown={(e) => { if (taskMenu) e.stopPropagation(); }}
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setTaskMenu((open) => (open ? null : { x: r.left, y: r.bottom + 4 }));
-                }}
-                className="p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary"
-              >
-                <ClipboardList className="w-5 h-5" />
-              </button>
-            </Tooltip>
-            <Tooltip label={t("mailDetail.print")}>
-              <button
-                aria-label={t("mailDetail.print")}
-                onClick={handlePrint}
-                className="p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary"
-              >
-                <Printer className="w-5 h-5" />
-              </button>
-            </Tooltip>
-            <Tooltip label={t("mailDetail.archiveConversation")} shortcut="E">
-              <button
-                aria-label={t("mailDetail.archiveConversation")}
+                aria-label={t("mailDetail.archive")}
                 onClick={handleArchive}
-                className="p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary"
+                className="flex items-center gap-1.5 p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary"
               >
                 <Archive className="w-5 h-5" />
+                <span className="hidden @min-[480px]:inline text-sm pr-0.5">{t("mailDetail.archive")}</span>
               </button>
             </Tooltip>
             <Tooltip label={t("mailDetail.deleteConversation")}>
@@ -2091,23 +2035,26 @@ export function ThreadView({ mail }: ThreadViewProps) {
                 <TrashIcon size={20} dangerHover />
               </button>
             </Tooltip>
-            <div className="w-px h-4 bg-border mx-0.5" />
-            <AiSummaryButton mailId={mail.id} threadMode={!isSingleMail} onToggle={() => setShowAiSummary((v) => !v)} active={showAiSummary} />
-            <AiReplyButton mailId={latestMail.id} onToggle={() => setShowAiReplies((v) => !v)} active={showAiReplies} />
-            {listStatus?.subscription ? (
-              <ListStatusChip sub={listStatus.subscription} busy={unsubscribeBusy} onAction={handleListAction} />
-            ) : listStatus && listStatus.offer !== "none" ? (
-              <Tooltip label={t(listStatus.offer === "block" ? "unsubscribe.block" : "unsubscribe.title")}>
+            <div className="w-2" />
+            <Tooltip label={t("mailDetail.more")}>
               <button
-                aria-label={t(listStatus.offer === "block" ? "unsubscribe.block" : "unsubscribe.title")}
-                onClick={() => setUnsubscribeMode(listStatus.offer === "block" ? "block" : "unsubscribe")}
-                disabled={unsubscribeBusy}
-                className="p-2 rounded-lg hover:bg-hover transition-colors text-text-secondary disabled:opacity-50"
+                aria-label={t("mailDetail.more")}
+                aria-haspopup="menu"
+                aria-expanded={moreMenu !== null}
+                // While the menu is open its outside-mousedown handler would close it
+                // right before this click could toggle it back open.
+                onMouseDown={(e) => { if (moreMenu) e.stopPropagation(); }}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMoreMenu((open) => (open ? null : { x: r.right - 220, y: r.bottom + 4 }));
+                }}
+                className={`p-2 rounded-lg hover:bg-hover transition-colors ${
+                  showAiSummary || showAiReplies || moreMenu ? "bg-accent-soft text-accent-text" : "text-text-secondary"
+                }`}
               >
-                {listStatus.offer === "block" ? <UserMinus className="w-5 h-5" /> : <MailMinus className="w-5 h-5" />}
+                <Ellipsis className="w-5 h-5" />
               </button>
-              </Tooltip>
-            ) : null}
+            </Tooltip>
             {unsubscribeMode && (
               <UnsubscribeDialog
                 mode={unsubscribeMode}
@@ -2119,14 +2066,6 @@ export function ThreadView({ mail }: ThreadViewProps) {
             )}
           </div>
         </div>
-
-        {linkedTasks.data && linkedTasks.data.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 mt-2">
-            {linkedTasks.data.map((task) => (
-              <LinkedTaskChip key={task.id} task={task} />
-            ))}
-          </div>
-        )}
       </div>
 
       {showAiSummary && <AiSummaryPanel mailId={mail.id} threadMode={!isSingleMail} />}
@@ -2141,6 +2080,25 @@ export function ThreadView({ mail }: ThreadViewProps) {
                 stretch across the full pane width. HTML newsletters bring their
                 own (narrower) layout and are unaffected. */}
             {/* Chat bubbles cap their own width; the free space belongs between the sides. */}
+            <div className={`mx-auto w-full ${chatView && !isSingleMail ? "max-w-7xl" : "max-w-[840px]"} mt-4 mb-1 px-1`}>
+              <h1 ref={titleRef} title={mail.subject} className="font-heading text-2xl font-semibold leading-[1.2] tracking-tight text-text break-words select-text"><MarkedText text={mail.subject} pattern={highlight} /></h1>
+              {((!loading && threadCount > 1) || (linkedTasks.data && linkedTasks.data.length > 0) || listStatus?.subscription) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-text-tertiary">
+                  {!loading && threadCount > 1 && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      {t("mailDetail.message", { count: threadCount })}
+                    </span>
+                  )}
+                  {linkedTasks.data?.map((task) => (
+                    <LinkedTaskChip key={task.id} task={task} />
+                  ))}
+                  {listStatus?.subscription && (
+                    <ListStatusChip sub={listStatus.subscription} busy={unsubscribeBusy} onAction={handleListAction} />
+                  )}
+                </div>
+              )}
+            </div>
             <div
               ref={messagesContentRef}
               className={`mx-auto w-full ${chatView && !isSingleMail ? "max-w-7xl" : "max-w-[840px]"}`}
@@ -2171,8 +2129,8 @@ export function ThreadView({ mail }: ThreadViewProps) {
         </div>
       </div>
 
-      {taskMenu && (
-        <ContextMenu entries={taskMenuEntries} x={taskMenu.x} y={taskMenu.y} onClose={() => setTaskMenu(null)} ariaLabel={t("tasks.title")} />
+      {moreMenu && (
+        <ContextMenu entries={moreEntries} x={moreMenu.x} y={moreMenu.y} onClose={() => setMoreMenu(null)} ariaLabel={t("mailDetail.more")} />
       )}
 
       {taskPickerOpen && (
