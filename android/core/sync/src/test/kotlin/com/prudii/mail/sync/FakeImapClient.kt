@@ -32,7 +32,12 @@ internal class FakeImapClient : ImapClient {
     val accounts get() = connections.map { it.account }
     val open get() = connections.filter { it.open }.map { it.account }
 
-    override suspend fun inboxState(config: ImapConfig): FolderState = awaitCancellation()
+    var inboxStateCalls = 0
+
+    override suspend fun inboxState(config: ImapConfig): FolderState {
+        inboxStateCalls++
+        awaitCancellation()
+    }
 
     override fun idle(
         config: ImapConfig,

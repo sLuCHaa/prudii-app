@@ -181,6 +181,7 @@ class InstantSyncTest : SyncTestBase() {
         runCurrent()
         assertEquals(before + 1, syncer.calls.size)
         assertEquals("o", syncer.calls.last())
+        assertEquals(0, client.inboxStateCalls)
     }
 
     @Test

@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,8 +81,12 @@ class OutlookBellTest {
     @Test
     fun accountsAreCountedApart() = runTest {
         val b = bell(Scripted(login, login, login, login))
-        b.run(outlook("a")); b.run(outlook("a")); b.run(outlook("b"))
-        assertNotEquals(listOf(IdleEvent.NotSupported), b.run(outlook("b")).take(1))
+        assertEquals(lost, b.run(outlook("a")))
+        assertEquals(lost, b.run(outlook("a")))
+        // A shared count would give up here, as this is the third failure overall.
+        assertEquals(lost, b.run(outlook("b")))
+        // The third failure of a.
+        assertEquals(listOf(IdleEvent.NotSupported), b.run(outlook("a")))
     }
 
     @Test
