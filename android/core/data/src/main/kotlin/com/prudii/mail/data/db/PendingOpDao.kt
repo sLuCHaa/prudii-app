@@ -1,7 +1,9 @@
 package com.prudii.mail.data.db
 
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import com.prudii.mail.data.FailedOp
 import kotlinx.coroutines.flow.Flow
 
@@ -20,6 +22,41 @@ interface PendingOpDao {
     /** An action that already failed keeps its own reason. */
     @Query("UPDATE pending_ops SET state = 'FAILED', reason = :reason WHERE id = :id AND state = 'WAITING'")
     suspend fun fail(id: Long, reason: OpReason)
+
+    @Query("SELECT * FROM pending_ops WHERE id = :id")
+    suspend fun byId(id: Long): PendingOpEntity?
+
+    @Query("SELECT * FROM pending_ops WHERE mailId = :mailId AND type = :type")
+    suspend fun byMailAndType(mailId: Long, type: OpType): PendingOpEntity?
+
+    /** Waiting actions of the account whose time has come. */
+    @Query("SELECT * FROM pending_ops WHERE accountId = :accountId AND state = 'WAITING' AND notBefore <= :now")
+    suspend fun due(accountId: String, now: Long): List<PendingOpEntity>
+
+    @Query("SELECT COUNT(*) FROM pending_ops WHERE accountId = :accountId AND state = 'WAITING'")
+    suspend fun waitingCount(accountId: String): Int
+
+    @Insert suspend fun insert(op: PendingOpEntity): Long
+
+    @Update suspend fun update(op: PendingOpEntity)
+
+    /** Written before the request: its answer may get lost. */
+    @Query("UPDATE pending_ops SET started = 1 WHERE id = :id")
+    suspend fun markStarted(id: Long)
+
+    /** Only a refusal of the revision that was sent counts. */
+    @Query("UPDATE pending_ops SET attempts = attempts + 1 WHERE id = :id AND revision = :revision AND state = 'WAITING'")
+    suspend fun countRefusal(id: Long, revision: Int): Int
+
+    /** Takes back an action that has not been sent yet. */
+    @Query("DELETE FROM pending_ops WHERE id = :id AND started = 0")
+    suspend fun deleteUnsent(id: Long): Int
+
+    @Query("UPDATE pending_ops SET state = 'WAITING', attempts = 0, reason = NULL, notBefore = 0 WHERE id = :id")
+    suspend fun reset(id: Long)
+
+    @Query("DELETE FROM pending_ops WHERE mailId = :mailId")
+    suspend fun deleteForMail(mailId: Long)
 
     @Query("DELETE FROM pending_ops WHERE id = :id")
     suspend fun delete(id: Long)

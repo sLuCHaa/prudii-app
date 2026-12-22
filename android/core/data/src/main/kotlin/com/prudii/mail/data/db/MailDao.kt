@@ -69,6 +69,12 @@ interface MailDao {
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NULL AND messageId = :messageId AND receivedAt = :receivedAt")
     suspend fun reloadCandidates(folderId: Long, messageId: String, receivedAt: Long): List<MailEntity>
 
+    @Query("SELECT * FROM mails WHERE id = :id")
+    suspend fun byId(id: Long): MailEntity?
+
+    @Query("SELECT * FROM mails WHERE id IN (:ids)")
+    suspend fun byIds(ids: List<Long>): List<MailEntity>
+
     @Insert suspend fun insertMail(mail: MailEntity): Long
 
     @Insert suspend fun insertBody(body: MailBodyEntity)

@@ -1,0 +1,232 @@
+package com.prudii.mail.sync
+
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.data.db.OpReason
+import com.prudii.mail.data.db.OpState
+import com.prudii.mail.mail.ActionResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class PendingOpRunnerTest {
+    private lateinit var db: AppDatabase
+    private val fake = FakeActions()
+    private val events = RecordedEvents()
+    private var now = 1_000_000L
+    private var inbox = 0L
+    private var trashId = 0L
+    private lateinit var runner: PendingOpRunner
+    private lateinit var queue: MailActions
+
+    @Before fun setUp() = runBlocking {
+        db = openOpDb()
+        db.account("a")
+        inbox = db.folder("a", "INBOX", FolderRole.INBOX)
+        db.folder("a", "Archive", FolderRole.ARCHIVE)
+        trashId = db.folder("a", "Trash", FolderRole.TRASH)
+        runner = PendingOpRunner(db, { if (it == AccountKind.IMAP) fake else null }, events) { now }
+        queue = MailActions(db, { now }) { _, _ -> }
+    }
+
+    @After fun tearDown() { db.close() }
+
+    private suspend fun readOf(id: Long) = db.mailDao().byId(id)!!.read
+
+    @Test fun offlineReadStaysRead() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        fake.script = { ActionResult.RetryLater }
+        queue.markRead(setOf(mail), true)
+        runner.run("a")
+        // The sync brings the server state: unread. The waiting action still covers it.
+        db.mailDao().setFlags(mail, false, false)
+        assertEquals(true, db.pendingOpDao().forMail(mail).single().value)
+        fake.script = { ActionResult.Done }
+        val result = runner.run("a")
+        assertEquals(1, result.done)
+        assertTrue(readOf(mail))
+        assertTrue(db.pendingOpDao().forMail(mail).isEmpty())
+        assertEquals(true, fake.calls.last().value)
+    }
+
+    @Test fun tenRefusalsFail() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        fake.script = { ActionResult.Refused }
+        val id = (queue.star(setOf(mail), true) as QueueResult.Queued).opIds.single()
+        repeat(MAX_ATTEMPTS - 1) { assertEquals(0, runner.run("a").failed) }
+        assertEquals(OpState.WAITING, db.pendingOpDao().byId(id)!!.state)
+        assertEquals(1, runner.run("a").failed)
+        val op = db.pendingOpDao().byId(id)!!
+        assertEquals(OpState.FAILED, op.state)
+        assertEquals(OpReason.REFUSED, op.reason)
+        assertEquals(listOf(SyncWord.OP_FAILED), events.words)
+        queue.retry(id)
+        val again = db.pendingOpDao().byId(id)!!
+        assertEquals(OpState.WAITING, again.state)
+        assertEquals(0, again.attempts)
+    }
+
+    @Test fun offlineNeverFails() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        fake.script = { ActionResult.RetryLater }
+        val id = (queue.markRead(setOf(mail), true) as QueueResult.Queued).opIds.single()
+        repeat(50) { runner.run("a") }
+        val op = db.pendingOpDao().byId(id)!!
+        assertEquals(OpState.WAITING, op.state)
+        assertEquals(0, op.attempts)
+        assertTrue(op.started)
+        assertEquals(50, fake.calls.size)
+        assertEquals(0, fake.calls.first().ref.knownAttempts)
+        assertTrue(fake.calls.drop(1).all { it.ref.knownAttempts > 0 })
+    }
+
+    @Test fun needsLoginStops() = runBlocking {
+        val m1 = db.mail("a", inbox, "1")
+        val m2 = db.mail("a", inbox, "2")
+        fake.script = { ActionResult.NeedsLogin }
+        queue.markRead(setOf(m1, m2), true)
+        val result = runner.run("a")
+        assertEquals(1, fake.calls.size)
+        assertTrue(result.needsLogin)
+        assertEquals(2, result.waiting)
+        assertEquals(0, result.done)
+    }
+
+    @Test fun lastTapWins() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        queue.markRead(setOf(mail), true)
+        val revisionBefore = db.pendingOpDao().forMail(mail).single().revision
+        fake.script = { if (it.value == true) queue.markRead(setOf(mail), false); ActionResult.Done }
+        runner.run("a")
+        val op = db.pendingOpDao().forMail(mail).single()
+        assertTrue(op.revision > revisionBefore)
+        assertEquals(false, op.value)
+        fake.script = { ActionResult.Done }
+        runner.run("a")
+        assertEquals(listOf<Boolean?>(true, false), fake.calls.map { it.value })
+        assertFalse(readOf(mail))
+        assertTrue(db.pendingOpDao().forMail(mail).isEmpty())
+    }
+
+    @Test fun oneFailureDoesNotBlock() = runBlocking {
+        val m1 = db.mail("a", inbox, "1")
+        val m2 = db.mail("a", inbox, "2")
+        queue.archive(setOf(m1, m2))
+        now += UNDO_MILLIS
+        var first = true
+        fake.script = { if (first) { first = false; ActionResult.Gone } else ActionResult.Done }
+        val result = runner.run("a")
+        assertEquals(2, fake.calls.size)
+        assertEquals(1, result.failed)
+        assertEquals(1, result.done)
+    }
+
+    @Test fun goneFollowsTheRules() = runBlocking {
+        val read = db.mail("a", inbox, "1")
+        val star = db.mail("a", inbox, "2")
+        val move = db.mail("a", inbox, "3")
+        val del = db.mail("a", trashId, "4")
+        queue.markRead(setOf(read), true)
+        queue.star(setOf(star), true)
+        queue.archive(setOf(move))
+        queue.deleteForever(setOf(del))
+        now += UNDO_MILLIS
+        fake.script = { ActionResult.Gone }
+        val result = runner.run("a")
+        assertEquals(4, fake.calls.size)
+        assertEquals(3, result.done)
+        assertEquals(1, result.failed)
+        assertEquals(1, events.words.count { it == SyncWord.OP_FAILED })
+        assertEquals(2, events.words.count { it == SyncWord.OP_MOOT })
+        val moveOp = db.pendingOpDao().forMail(move).single()
+        assertEquals(OpState.FAILED, moveOp.state)
+        assertEquals(OpReason.NOT_FOUND, moveOp.reason)
+        assertTrue(db.pendingOpDao().forMail(read).isEmpty())
+        assertTrue(db.pendingOpDao().forMail(star).isEmpty())
+        assertTrue(db.pendingOpDao().forMail(del).isEmpty())
+        assertNull(db.mailDao().byId(del))
+    }
+
+    @Test fun undoInTime() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        val ids = (queue.archive(setOf(mail)) as QueueResult.Queued).opIds
+        now += UNDO_MILLIS - 1
+        val early = runner.run("a")
+        assertEquals(0, fake.calls.size)
+        assertEquals(1, early.waiting)
+        assertTrue(queue.undo(ids))
+        assertTrue(db.pendingOpDao().forMail(mail).isEmpty())
+
+        val other = db.mail("a", inbox, "6")
+        val sent = (queue.archive(setOf(other)) as QueueResult.Queued).opIds
+        now += UNDO_MILLIS
+        runner.run("a")
+        assertEquals(1, fake.calls.size)
+        assertFalse(queue.undo(sent))
+    }
+
+    @Test fun moveThenRead() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        queue.archive(setOf(mail))
+        queue.markRead(setOf(mail), true)
+        now += UNDO_MILLIS
+        runner.run("a")
+        assertEquals(listOf("read", "move"), fake.calls.map { it.kind })
+        assertEquals("Archive", fake.calls.last().target)
+        assertNull(db.mailDao().byId(mail))
+    }
+
+    @Test fun successIsOneTransaction() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        queue.markRead(setOf(mail), true)
+        fake.script = { throw CancellationException("cut") }
+        try { runner.run("a") } catch (e: CancellationException) { /* expected */ }
+        assertNotNull(db.pendingOpDao().forMail(mail).singleOrNull())
+        assertFalse(readOf(mail))
+        fake.script = { ActionResult.Done }
+        assertEquals(1, runner.run("a").done)
+        assertTrue(readOf(mail))
+        assertTrue(db.pendingOpDao().forMail(mail).isEmpty())
+        assertTrue(fake.calls.last().ref.knownAttempts > 0)
+    }
+
+    @Test fun kindsWithoutActions() = runBlocking {
+        db.account("o", AccountKind.OUTLOOK)
+        val f = db.folder("o", "INBOX", FolderRole.INBOX)
+        val mail = db.mail("o", f, "1")
+        queue.markRead(setOf(mail), true)
+        val result = runner.run("o")
+        assertEquals(1, result.waiting)
+        assertEquals(0, result.done)
+        assertEquals(1, db.pendingOpDao().forMail(mail).size)
+    }
+
+    @Test fun detachedMailIsNotSent() = runBlocking {
+        val mail = db.mail("a", inbox, null)
+        queue.markRead(setOf(mail), true)
+        val result = runner.run("a")
+        assertEquals(0, fake.calls.size)
+        assertEquals(1, result.waiting)
+    }
+
+    @Test fun refCarriesTheMailAddress() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        queue.markRead(setOf(mail), true)
+        runner.run("a")
+        val ref = fake.calls.single().ref
+        assertEquals("INBOX", ref.folderPath)
+        assertEquals("5", ref.remoteId)
+        assertEquals("m5", ref.messageId)
+    }
+}

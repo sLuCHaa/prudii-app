@@ -63,11 +63,17 @@ object SyncWord {
     /** A run found no account to fetch. */
     const val NONE_DUE = "none-due"
 
+    /** An action was given up and waits for the user. */
+    const val OP_FAILED = "op-failed"
+
+    /** An action no longer has a point: the mail is gone from the server. */
+    const val OP_MOOT = "op-moot"
+
     internal const val OTHER = "other"
     internal val all =
         setOf(
             OK, RETRY_LATER, NEEDS_LOGIN, FAILED, TIMEOUT, CANCELLED, REFUSED, UIDL_RESET, IDLE_LOST, BELL_OFF, BELL_RETRY,
-            IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, OTHER,
+            IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, OP_FAILED, OP_MOOT, OTHER,
         )
 }
 
