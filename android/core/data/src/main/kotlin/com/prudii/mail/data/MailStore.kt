@@ -20,10 +20,10 @@ data class RemoteFolder(val path: String, val name: String, val role: FolderRole
 
 /** Writing side, for the syncers. Every function is one transaction. */
 open class MailStore(private val db: AppDatabase) {
-    /** Folders missing on the server go, unless an action waits in them. */
+    /** Folders missing on the server go, unless an action waits in them. An empty list is no answer: nothing changes. */
     suspend fun putFolders(accountId: String, folders: List<RemoteFolder>): List<FolderEntity> = db.withTransaction {
         val dao = db.folderDao()
-        if (dao.accountCount(accountId) == 0) return@withTransaction emptyList()
+        if (dao.accountCount(accountId) == 0 || folders.isEmpty()) return@withTransaction emptyList()
         val known = dao.folders(accountId).associateBy { it.path }
         val wanted = folders.map { it.path }.toSet()
         for (gone in known.values.filter { it.path !in wanted }) {
@@ -78,6 +78,53 @@ open class MailStore(private val db: AppDatabase) {
             folder.flagsCheckedAt, folder.syncedAt,
         )
         created
+    }
+
+    /**
+     * Finds rows by (accountId, remoteId) in any folder and moves them here. Writes the folder's syncLink, syncedUpTo and
+     * backfillTo in the same transaction. Returns created ids.
+     */
+    open suspend fun putAccountPage(folder: FolderEntity, mails: List<NewMail>, seenAt: Long): List<Long> = db.withTransaction {
+        val dao = db.mailDao()
+        if (db.folderDao().folder(folder.id) == null) return@withTransaction emptyList()
+        val created = ArrayList<Long>()
+        mails.forEach { mail ->
+            val known = dao.byAccountRemote(folder.accountId, mail.remoteId)
+            if (known != null) {
+                if (known.folderId != folder.id) dao.moveTo(known.id, folder.id, mail.remoteId, seenAt) else dao.setSeenAt(known.id, seenAt)
+                if (known.read != mail.flags.read || known.starred != mail.flags.starred) setFlags(known, mail.flags.read, mail.flags.starred)
+            } else {
+                val id = dao.insertMail(
+                    MailEntity(
+                        accountId = folder.accountId, folderId = folder.id, remoteId = mail.remoteId, messageId = mail.messageId, gmailId = mail.gmailId,
+                        subject = mail.subject, fromName = mail.fromName, fromAddress = mail.fromAddress, recipients = mail.recipients,
+                        receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
+                        attachments = mail.attachments, seenAt = seenAt,
+                    ),
+                )
+                dao.insertBody(MailBodyEntity(id, mail.subject, "${mail.fromName} ${mail.fromAddress}".trim(), mail.text, mail.html))
+                created += id
+            }
+        }
+        db.folderDao().updateLinkCursors(folder.id, folder.syncLink, folder.syncedUpTo, folder.backfillTo)
+        created
+    }
+
+    /** The mail is in another folder now, under this id. Its waiting actions stay. */
+    suspend fun moveMail(mailId: Long, folderId: Long, remoteId: String) {
+        db.withTransaction {
+            val mail = db.mailDao().byId(mailId) ?: return@withTransaction
+            if (db.folderDao().folder(folderId) == null) return@withTransaction
+            db.mailDao().moveTo(mailId, folderId, remoteId, mail.seenAt)
+        }
+    }
+
+    /** Waiting actions become FAILED/NOT_FOUND, then the row goes. */
+    suspend fun removeMail(mailId: Long) {
+        db.withTransaction {
+            db.pendingOpDao().failWaitingForMail(mailId, OpReason.NOT_FOUND)
+            db.mailDao().delete(mailId)
+        }
     }
 
     /** One Gmail mail is one mail: the row and its copies in other labels change together. */

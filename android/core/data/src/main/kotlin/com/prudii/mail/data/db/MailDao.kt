@@ -69,6 +69,15 @@ interface MailDao {
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId = :remoteId")
     suspend fun byRemote(folderId: Long, remoteId: String): MailEntity?
 
+    @Query("SELECT * FROM mails WHERE accountId = :accountId AND remoteId = :remoteId")
+    suspend fun byAccountRemote(accountId: String, remoteId: String): MailEntity?
+
+    @Query("UPDATE mails SET folderId = :folderId, remoteId = :remoteId, seenAt = :seenAt WHERE id = :id")
+    suspend fun moveTo(id: Long, folderId: Long, remoteId: String, seenAt: Long?)
+
+    @Query("UPDATE mails SET seenAt = :seenAt WHERE id = :id")
+    suspend fun setSeenAt(id: Long, seenAt: Long)
+
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NULL AND messageId = :messageId AND receivedAt = :receivedAt")
     suspend fun reloadCandidates(folderId: Long, messageId: String, receivedAt: Long): List<MailEntity>
 

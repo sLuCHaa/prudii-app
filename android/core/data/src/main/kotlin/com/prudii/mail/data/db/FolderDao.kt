@@ -42,6 +42,9 @@ interface FolderDao {
         serverMessages: Int?, flagsCheckedAt: Long?, syncedAt: Long?,
     )
 
+    @Query("UPDATE folders SET syncLink = :syncLink, syncedUpTo = :syncedUpTo, backfillTo = :backfillTo WHERE id = :id")
+    suspend fun updateLinkCursors(id: Long, syncLink: String?, syncedUpTo: Long?, backfillTo: Long?)
+
     @Query(
         "SELECT f.id AS id, f.accountId AS accountId, f.name AS name, f.role AS role, " +
             "(SELECT COUNT(*) FROM mails m WHERE m.folderId = f.id AND " + VISIBLE_M + " AND " + READ_M + " = 0 AND " + COUNTED_ONCE + ") AS unread, " +

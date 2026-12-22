@@ -27,4 +27,8 @@ data class FolderEntity(
     val serverMessages: Int?,
     val flagsCheckedAt: Long?,
     val syncedAt: Long?,
+    /** Outlook: the delta link (or next link) of the folder. */
+    val syncLink: String? = null,
+    /** Outlook: a new full round began at this time (after a lost link). */
+    val reloadSince: Long? = null,
 )

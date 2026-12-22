@@ -14,6 +14,7 @@ data class AttachmentInfo(val name: String, val bytes: Long)
         Index(value = ["folderId", "remoteId"], unique = true),
         Index(value = ["folderId", "receivedAt"]),
         Index(value = ["accountId", "messageId"]),
+        Index(value = ["accountId", "remoteId"]),
     ],
 )
 data class MailEntity(
@@ -33,4 +34,6 @@ data class MailEntity(
     val read: Boolean,
     val starred: Boolean,
     val attachments: List<AttachmentInfo>,
+    /** Outlook: the time of the last round that saw this mail. */
+    val seenAt: Long? = null,
 )
