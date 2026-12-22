@@ -7,6 +7,7 @@ import com.prudii.mail.data.db.FolderEntity
 import com.prudii.mail.data.db.MailBodyEntity
 import com.prudii.mail.data.db.MailEntity
 import com.prudii.mail.data.db.OpReason
+import com.prudii.mail.data.db.OpState
 import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.FolderRole
 
@@ -18,7 +19,7 @@ data class NewMail(
 data class RemoteFolder(val path: String, val name: String, val role: FolderRole, val selectable: Boolean)
 
 /** Writing side, for the syncers. Every function is one transaction. */
-class MailStore(private val db: AppDatabase) {
+open class MailStore(private val db: AppDatabase) {
     /** Folders missing on the server go, unless an action waits in them. */
     suspend fun putFolders(accountId: String, folders: List<RemoteFolder>): List<FolderEntity> = db.withTransaction {
         val dao = db.folderDao()
@@ -44,7 +45,7 @@ class MailStore(private val db: AppDatabase) {
         }
     }
     /** Returns the ids of rows that did not exist before. Also writes the cursors of [folder]. */
-    suspend fun putPage(folder: FolderEntity, mails: List<NewMail>): List<Long> = db.withTransaction {
+    open suspend fun putPage(folder: FolderEntity, mails: List<NewMail>): List<Long> = db.withTransaction {
         val dao = db.mailDao()
         // The folder or its account may be gone by now.
         if (db.folderDao().folder(folder.id) == null) return@withTransaction emptyList()
@@ -105,6 +106,23 @@ class MailStore(private val db: AppDatabase) {
         }
     }
 
+    /** The lowest UID of the rows that have one; null if there is none. */
+    suspend fun lowestUid(folderId: Long): Long? = db.mailDao().lowestUid(folderId)
+
+    /** Rows of the folder that wait for a match after a reload. */
+    suspend fun hasDetached(folderId: Long): Boolean = db.mailDao().detachedCount(folderId) > 0
+
+    /** Detached rows with an action that still waits. */
+    suspend fun detachedWithWaitingOps(folderId: Long): List<MailEntity> {
+        val ops = db.pendingOpDao()
+        return db.mailDao().detached(folderId).filter { mail -> ops.forMail(mail.id).any { it.state == OpState.WAITING } }
+    }
+
+    /** The actions of this mail cannot be sent: the mail is not clearly found. They stay as failed. */
+    suspend fun failOps(mailId: Long) {
+        db.withTransaction { db.pendingOpDao().forMail(mailId).forEach { db.pendingOpDao().fail(it.id, OpReason.NOT_FOUND) } }
+    }
+
     /** Drops rows still without remote id; a MOVE keeps its row and fails, other actions are settled. */
     suspend fun finishReload(folderId: Long) {
         db.withTransaction {
@@ -112,6 +130,7 @@ class MailStore(private val db: AppDatabase) {
                 val ops = db.pendingOpDao()
                 // MOVE did not reach its target; READ and STAR are moot, DELETE is reached.
                 for (op in ops.forMail(mail.id)) {
+                    if (op.state == OpState.FAILED) continue
                     if (op.type == OpType.MOVE) ops.fail(op.id, OpReason.NOT_FOUND) else ops.delete(op.id)
                 }
                 if (ops.countForMail(mail.id) == 0) db.mailDao().delete(mail.id)
