@@ -10,6 +10,8 @@ use rusqlite::Connection;
 pub(crate) const PREFIX: &str = "sealed1:";
 pub(crate) const PASSWORD_COLUMN: &str = "accounts.stored_password";
 pub(crate) const LINK_COLUMN: &str = "calendars.secret_link";
+pub(crate) const LICENSE_TOKEN_COLUMN: &str = "license_cache.pb_auth_token";
+pub(crate) const LICENSE_VAULT: &str = "license.vault";
 
 #[cfg(all(any(target_os = "macos", target_os = "linux"), not(test)))]
 const SERVICE: &str = "com.prudii.mail.credentials";
@@ -79,12 +81,19 @@ pub(crate) fn unseal_with(key: &Key, column: &str, row_id: &str, stored: &str) -
     String::from_utf8(plain.to_vec()).ok()
 }
 
+/// Sealed only if it opens again to the same value.
+pub(crate) fn seal_verified(key: &Key, column: &str, row_id: &str, value: &str) -> Option<String> {
+    let sealed = seal_with(key, column, row_id, value)?;
+    (unseal_with(key, column, row_id, &sealed).as_deref() == Some(value)).then_some(sealed)
+}
+
 /// Any doubt counts as "sealed values exist": a fresh key would orphan them.
 pub(crate) fn has_sealed_values(conn: &Connection) -> bool {
     let pattern = format!("{}%", PREFIX);
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM accounts WHERE stored_password LIKE ?1)
-             OR EXISTS(SELECT 1 FROM calendars WHERE secret_link LIKE ?1)",
+             OR EXISTS(SELECT 1 FROM calendars WHERE secret_link LIKE ?1)
+             OR EXISTS(SELECT 1 FROM license_cache WHERE pb_auth_token LIKE ?1)",
         rusqlite::params![pattern],
         |r| r.get::<_, bool>(0),
     )
@@ -219,14 +228,17 @@ thread_local! {
 /// Looked up once per session; a store that fails now is tried again on the next start.
 #[cfg(not(windows))]
 pub(crate) fn session_key(conn: &Connection) -> Option<Key> {
+    cached_key(|| has_sealed_values(conn))
+}
+
+#[cfg(not(windows))]
+pub(crate) fn cached_key(has_sealed: impl FnOnce() -> bool) -> Option<Key> {
     #[cfg(test)]
     if let Some(key) = TEST_KEY.with(|k| k.get()) {
         return Some(key);
     }
     static KEY: std::sync::OnceLock<Option<Key>> = std::sync::OnceLock::new();
-    *KEY.get_or_init(|| {
-        platform_backend().and_then(|backend| obtain(backend.as_ref(), || has_sealed_values(conn)))
-    })
+    *KEY.get_or_init(|| platform_backend().and_then(|backend| obtain(backend.as_ref(), has_sealed)))
 }
 
 /// Bypasses the session cache: a new lookup in the store.

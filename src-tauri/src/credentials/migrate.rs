@@ -65,12 +65,9 @@ pub(crate) fn plaintext_count(conn: &Connection) -> Option<usize> {
 /// Plaintext is only replaced after the sealed value opened in memory, and the row
 /// is read back afterwards; a value that does not open again is put back.
 fn seal_row(conn: &Connection, key: &Key, t: &Target, id: &str, plain: &str) -> Step {
-    let Some(sealed) = seal_key::seal_with(key, t.column, id, plain) else {
+    let Some(sealed) = seal_key::seal_verified(key, t.column, id, plain) else {
         return Step::Abort;
     };
-    if seal_key::unseal_with(key, t.column, id, &sealed).as_deref() != Some(plain) {
-        return Step::Abort;
-    }
     let update = format!(
         "UPDATE {t} SET {f} = ?1 WHERE id = ?2 AND {f} = ?3",
         f = t.field,

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 mod migrate;
-mod seal_key;
+pub(crate) mod seal_key;
 use seal_key::{LINK_COLUMN, PASSWORD_COLUMN};
 
 /// In-memory cache of secrets for the current app session (never written to disk).
@@ -28,6 +28,12 @@ pub fn seal_plaintext_copies() {
     if let Some(conn) = open_db() {
         migrate::run(&conn);
     }
+}
+
+/// Key for secrets kept outside the account tables; same key and session cache.
+#[cfg(not(windows))]
+pub(crate) fn sealing_key() -> Option<seal_key::Key> {
+    seal_key::cached_key(|| open_db().is_none_or(|conn| seal_key::has_sealed_values(&conn)))
 }
 
 /// Open a connection to the credentials DB with proper settings.
