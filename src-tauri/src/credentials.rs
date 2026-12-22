@@ -481,7 +481,7 @@ mod tests {
     async fn login_after_migration_resolves_the_same_secret() {
         let path = std::env::temp_dir().join(format!("prudii-test-{}", uuid::Uuid::new_v4()));
         let db = crate::db::Database::new(path.clone()).unwrap();
-        init(path);
+        init(path.join("prudii.db"));
         let (id, secret) = (uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string());
         let key: seal_key::Key = ring::rand::generate(&ring::rand::SystemRandom::new()).unwrap().expose();
         seal_key::TEST_KEY.with(|k| k.set(Some(key)));
