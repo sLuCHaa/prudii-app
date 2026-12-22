@@ -264,6 +264,17 @@ class ImapSyncerTest {
         assertEquals(0, runBlocking { db.mailDao().detached(folder().id).size })
     }
 
+    @Test fun knownMailsAreNotCountedAgain() {
+        server.add("INBOX", 1)
+        sync()
+        val known = server.add("INBOX", 0)
+        server.add("INBOX", 0)
+        // the first one is already stored, as after a run that stopped before its cursor moved
+        loadByHand(known)
+        assertEquals(SyncResult.Ok(1), sync())
+        assertEquals(3, uids().size)
+    }
+
     @Test fun deletedElsewhere() {
         val first = server.add("INBOX", 1)
         val second = server.add("INBOX", 1)

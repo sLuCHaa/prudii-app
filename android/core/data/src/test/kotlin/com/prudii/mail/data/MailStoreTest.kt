@@ -131,3 +131,27 @@ class MailStoreTest {
         assertTrue(store.putFolders("a", listOf(RemoteFolder("INBOX", "INBOX", com.prudii.mail.data.db.FolderRole.INBOX, true))).isEmpty())
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class MailStoreFailOpsTest {
+    private lateinit var db: AppDatabase
+    private lateinit var store: MailStore
+
+    @Before fun setUp() { db = openTestDb("failops.db"); store = MailStore(db) }
+    @After fun tearDown() { db.close() }
+
+    @Test fun failsOnlyWaitingOps() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        store.putPage(folder, listOf(newMail(1)))
+        val mailId = db.mailDao().byRemote(folder.id, "1")!!.id
+        db.accountDao().insertOp(op("a", mailId, OpType.READ, true))
+        val refused = db.accountDao().insertOp(op("a", mailId, OpType.STAR, true, OpState.FAILED).copy(reason = OpReason.REFUSED))
+        store.failOps(mailId)
+        val byType = db.pendingOpDao().forMail(mailId).associateBy { it.type }
+        assertEquals(OpReason.NOT_FOUND, byType.getValue(OpType.READ).reason)
+        assertEquals(OpState.FAILED, byType.getValue(OpType.READ).state)
+        assertEquals(OpReason.REFUSED, byType.getValue(OpType.STAR).reason)
+        assertTrue(refused > 0)
+    }
+}

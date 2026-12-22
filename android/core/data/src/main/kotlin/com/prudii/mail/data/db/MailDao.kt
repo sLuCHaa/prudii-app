@@ -88,6 +88,9 @@ interface MailDao {
     @Query("UPDATE mails SET remoteId = NULL WHERE folderId = :folderId")
     suspend fun detachAll(folderId: Long)
 
+    @Query("SELECT COUNT(*) FROM mails WHERE id IN (:ids) AND read = 0")
+    suspend fun unreadAmong(ids: List<Long>): Int
+
     @Query("SELECT MIN(CAST(remoteId AS INTEGER)) FROM mails WHERE folderId = :folderId AND remoteId IS NOT NULL AND CAST(remoteId AS INTEGER) > 0")
     suspend fun lowestUid(folderId: Long): Long?
 

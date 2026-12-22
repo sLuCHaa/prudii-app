@@ -106,6 +106,9 @@ open class MailStore(private val db: AppDatabase) {
         }
     }
 
+    /** How many of the rows with these ids are unread (stored value, as the server gave it). */
+    suspend fun unreadAmong(ids: List<Long>): Int = if (ids.isEmpty()) 0 else db.mailDao().unreadAmong(ids)
+
     /** The lowest UID of the rows that have one; null if there is none. */
     suspend fun lowestUid(folderId: Long): Long? = db.mailDao().lowestUid(folderId)
 

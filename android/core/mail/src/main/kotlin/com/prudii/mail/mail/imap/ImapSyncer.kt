@@ -126,7 +126,7 @@ class ImapSyncer(
                 val mails = mails(chunk)
                 folder = folder.copy(syncedUpTo = chunk.last())
                 val created = store.putPage(folder, mails)
-                if (folder.role == FolderRole.INBOX && created.isNotEmpty()) fresh += mails.count { !it.flags.read }
+                if (folder.role == FolderRole.INBOX) fresh += store.unreadAmong(created)
             }
             syncedUpTo = folder.syncedUpTo!!
         }
