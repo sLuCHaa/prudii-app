@@ -289,6 +289,45 @@ class GraphSyncerTest {
         assertNull(folder("INBOX").reloadSince)
     }
 
+    @Test fun expired410DeletedWithWaitingAction() {
+        val (_, _) = expireSetUp()
+        val opId = addOp(rowId("INBOX", "m5"))
+        assertEquals(SyncResult.Ok(0), sync())
+        assertTrue("m5" !in remoteIds("INBOX"))
+        val op = runBlocking { db.pendingOpDao().byId(opId)!! }
+        assertEquals(OpState.FAILED, op.state)
+        assertEquals(OpReason.NOT_FOUND, op.reason)
+    }
+
+    @Test fun busySideFolderAfterInboxKeepsCount() {
+        box.folder("PROJ", "Project")
+        box.add("INBOX", NOW - 1 * DAY)
+        box.add("PROJ", NOW - 1 * DAY)
+        assertEquals(SyncResult.Ok(0), sync())
+        now += HOUR
+        box.add("INBOX", now - 10 * MINUTE)
+        box.add("INBOX", now - 9 * MINUTE)
+        box.add("PROJ", now - 8 * MINUTE)
+        box.hook = { if (it == "delta:PROJ") throw GraphBusyException(120) }
+        assertEquals(SyncResult.Ok(2), sync())
+        box.hook = {}
+        now += HOUR
+        assertEquals(SyncResult.Ok(0), sync())
+        assertEquals(1 + 1 + 2 + 1, totalRows())
+    }
+
+    @Test fun abortedInboxRoundKeepsCount() {
+        box.add("INBOX", NOW - 1 * DAY)
+        assertEquals(SyncResult.Ok(0), sync())
+        now += HOUR
+        repeat(125) { box.add("INBOX", now - (it + 1) * 1000L) }
+        var calls = 0
+        box.hook = { if (it == "delta:INBOX" && ++calls == 3) throw GraphUnavailableException(ConnectionTrouble.SERVER) }
+        assertEquals(SyncResult.Failed, sync())
+        box.hook = {}
+        assertEquals(SyncResult.Ok(125), sync())
+    }
+
     @Test fun busy429() {
         fill("INBOX", 125)
         var calls = 0

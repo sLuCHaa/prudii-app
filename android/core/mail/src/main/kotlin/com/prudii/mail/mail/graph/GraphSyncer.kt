@@ -138,13 +138,18 @@ class GraphSyncer(
             try {
                 fresh += syncOne(accountId, folder, counted) { known }
             } catch (e: GraphException) {
-                // A login or a pause concerns the whole account; anything else only this folder.
-                if (e is GraphLoginException || e is GraphBusyException) throw e
+                // A login or a pause concerns the whole account; anything else only this folder. Once the inbox is
+                // done and has news, the count is handed over now: the inbox is stamped, the next run would not count it.
+                if ((e is GraphLoginException || e is GraphBusyException) && !(fresh > 0 && folder.role != FolderRole.INBOX)) throw e
+                if (e is GraphLoginException || e is GraphBusyException) break
                 if (e is GraphUnavailableException) {
                     reportTrouble(e.trouble)
                     onTrouble(e.trouble)
                 }
                 if (folder.role == FolderRole.INBOX) inboxFailed = true
+            } catch (e: SQLiteException) {
+                if (folder.role == FolderRole.INBOX || fresh == 0) throw e
+                break
             }
         }
         return if (inboxFailed) SyncResult.Failed else SyncResult.Ok(fresh)
@@ -202,7 +207,6 @@ class GraphSyncer(
         }
         var restarted = false
         var marked = false
-        var fresh = 0
         while (true) {
             val at = link
             val since = (reload ?: clock()) - WINDOW_MILLIS
@@ -230,11 +234,8 @@ class GraphSyncer(
                 syncedUpTo = folder.syncedUpTo ?: 1L,
                 backfillTo = if (following == null) 0L else folder.backfillTo ?: 1L,
             )
-            val created = store.putAccountPage(updated, page.mails.map { it.mail }, reload ?: clock())
+            store.putAccountPage(updated, page.mails.map { it.mail }, reload ?: clock())
             folder = updated
-            if (folder.role == FolderRole.INBOX && priorSyncedAt != null && created.isNotEmpty()) {
-                fresh += db.mailDao().byIds(created).count { !it.read && it.receivedAt > priorSyncedAt }
-            }
             if (following == null) break
             link = following
             if (!marked) {
@@ -247,6 +248,9 @@ class GraphSyncer(
             cleanup(accountId, folder, reload, known)
             db.folderDao().updateReload(folder.id, null)
         }
+        // Counted from the rows, not from this call: syncedAt only moves in the stamp below, so pages stored by a run
+        // that broke off are counted by the run that finishes the round.
+        val fresh = if (folder.role == FolderRole.INBOX && priorSyncedAt != null) db.mailDao().countUnreadSince(folder.id, priorSyncedAt) else 0
         stamp(folder.id, counted, done = true)
         return fresh
     }

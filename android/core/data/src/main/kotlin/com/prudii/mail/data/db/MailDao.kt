@@ -88,6 +88,9 @@ interface MailDao {
     @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND receivedAt = :receivedAt")
     suspend fun countReceivedAt(folderId: Long, receivedAt: Long): Int
 
+    @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND remoteId IS NOT NULL AND `read` = 0 AND receivedAt > :since")
+    suspend fun countUnreadSince(folderId: Long, since: Long): Int
+
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NULL AND messageId = :messageId AND receivedAt = :receivedAt")
     suspend fun reloadCandidates(folderId: Long, messageId: String, receivedAt: Long): List<MailEntity>
 
