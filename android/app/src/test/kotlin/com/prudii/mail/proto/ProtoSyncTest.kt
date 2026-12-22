@@ -2,6 +2,7 @@ package com.prudii.mail.proto
 
 import android.content.Context
 import com.prudii.mail.data.SyncMode
+import com.prudii.mail.data.SyncResult
 import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapLoginException
@@ -11,8 +12,12 @@ import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3Security
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.sync.SlowReason
+import com.prudii.mail.sync.SyncTrigger
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -205,6 +210,84 @@ class ProtoSyncTest : ProtoTestBase() {
 
         addAccount("a")
         assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+    }
+
+    @Test
+    fun aBusyKeystoreDoesNotPauseTheAccount() {
+        addAccount("a")
+        pass(16)
+        FakeAndroidKeyStore.broken = true
+        val results = runBlocking { sync.core.runner.runDue(SyncTrigger.ALARM) }
+        assertEquals(mapOf("a" to SyncResult.Failed), results)
+        assertFalse(account("a").needsLogin)
+        assertEquals(FetchOutcome.PasswordUnavailable, account("a").outcome)
+
+        FakeAndroidKeyStore.broken = false
+        pass(16)
+        runBlocking { sync.core.runner.runDue(SyncTrigger.ALARM) }
+        assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+        assertEquals(ImapAuth.Password(PASSWORD), app.imap.configs.last().auth)
+    }
+
+    @Test
+    fun aBusyKeystoreOnSaveChangesNothing() {
+        addAccount("a")
+        addAccount("b", IMAP.copy(user = "bea"))
+        FakeAndroidKeyStore.broken = true
+        assertEquals(SaveResult.FAILED, save("a", password = "neu"))
+        assertEquals(SaveResult.FAILED, save("a", IMAP.copy(host = "other.test"), password = "neu"))
+        assertEquals(SaveResult.FAILED, save("a", IMAP.copy(port = 1993), password = ""))
+        assertEquals(SaveResult.FAILED, save("c"))
+        assertEquals(listOf("a", "b"), sync.currentState().accounts.map { it.account.id })
+
+        FakeAndroidKeyStore.broken = false
+        for (id in listOf("a", "b")) {
+            sync.fetch(id)
+            assertEquals(FetchOutcome.Ok(0), account(id).outcome)
+            assertEquals(IMAP.host, app.imap.configs.last().host)
+            assertEquals(993, app.imap.configs.last().port)
+            assertEquals(ImapAuth.Password(PASSWORD), app.imap.configs.last().auth)
+        }
+    }
+
+    @Test
+    fun savingReplacesAFetchWithTheOldPassword() {
+        addAccount("a")
+        val gate = CompletableDeferred<FolderState>()
+        app.imap.answer = { gate.await() }
+        sync.fetch("a")
+        app.imap.answer = { FolderState(1, 5, 4) }
+        assertEquals(SaveResult.SAVED, save("a", password = "neu"))
+
+        assertEquals(3, app.imap.configs.size)
+        assertEquals(ImapAuth.Password("neu"), app.imap.configs.last().auth)
+        gate.completeExceptionally(ImapLoginException())
+        assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+        assertFalse(account("a").needsLogin)
+        assertFalse(account("a").fetching)
+    }
+
+    @Test
+    fun aRejectionOfTheOldPasswordIsNotShownForTheNewOne() {
+        addAccount("a")
+        val oldLogin = CompletableDeferred<FolderState>()
+        app.imap.answer = { oldLogin.await() }
+        // A background run, which saving does not cancel.
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            sync.core.runner.runAccounts(setOf("a"), SyncTrigger.ALARM)
+        }
+        val newLogin = CompletableDeferred<FolderState>()
+        app.imap.answer = { newLogin.await() }
+        assertEquals(SaveResult.SAVED, save("a", password = "neu"))
+        oldLogin.completeExceptionally(ImapLoginException())
+
+        assertNull(account("a").outcome)
+        assertFalse(account("a").needsLogin)
+        assertTrue(account("a").fetching)
+        assertEquals(ImapAuth.Password("neu"), app.imap.configs.last().auth)
+        newLogin.complete(FolderState(1, 5, 4))
+        assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+        assertFalse(account("a").fetching)
     }
 
     @Test

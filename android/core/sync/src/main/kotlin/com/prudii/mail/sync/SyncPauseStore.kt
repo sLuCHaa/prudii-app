@@ -23,7 +23,8 @@ class SyncPauseStore(context: Context) {
         }
     }
 
-    internal fun loginVersion(accountId: String): Int = loginVersions[accountId] ?: 0
+    /** Changes with every [loginChanged]: tells results of an old login from those of the new one. */
+    fun loginVersion(accountId: String): Int = loginVersions[accountId] ?: 0
 
     /** Ignored if the login changed since [version] was read: the result is about the old one. */
     @Synchronized

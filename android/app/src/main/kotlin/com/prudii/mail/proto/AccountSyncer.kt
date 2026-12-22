@@ -1,6 +1,7 @@
 package com.prudii.mail.proto
 
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.CredentialsUnavailableException
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.SyncEvents
 import com.prudii.mail.data.SyncResult
@@ -17,6 +18,7 @@ import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3Probe
 import com.prudii.mail.mail.pop3.Pop3StateStore
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
+import com.prudii.mail.sync.SyncPauseStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,9 @@ sealed interface FetchOutcome {
     data object LoginRejected : FetchOutcome
     data object PasswordMissing : FetchOutcome
 
+    /** The Keystore does not work at the moment. */
+    data object PasswordUnavailable : FetchOutcome
+
     /** The server asked for a break. */
     data object Waiting : FetchOutcome
     data class Failed(val trouble: ConnectionTrouble) : FetchOutcome
@@ -44,6 +49,7 @@ class AccountSyncer(
     private val pop3Client: Pop3Client,
     private val imapStates: ImapStateStore,
     private val pop3States: Pop3StateStore,
+    private val pauses: SyncPauseStore,
     private val events: SyncEvents,
     private val clock: () -> Long,
 ) : MailSyncer {
@@ -58,6 +64,7 @@ class AccountSyncer(
 
     override suspend fun sync(accountId: String): SyncResult {
         val server = accounts.find(accountId)?.server ?: return SyncResult.Failed
+        val loginVersion = pauses.loginVersion(accountId)
         var outcome: FetchOutcome = FetchOutcome.Failed(ConnectionTrouble.SERVER)
         try {
             val trouble = Trouble()
@@ -71,13 +78,17 @@ class AccountSyncer(
                 SyncResult.Failed -> FetchOutcome.Failed(trouble.last)
             }
             return result ?: SyncResult.NeedsLogin
+        } catch (_: CredentialsUnavailableException) {
+            outcome = FetchOutcome.PasswordUnavailable
+            return SyncResult.Failed
         } catch (e: CancellationException) {
             // Usually the time limit.
             outcome = FetchOutcome.Failed(ConnectionTrouble.UNREACHABLE)
             throw e
         } finally {
             if (accounts.find(accountId)?.server?.sameMailboxAs(server) == true) {
-                report(accountId, outcome)
+                // Otherwise it is about the login the account had before.
+                if (loginVersion == pauses.loginVersion(accountId)) report(accountId, outcome)
             } else {
                 // Changed or deleted meanwhile: the probe may have stored the old state again.
                 withContext(NonCancellable) { logins.forgetState(accountId) }

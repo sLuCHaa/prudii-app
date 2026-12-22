@@ -1,10 +1,13 @@
 package com.prudii.mail.data
 
 import android.content.Context
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.security.InvalidKeyException
+import java.security.KeyStoreException
 import java.security.ProviderException
+import java.security.UnrecoverableKeyException
 import java.util.Base64
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -48,6 +51,13 @@ class CredentialStoreTest {
     private val prefs = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
     private val keys = FakeKeys()
     private val store = CredentialStore(context, keys)
+
+    private val temporary = listOf(
+        ProviderException("busy $SECRET"),
+        InvalidKeyException("busy $SECRET"),
+        UnrecoverableKeyException("busy $SECRET"),
+        KeyStoreException("busy $SECRET"),
+    )
 
     private fun raw(id: String) = checkNotNull(prefs.getString(id, null))
 
@@ -122,15 +132,45 @@ class CredentialStoreTest {
 
     @Test
     fun invalidatedKeyIsReplacedOnSaveOnly() {
-        store.save("a", SECRET)
-        repeat(2) { keys.failures += InvalidKeyException("invalidated") }
-        assertNull(store.load("a"))
-        assertEquals(0, keys.resets)
+        // Some Android versions wrap it.
+        val wrapped = UnrecoverableKeyException("x").apply { initCause(KeyPermanentlyInvalidatedException()) }
+        for ((index, gone) in listOf(KeyPermanentlyInvalidatedException(), wrapped).withIndex()) {
+            store.save("a", SECRET)
+            repeat(2) { keys.failures += gone }
+            assertNull(store.load("a"))
+            assertEquals(index, keys.resets)
 
-        repeat(2) { keys.failures += InvalidKeyException("invalidated") }
-        store.save("a", "new")
-        assertEquals(1, keys.resets)
-        assertEquals("new", store.load("a"))
+            keys.failures += gone
+            store.save("a", "new")
+            assertEquals(index + 1, keys.resets)
+            assertEquals("new", store.load("a"))
+        }
+    }
+
+    @Test
+    fun temporaryTroubleIsNotALostSecret() {
+        store.save("a", SECRET)
+        for (trouble in temporary) {
+            repeat(2) { keys.failures += trouble }
+            val failure = assertThrows(CredentialsUnavailableException::class.java) { store.load("a") }
+            assertFalse(SECRET in failure.stackTraceToString())
+            assertEquals(SECRET, store.load("a"))
+        }
+        repeat(2) { keys.failures += temporary.first() }
+        assertNull("nothing stored, nothing to wait for", store.load("b"))
+    }
+
+    @Test
+    fun temporaryTroubleOnSaveKeepsAllSecrets() {
+        store.save("a", SECRET)
+        store.save("b", "other")
+        for (trouble in temporary) {
+            repeat(2) { keys.failures += trouble }
+            assertThrows(CredentialsNotSavedException::class.java) { store.save("a", "new") }
+            assertEquals(0, keys.resets)
+            assertEquals(SECRET, store.load("a"))
+            assertEquals("other", store.load("b"))
+        }
     }
 
     @Test

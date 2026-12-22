@@ -29,13 +29,14 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,7 +88,7 @@ class ProtoSync(
     private val logins =
         AccountLogins(accounts, CredentialStore(context), pauses, imapStates, pop3States)
     private val syncer = AccountSyncer(
-        accounts, logins, imapClient, pop3Client, imapStates, pop3States, log, clock,
+        accounts, logins, imapClient, pop3Client, imapStates, pop3States, pauses, log, clock,
     )
 
     val core = SyncCore(
@@ -101,6 +102,8 @@ class ProtoSync(
         pauses = pauses,
     )
 
+    /** The running fetches by hand; also guards changes of [fetching]. */
+    private val fetches = HashMap<String, Job>()
     private val fetching = MutableStateFlow<Set<String>>(emptySet())
 
     /** Counts up when something without its own flow may have changed. */
@@ -174,7 +177,7 @@ class ProtoSync(
                 applyChanges()
             }
             // Shows at once whether the login works.
-            if (result == SaveResult.SAVED) fetch(id)
+            if (result == SaveResult.SAVED) startFetch(id, replace = true)
             result
         }.await()
 
@@ -196,24 +199,40 @@ class ProtoSync(
     }
 
     /** Fetches now, due or not. Does nothing while such a fetch is running. */
-    fun fetch(id: String) {
-        if (id in fetching.getAndUpdate { it + id }) return
-        scope.launch {
-            val wakeLock = appContext.getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "prudii:manual")
-            wakeLock.acquire(FETCH_LIMIT_MILLIS)
-            try {
-                guarded("Fetch") {
-                    withTimeoutOrNull(FETCH_LIMIT_MILLIS) {
-                        val results = core.runner.runAccounts(setOf(id), SyncTrigger.MANUAL)
-                        val onHold = id !in results && !pauses.needsLogin(id) && accounts.find(id) != null
-                        if (onHold) syncer.report(id, FetchOutcome.Waiting)
-                    }
-                }
-            } finally {
-                if (wakeLock.isHeld) wakeLock.release()
-                fetching.update { it - id }
+    fun fetch(id: String) = startFetch(id, replace = false)
+
+    /** With [replace], a running fetch is given up, because it still uses the old login. */
+    private fun startFetch(id: String, replace: Boolean) {
+        val job = synchronized(fetches) {
+            val running = fetches[id]
+            if (running != null && !replace) return
+            running?.cancel()
+            fetching.update { it + id }
+            scope.launch(start = CoroutineStart.LAZY) { fetchNow(id) }.also { fetches[id] = it }
+        }
+        job.invokeOnCompletion {
+            synchronized(fetches) {
+                // Unless another one has taken its place.
+                if (fetches.remove(id, job)) fetching.update { it - id }
             }
+        }
+        job.start()
+    }
+
+    private suspend fun fetchNow(id: String) {
+        val wakeLock = appContext.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "prudii:manual")
+        wakeLock.acquire(FETCH_LIMIT_MILLIS)
+        try {
+            guarded("Fetch") {
+                withTimeoutOrNull(FETCH_LIMIT_MILLIS) {
+                    val results = core.runner.runAccounts(setOf(id), SyncTrigger.MANUAL)
+                    val onHold = id !in results && !pauses.needsLogin(id) && accounts.find(id) != null
+                    if (onHold) syncer.report(id, FetchOutcome.Waiting)
+                }
+            }
+        } finally {
+            if (wakeLock.isHeld) wakeLock.release()
         }
     }
 

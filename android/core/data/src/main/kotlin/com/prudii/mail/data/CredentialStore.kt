@@ -3,12 +3,10 @@ package com.prudii.mail.data
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.util.Log
-import java.security.GeneralSecurityException
-import java.security.InvalidKeyException
-import java.security.ProviderException
-import java.security.UnrecoverableKeyException
 import java.util.Base64
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -22,6 +20,12 @@ private const val TAG_BITS = 128
 /** Has no cause on purpose: its message could hold the secret. */
 class CredentialsNotSavedException(reason: String) : Exception(reason)
 
+/** The Keystore does not work at the moment; the secret is still there. Has no cause either. */
+class CredentialsUnavailableException(reason: String) : Exception(reason)
+
+/** Ready to be stored with [CredentialStore.save]. */
+class EncryptedSecret internal constructor(internal val accountId: String, internal val entry: String)
+
 /**
  * The secrets of the accounts, encrypted with a key that never leaves the Android Keystore.
  * All calls block; keep them off the main thread.
@@ -32,29 +36,63 @@ class CredentialStore internal constructor(context: Context, private val keys: S
     private val prefs = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
 
     /** Throws [CredentialsNotSavedException]; an older secret is kept then. */
-    @Synchronized
-    fun save(accountId: String, secret: String) {
-        val entry = try {
-            encryptWithRetry(accountId, secret)
-        } catch (e: Exception) {
-            throw CredentialsNotSavedException(e.javaClass.simpleName)
-        }
-        if (!edit { putString(accountId, entry) }) throw CredentialsNotSavedException("not written")
-    }
+    fun save(accountId: String, secret: String) = save(encrypt(accountId, secret))
 
-    /** Null if there is none or it cannot be read any more: the user must sign in again. */
+    /**
+     * The part of saving that needs the Keystore. Changes no stored secret. Throws
+     * [CredentialsNotSavedException].
+     */
     @Synchronized
-    fun load(accountId: String): String? = try {
-        prefs.getString(accountId, null)?.let { entry ->
+    fun encrypt(accountId: String, secret: String): EncryptedSecret = try {
+        val entry = twice {
             try {
-                decrypt(accountId, entry)
-            } catch (_: Exception) {
-                // The Keystore may be busy for a moment.
-                decrypt(accountId, entry)
+                encryptEntry(accountId, secret)
+            } catch (e: Exception) {
+                if (!e.meansKeyIsGone()) throw e
+                // Every older entry is lost already.
+                keys.reset()
+                encryptEntry(accountId, secret)
             }
         }
+        EncryptedSecret(accountId, entry)
     } catch (e: Exception) {
-        Log.w(TAG, "Credentials not readable: ${e.javaClass.simpleName}")
+        throw CredentialsNotSavedException(e.javaClass.simpleName)
+    }
+
+    /** Throws [CredentialsNotSavedException]; an older secret is kept then. */
+    @Synchronized
+    fun save(secret: EncryptedSecret) {
+        if (!edit { putString(secret.accountId, secret.entry) }) {
+            throw CredentialsNotSavedException("not written")
+        }
+    }
+
+    /**
+     * Null if there is no usable secret: the user must sign in again. Throws
+     * [CredentialsUnavailableException] if it may work later.
+     */
+    @Synchronized
+    fun load(accountId: String): String? {
+        val entry = storedEntry(accountId) ?: return null
+        return try {
+            twice { decrypt(accountId, entry) }
+        } catch (e: Exception) {
+            val reason = e.javaClass.simpleName
+            if (e !is AEADBadTagException && !e.meansKeyIsGone()) {
+                throw CredentialsUnavailableException(reason)
+            }
+            Log.w(TAG, "Credentials not readable: $reason")
+            null
+        }
+    }
+
+    /** Null if there is none or it is damaged. */
+    private fun storedEntry(accountId: String): ByteArray? = try {
+        prefs.getString(accountId, null)?.let { Base64.getDecoder().decode(it) }
+            ?.takeIf { it.size >= 1 + IV_BYTES + TAG_BITS / 8 && it[0] == FORMAT_VERSION }
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: ClassCastException) {
         null
     }
 
@@ -64,23 +102,19 @@ class CredentialStore internal constructor(context: Context, private val keys: S
         if (!edit { remove(accountId) }) throw CredentialsNotSavedException("not written")
     }
 
-    private fun encryptWithRetry(accountId: String, secret: String): String {
-        try {
-            return encrypt(accountId, secret)
-        } catch (_: GeneralSecurityException) {
-        } catch (_: ProviderException) {
-        }
-        return try {
-            encrypt(accountId, secret)
-        } catch (e: GeneralSecurityException) {
-            if (e !is InvalidKeyException && e !is UnrecoverableKeyException) throw e
-            // The key is lost for good, and with it every older entry.
-            keys.reset()
-            encrypt(accountId, secret)
-        }
+    /** The Keystore may be busy for a moment. */
+    private fun <T> twice(action: () -> T): T = try {
+        action()
+    } catch (_: Exception) {
+        action()
     }
 
-    private fun encrypt(accountId: String, secret: String): String {
+    /** Only this type is certain; its parents also stand for passing trouble. */
+    private fun Exception.meansKeyIsGone() =
+        generateSequence<Throwable>(this) { it.cause }.take(10)
+            .any { it is KeyPermanentlyInvalidatedException }
+
+    private fun encryptEntry(accountId: String, secret: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         // Without an IV from us, the cipher makes a new random one each time.
         cipher.init(Cipher.ENCRYPT_MODE, keys.getOrCreate())
@@ -90,16 +124,15 @@ class CredentialStore internal constructor(context: Context, private val keys: S
         return Base64.getEncoder().encodeToString(byteArrayOf(FORMAT_VERSION) + cipher.iv + encrypted)
     }
 
-    private fun decrypt(accountId: String, entry: String): String? {
-        val bytes = Base64.getDecoder().decode(entry)
-        if (bytes.size <= 1 + IV_BYTES || bytes[0] != FORMAT_VERSION) return null
+    /** Null without a key. */
+    private fun decrypt(accountId: String, entry: ByteArray): String? {
         val key = keys.existing() ?: return null
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, bytes, 1, IV_BYTES))
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, entry, 1, IV_BYTES))
         // Fails for an entry that was copied from another account.
         cipher.updateAAD(accountId.toByteArray())
         val start = 1 + IV_BYTES
-        return String(cipher.doFinal(bytes, start, bytes.size - start))
+        return String(cipher.doFinal(entry, start, entry.size - start))
     }
 
     // commit, not apply: the caller must know whether the secret is on disk.

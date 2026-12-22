@@ -2,6 +2,7 @@ package com.prudii.mail.proto
 
 import com.prudii.mail.data.CredentialStore
 import com.prudii.mail.data.CredentialsNotSavedException
+import com.prudii.mail.data.CredentialsUnavailableException
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapConfig
 import com.prudii.mail.mail.imap.ImapStateStore
@@ -27,12 +28,15 @@ class AccountLogins(
 ) {
     private val lock = Mutex()
 
-    /** Null without an account or a readable password. */
+    /**
+     * Null without an account or a usable password. Throws [CredentialsUnavailableException]
+     * if the password may be readable later.
+     */
     suspend fun imap(accountId: String): ImapConfig? = login(accountId) { server, password ->
         ImapConfig(server.host, server.port, server.user, ImapAuth.Password(password))
     }
 
-    /** Null without an account or a readable password. */
+    /** See [imap]. */
     suspend fun pop3(accountId: String): Pop3Config? = login(accountId) { server, password ->
         Pop3Config(server.host, server.port, server.security, server.user, password)
     }
@@ -51,8 +55,16 @@ class AccountLogins(
         lock.withLock {
             val old = accounts.find(id)
             val sameMailbox = old != null && old.server.sameMailboxAs(server)
-            if (password.isEmpty() && (!sameMailbox || secrets.load(id) == null)) {
-                return SaveResult.PASSWORD_NEEDED
+            // The Keystore's part comes first: if it fails, nothing has changed.
+            val secret = try {
+                if (password.isEmpty() && (!sameMailbox || secrets.load(id) == null)) {
+                    return SaveResult.PASSWORD_NEEDED
+                }
+                if (password.isEmpty()) null else secrets.encrypt(id, password)
+            } catch (_: CredentialsUnavailableException) {
+                return SaveResult.FAILED
+            } catch (_: CredentialsNotSavedException) {
+                return SaveResult.FAILED
             }
             // Before the change: late results of the old login no longer count from here on.
             pauses.loginChanged(id)
@@ -61,7 +73,7 @@ class AccountLogins(
                 if (!sameMailbox) secrets.delete(id)
                 accounts.putServer(id, server)
                 if (!sameMailbox) forgetState(id)
-                if (password.isNotEmpty()) secrets.save(id, password)
+                if (secret != null) secrets.save(secret)
             } catch (_: CredentialsNotSavedException) {
                 // Nothing of an account the user was told is not saved.
                 if (old == null) accounts.remove(id)

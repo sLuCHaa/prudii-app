@@ -38,6 +38,7 @@
     <string name="outcome_ok_none">Abruf hat geklappt: keine neuen Mails</string>
     <string name="outcome_login">Der Server hat die Anmeldung abgelehnt. Prüfe Benutzername und Passwort. Bis dahin ruft Prudii dieses Konto nicht ab.</string>
     <string name="outcome_password">Das Passwort ist nicht mehr lesbar. Gib es unter „Bearbeiten“ neu ein.</string>
+    <string name="outcome_password_unavailable">Das Gerät gibt das Passwort gerade nicht frei. Prudii versucht es später noch einmal.</string>
     <string name="outcome_waiting">Der Server möchte gerade nicht gefragt werden. Prudii versucht es später noch einmal.</string>
     <string name="outcome_no_encryption">Der Server bietet keine Verschlüsselung an. Prudii hat dein Passwort nicht gesendet.</string>
     <string name="outcome_insecure">Keine sichere Verbindung. Das Zertifikat passt nicht, oder der Port ist falsch.</string>

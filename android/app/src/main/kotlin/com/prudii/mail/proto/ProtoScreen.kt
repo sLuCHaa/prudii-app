@@ -351,6 +351,7 @@ private fun outcomeText(outcome: FetchOutcome) = when (outcome) {
     }
     FetchOutcome.LoginRejected -> stringResource(R.string.outcome_login)
     FetchOutcome.PasswordMissing -> stringResource(R.string.outcome_password)
+    FetchOutcome.PasswordUnavailable -> stringResource(R.string.outcome_password_unavailable)
     FetchOutcome.Waiting -> stringResource(R.string.outcome_waiting)
     is FetchOutcome.Failed -> stringResource(
         when (outcome.trouble) {
