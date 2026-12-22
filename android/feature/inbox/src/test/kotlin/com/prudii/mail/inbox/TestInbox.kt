@@ -19,6 +19,7 @@ import com.prudii.mail.data.db.OpReason
 import com.prudii.mail.data.db.OpState
 import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.PendingOpEntity
+import com.prudii.mail.sync.MailActions
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.Executor
@@ -40,6 +41,8 @@ internal fun testDatabase(): AppDatabase =
         .allowMainThreadQueries()
         .setQueryCoroutineContext(Executor { it.run() }.asCoroutineDispatcher())
         .build()
+
+internal fun testActions(db: AppDatabase) = MailActions(db, { NOW }, { _, _ -> })
 
 internal class FakeHost : InboxHost {
     override val states = MutableStateFlow(HostState(true, emptySet(), emptyMap(), null, emptySet()))
@@ -114,18 +117,24 @@ internal class TestMailbox(private val db: AppDatabase) {
         starred: Boolean = false,
         attachment: Boolean = false,
         text: String = "Kurz vorab",
+        to: String = "me@example.org",
     ): Long {
         uid++
         val attachments = if (attachment) listOf(AttachmentInfo("plan.pdf", 1000)) else emptyList()
         val address = from.lowercase().replace(' ', '.') + "@example.org"
         val mail = NewMail(
-            uid.toString(), "m$uid", null, subject, from, address, "me@example.org", at, MailFlags(read, starred),
+            uid.toString(), "m$uid", null, subject, from, address, to, at, MailFlags(read, starred),
             attachments, text, null,
         )
         return store.putPage(folder, listOf(mail)).single()
     }
 
     suspend fun markRead(mailId: Long) = db.mailDao().setFlags(mailId, true, false)
+
+    /** Deleted on another device. */
+    suspend fun remove(mailId: Long) = db.mailDao().delete(mailId)
+
+    suspend fun readOps(mailId: Long): List<PendingOpEntity> = db.pendingOpDao().forMail(mailId).filter { it.type == OpType.READ }
 
     suspend fun failedOp(accountId: String, mailId: Long) = db.pendingOpDao().insert(
         PendingOpEntity(

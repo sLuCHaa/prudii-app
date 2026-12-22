@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,7 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -55,25 +53,27 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.prudii.mail.ui.LocalMailColors
-import com.prudii.mail.ui.PrudiiIcons
 import kotlinx.coroutines.delay
 
 private const val SKELETONS = 6
 
-/** [navigation] is the start of the title line. */
+/** Marks the list for tests, as the mail next to it scrolls too. */
+internal const val MAIL_LIST = "mails"
+
+/** [navigation] is the start of the title line. [openMail]: shown next to the list. */
 @Composable
 fun InboxScreen(
     viewModel: InboxViewModel,
     onOpen: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    navigation: @Composable () -> Unit = { AccountsButton(viewModel::openAccounts) },
+    openMail: Long? = null,
+    navigation: @Composable () -> Unit,
 ) {
     val current by viewModel.state.collectAsStateWithLifecycle()
     FollowTheDay(viewModel)
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val state = current ?: return@Surface
-        val context = LocalContext.current
-        val time = remember(context, state.today, state.zone) { MailTime(context, state.today, state.zone) }
+        val time = rememberMailTime(state)
         val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
         BoxWithConstraints(Modifier.windowInsetsPadding(sides)) {
             // On a low screen or with large text, a fixed banner would leave no room for the list.
@@ -83,8 +83,9 @@ fun InboxScreen(
                 SyncEdge(state.colors.filterKeys { it in state.syncing }.values.map { Color(it) })
                 if (fixedBanner) state.banner?.let { InboxBanner(it, viewModel, time) }
                 if (state.hasAccounts) FilterChips(state.filter, viewModel::setFilter)
-                key(state.scope, state.filter) {
-                    MailList(state, viewModel, time, if (fixedBanner) null else state.banner, onOpen)
+                // As text: the hash of an enum is another one after a restart, and the scroll place would be lost.
+                key(state.scope.saved(), state.filter) {
+                    MailList(state, viewModel, time, if (fixedBanner) null else state.banner, openMail, onOpen)
                 }
             }
         }
@@ -92,14 +93,9 @@ fun InboxScreen(
 }
 
 @Composable
-private fun AccountsButton(onClick: () -> Unit) {
-    IconButton(onClick) {
-        Icon(
-            painterResource(PrudiiIcons.Settings),
-            stringResource(R.string.open_accounts),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+internal fun rememberMailTime(state: InboxState): MailTime {
+    val context = LocalContext.current
+    return remember(context, state.today, state.zone) { MailTime(context, state.today, state.zone) }
 }
 
 @Composable
@@ -116,7 +112,14 @@ private fun FollowTheDay(model: InboxViewModel) {
 }
 
 @Composable
-private fun MailList(state: InboxState, model: InboxViewModel, time: MailTime, banner: Banner?, onOpen: (Long) -> Unit) {
+private fun MailList(
+    state: InboxState,
+    model: InboxViewModel,
+    time: MailTime,
+    banner: Banner?,
+    openMail: Long?,
+    onOpen: (Long) -> Unit,
+) {
     val mails = state.mails.collectAsLazyPagingItems()
     // Stays true: a later reload must neither show the skeleton nor take away the empty state.
     var settled by remember(state.mails) { mutableStateOf(false) }
@@ -143,7 +146,7 @@ private fun MailList(state: InboxState, model: InboxViewModel, time: MailTime, b
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().testTag(MAIL_LIST),
             list,
             contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
         ) {
@@ -151,7 +154,7 @@ private fun MailList(state: InboxState, model: InboxViewModel, time: MailTime, b
             if (banner != null && (settled || mails.itemCount > 0)) item("banner", "banner") { InboxBanner(banner, model, time) }
             when {
                 mails.itemCount > 0 -> {
-                    mails(mails, state, time, onOpen)
+                    mails(mails, state, time, openMail, onOpen)
                     older(state.older, model::loadOlder)
                 }
                 !settled -> Unit
@@ -173,6 +176,7 @@ private fun LazyListScope.mails(
     mails: LazyPagingItems<InboxItem>,
     state: InboxState,
     time: MailTime,
+    openMail: Long?,
     onOpen: (Long) -> Unit,
 ) = items(
     mails.itemCount,
@@ -187,6 +191,7 @@ private fun LazyListScope.mails(
             time.inList(item.row.receivedAt, item.group),
             if (state.names.size > 1) state.names[item.row.accountId] else null,
             { onOpen(item.row.id) },
+            selected = item.row.id == openMail,
         )
     }
 }

@@ -76,9 +76,12 @@ data class InboxState(
     val older: Older,
     val today: LocalDate,
     val zone: ZoneId,
+    val menu: FolderMenu,
     /** Belongs to [scope] and [filter]: another flow means another list. */
     val mails: Flow<PagingData<InboxItem>> = emptyFlow(),
 ) {
+    /** The list the app starts with. */
+    val atHome: Boolean get() = scope == MailScope.AllOf(FolderRole.INBOX)
     val hasAccounts: Boolean get() = accounts > 0 || countOnly.isNotEmpty()
 }
 

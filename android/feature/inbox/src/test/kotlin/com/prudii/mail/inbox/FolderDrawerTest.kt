@@ -1,0 +1,140 @@
+package com.prudii.mail.inbox
+
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.dp
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.db.FolderRole
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+@Config(qualifiers = PHONE)
+class FolderDrawerTest : LayoutTest() {
+    private fun assertOrder(vararg labels: String) {
+        val tops = labels.map { label(it).assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot().top }
+        assertEquals(tops.sorted().distinct(), tops)
+    }
+
+    @Test
+    fun allShowsMergedFolders() {
+        seed {
+            val folders = twoAccounts()
+            mail(folders.getValue("a"), "Eins")
+            mail(folders.getValue("b"), "Zwei")
+            mail(folders.getValue("b"), "Drei", read = true)
+        }
+        show()
+        openMenu()
+        assertOrder(
+            "Alle Posteingänge, 2 ungelesen", "Markiert", "Alle Gesendet", "Alle Entwürfe", "Alle Archiv", "Alle Spam", "Alle Papierkorb",
+        )
+        label("Alle Posteingänge, 2 ungelesen").assertIsSelected()
+        label("Messe 2027").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAccountChangesTheFoldersAndTheDrawerStays() {
+        seed { twoAccounts() }
+        show()
+        openMenu()
+        label("Arbeit").tap()
+        label("Arbeit").assertIsDisplayed().assertIsSelected()
+        assertOrder("Posteingang", "Gesendet", "Entwürfe", "Archiv", "Spam", "Papierkorb", "Markiert", "Messe 2027")
+        label("Alle Posteingänge").assertDoesNotExist()
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.state.value!!.scope)
+        label("Alle Konten").tap()
+        label("Alle Posteingänge").assertIsDisplayed()
+    }
+
+    @Test
+    fun aFolderIsFetchedAndTheDrawerCloses() {
+        lateinit var own: MailScope.Folder
+        seed { own = MailScope.Folder(twoAccounts().getValue("b-own").id) }
+        show()
+        openMenu()
+        label("Arbeit").tap()
+        label("Messe 2027").tap()
+        label("Messe 2027").assertIsNotDisplayed()
+        title("Messe 2027").assertIsDisplayed()
+        assertEquals(own, model.state.value!!.scope)
+        assertEquals(listOf("openFolder ${own.id}"), host.calls)
+        text("Dieser Ordner ist leer").assertIsDisplayed()
+    }
+
+    @Test
+    fun emptyTrashAndNoSpam() {
+        seed { twoAccounts() }
+        show()
+        openMenu()
+        label("Alle Papierkorb").tap()
+        text("Papierkorb ist leer").assertIsDisplayed()
+        openMenu()
+        label("Alle Spam").tap()
+        text("Kein Spam").assertIsDisplayed()
+    }
+
+    @Test
+    fun theWayToTheAccounts() {
+        seed { twoAccounts() }
+        show()
+        openMenu()
+        button("Konten und Abruf").tap()
+        assertEquals(listOf("openAccounts"), host.calls)
+        button("Konten und Abruf").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun withoutAccounts() {
+        show()
+        openMenu()
+        button("Konten und Abruf").tap()
+        assertEquals(listOf("openAccounts"), host.calls)
+        label("Alle Konten").assertDoesNotExist()
+    }
+
+    @Test
+    fun oneAccountNeedsNoChoice() {
+        seed {
+            account("a", "Privat")
+            folder("a")
+            folder("a", role = FolderRole.CUSTOM, path = "Messe 2027")
+        }
+        show()
+        openMenu()
+        label("Alle Konten").assertDoesNotExist()
+        label("Posteingang").assertIsSelected()
+        label("Messe 2027").assertIsDisplayed()
+        text("14:32 synchronisiert").assertIsDisplayed()
+    }
+
+    @Test
+    fun countedAccountSaysWhyItHasNoFolders() {
+        seed {
+            twoAccounts()
+            account("o", "Verein", AccountKind.OUTLOOK)
+        }
+        host.change { it.copy(countOnly = setOf("o")) }
+        show()
+        openMenu()
+        label("Verein").tap()
+        text("Mails aus diesem Konto zeigt Prudii noch nicht.").assertIsDisplayed()
+        label("Posteingang").assertDoesNotExist()
+    }
+
+    @Test
+    fun backClosesTheDrawerFirst() {
+        seed { twoAccounts() }
+        show()
+        openMenu()
+        label("Alle Gesendet").tap()
+        openMenu()
+        back()
+        label("Alle Gesendet").assertIsNotDisplayed()
+        title("Gesendet").assertIsDisplayed()
+    }
+}

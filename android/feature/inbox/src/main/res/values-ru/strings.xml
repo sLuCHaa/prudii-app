@@ -63,6 +63,26 @@
     <string name="older_loading">Загружаются более старые письма…</string>
     <string name="older_offline">Для более старых писем нужно подключение к интернету.</string>
     <string name="older_failed">Не получилось. Попробуй ещё раз позже.</string>
+    <string name="back">Назад</string>
+    <string name="menu">Меню</string>
+    <string name="all_inboxes">Все входящие</string>
+    <string name="all_sent">Все отправленные</string>
+    <string name="all_drafts">Все черновики</string>
+    <string name="all_archive">Весь архив</string>
+    <string name="all_spam">Весь спам</string>
+    <string name="all_trash">Вся корзина</string>
+    <string name="section_accounts">Аккаунты</string>
+    <string name="section_folders">Папки</string>
+    <string name="account_synced">Синхронизировано: %1$s</string>
+    <string name="account_login">Вход больше не действует</string>
+    <string name="empty_trash">Корзина пуста</string>
+    <string name="empty_spam">Нет спама</string>
+    <string name="nothing_open">Письмо не открыто</string>
+    <string name="nothing_open_text">Выбери письмо из списка.</string>
+    <string name="mail_gone">Это письмо больше недоступно</string>
+    <string name="mail_to">Кому: %1$s</string>
+    <string name="attachment_unnamed">Вложение</string>
+    <string name="mail_later">Вложения и форматирование появятся позже.</string>
     <plurals name="sync_partly">
         <item quantity="one">Обновлено: %1$d из %2$d аккаунта · %3$s</item>
         <item quantity="few">Обновлено: %1$d из %2$d аккаунтов · %3$s</item>
@@ -74,5 +94,11 @@
         <item quantity="few">%1$d действия не удалось</item>
         <item quantity="many">%1$d действий не удалось</item>
         <item quantity="other">%1$d действия не удалось</item>
+    </plurals>
+    <plurals name="unread_count">
+        <item quantity="one">%1$d непрочитанное</item>
+        <item quantity="few">%1$d непрочитанных</item>
+        <item quantity="many">%1$d непрочитанных</item>
+        <item quantity="other">%1$d непрочитанных</item>
     </plurals>
 </resources>

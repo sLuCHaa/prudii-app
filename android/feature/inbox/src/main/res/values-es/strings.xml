@@ -63,6 +63,26 @@
     <string name="older_loading">Cargando correos anteriores…</string>
     <string name="older_offline">Para ver correos anteriores necesitas conexión a internet.</string>
     <string name="older_failed">No ha funcionado. Inténtalo de nuevo más tarde.</string>
+    <string name="back">Atrás</string>
+    <string name="menu">Menú</string>
+    <string name="all_inboxes">Todas las bandejas de entrada</string>
+    <string name="all_sent">Todos los enviados</string>
+    <string name="all_drafts">Todos los borradores</string>
+    <string name="all_archive">Todo el archivo</string>
+    <string name="all_spam">Todo el spam</string>
+    <string name="all_trash">Toda la papelera</string>
+    <string name="section_accounts">Cuentas</string>
+    <string name="section_folders">Carpetas</string>
+    <string name="account_synced">Sincronizado: %1$s</string>
+    <string name="account_login">La sesión ha caducado</string>
+    <string name="empty_trash">La papelera está vacía</string>
+    <string name="empty_spam">No hay spam</string>
+    <string name="nothing_open">Ningún correo abierto</string>
+    <string name="nothing_open_text">Selecciona un correo de la lista.</string>
+    <string name="mail_gone">Este correo ya no está disponible</string>
+    <string name="mail_to">Para %1$s</string>
+    <string name="attachment_unnamed">Adjunto</string>
+    <string name="mail_later">Los adjuntos y el formato llegarán más adelante.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d de %2$d cuenta al día · %3$s</item>
         <item quantity="many">%1$d de %2$d cuentas al día · %3$s</item>
@@ -72,5 +92,10 @@
         <item quantity="one">%1$d acción no ha funcionado</item>
         <item quantity="many">%1$d acciones no han funcionado</item>
         <item quantity="other">%1$d acciones no han funcionado</item>
+    </plurals>
+    <plurals name="unread_count">
+        <item quantity="one">%1$d sin leer</item>
+        <item quantity="many">%1$d sin leer</item>
+        <item quantity="other">%1$d sin leer</item>
     </plurals>
 </resources>

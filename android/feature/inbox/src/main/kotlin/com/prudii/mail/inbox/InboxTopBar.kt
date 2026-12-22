@@ -105,7 +105,7 @@ private fun InboxState.status(time: MailTime): String {
 
 /** Null for a folder that only has the name the user gave it. */
 @Composable
-private fun FolderRole.word(): String? = when (this) {
+internal fun FolderRole.word(): String? = when (this) {
     FolderRole.INBOX -> R.string.folder_inbox
     FolderRole.SENT -> R.string.folder_sent
     FolderRole.DRAFTS -> R.string.folder_drafts

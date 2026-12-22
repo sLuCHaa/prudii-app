@@ -14,6 +14,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -70,7 +71,13 @@ class ProtoScreenTest : ProtoTestBase() {
 
     private fun launch() {
         launchList()
-        label(app.getString(InboxR.string.open_accounts)).performClick()
+        openAccounts()
+    }
+
+    /** At the end of the drawer. */
+    private fun openAccounts() {
+        label(app.getString(InboxR.string.menu)).performClick()
+        button(app.getString(InboxR.string.open_accounts)).performClick()
         compose.waitForIdle()
     }
 
@@ -125,13 +132,13 @@ class ProtoScreenTest : ProtoTestBase() {
         addAccount("a")
         launchList()
         label("15 Min., Konto anna").assertDoesNotExist()
-        label(app.getString(InboxR.string.open_accounts)).performClick()
+        openAccounts()
         label("15 Min., Konto anna").assertExists()
         scenario.recreate()
         label("15 Min., Konto anna").assertExists()
         scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        label(app.getString(InboxR.string.open_accounts)).assertIsDisplayed()
-        text(app.getString(InboxR.string.folder_inbox)).assertIsDisplayed()
+        label(app.getString(InboxR.string.menu)).assertIsDisplayed()
+        button(app.getString(InboxR.string.open_accounts)).assertIsNotDisplayed()
     }
 
     @Test

@@ -45,7 +45,7 @@ class InboxViewModelTest {
     }
 
     private fun TestScope.model(saved: SavedStateHandle = SavedStateHandle()): InboxViewModel {
-        val model = InboxViewModel(MailRepository(db), host, saved, { now }, { ZONE })
+        val model = InboxViewModel(MailRepository(db), testActions(db), host, saved, { now }, { ZONE })
         backgroundScope.launch(dispatcher) { model.state.collect {} }
         return model
     }
@@ -301,5 +301,69 @@ class InboxViewModelTest {
         now = at("2027-01-16T00:01")
         model.resumed()
         assertEquals(LocalDate.of(2027, 1, 16), model.now.today)
+    }
+
+    private suspend fun TestScope.unreadMail(saved: SavedStateHandle = SavedStateHandle()): Pair<InboxViewModel, Long> {
+        box.account("a", "Arbeit")
+        val id = box.mail(box.folder("a"), "Kursplan")
+        val model = model(saved)
+        backgroundScope.launch(dispatcher) { model.openMail.collect {} }
+        return model to id
+    }
+
+    @Test
+    fun openingMarksAsReadOnceEvenOffline() = test {
+        host.change { it.copy(online = false) }
+        val saved = SavedStateHandle()
+        val (model, id) = unreadMail(saved)
+        model.openMail(id)
+        assertEquals(listOf(true to 1L), box.readOps(id).map { it.value to it.revision.toLong() })
+        assertEquals(true, (model.openMail.value as OpenMail.Shown).mail.row.read)
+
+        // Marked as unread while it stays open: neither a change nor a new start takes that back.
+        testActions(db).markRead(setOf(id), false)
+        model.openMail(id)
+        val restored = model(SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) }))
+        backgroundScope.launch(dispatcher) { restored.openMail.collect {} }
+        assertEquals(id, restored.openMail.value?.id)
+        assertEquals(listOf(false), box.readOps(id).map { it.value })
+
+        // Opened again, it is read again.
+        model.closeMail()
+        assertNull(model.openMail.value)
+        model.openMail(id)
+        assertEquals(listOf(true), box.readOps(id).map { it.value })
+    }
+
+    @Test
+    fun aReadMailQueuesNothing() = test {
+        val (model, id) = unreadMail()
+        box.markRead(id)
+        model.openMail(id)
+        assertTrue(box.readOps(id).isEmpty())
+    }
+
+    @Test
+    fun aMailThatIsGoneSaysSo() = test {
+        val (model, id) = unreadMail()
+        model.openMail(id)
+        testActions(db).trash(setOf(id))
+        box.remove(id)
+        assertEquals(OpenMail.Gone(id), model.openMail.value)
+    }
+
+    @Test
+    fun theChosenAccountIsKeptAndTheInboxForgetsIt() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        val sent = box.folder("b", role = FolderRole.SENT, path = "Sent")
+        val saved = SavedStateHandle()
+        val model = model(saved)
+        model.choose("b")
+        model.open(MailScope.Folder(sent.id))
+        assertEquals("b", model(SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })).now.menu.chosen?.id)
+        model.openInbox()
+        assertNull(model.now.menu.chosen)
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.now.scope)
     }
 }

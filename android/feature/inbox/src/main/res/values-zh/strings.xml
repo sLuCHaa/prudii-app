@@ -63,10 +63,33 @@
     <string name="older_loading">正在加载更早的邮件…</string>
     <string name="older_offline">加载更早的邮件需要网络连接。</string>
     <string name="older_failed">未能成功，请稍后再试。</string>
+    <string name="back">返回</string>
+    <string name="menu">菜单</string>
+    <string name="all_inboxes">所有收件箱</string>
+    <string name="all_sent">所有已发送</string>
+    <string name="all_drafts">所有草稿</string>
+    <string name="all_archive">所有存档</string>
+    <string name="all_spam">所有垃圾邮件</string>
+    <string name="all_trash">所有垃圾箱</string>
+    <string name="section_accounts">账户</string>
+    <string name="section_folders">文件夹</string>
+    <string name="account_synced">%1$s 已同步</string>
+    <string name="account_login">登录已过期</string>
+    <string name="empty_trash">垃圾箱为空</string>
+    <string name="empty_spam">没有垃圾邮件</string>
+    <string name="nothing_open">未打开邮件</string>
+    <string name="nothing_open_text">从列表中选择一封邮件。</string>
+    <string name="mail_gone">该邮件已不可用</string>
+    <string name="mail_to">收件人：%1$s</string>
+    <string name="attachment_unnamed">附件</string>
+    <string name="mail_later">附件和格式将在以后推出。</string>
     <plurals name="sync_partly">
         <item quantity="other">%2$d 个账户中 %1$d 个已更新 · %3$s</item>
     </plurals>
     <plurals name="actions_failed">
         <item quantity="other">%1$d 项操作未成功</item>
+    </plurals>
+    <plurals name="unread_count">
+        <item quantity="other">%1$d 封未读</item>
     </plurals>
 </resources>

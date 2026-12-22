@@ -63,6 +63,26 @@
     <string name="older_loading">Ältere Mails werden geladen …</string>
     <string name="older_offline">Für ältere Mails brauchst du eine Internetverbindung.</string>
     <string name="older_failed">Das hat nicht geklappt. Versuch es später noch einmal.</string>
+    <string name="back">Zurück</string>
+    <string name="menu">Menü</string>
+    <string name="all_inboxes">Alle Posteingänge</string>
+    <string name="all_sent">Alle Gesendet</string>
+    <string name="all_drafts">Alle Entwürfe</string>
+    <string name="all_archive">Alle Archiv</string>
+    <string name="all_spam">Alle Spam</string>
+    <string name="all_trash">Alle Papierkorb</string>
+    <string name="section_accounts">Konten</string>
+    <string name="section_folders">Ordner</string>
+    <string name="account_synced">%1$s synchronisiert</string>
+    <string name="account_login">Anmeldung abgelaufen</string>
+    <string name="empty_trash">Papierkorb ist leer</string>
+    <string name="empty_spam">Kein Spam</string>
+    <string name="nothing_open">Keine Mail geöffnet</string>
+    <string name="nothing_open_text">Wähle eine E-Mail aus der Liste.</string>
+    <string name="mail_gone">Diese E-Mail ist nicht mehr verfügbar</string>
+    <string name="mail_to">An %1$s</string>
+    <string name="attachment_unnamed">Anhang</string>
+    <string name="mail_later">Anhänge und Formatierung kommen später.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d von %2$d Konto aktuell · %3$s</item>
         <item quantity="other">%1$d von %2$d Konten aktuell · %3$s</item>
@@ -70,5 +90,9 @@
     <plurals name="actions_failed">
         <item quantity="one">%1$d Aktion hat nicht geklappt</item>
         <item quantity="other">%1$d Aktionen haben nicht geklappt</item>
+    </plurals>
+    <plurals name="unread_count">
+        <item quantity="one">%1$d ungelesen</item>
+        <item quantity="other">%1$d ungelesen</item>
     </plurals>
 </resources>

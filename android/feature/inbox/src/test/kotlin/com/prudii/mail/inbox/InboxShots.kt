@@ -41,8 +41,8 @@ class InboxShots(private val size: String, private val mode: String) {
     private fun shot(name: String, fontScale: Float = 1f) {
         RuntimeEnvironment.setFontScale(fontScale)
         compose.activityRule.scenario.recreate()
-        val model = InboxViewModel(MailRepository(db), host, SavedStateHandle(), { NOW }, { ZONE })
-        compose.setContent { PrudiiTheme { InboxScreen(model, {}) } }
+        val model = InboxViewModel(MailRepository(db), testActions(db), host, SavedStateHandle(), { NOW }, { ZONE })
+        compose.setContent { PrudiiTheme { InboxScreen(model, {}) {} } }
         compose.waitForIdle()
         compose.saveShot("task-11", "$name-${size.filter { it.isDigit() || it == 'h' }}-$mode")
     }

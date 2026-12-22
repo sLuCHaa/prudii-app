@@ -63,6 +63,26 @@
     <string name="older_loading">Chargement des e-mails plus anciens…</string>
     <string name="older_offline">Il faut une connexion Internet pour les e-mails plus anciens.</string>
     <string name="older_failed">Cela n’a pas fonctionné. Réessaie plus tard.</string>
+    <string name="back">Retour</string>
+    <string name="menu">Menu</string>
+    <string name="all_inboxes">Toutes les boîtes de réception</string>
+    <string name="all_sent">Tous les envoyés</string>
+    <string name="all_drafts">Tous les brouillons</string>
+    <string name="all_archive">Toutes les archives</string>
+    <string name="all_spam">Tous les spams</string>
+    <string name="all_trash">Toute la corbeille</string>
+    <string name="section_accounts">Comptes</string>
+    <string name="section_folders">Dossiers</string>
+    <string name="account_synced">Synchronisé : %1$s</string>
+    <string name="account_login">Connexion expirée</string>
+    <string name="empty_trash">La corbeille est vide</string>
+    <string name="empty_spam">Aucun spam</string>
+    <string name="nothing_open">Aucun e-mail ouvert</string>
+    <string name="nothing_open_text">Sélectionne un e-mail dans la liste.</string>
+    <string name="mail_gone">Cet e-mail n’est plus disponible</string>
+    <string name="mail_to">À %1$s</string>
+    <string name="attachment_unnamed">Pièce jointe</string>
+    <string name="mail_later">Les pièces jointes et la mise en forme arriveront plus tard.</string>
     <plurals name="sync_partly">
         <item quantity="one">À jour : %1$d sur %2$d compte · %3$s</item>
         <item quantity="many">À jour : %1$d sur %2$d comptes · %3$s</item>
@@ -72,5 +92,10 @@
         <item quantity="one">%1$d action n’a pas abouti</item>
         <item quantity="many">%1$d actions n’ont pas abouti</item>
         <item quantity="other">%1$d actions n’ont pas abouti</item>
+    </plurals>
+    <plurals name="unread_count">
+        <item quantity="one">%1$d non lu</item>
+        <item quantity="many">%1$d non lus</item>
+        <item quantity="other">%1$d non lus</item>
     </plurals>
 </resources>

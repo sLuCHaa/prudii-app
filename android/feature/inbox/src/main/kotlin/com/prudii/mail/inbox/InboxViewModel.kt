@@ -15,9 +15,11 @@ import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.sync.MailActions
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -37,12 +41,15 @@ import kotlinx.coroutines.plus
 private const val SCOPE = "scope"
 private const val FILTER = "filter"
 private const val DISMISSED = "dismissed"
+private const val ACCOUNT = "account"
+private const val MAIL = "mail"
 private const val PAGE = 30
 
 private val Inbox = MailScope.AllOf(FolderRole.INBOX)
 
 class InboxViewModel(
     private val repository: MailRepository,
+    private val actions: MailActions,
     private val host: InboxHost,
     private val saved: SavedStateHandle,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -55,7 +62,8 @@ class InboxViewModel(
     private val view = MutableStateFlow(
         restoredScope().let { scope ->
             val filter = MailFilter.entries.find { it.name == saved.get<String>(FILTER) } ?: MailFilter.ALL
-            View(scope, filter, list(scope, filter), dismissed = saved.get<ArrayList<String>>(DISMISSED).orEmpty().toSet())
+            val dismissed = saved.get<ArrayList<String>>(DISMISSED).orEmpty().toSet()
+            View(scope, filter, list(scope, filter), dismissed, account = saved[ACCOUNT])
         },
     )
 
@@ -73,6 +81,15 @@ class InboxViewModel(
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val openId = MutableStateFlow(saved.get<Long>(MAIL))
+
+    /** Null if no mail is open. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val openMail: StateFlow<OpenMail?> = openId.flatMapLatest { id ->
+        if (id == null) flowOf(null) else repository.mail(id).map { if (it == null) OpenMail.Gone(id) else OpenMail.Shown(id, it) }
+    }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), openId.value?.let { OpenMail.Loading(it) })
+
     init {
         fetchFolder(view.value.scope)
         // Without a time, only the end of the refusal tells that the next one is new.
@@ -86,11 +103,39 @@ class InboxViewModel(
     /** Shows another set of mails and fetches it if it is a folder. */
     fun open(scope: MailScope) {
         if (scope == view.value.scope) return
+        closeMail()
         saved[SCOPE] = scope.saved()
         view.update {
-            View(scope, it.filter, list(scope, it.filter), dismissed = it.dismissed, opening = it.opening)
+            View(scope, it.filter, list(scope, it.filter), dismissed = it.dismissed, opening = it.opening, account = it.account)
         }
         fetchFolder(scope)
+    }
+
+    /** Shows the folders of an account in the menu, or those of all accounts. The list stays. */
+    fun choose(accountId: String?) {
+        saved[ACCOUNT] = accountId
+        view.update { it.copy(account = accountId) }
+    }
+
+    /** The list the app starts with. */
+    fun openInbox() {
+        choose(null)
+        open(Inbox)
+    }
+
+    /** Marks the mail as read, once: the user may take that back while it stays open. */
+    fun openMail(id: Long) {
+        if (id == openId.value) return
+        saved[MAIL] = id
+        openId.value = id
+        viewModelScope.launch {
+            if (repository.mail(id).first()?.row?.read == false) actions.markRead(setOf(id), true)
+        }
+    }
+
+    fun closeMail() {
+        saved[MAIL] = null
+        openId.value = null
     }
 
     fun setFilter(filter: MailFilter) {

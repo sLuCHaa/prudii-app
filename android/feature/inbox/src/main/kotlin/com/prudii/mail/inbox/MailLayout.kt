@@ -1,0 +1,188 @@
+package com.prudii.mail.inbox
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.Posture
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
+import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
+import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prudii.mail.data.MailText
+import kotlinx.coroutines.launch
+
+private val NoMenu = FolderMenu(emptyList(), null, emptyList())
+
+/** Folders, list and mail, side by side as far as the window has room. [actions] end the title line of an open mail. */
+@Composable
+fun MailLayout(
+    viewModel: InboxViewModel,
+    modifier: Modifier = Modifier,
+    actions: (@Composable RowScope.(MailText) -> Unit)? = null,
+) = MailLayout(viewModel, currentWindowAdaptiveInfoV2().windowPosture, modifier, actions)
+
+@Composable
+internal fun MailLayout(
+    viewModel: InboxViewModel,
+    posture: Posture,
+    modifier: Modifier = Modifier,
+    actions: (@Composable RowScope.(MailText) -> Unit)? = null,
+) = BoxWithConstraints(modifier.fillMaxSize()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val mail by viewModel.openMail.collectAsStateWithLifecycle()
+    val hinges = posture.hingeList.filter { it.isVertical && (it.isSeparating || it.isOccluding) }.map { it.bounds }
+    val twoPanes = maxWidth >= 800.dp || (maxWidth >= 600.dp && hinges.isNotEmpty())
+    val rail = maxWidth >= 1000.dp && maxWidth > maxHeight
+    val time = state?.let { rememberMailTime(it) }
+
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    if (rail) LaunchedEffect(Unit) { drawer.snapTo(DrawerValue.Closed) }
+    val inRail = MenuActions(viewModel::choose, viewModel::open, viewModel::openAccounts)
+    val inDrawer = MenuActions(
+        viewModel::choose,
+        open = {
+            viewModel.open(it)
+            scope.launch { drawer.close() }
+        },
+        openAccounts = {
+            // Closed before the screen goes, or it would be open when the user comes back.
+            scope.launch {
+                drawer.snapTo(DrawerValue.Closed)
+                viewModel.openAccounts()
+            }
+        },
+    )
+
+    BackHandler(drawer.isClosed && state?.atHome == false) { viewModel.openInbox() }
+    BackHandler(drawer.isClosed && !twoPanes && mail != null, viewModel::closeMail)
+
+    // The branches keep the list at the same place in the tree; it would lose its scroll place otherwise.
+    ModalNavigationDrawer(
+        drawerContent = {
+            ModalDrawerSheet(
+                drawer,
+                Modifier.width(320.dp),
+                drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+                drawerContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                drawerContentColor = MaterialTheme.colorScheme.onSurface,
+                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+            ) {
+                if (!rail) FolderList(state?.menu ?: NoMenu, state?.scope, time, inDrawer)
+            }
+        },
+        drawerState = drawer,
+        gesturesEnabled = !rail && (drawer.isOpen || twoPanes || mail == null),
+    ) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Row(Modifier.fillMaxSize()) {
+                if (rail) {
+                    FolderRail(state?.menu ?: NoMenu, state?.scope, time, inRail)
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                val beside = if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
+                Box(Modifier.weight(1f).then(beside)) {
+                    Panes(viewModel, mail, time, twoPanes, if (rail) 384.dp else 336.dp, hinges, actions) {
+                        if (rail) Spacer(Modifier.width(6.dp)) else MenuButton { scope.launch { drawer.open() } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+private fun Panes(
+    viewModel: InboxViewModel,
+    mail: OpenMail?,
+    time: MailTime?,
+    twoPanes: Boolean,
+    listWidth: Dp,
+    hinges: List<Rect>,
+    actions: (@Composable RowScope.(MailText) -> Unit)?,
+    navigation: @Composable () -> Unit,
+) {
+    // A list that makes way for a mail comes back at the same place.
+    val places = rememberSaveableStateHolder()
+    // A closed mail is still seen while it slides away.
+    var last by remember { mutableStateOf(mail) }
+    if (mail != null && last != mail) last = mail
+    ListDetailPaneScaffold(
+        // Set by hand: Material shows the second pane only from 840 dp on.
+        directive = PaneScaffoldDirective(
+            maxHorizontalPartitions = if (twoPanes) 2 else 1,
+            horizontalPartitionSpacerSize = 0.dp,
+            maxVerticalPartitions = 1,
+            verticalPartitionSpacerSize = 0.dp,
+            defaultPanePreferredWidth = listWidth,
+            excludedBounds = hinges,
+        ),
+        value = ThreePaneScaffoldValue(
+            primary = if (twoPanes || mail != null) PaneAdaptedValue.Expanded else PaneAdaptedValue.Hidden,
+            secondary = if (twoPanes || mail == null) PaneAdaptedValue.Expanded else PaneAdaptedValue.Hidden,
+            tertiary = PaneAdaptedValue.Hidden,
+        ),
+        listPane = {
+            AnimatedPane {
+                places.SaveableStateProvider("list") {
+                    InboxScreen(
+                        viewModel,
+                        viewModel::openMail,
+                        if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)) else Modifier,
+                        openMail = if (twoPanes) mail?.id else null,
+                        navigation = navigation,
+                    )
+                }
+            }
+        },
+        detailPane = {
+            AnimatedPane {
+                Row {
+                    if (twoPanes) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    MailTextScreen(
+                        if (twoPanes) mail else last,
+                        time,
+                        if (twoPanes) null else viewModel::closeMail,
+                        if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier,
+                        actions,
+                    )
+                }
+            }
+        },
+    )
+}

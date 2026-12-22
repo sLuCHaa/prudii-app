@@ -16,8 +16,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.prudii.mail.inbox.InboxScreen
 import com.prudii.mail.inbox.InboxViewModel
+import com.prudii.mail.inbox.MailLayout
 import com.prudii.mail.proto.ProtoRoute
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.delay
@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val bridge = InboxBridge(sync, onlineStates(applicationContext), screens::openAccounts)
-                InboxViewModel(sync.mail.repository, bridge, createSavedStateHandle())
+                InboxViewModel(sync.mail.repository, sync.mail.actions, bridge, createSavedStateHandle())
             }
         }
     }
@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
             ProtoRoute(sync)
         } else {
             // The list is at the same place when the user comes back.
-            places.SaveableStateProvider("inbox") { InboxScreen(inbox, onOpen = {}) }
+            places.SaveableStateProvider("inbox") { MailLayout(inbox) }
         }
     }
 

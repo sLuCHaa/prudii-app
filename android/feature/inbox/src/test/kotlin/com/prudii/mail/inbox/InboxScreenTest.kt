@@ -74,10 +74,10 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
     private fun seed(block: suspend TestMailbox.() -> Unit) = runBlocking { box.block() }
 
     private fun show(setContent: (@Composable () -> Unit) -> Unit = compose::setContent) {
-        model = InboxViewModel(MailRepository(db), host, SavedStateHandle(), { now }, { ZONE })
+        model = InboxViewModel(MailRepository(db), testActions(db), host, SavedStateHandle(), { now }, { ZONE })
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                PrudiiTheme { InboxScreen(model, onOpen = { opened += it }) }
+                PrudiiTheme { InboxScreen(model, navigation = {}, onOpen = { opened += it }) }
             }
         }
         compose.waitForIdle()
@@ -451,13 +451,5 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
         list().performTouchInput { swipeDown() }
         compose.waitForIdle()
         assertEquals(listOf("fetchAll"), host.calls)
-    }
-
-    @Test
-    fun accountsAreReachable() {
-        seed { arbeit() }
-        show()
-        label("Konten und Abruf").performClick()
-        assertEquals(listOf("openAccounts"), host.calls)
     }
 }

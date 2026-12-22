@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -37,9 +38,16 @@ import com.prudii.mail.ui.Avatar
 import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.PrudiiIcons
 
-/** [account] is null if there is only one, then the row does not name it. */
+/** [account] is null if there is only one, then the row does not name it. [selected]: shown next to the list. */
 @Composable
-internal fun MailRowItem(row: MailRow, time: String, account: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MailRowItem(
+    row: MailRow,
+    time: String,
+    account: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+) {
     val sender = row.fromName.ifBlank { row.fromAddress }.ifBlank { stringResource(R.string.no_sender) }
     val subject = row.subject.ifBlank { stringResource(R.string.no_subject) }
     val spoken = listOfNotNull(
@@ -52,8 +60,17 @@ internal fun MailRowItem(row: MailRow, time: String, account: String?, onClick: 
         account?.let { stringResource(R.string.row_account, it) },
     ).joinToString(", ")
     val scheme = MaterialTheme.colorScheme
-    val faint = LocalMailColors.current.textFaint
-    Box(modifier.fillMaxWidth().clickable(onClick = onClick).semantics { contentDescription = spoken }) {
+    val faint = if (selected) scheme.onSurface else LocalMailColors.current.textFaint
+    val quiet = if (selected) scheme.onSurface else scheme.onSurfaceVariant
+    Box(
+        modifier.fillMaxWidth()
+            .background(if (selected) scheme.primaryContainer else Color.Transparent)
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = spoken
+                if (selected) this.selected = true
+            },
+    ) {
         if (!row.read) {
             Box(
                 Modifier.matchParentSize().wrapContentWidth(Alignment.Start).padding(vertical = 12.dp).width(4.dp).fillMaxHeight()
@@ -70,7 +87,7 @@ internal fun MailRowItem(row: MailRow, time: String, account: String?, onClick: 
                     OneLine(
                         sender,
                         MaterialTheme.typography.titleSmall.copy(fontWeight = if (row.read) FontWeight.Medium else FontWeight.Bold),
-                        if (row.read) scheme.onSurfaceVariant else scheme.onSurface,
+                        if (row.read) quiet else scheme.onSurface,
                         Modifier.weight(1f),
                     )
                     if (account != null) Box(Modifier.size(8.dp).background(Color(row.accountColor), CircleShape))
@@ -86,7 +103,7 @@ internal fun MailRowItem(row: MailRow, time: String, account: String?, onClick: 
                     OneLine(
                         subject,
                         MaterialTheme.typography.bodyMedium.copy(fontWeight = if (row.read) FontWeight.Normal else FontWeight.Medium),
-                        if (row.read) scheme.onSurfaceVariant else scheme.onSurface,
+                        if (row.read) quiet else scheme.onSurface,
                         Modifier.weight(1f),
                     )
                     if (row.hasAttachments) Icon(painterResource(PrudiiIcons.Attachment), null, Modifier.size(16.dp), faint)

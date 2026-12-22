@@ -54,12 +54,14 @@ internal fun InboxEmpty(state: InboxState, onAddAccount: () -> Unit, modifier: M
         state.role == FolderRole.INBOX -> Message(
             PrudiiIcons.AllDone, stringResource(R.string.empty_inbox), listOf(stringResource(R.string.empty_inbox_text)) + counted, modifier,
         )
+        state.role == FolderRole.TRASH -> Message(PrudiiIcons.Trash, stringResource(R.string.empty_trash), emptyList(), modifier)
+        state.role == FolderRole.SPAM -> Message(PrudiiIcons.Spam, stringResource(R.string.empty_spam), emptyList(), modifier)
         else -> Message(PrudiiIcons.Folder, stringResource(R.string.empty_folder), emptyList(), modifier)
     }
 }
 
 @Composable
-private fun Message(
+internal fun Message(
     @DrawableRes icon: Int,
     title: String?,
     texts: List<String>,

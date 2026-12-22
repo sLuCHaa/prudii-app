@@ -30,6 +30,9 @@ dependencies {
     api(project(":core:sync"))
     api(project(":core:ui"))
     api(libs.lifecycle.viewmodel.savedstate)
+    implementation(libs.activity.compose)
+    implementation(libs.compose.adaptive)
+    implementation(libs.compose.adaptive.layout)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.paging.compose)
 

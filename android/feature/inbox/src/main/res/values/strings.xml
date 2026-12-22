@@ -63,6 +63,26 @@
     <string name="older_loading">Loading older mail…</string>
     <string name="older_offline">You need an internet connection for older mail.</string>
     <string name="older_failed">That did not work. Try again later.</string>
+    <string name="back">Back</string>
+    <string name="menu">Menu</string>
+    <string name="all_inboxes">All inboxes</string>
+    <string name="all_sent">All sent</string>
+    <string name="all_drafts">All drafts</string>
+    <string name="all_archive">All archive</string>
+    <string name="all_spam">All spam</string>
+    <string name="all_trash">All trash</string>
+    <string name="section_accounts">Accounts</string>
+    <string name="section_folders">Folders</string>
+    <string name="account_synced">Synced %1$s</string>
+    <string name="account_login">Sign-in expired</string>
+    <string name="empty_trash">Trash is empty</string>
+    <string name="empty_spam">No spam</string>
+    <string name="nothing_open">No email open</string>
+    <string name="nothing_open_text">Select an email from the list.</string>
+    <string name="mail_gone">This email is no longer available</string>
+    <string name="mail_to">To %1$s</string>
+    <string name="attachment_unnamed">Attachment</string>
+    <string name="mail_later">Attachments and formatting will come later.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d of %2$d account up to date · %3$s</item>
         <item quantity="other">%1$d of %2$d accounts up to date · %3$s</item>
@@ -70,5 +90,9 @@
     <plurals name="actions_failed">
         <item quantity="one">%1$d action did not work</item>
         <item quantity="other">%1$d actions did not work</item>
+    </plurals>
+    <plurals name="unread_count">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
     </plurals>
 </resources>

@@ -21,6 +21,8 @@ internal data class View(
     /** Folders that are being fetched because they were opened. */
     val opening: Set<Long> = emptySet(),
     val older: OlderTry? = null,
+    /** Whose folders the menu shows; null for all accounts. */
+    val account: String? = null,
 )
 
 /** How the last try to load older mails went, unless it brought some. */
@@ -100,6 +102,7 @@ internal fun inboxState(
         },
         today = day,
         zone = zone,
+        menu = folderMenu(accounts, folders, app, view.account),
         mails = view.mails,
     )
 }

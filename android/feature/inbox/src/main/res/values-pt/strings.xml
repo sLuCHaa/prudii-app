@@ -63,6 +63,26 @@
     <string name="older_loading">Carregando e-mails mais antigos…</string>
     <string name="older_offline">Para e-mails mais antigos você precisa de conexão com a internet.</string>
     <string name="older_failed">Não funcionou. Tente novamente mais tarde.</string>
+    <string name="back">Voltar</string>
+    <string name="menu">Menu</string>
+    <string name="all_inboxes">Todas as caixas de entrada</string>
+    <string name="all_sent">Todos os enviados</string>
+    <string name="all_drafts">Todos os rascunhos</string>
+    <string name="all_archive">Todo o arquivo</string>
+    <string name="all_spam">Todo o spam</string>
+    <string name="all_trash">Toda a lixeira</string>
+    <string name="section_accounts">Contas</string>
+    <string name="section_folders">Pastas</string>
+    <string name="account_synced">Sincronizado: %1$s</string>
+    <string name="account_login">O login expirou</string>
+    <string name="empty_trash">A lixeira está vazia</string>
+    <string name="empty_spam">Nenhum spam</string>
+    <string name="nothing_open">Nenhum e-mail aberto</string>
+    <string name="nothing_open_text">Selecione um e-mail da lista.</string>
+    <string name="mail_gone">Este e-mail não está mais disponível</string>
+    <string name="mail_to">Para %1$s</string>
+    <string name="attachment_unnamed">Anexo</string>
+    <string name="mail_later">Anexos e formatação chegarão mais tarde.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d de %2$d conta em dia · %3$s</item>
         <item quantity="many">%1$d de %2$d contas em dia · %3$s</item>
@@ -72,5 +92,10 @@
         <item quantity="one">%1$d ação não funcionou</item>
         <item quantity="many">%1$d ações não funcionaram</item>
         <item quantity="other">%1$d ações não funcionaram</item>
+    </plurals>
+    <plurals name="unread_count">
+        <item quantity="one">%1$d não lido</item>
+        <item quantity="many">%1$d não lidos</item>
+        <item quantity="other">%1$d não lidos</item>
     </plurals>
 </resources>
