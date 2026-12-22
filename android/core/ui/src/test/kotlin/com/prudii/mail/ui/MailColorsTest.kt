@@ -26,7 +26,22 @@ class MailColorsTest {
             "warning" to m.warning,
         )
         val pairs = grounds.flatMap { (g, ground) -> onGrounds.map { (t, text) -> Triple("$t on $g", text, ground) } } +
+            // Selected rows and the banners.
+            mapOf(
+                "primaryContainer" to s.primaryContainer,
+                "warningContainer" to m.warningContainer,
+                "errorContainer" to s.errorContainer,
+            ).flatMap { (g, ground) ->
+                listOf(
+                    Triple("onSurface on $g", s.onSurface, ground),
+                    Triple("onSurfaceVariant on $g", s.onSurfaceVariant, ground),
+                )
+            } +
             listOf(
+                Triple("onSecondary", s.onSecondary, s.secondary),
+                Triple("onTertiary", s.onTertiary, s.tertiary),
+                Triple("secondary on surface", s.secondary, s.surface),
+                Triple("tertiary on surface", s.tertiary, s.surface),
                 Triple("onPrimary", s.onPrimary, s.primary),
                 Triple("onPrimaryContainer", s.onPrimaryContainer, s.primaryContainer),
                 Triple("onSecondaryContainer", s.onSecondaryContainer, s.secondaryContainer),

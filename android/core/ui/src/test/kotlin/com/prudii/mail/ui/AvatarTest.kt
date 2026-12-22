@@ -40,5 +40,19 @@ class AvatarTest {
     }
 
     @Test
+    fun visibleCharactersStayWhole() {
+        val flag = "\uD83C\uDDE9\uD83C\uDDEA"
+        val family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
+        val thumb = "\uD83D\uDC4D\uD83C\uDFFD"
+        val heart = "\u2764\uFE0F"
+        assertEquals(flag + "T", initials("$flag Team", "team@example.org"))
+        assertEquals("M$family", initials("Mara $family", "mara@example.org"))
+        assertEquals(thumb, initials(thumb + "ok", "ok@example.org"))
+        assertEquals(heart, initials(heart, "heart@example.org"))
+        // E followed by a combining acute accent.
+        assertEquals("E\u0301", initials("e\u0301mile", "emile@example.org"))
+    }
+
+    @Test
     fun nothingToShow() = assertEquals("?", initials("", ""))
 }

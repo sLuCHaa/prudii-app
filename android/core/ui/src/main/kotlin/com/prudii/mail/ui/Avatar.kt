@@ -74,6 +74,7 @@ fun initials(name: String, address: String): String {
     return letters.uppercase().ifEmpty { "?" }
 }
 
-/** A whole code point, so emoji are not cut into surrogate halves. */
-private fun String.firstCharacter(): String =
-    if (isEmpty()) "" else substring(0, Character.charCount(codePointAt(0)))
+// An extended grapheme cluster: what is seen as one character, such as a flag or a joined emoji.
+private val grapheme = Regex("\\X")
+
+private fun String.firstCharacter(): String = grapheme.find(this)?.value.orEmpty()
