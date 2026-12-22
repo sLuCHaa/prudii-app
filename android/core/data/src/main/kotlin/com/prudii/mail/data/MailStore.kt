@@ -7,7 +7,7 @@ import com.prudii.mail.data.db.FolderEntity
 import com.prudii.mail.data.db.MailBodyEntity
 import com.prudii.mail.data.db.MailEntity
 import com.prudii.mail.data.db.OpReason
-import com.prudii.mail.data.db.OpState
+import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.FolderRole
 
 data class MailFlags(val read: Boolean, val starred: Boolean)
@@ -84,7 +84,9 @@ class MailStore(private val db: AppDatabase) {
         db.withTransaction {
             val dao = db.mailDao()
             for (mail in dao.inRange(folderId, fromUid, toUid)) {
-                val flags = mail.remoteId?.toLongOrNull()?.let { present[it] }
+                // Not a UID: not ours to judge.
+                val uid = mail.remoteId?.toLongOrNull() ?: continue
+                val flags = present[uid]
                 when {
                     flags != null -> if (flags.read != mail.read || flags.starred != mail.starred) dao.setFlags(mail.id, flags.read, flags.starred)
                     db.pendingOpDao().countForMail(mail.id) > 0 -> dao.detach(mail.id)
@@ -103,12 +105,16 @@ class MailStore(private val db: AppDatabase) {
         }
     }
 
-    /** Drops rows still without remote id; where an action waits, the row stays and the action fails. */
+    /** Drops rows still without remote id; a MOVE keeps its row and fails, other actions are settled. */
     suspend fun finishReload(folderId: Long) {
         db.withTransaction {
             for (mail in db.mailDao().detached(folderId)) {
-                if (db.pendingOpDao().countForMail(mail.id) > 0) db.pendingOpDao().markMail(mail.id, OpState.FAILED, OpReason.NOT_FOUND)
-                else db.mailDao().delete(mail.id)
+                val ops = db.pendingOpDao()
+                // MOVE did not reach its target; READ and STAR are moot, DELETE is reached.
+                for (op in ops.forMail(mail.id)) {
+                    if (op.type == OpType.MOVE) ops.fail(op.id, OpReason.NOT_FOUND) else ops.delete(op.id)
+                }
+                if (ops.countForMail(mail.id) == 0) db.mailDao().delete(mail.id)
             }
         }
     }

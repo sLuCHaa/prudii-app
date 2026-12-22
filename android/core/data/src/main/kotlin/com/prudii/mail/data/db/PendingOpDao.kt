@@ -14,8 +14,12 @@ interface PendingOpDao {
     @Query("SELECT COUNT(*) FROM pending_ops WHERE targetFolderId = :folderId OR mailId IN (SELECT id FROM mails WHERE folderId = :folderId)")
     suspend fun countForFolder(folderId: Long): Int
 
-    @Query("UPDATE pending_ops SET state = :state, reason = :reason WHERE mailId = :mailId")
-    suspend fun markMail(mailId: Long, state: OpState, reason: OpReason)
+    @Query("SELECT * FROM pending_ops WHERE mailId = :mailId")
+    suspend fun forMail(mailId: Long): List<PendingOpEntity>
+
+    /** An action that already failed keeps its own reason. */
+    @Query("UPDATE pending_ops SET state = 'FAILED', reason = :reason WHERE id = :id AND state = 'WAITING'")
+    suspend fun fail(id: Long, reason: OpReason)
 
     @Query("DELETE FROM pending_ops WHERE id = :id")
     suspend fun delete(id: Long)

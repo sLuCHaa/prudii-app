@@ -49,7 +49,9 @@ class MailRepositoryTest {
             assertEquals(order - ids[1], repo.mails(scope, MailFilter.ALL).all().map { it.id })
             assertEquals(0, repo.mail(ids[1]).first()?.let { 1 } ?: 0)
             db.pendingOpDao().delete(opId)
-            assertEquals(order, repo.mails(scope, MailFilter.ALL).all().map { it.id })
+            val back = repo.mails(scope, MailFilter.ALL).all().map { it.id }
+            assertEquals(order, back)
+            assertEquals(order.indexOf(ids[1]), back.indexOf(ids[1]))
         }
     }
 

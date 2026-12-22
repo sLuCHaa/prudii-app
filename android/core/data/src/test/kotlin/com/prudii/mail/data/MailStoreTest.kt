@@ -93,18 +93,33 @@ class MailStoreTest {
         assertEquals(3, db.accountDao().mailCount("a"))
     }
 
-    @Test fun finishReloadFailsOpsOfLostMails() = runBlocking {
+    @Test fun reconcileKeepsNonNumericIds() = runBlocking {
         db.account("a")
         val folder = store.folder(db, "a")
-        val id = store.putPage(folder, listOf(newMail(1))).single()
-        db.accountDao().insertOp(op("a", id, OpType.MOVE))
+        val id = store.putPage(folder, listOf(newMail(1).copy(remoteId = "abc"), newMail(12))).first()
+        store.reconcile(folder.id, 0, 20, mapOf(12L to MailFlags(false, false)))
+        assertEquals(setOf("abc", "12"), db.mailDao().byRemote(folder.id, "abc")?.let { setOf(it.remoteId!!, "12") })
+        assertEquals(id, db.mailDao().byRemote(folder.id, "abc")!!.id)
+    }
+
+    @Test fun finishReloadSettlesOpsByType() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        val ids = store.putPage(folder, (1L..5L).map { newMail(it) })
+        db.accountDao().insertOp(op("a", ids[0], OpType.MOVE))
+        db.accountDao().insertOp(op("a", ids[1], OpType.READ, true))
+        db.accountDao().insertOp(op("a", ids[2], OpType.DELETE))
+        db.accountDao().insertOp(op("a", ids[3], OpType.MOVE, state = OpState.FAILED).copy(reason = OpReason.REFUSED))
         store.startReload(folder.id, 9)
         store.finishReload(folder.id)
-        assertEquals(1, db.accountDao().mailCount("a"))
-        val failed = MailRepository(db).failedOps().first().single()
-        assertEquals(OpReason.NOT_FOUND, failed.reason)
-        assertEquals("subject 1", failed.subject)
-        assertEquals(OpState.FAILED.name, "FAILED")
+        // MOVE: the target was not reached. READ and DELETE: moot or reached, the action goes. No action: the row goes.
+        assertEquals(setOf(ids[0], ids[3]), db.mailDao().detached(folder.id).map { it.id }.toSet())
+        assertEquals(0, db.pendingOpDao().countForMail(ids[1]))
+        assertEquals(0, db.pendingOpDao().countForMail(ids[2]))
+        val failed = MailRepository(db).failedOps().first().associateBy { it.subject }
+        assertEquals(OpReason.NOT_FOUND, failed.getValue("subject 1").reason)
+        assertEquals(OpReason.REFUSED, failed.getValue("subject 4").reason)
+        assertEquals(2, failed.size)
     }
 
     @Test fun accountDeletedMeanwhile() = runBlocking {
