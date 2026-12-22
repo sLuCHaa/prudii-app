@@ -42,6 +42,11 @@ private val LOGIN_TOO_SOON = wording(
     "\\btoo (many|frequent)\\b.{0,40}\\blog-?(in|on)s?\\b" +
         "|\\blog-?(in|on)s?\\b.{0,40}\\btoo (many|frequent|frequently|often|soon)\\b",
 )
+/** A fault of the server that says so; it wins over the wording of a failed login. */
+private val SERVER_FAULT = wording(
+    "\\btemporar\\w* auth\\w*[^.]{0,20}\\b(fail|error)" +
+        "|\\binternal (server )?error\\b|\\b(service|server|backend)\\b[^.]{0,20}\\bunavailable\\b",
+)
 private val TEMPORARY = wording("\\btemporar|\\btry(ing)? again\\b")
 
 private fun wording(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
@@ -152,6 +157,7 @@ class SocketPop3Client internal constructor(
         reply.code == "LOGIN-DELAY" -> Pop3Listing.TooSoon
         reply.code?.startsWith("SYS/") == true -> throw Pop3UnavailableException("login unavailable")
         reply.code == "AUTH" -> Pop3Listing.NeedsLogin
+        SERVER_FAULT in reply.text -> throw Pop3UnavailableException("login unavailable")
         // Before the temporary wordings: "wrong password, try again" does not pass by itself.
         WRONG_LOGIN in reply.text || ACCOUNT_CLOSED in reply.text -> Pop3Listing.NeedsLogin
         MAILBOX_IN_USE in reply.text -> Pop3Listing.InUse

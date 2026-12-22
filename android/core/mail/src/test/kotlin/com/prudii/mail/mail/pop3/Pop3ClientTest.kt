@@ -148,6 +148,18 @@ class Pop3ClientTest {
     }
 
     @Test
+    fun plainServerFailuresAreNotALoginFailure() {
+        for (text in listOf(
+            "Temporary authentication failure",
+            "Internal server error",
+            "Authentication service unavailable",
+        )) {
+            val server = scripted(ScriptedPop3Server(passReply = "-ERR $text"))
+            assertEquals(text, "login unavailable", failure(server.config()))
+        }
+    }
+
+    @Test
     fun wrongLoginWinsOverEverythingElseInTheText() = assertRefused(
         Pop3Listing.NeedsLogin,
         "Account locked",
