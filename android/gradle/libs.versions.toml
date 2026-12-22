@@ -15,6 +15,8 @@ okhttp = "5.5.1"
 mockwebserver3 = "5.5.1"
 playServicesAuth = "22.0.0"
 msal = "8.7.1"
+room = "2.8.5"
+ksp = "2.3.16"
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -38,6 +40,11 @@ greenmail = { module = "com.icegreen:greenmail", version.ref = "greenmail" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 msal = { module = "com.microsoft.identity.client:msal", version.ref = "msal" }
 
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
+room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
+
 [bundles]
 unit-test = ["junit", "robolectric", "androidx-test-core", "coroutines-test", "turbine"]
 
@@ -45,3 +52,4 @@ unit-test = ["junit", "robolectric", "androidx-test-core", "coroutines-test", "t
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
