@@ -63,6 +63,8 @@ data class InboxState(
     val syncedAt: Long?,
     val banner: Banner?,
     val selection: Set<Long>,
+    /** The mails of [selection]; may lag behind it. */
+    val picked: List<MailRow>,
     /** Null if the scope spans all accounts. */
     val accountName: String?,
     /** Names and colours of the accounts, in their order. */
@@ -83,6 +85,12 @@ data class InboxState(
     /** The list the app starts with. */
     val atHome: Boolean get() = scope == MailScope.AllOf(FolderRole.INBOX)
     val hasAccounts: Boolean get() = accounts > 0 || countOnly.isNotEmpty()
+}
+
+/** What lies over the list and the mail. */
+sealed interface Overlay {
+    data class DeleteForever(val mailIds: Set<Long>) : Overlay
+    data object FailedActions : Overlay
 }
 
 sealed interface InboxItem {

@@ -1,7 +1,7 @@
 package com.prudii.mail.inbox
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -38,16 +40,19 @@ import com.prudii.mail.ui.Avatar
 import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.PrudiiIcons
 
-/** [account] is null if there is only one, then the row does not name it. [selected]: shown next to the list. */
+/** [account] is null if there is only one, then the row does not name it. [open]: shown next to the list. [chosen] is null while nothing is selected. */
 @Composable
 internal fun MailRowItem(
     row: MailRow,
     time: String,
     account: String?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    selected: Boolean = false,
+    onLongClick: (() -> Unit)?,
+    open: Boolean,
+    chosen: Boolean?,
+    actions: List<CustomAccessibilityAction>,
 ) {
+    val selected = chosen ?: open
     val sender = row.fromName.ifBlank { row.fromAddress }.ifBlank { stringResource(R.string.no_sender) }
     val subject = row.subject.ifBlank { stringResource(R.string.no_subject) }
     val spoken = listOfNotNull(
@@ -63,12 +68,13 @@ internal fun MailRowItem(
     val faint = if (selected) scheme.onSurface else LocalMailColors.current.textFaint
     val quiet = if (selected) scheme.onSurface else scheme.onSurfaceVariant
     Box(
-        modifier.fillMaxWidth()
+        Modifier.fillMaxWidth()
             .background(if (selected) scheme.primaryContainer else Color.Transparent)
-            .clickable(onClick = onClick)
+            .combinedClickable(onLongClickLabel = stringResource(R.string.select), onLongClick = onLongClick, onClick = onClick)
             .semantics {
                 contentDescription = spoken
-                if (selected) this.selected = true
+                if (selected || chosen != null) this.selected = selected
+                if (actions.isNotEmpty()) customActions = actions
             },
     ) {
         if (!row.read) {
@@ -81,7 +87,7 @@ internal fun MailRowItem(
             Modifier.padding(horizontal = 16.dp, vertical = 10.dp).clearAndSetSemantics {},
             Arrangement.spacedBy(14.dp),
         ) {
-            Avatar(row.fromName, row.fromAddress)
+            if (chosen == true) Check() else Avatar(row.fromName, row.fromAddress)
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OneLine(
@@ -115,6 +121,12 @@ internal fun MailRowItem(
             }
         }
     }
+}
+
+/** In place of the avatar of a selected mail. */
+@Composable
+private fun Check() = Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) {
+    Icon(painterResource(PrudiiIcons.Selected), null, tint = MaterialTheme.colorScheme.onPrimary)
 }
 
 @Composable

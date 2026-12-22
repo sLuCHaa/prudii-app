@@ -83,6 +83,56 @@
     <string name="mail_to">Para %1$s</string>
     <string name="attachment_unnamed">Adjunto</string>
     <string name="mail_later">Los adjuntos y el formato llegarán más adelante.</string>
+    <string name="archive">Archivar</string>
+    <string name="delete">Eliminar</string>
+    <string name="delete_forever">Eliminar permanentemente</string>
+    <string name="more">Más</string>
+    <string name="cancel">Cancelar</string>
+    <string name="select">Seleccionar</string>
+    <string name="clear_selection">Quitar selección</string>
+    <string name="mark_read">Marcar como leído</string>
+    <string name="mark_unread">Marcar como no leído</string>
+    <string name="star">Destacar</string>
+    <string name="unstar">Quitar destacado</string>
+    <string name="undo">Deshacer</string>
+    <string name="archived">Mensaje archivado</string>
+    <string name="trashed">Mensaje movido a la papelera</string>
+    <string name="deleted">Mensaje eliminado permanentemente</string>
+    <string name="late">Ya está en el servidor. %1$s</string>
+    <string name="late_partly">Recuperados: %1$d de %2$d. El resto ya estaba en el servidor. %3$s</string>
+    <string name="late_archive">Encontrarás el correo en el archivo.</string>
+    <string name="late_archive_many">Encontrarás los correos en el archivo.</string>
+    <string name="late_all">Encontrarás el correo en «Todos los correos».</string>
+    <string name="late_all_many">Encontrarás los correos en «Todos los correos».</string>
+    <string name="late_trash">Encontrarás el correo en la papelera.</string>
+    <string name="late_trash_many">Encontrarás los correos en la papelera.</string>
+    <string name="late_deleted">El correo ya no se puede recuperar.</string>
+    <string name="late_deleted_many">Los correos ya no se pueden recuperar.</string>
+    <string name="no_archive">Esta cuenta no tiene carpeta de archivo.</string>
+    <string name="no_archive_some">Una de las cuentas no tiene carpeta de archivo. No se ha movido nada.</string>
+    <string name="no_trash">Esta cuenta no tiene papelera.</string>
+    <string name="no_trash_some">Una de las cuentas no tiene papelera. No se ha movido nada.</string>
+    <string name="delete_title">¿Eliminar permanentemente?</string>
+    <string name="delete_text">El correo se elimina también en el servidor. Después no se puede recuperar.</string>
+    <string name="failed_show">Ver</string>
+    <string name="failed_title">No ha funcionado</string>
+    <string name="failed_planned">Previsto: %1$s</string>
+    <string name="plan_trash">Mover a la papelera</string>
+    <string name="plan_folder">Mover a «%1$s»</string>
+    <string name="plan_move">Mover</string>
+    <string name="failed_refused">El servidor lo ha rechazado.</string>
+    <string name="failed_not_found">No se ha encontrado el correo o la carpeta de destino en el servidor.</string>
+    <string name="failed_retry">Otra vez</string>
+    <string name="failed_discard">Descartar</string>
+    <string name="discard_title">¿Descartar la acción?</string>
+    <string name="after_inbox">El correo volverá a estar en la bandeja de entrada.</string>
+    <string name="after_folder">El correo volverá a estar en la carpeta «%1$s».</string>
+    <string name="after_unsure">%1$s No es seguro que siga allí en el servidor.</string>
+    <string name="after_read">El correo volverá a figurar como leído.</string>
+    <string name="after_unread">El correo volverá a figurar como no leído.</string>
+    <string name="after_star">El correo volverá a estar destacado.</string>
+    <string name="after_no_star">El correo no estará destacado.</string>
+    <string name="after_gone">El correo ya no está en este dispositivo. Descartar solo quita este aviso.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d de %2$d cuenta al día · %3$s</item>
         <item quantity="many">%1$d de %2$d cuentas al día · %3$s</item>
@@ -97,5 +147,30 @@
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>
         <item quantity="other">%1$d sin leer</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="one">%1$d seleccionado</item>
+        <item quantity="many">%1$d seleccionados</item>
+        <item quantity="other">%1$d seleccionados</item>
+    </plurals>
+    <plurals name="archived_many">
+        <item quantity="one">%1$d mensaje archivado</item>
+        <item quantity="many">%1$d mensajes archivados</item>
+        <item quantity="other">%1$d mensajes archivados</item>
+    </plurals>
+    <plurals name="trashed_many">
+        <item quantity="one">%1$d mensaje movido a la papelera</item>
+        <item quantity="many">%1$d mensajes movidos a la papelera</item>
+        <item quantity="other">%1$d mensajes movidos a la papelera</item>
+    </plurals>
+    <plurals name="deleted_many">
+        <item quantity="one">%1$d mensaje eliminado permanentemente</item>
+        <item quantity="many">%1$d mensajes eliminados permanentemente</item>
+        <item quantity="other">%1$d mensajes eliminados permanentemente</item>
+    </plurals>
+    <plurals name="delete_text_many">
+        <item quantity="one">%1$d correo se elimina también en el servidor. Después no se puede recuperar.</item>
+        <item quantity="many">%1$d correos se eliminan también en el servidor. Después no se pueden recuperar.</item>
+        <item quantity="other">%1$d correos se eliminan también en el servidor. Después no se pueden recuperar.</item>
     </plurals>
 </resources>

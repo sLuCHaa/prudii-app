@@ -83,6 +83,56 @@
     <string name="mail_to">An %1$s</string>
     <string name="attachment_unnamed">Anhang</string>
     <string name="mail_later">Anhänge und Formatierung kommen später.</string>
+    <string name="archive">Archivieren</string>
+    <string name="delete">Löschen</string>
+    <string name="delete_forever">Endgültig löschen</string>
+    <string name="more">Mehr</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="select">Auswählen</string>
+    <string name="clear_selection">Auswahl aufheben</string>
+    <string name="mark_read">Als gelesen markieren</string>
+    <string name="mark_unread">Als ungelesen markieren</string>
+    <string name="star">Mit Stern markieren</string>
+    <string name="unstar">Stern entfernen</string>
+    <string name="undo">Rückgängig</string>
+    <string name="archived">Nachricht archiviert</string>
+    <string name="trashed">Nachricht in den Papierkorb verschoben</string>
+    <string name="deleted">Nachricht endgültig gelöscht</string>
+    <string name="late">Schon auf dem Server. %1$s</string>
+    <string name="late_partly">%1$d von %2$d zurückgeholt. Der Rest war schon auf dem Server. %3$s</string>
+    <string name="late_archive">Du findest die Mail im Archiv.</string>
+    <string name="late_archive_many">Du findest die Mails im Archiv.</string>
+    <string name="late_all">Du findest die Mail unter „Alle Mails“.</string>
+    <string name="late_all_many">Du findest die Mails unter „Alle Mails“.</string>
+    <string name="late_trash">Du findest die Mail im Papierkorb.</string>
+    <string name="late_trash_many">Du findest die Mails im Papierkorb.</string>
+    <string name="late_deleted">Die Mail lässt sich nicht mehr wiederherstellen.</string>
+    <string name="late_deleted_many">Die Mails lassen sich nicht mehr wiederherstellen.</string>
+    <string name="no_archive">Dieses Konto hat keinen Archivordner.</string>
+    <string name="no_archive_some">Eines der Konten hat keinen Archivordner. Es wurde nichts verschoben.</string>
+    <string name="no_trash">Dieses Konto hat keinen Papierkorb.</string>
+    <string name="no_trash_some">Eines der Konten hat keinen Papierkorb. Es wurde nichts verschoben.</string>
+    <string name="delete_title">Endgültig löschen?</string>
+    <string name="delete_text">Die E-Mail wird auch auf dem Server gelöscht. Danach lässt sie sich nicht wiederherstellen.</string>
+    <string name="failed_show">Ansehen</string>
+    <string name="failed_title">Das hat nicht geklappt</string>
+    <string name="failed_planned">Geplant: %1$s</string>
+    <string name="plan_trash">In den Papierkorb verschieben</string>
+    <string name="plan_folder">In „%1$s“ verschieben</string>
+    <string name="plan_move">Verschieben</string>
+    <string name="failed_refused">Der Server hat das abgelehnt.</string>
+    <string name="failed_not_found">Die Mail oder der Zielordner wurde auf dem Server nicht gefunden.</string>
+    <string name="failed_retry">Nochmal</string>
+    <string name="failed_discard">Verwerfen</string>
+    <string name="discard_title">Aktion verwerfen?</string>
+    <string name="after_inbox">Die Mail liegt dann wieder im Posteingang.</string>
+    <string name="after_folder">Die Mail liegt dann wieder im Ordner „%1$s“.</string>
+    <string name="after_unsure">%1$s Ob sie auf dem Server noch dort ist, ist nicht sicher.</string>
+    <string name="after_read">Die Mail gilt dann wieder als gelesen.</string>
+    <string name="after_unread">Die Mail gilt dann wieder als ungelesen.</string>
+    <string name="after_star">Die Mail hat dann wieder ihren Stern.</string>
+    <string name="after_no_star">Die Mail hat dann keinen Stern.</string>
+    <string name="after_gone">Die Mail ist auf diesem Gerät nicht mehr da. Verwerfen entfernt nur diesen Hinweis.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d von %2$d Konto aktuell · %3$s</item>
         <item quantity="other">%1$d von %2$d Konten aktuell · %3$s</item>
@@ -94,5 +144,25 @@
     <plurals name="unread_count">
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <plurals name="archived_many">
+        <item quantity="one">%1$d Nachricht archiviert</item>
+        <item quantity="other">%1$d Nachrichten archiviert</item>
+    </plurals>
+    <plurals name="trashed_many">
+        <item quantity="one">%1$d Nachricht in den Papierkorb verschoben</item>
+        <item quantity="other">%1$d Nachrichten in den Papierkorb verschoben</item>
+    </plurals>
+    <plurals name="deleted_many">
+        <item quantity="one">%1$d Nachricht endgültig gelöscht</item>
+        <item quantity="other">%1$d Nachrichten endgültig gelöscht</item>
+    </plurals>
+    <plurals name="delete_text_many">
+        <item quantity="one">%1$d E-Mail wird auch auf dem Server gelöscht. Danach lässt sie sich nicht wiederherstellen.</item>
+        <item quantity="other">%1$d E-Mails werden auch auf dem Server gelöscht. Danach lassen sie sich nicht wiederherstellen.</item>
     </plurals>
 </resources>

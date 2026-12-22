@@ -8,11 +8,15 @@ import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.OpReason
 import com.prudii.mail.data.db.OpType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 data class MailRow(
     val id: Long, val accountId: String, val accountColor: Int, val fromName: String, val fromAddress: String, val subject: String, val preview: String,
     val receivedAt: Long, val read: Boolean, val starred: Boolean, val hasAttachments: Boolean,
+    /** The kind of folder the mail lies in. */
+    val folder: FolderRole,
 )
 sealed interface MailScope {
     data class Folder(val id: Long) : MailScope
@@ -26,7 +30,23 @@ data class FolderRow(
     val complete: Boolean,
 )
 data class MailText(val row: MailRow, val recipients: String, val text: String, val attachments: List<AttachmentInfo>)
-data class FailedOp(val id: Long, val type: OpType, val reason: OpReason, val subject: String, val accountName: String)
+data class FailedOp(
+    val id: Long, val type: OpType, val reason: OpReason, val subject: String, val accountId: String, val accountName: String,
+    /** What READ and STAR wanted to set. */
+    val value: Boolean?,
+    /** What holds for READ and STAR without the action, as the server last showed it. */
+    val serverValue: Boolean?,
+    /** Where the mail lies, and will be seen again without the action. */
+    val sourceRole: FolderRole?, val sourceName: String?,
+    /** Where MOVE wanted to bring it. Null if that folder is gone. */
+    val targetRole: FolderRole?, val targetName: String?,
+) {
+    /** An action may outlive its mail. */
+    val mailExists: Boolean get() = sourceRole != null
+}
+
+/** Below what every SQLite version takes in one query. */
+private const val IDS = 900
 
 /** Reading side, for the screens. Pending actions are already applied. */
 class MailRepository(private val db: AppDatabase) {
@@ -40,10 +60,14 @@ class MailRepository(private val db: AppDatabase) {
     fun mail(id: Long): Flow<MailText?> = db.mailDao().detail(id).map { d ->
         d?.let {
             MailText(
-                MailRow(it.id, it.accountId, it.accountColor, it.fromName, it.fromAddress, it.subject, it.preview, it.receivedAt, it.read, it.starred, it.hasAttachments),
+                MailRow(it.id, it.accountId, it.accountColor, it.fromName, it.fromAddress, it.subject, it.preview, it.receivedAt, it.read, it.starred, it.hasAttachments, it.folder),
                 it.recipients, it.text, it.attachments,
             )
         }
     }
+    /** Those of the mails that are seen somewhere, in no order. */
+    fun rows(ids: Set<Long>): Flow<List<MailRow>> =
+        if (ids.isEmpty()) flowOf(emptyList())
+        else combine(ids.chunked(IDS).map { db.mailDao().rows(it) }) { parts -> parts.flatMap { it } }
     fun failedOps(): Flow<List<FailedOp>> = db.pendingOpDao().failed()
 }

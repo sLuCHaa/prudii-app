@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -76,6 +77,7 @@ internal fun MailTextScreen(
     time: MailTime?,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onStar: ((MailText) -> Unit)? = null,
     actions: (@Composable RowScope.(MailText) -> Unit)? = null,
 ) = Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -99,14 +101,14 @@ internal fun MailTextScreen(
             )
             is OpenMail.Loading, is OpenMail.Shown -> key(open.id) {
                 val list = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-                if (mail != null && time != null) Content(mail, time, list, wide = onBack == null)
+                if (mail != null && time != null) Content(mail, time, list, wide = onBack == null, onStar)
             }
         }
     }
 }
 
 @Composable
-private fun Content(mail: MailText, time: MailTime, list: LazyListState, wide: Boolean) {
+private fun Content(mail: MailText, time: MailTime, list: LazyListState, wide: Boolean, onStar: ((MailText) -> Unit)?) {
     val chunks = remember(mail.text) { chunks(mail.text) }
     val side = if (wide) 28.dp else 20.dp
     val line = Modifier.widthIn(max = 700.dp).fillMaxWidth()
@@ -117,7 +119,7 @@ private fun Content(mail: MailText, time: MailTime, list: LazyListState, wide: B
             side, if (wide) 28.dp else 4.dp, side, 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
-        item("head", "head") { Head(mail, time, line.padding(bottom = 18.dp)) }
+        item("head", "head") { Head(mail, time, onStar, line.padding(bottom = 18.dp)) }
         items(chunks.size, contentType = { "text" }) { SelectionContainer(line) { Text(chunks[it], style = MaterialTheme.typography.bodyLarge) } }
         items(mail.attachments, contentType = { "attachment" }) { Attachment(it, line.padding(top = 12.dp)) }
         item("later", "later") {
@@ -132,7 +134,7 @@ private fun Content(mail: MailText, time: MailTime, list: LazyListState, wide: B
 }
 
 @Composable
-private fun Head(mail: MailText, time: MailTime, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(16.dp)) {
+private fun Head(mail: MailText, time: MailTime, onStar: ((MailText) -> Unit)?, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(16.dp)) {
     val row = mail.row
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Text(
@@ -156,7 +158,16 @@ private fun Head(mail: MailText, time: MailTime, modifier: Modifier) = Column(mo
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        Text(time.moment(row.receivedAt), Modifier.padding(top = 2.dp), color = quiet, style = MaterialTheme.typography.bodySmall)
+        Column(horizontalAlignment = Alignment.End) {
+            Text(time.moment(row.receivedAt), Modifier.padding(top = 2.dp), color = quiet, style = MaterialTheme.typography.bodySmall)
+            if (onStar != null) IconButton({ onStar(mail) }, Modifier.offset(x = 12.dp)) {
+                Icon(
+                    painterResource(if (row.starred) PrudiiIcons.StarFilled else PrudiiIcons.Star),
+                    stringResource(starWord(row.starred)),
+                    tint = if (row.starred) LocalMailColors.current.star else quiet,
+                )
+            }
+        }
     }
 }
 

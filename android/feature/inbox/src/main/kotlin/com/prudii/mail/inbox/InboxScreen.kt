@@ -79,7 +79,7 @@ fun InboxScreen(
             // On a low screen or with large text, a fixed banner would leave no room for the list.
             val fixedBanner = maxHeight / LocalDensity.current.fontScale >= 480.dp
             Column {
-                InboxTopBar(state, time, viewModel::fetchAll, navigation)
+                if (state.selection.isEmpty()) InboxTopBar(state, time, viewModel::fetchAll, navigation) else SelectionBar(state, viewModel)
                 SyncEdge(state.colors.filterKeys { it in state.syncing }.values.map { Color(it) })
                 if (fixedBanner) state.banner?.let { InboxBanner(it, viewModel, time) }
                 if (state.hasAccounts) FilterChips(state.filter, viewModel::setFilter)
@@ -154,7 +154,7 @@ private fun MailList(
             if (banner != null && (settled || mails.itemCount > 0)) item("banner", "banner") { InboxBanner(banner, model, time) }
             when {
                 mails.itemCount > 0 -> {
-                    mails(mails, state, time, openMail, onOpen)
+                    mails(mails, state, model, time, openMail, onOpen)
                     older(state.older, model::loadOlder)
                 }
                 !settled -> Unit
@@ -175,6 +175,7 @@ private fun MailList(
 private fun LazyListScope.mails(
     mails: LazyPagingItems<InboxItem>,
     state: InboxState,
+    model: InboxViewModel,
     time: MailTime,
     openMail: Long?,
     onOpen: (Long) -> Unit,
@@ -186,13 +187,9 @@ private fun LazyListScope.mails(
     when (val item = mails[index]) {
         null -> SkeletonRow()
         is InboxItem.Header -> GroupHeading(item.group)
-        is InboxItem.Mail -> MailRowItem(
-            item.row,
-            time.inList(item.row.receivedAt, item.group),
-            if (state.names.size > 1) state.names[item.row.accountId] else null,
-            { onOpen(item.row.id) },
-            selected = item.row.id == openMail,
-        )
+        is InboxItem.Mail -> MailListRow(
+            item.row, time.inList(item.row.receivedAt, item.group), state, model, open = item.row.id == openMail,
+        ) { onOpen(item.row.id) }
     }
 }
 

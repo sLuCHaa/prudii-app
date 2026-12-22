@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
@@ -37,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Dp
@@ -64,6 +67,8 @@ internal fun MailLayout(
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val mail by viewModel.openMail.collectAsStateWithLifecycle()
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val overlay by viewModel.overlay.collectAsStateWithLifecycle()
     val hinges = posture.hingeList.filter { it.isVertical && (it.isSeparating || it.isOccluding) }.map { it.bounds }
     val twoPanes = maxWidth >= 800.dp || (maxWidth >= 600.dp && hinges.isNotEmpty())
     val rail = maxWidth >= 1000.dp && maxWidth > maxHeight
@@ -90,6 +95,8 @@ internal fun MailLayout(
 
     BackHandler(drawer.isClosed && state?.atHome == false) { viewModel.openInbox() }
     BackHandler(drawer.isClosed && !twoPanes && mail != null, viewModel::closeMail)
+    val selecting = state?.selection?.isNotEmpty() == true && (twoPanes || mail == null)
+    BackHandler(drawer.isClosed && selecting, viewModel::clearSelection)
 
     // The branches keep the list at the same place in the tree; it would lose its scroll place otherwise.
     ModalNavigationDrawer(
@@ -106,7 +113,7 @@ internal fun MailLayout(
             }
         },
         drawerState = drawer,
-        gesturesEnabled = !rail && (drawer.isOpen || twoPanes || mail == null),
+        gesturesEnabled = !rail && (drawer.isOpen || (!selecting && (twoPanes || mail == null))),
     ) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Row(Modifier.fillMaxSize()) {
@@ -119,9 +126,16 @@ internal fun MailLayout(
                     Panes(viewModel, mail, time, twoPanes, if (rail) 384.dp else 336.dp, hinges, actions) {
                         if (rail) Spacer(Modifier.width(6.dp)) else MenuButton { scope.launch { drawer.open() } }
                     }
+                    notice?.let { NoticeBar(it, viewModel, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)) }
                 }
             }
         }
+    }
+    when (val shown = overlay) {
+        null -> Unit
+        is Overlay.DeleteForever ->
+            DeleteQuestion(shown.mailIds.size, onDelete = { viewModel.deleteForever(shown.mailIds) }, onCancel = viewModel::closeOverlay)
+        Overlay.FailedActions -> FailedActionsSheet(viewModel)
     }
 }
 
@@ -179,7 +193,8 @@ private fun Panes(
                         time,
                         if (twoPanes) null else viewModel::closeMail,
                         if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier,
-                        actions,
+                        onStar = { viewModel.star(listOf(it.row), !it.row.starred) },
+                        actions = actions ?: { MessageActions(it, viewModel) },
                     )
                 }
             }

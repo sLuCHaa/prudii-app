@@ -83,6 +83,56 @@
     <string name="mail_to">À %1$s</string>
     <string name="attachment_unnamed">Pièce jointe</string>
     <string name="mail_later">Les pièces jointes et la mise en forme arriveront plus tard.</string>
+    <string name="archive">Archiver</string>
+    <string name="delete">Supprimer</string>
+    <string name="delete_forever">Supprimer définitivement</string>
+    <string name="more">Plus</string>
+    <string name="cancel">Annuler</string>
+    <string name="select">Sélectionner</string>
+    <string name="clear_selection">Annuler la sélection</string>
+    <string name="mark_read">Marquer comme lu</string>
+    <string name="mark_unread">Marquer comme non lu</string>
+    <string name="star">Suivre</string>
+    <string name="unstar">Ne plus suivre</string>
+    <string name="undo">Annuler</string>
+    <string name="archived">Message archivé</string>
+    <string name="trashed">Message mis à la corbeille</string>
+    <string name="deleted">Message supprimé définitivement</string>
+    <string name="late">Déjà sur le serveur. %1$s</string>
+    <string name="late_partly">Récupérés : %1$d sur %2$d. Le reste était déjà sur le serveur. %3$s</string>
+    <string name="late_archive">Tu trouveras l’e-mail dans les archives.</string>
+    <string name="late_archive_many">Tu trouveras les e-mails dans les archives.</string>
+    <string name="late_all">Tu trouveras l’e-mail dans « Tous les e-mails ».</string>
+    <string name="late_all_many">Tu trouveras les e-mails dans « Tous les e-mails ».</string>
+    <string name="late_trash">Tu trouveras l’e-mail dans la corbeille.</string>
+    <string name="late_trash_many">Tu trouveras les e-mails dans la corbeille.</string>
+    <string name="late_deleted">L’e-mail ne peut plus être récupéré.</string>
+    <string name="late_deleted_many">Les e-mails ne peuvent plus être récupérés.</string>
+    <string name="no_archive">Ce compte n’a pas de dossier d’archives.</string>
+    <string name="no_archive_some">L’un des comptes n’a pas de dossier d’archives. Rien n’a été déplacé.</string>
+    <string name="no_trash">Ce compte n’a pas de corbeille.</string>
+    <string name="no_trash_some">L’un des comptes n’a pas de corbeille. Rien n’a été déplacé.</string>
+    <string name="delete_title">Supprimer définitivement ?</string>
+    <string name="delete_text">L’e-mail est aussi supprimé sur le serveur. Il ne pourra plus être récupéré ensuite.</string>
+    <string name="failed_show">Voir</string>
+    <string name="failed_title">Cela n’a pas fonctionné</string>
+    <string name="failed_planned">Prévu : %1$s</string>
+    <string name="plan_trash">Mettre à la corbeille</string>
+    <string name="plan_folder">Déplacer vers « %1$s »</string>
+    <string name="plan_move">Déplacer</string>
+    <string name="failed_refused">Le serveur a refusé.</string>
+    <string name="failed_not_found">L’e-mail ou le dossier de destination est introuvable sur le serveur.</string>
+    <string name="failed_retry">Réessayer</string>
+    <string name="failed_discard">Abandonner</string>
+    <string name="discard_title">Abandonner l’action ?</string>
+    <string name="after_inbox">L’e-mail sera de nouveau dans ta boîte de réception.</string>
+    <string name="after_folder">L’e-mail sera de nouveau dans le dossier « %1$s ».</string>
+    <string name="after_unsure">%1$s Il n’est pas certain qu’il y soit encore sur le serveur.</string>
+    <string name="after_read">L’e-mail sera de nouveau considéré comme lu.</string>
+    <string name="after_unread">L’e-mail sera de nouveau considéré comme non lu.</string>
+    <string name="after_star">L’e-mail sera de nouveau suivi.</string>
+    <string name="after_no_star">L’e-mail ne sera pas suivi.</string>
+    <string name="after_gone">L’e-mail n’est plus sur cet appareil. Abandonner retire seulement cet avis.</string>
     <plurals name="sync_partly">
         <item quantity="one">À jour : %1$d sur %2$d compte · %3$s</item>
         <item quantity="many">À jour : %1$d sur %2$d comptes · %3$s</item>
@@ -97,5 +147,30 @@
         <item quantity="one">%1$d non lu</item>
         <item quantity="many">%1$d non lus</item>
         <item quantity="other">%1$d non lus</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="one">%1$d sélectionné</item>
+        <item quantity="many">%1$d sélectionnés</item>
+        <item quantity="other">%1$d sélectionnés</item>
+    </plurals>
+    <plurals name="archived_many">
+        <item quantity="one">%1$d message archivé</item>
+        <item quantity="many">%1$d messages archivés</item>
+        <item quantity="other">%1$d messages archivés</item>
+    </plurals>
+    <plurals name="trashed_many">
+        <item quantity="one">%1$d message mis à la corbeille</item>
+        <item quantity="many">%1$d messages mis à la corbeille</item>
+        <item quantity="other">%1$d messages mis à la corbeille</item>
+    </plurals>
+    <plurals name="deleted_many">
+        <item quantity="one">%1$d message supprimé définitivement</item>
+        <item quantity="many">%1$d messages supprimés définitivement</item>
+        <item quantity="other">%1$d messages supprimés définitivement</item>
+    </plurals>
+    <plurals name="delete_text_many">
+        <item quantity="one">%1$d e-mail est aussi supprimé sur le serveur. Il ne pourra plus être récupéré ensuite.</item>
+        <item quantity="many">%1$d e-mails sont aussi supprimés sur le serveur. Ils ne pourront plus être récupérés ensuite.</item>
+        <item quantity="other">%1$d e-mails sont aussi supprimés sur le serveur. Ils ne pourront plus être récupérés ensuite.</item>
     </plurals>
 </resources>

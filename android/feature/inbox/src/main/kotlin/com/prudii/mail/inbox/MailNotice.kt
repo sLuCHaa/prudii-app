@@ -1,0 +1,140 @@
+package com.prudii.mail.inbox
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.sync.UNDO_MILLIS
+import com.prudii.mail.ui.PrudiiIcons
+import kotlinx.coroutines.delay
+
+private const val READING_MILLIS = 8_000L
+
+/** Where mails went. */
+internal enum class Went { ARCHIVE, ALL_MAIL, ARCHIVE_OR_ALL_MAIL, TRASH, DELETED }
+
+/** Told at the bottom for a while. Not data classes: the same words twice are still two notices. */
+sealed class Notice(internal val at: Long) {
+    /** Can be taken back. */
+    internal class Moved(val went: Went, val opIds: List<Long>, at: Long) : Notice(at)
+
+    /** [back] of [total] mails were taken back; the others were already on their way. */
+    internal class Late(val went: Went, val back: Int, val total: Int, at: Long) : Notice(at)
+
+    /** Nothing was moved; [several]: only some of the accounts lack the folder. */
+    internal class NoFolder(val role: FolderRole, val several: Boolean, at: Long) : Notice(at)
+}
+
+@Composable
+internal fun NoticeBar(notice: Notice, model: InboxViewModel, modifier: Modifier = Modifier) {
+    val accessibility = LocalAccessibilityManager.current
+    val undo = notice is Notice.Moved
+    LaunchedEffect(notice) {
+        val usual = if (undo) UNDO_MILLIS else READING_MILLIS
+        val shown = accessibility?.calculateRecommendedTimeoutMillis(usual, containsIcons = true, containsText = true, containsControls = undo) ?: usual
+        // Turning the device does not start the time again.
+        delay(shown - model.age(notice).coerceIn(0, shown))
+        model.hide(notice)
+    }
+    Surface(
+        modifier.widthIn(max = 560.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+    ) {
+        Row(
+            Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = if (undo) 4.dp else 16.dp),
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(notice.icon()), null)
+            Text(
+                notice.text(),
+                Modifier.weight(1f).padding(vertical = 13.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.labelMedium,
+            )
+            if (notice is Notice.Moved) {
+                TextButton(
+                    { model.undo(notice) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inverseOnSurface),
+                ) {
+                    Text(
+                        stringResource(R.string.undo),
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.Underline,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun Notice.icon() = when (this) {
+    is Notice.Moved -> went.icon
+    is Notice.Late -> went.icon
+    is Notice.NoFolder -> PrudiiIcons.Warning
+}
+
+private val Went.icon
+    get() = when (this) {
+        Went.ARCHIVE, Went.ALL_MAIL, Went.ARCHIVE_OR_ALL_MAIL -> PrudiiIcons.Archive
+        Went.TRASH, Went.DELETED -> PrudiiIcons.Trash
+    }
+
+@Composable
+private fun Notice.text(): String = when (this) {
+    is Notice.Moved -> {
+        val (one, many) = when (went) {
+            Went.ARCHIVE, Went.ALL_MAIL, Went.ARCHIVE_OR_ALL_MAIL -> R.string.archived to R.plurals.archived_many
+            Went.TRASH -> R.string.trashed to R.plurals.trashed_many
+            Went.DELETED -> R.string.deleted to R.plurals.deleted_many
+        }
+        if (opIds.size == 1) stringResource(one) else pluralStringResource(many, opIds.size, opIds.size)
+    }
+    is Notice.Late -> {
+        val place = went.place(many = total - back > 1)
+        val text = if (back == 0) stringResource(R.string.late, place) else stringResource(R.string.late_partly, back, total, place)
+        text.trim()
+    }
+    is Notice.NoFolder -> stringResource(
+        when {
+            role == FolderRole.TRASH -> if (several) R.string.no_trash_some else R.string.no_trash
+            else -> if (several) R.string.no_archive_some else R.string.no_archive
+        },
+    )
+}
+
+@Composable
+private fun Went.place(many: Boolean): String = when (this) {
+    Went.ARCHIVE -> stringResource(if (many) R.string.late_archive_many else R.string.late_archive)
+    Went.ALL_MAIL -> stringResource(if (many) R.string.late_all_many else R.string.late_all)
+    // Which of the mails is where is not known.
+    Went.ARCHIVE_OR_ALL_MAIL -> ""
+    Went.TRASH -> stringResource(if (many) R.string.late_trash_many else R.string.late_trash)
+    Went.DELETED -> stringResource(if (many) R.string.late_deleted_many else R.string.late_deleted)
+}

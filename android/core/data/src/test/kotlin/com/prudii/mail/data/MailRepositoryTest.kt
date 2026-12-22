@@ -1,6 +1,8 @@
 package com.prudii.mail.data
 
 import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.PendingOpEntity
+import com.prudii.mail.data.db.OpReason
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.OpState
 import com.prudii.mail.data.db.OpType
@@ -71,6 +73,43 @@ class MailRepositoryTest {
             assertEquals(order, back)
             assertEquals(order.indexOf(ids[1]), back.indexOf(ids[1]))
         }
+    }
+
+    @Test fun aFailedActionTellsWhatWasPlannedAndWhatHoldsWithoutIt() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a")
+        val archive = store.folder(db, "a", "Old", FolderRole.ARCHIVE)
+        val (moved, read, gone) = store.putPage(inbox, (1L..3L).map { newMail(it) })
+        suspend fun failed(op: PendingOpEntity) = db.accountDao().insertOp(op.copy(state = OpState.FAILED, reason = OpReason.REFUSED))
+        failed(op("a", moved, OpType.MOVE).copy(targetFolderId = archive.id))
+        failed(op("a", read, OpType.READ, true))
+        failed(op("a", gone, OpType.STAR, true))
+        db.mailDao().delete(gone)
+        val (move, mark, star) = repo.failedOps().first()
+        assertEquals("a" to "subject 1", move.accountId to move.subject)
+        assertEquals(FolderRole.INBOX to "INBOX", move.sourceRole to move.sourceName)
+        assertEquals(FolderRole.ARCHIVE to "Old", move.targetRole to move.targetName)
+        assertEquals(true to false, mark.value to mark.serverValue)
+        assertEquals(null to null, mark.targetRole to mark.targetName)
+        assertEquals(listOf(null, null, ""), listOf(star.sourceRole, star.serverValue, star.subject))
+        assertEquals(listOf(true, false), listOf(move, star).map { it.mailExists })
+        // Until it is discarded, a failed move still hides its mail.
+        assertEquals(listOf(read), repo.mails(MailScope.Folder(inbox.id), MailFilter.ALL).all().map { it.id })
+        db.pendingOpDao().delete(move.id)
+        assertEquals(setOf(moved, read), repo.mails(MailScope.Folder(inbox.id), MailFilter.ALL).all().map { it.id }.toSet())
+    }
+
+    @Test fun rowsOfManyMails() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a")
+        val (kept, hidden, starred) = store.putPage(inbox, (1L..3L).map { newMail(it) })
+        db.accountDao().insertOp(op("a", hidden, OpType.MOVE))
+        db.accountDao().insertOp(op("a", starred, OpType.STAR, true))
+        val rows = repo.rows((1L..40_000L).toSet()).first().associateBy { it.id }
+        assertEquals(setOf(kept, starred), rows.keys)
+        assertEquals(true, rows.getValue(starred).starred)
+        assertEquals(FolderRole.INBOX, rows.getValue(kept).folder)
+        assertEquals(emptyList<MailRow>(), repo.rows(emptySet()).first())
     }
 
     @Test fun gmailCopyShowsOnce() = runBlocking {

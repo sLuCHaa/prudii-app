@@ -97,6 +97,7 @@ private fun Banner.look(model: InboxViewModel, time: MailTime): Look {
             PrudiiIcons.Warning,
             pluralStringResource(R.plurals.actions_failed, count, count),
             null, scheme.errorContainer, scheme.error, scheme.onSurface,
+            listOf(stringResource(R.string.failed_show) to { model.showFailed() }),
         )
         is Banner.Paused -> Look(
             PrudiiIcons.Paused,

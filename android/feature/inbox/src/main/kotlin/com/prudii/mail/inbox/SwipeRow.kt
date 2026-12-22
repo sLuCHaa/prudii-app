@@ -1,0 +1,142 @@
+package com.prudii.mail.inbox
+
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** What a swipe to one side does. [act] tells whether the row goes; one that [asks] comes straight back. */
+internal class Swipe(
+    val icon: Int,
+    val label: String,
+    val container: Color,
+    val content: Color,
+    val asks: Boolean = false,
+    val act: () -> Deferred<Boolean>?,
+)
+
+/** A side without an action leaves the gesture to whatever lies around the row. In right-to-left languages the sides change. */
+@Composable
+internal fun SwipeRow(toEnd: Swipe?, toStart: Swipe?, content: @Composable () -> Unit) {
+    val forward by rememberUpdatedState(toEnd)
+    val backward by rememberUpdatedState(toStart)
+    // Towards the end of the line; the layout mirrors it.
+    var shift by remember { mutableFloatStateOf(0f) }
+    var leaving by remember { mutableStateOf(false) }
+    val motion = remember { arrayOfNulls<Job>(1) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+
+    suspend fun glide(to: Float) = animate(shift, to) { value, _ -> shift = value }
+
+    suspend fun finish(swipe: Swipe, width: Int) {
+        leaving = true
+        val moved: Deferred<Boolean>?
+        try {
+            if (!swipe.asks) glide(width * sign(shift))
+        } finally {
+            // Also if the row is scrolled away or the device turned meanwhile: the user has decided.
+            moved = swipe.act()
+        }
+        // The list takes the row away; it only comes back if that does not happen.
+        if (moved?.await() == true) delay(1_000)
+        glide(0f)
+        leaving = false
+    }
+
+    Box(
+        Modifier.pointerInput(direction, toEnd != null, toStart != null) {
+            fun offered(way: Float) = if (way > 0) forward != null else way < 0 && backward != null
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (leaving) return@awaitEachGesture
+                val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                    val way = change.position - down.position
+                    if (abs(way.x) > abs(way.y) && offered(over * direction)) change.consume()
+                } ?: return@awaitEachGesture
+                motion[0]?.cancel()
+                val far = minOf(size.width * 0.35f, 160.dp.toPx())
+                var released = false
+                try {
+                    released = horizontalDrag(start.id) { change ->
+                        val next = shift + change.positionChange().x * direction
+                        change.consume()
+                        val before = abs(shift)
+                        shift = next.coerceIn(if (backward == null) 0f else -size.width.toFloat(), if (forward == null) 0f else size.width.toFloat())
+                        if (before < far && abs(shift) >= far) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    }
+                } finally {
+                    val swipe = if (shift > 0) forward else backward
+                    val width = size.width
+                    motion[0] = scope.launch { if (released && swipe != null && abs(shift) >= far) finish(swipe, width) else glide(0f) }
+                }
+            }
+        },
+    ) {
+        val shown = if (shift > 0) toEnd else if (shift < 0) toStart else null
+        if (shown != null) Behind(shown, atStart = shift > 0, Modifier.matchParentSize())
+        Box(
+            Modifier.offset { IntOffset(shift.roundToInt(), 0) }
+                .background(MaterialTheme.colorScheme.background)
+                .then(if (shown != null) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant) else Modifier),
+        ) { content() }
+    }
+}
+
+@Composable
+private fun Behind(swipe: Swipe, atStart: Boolean, modifier: Modifier) = Row(
+    modifier.background(swipe.container).padding(horizontal = 16.dp),
+    Arrangement.spacedBy(8.dp, if (atStart) Alignment.Start else Alignment.End),
+    Alignment.CenterVertically,
+) {
+    val label = @Composable {
+        Text(
+            swipe.label, Modifier.weight(1f, fill = false),
+            color = swipe.content, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
+        )
+    }
+    if (!atStart) label()
+    Icon(painterResource(swipe.icon), null, tint = swipe.content)
+    if (atStart) label()
+}

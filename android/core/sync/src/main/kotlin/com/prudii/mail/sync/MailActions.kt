@@ -3,6 +3,7 @@ package com.prudii.mail.sync
 import androidx.room.withTransaction
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.FolderEntity
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.MailEntity
 import com.prudii.mail.data.db.OpState
@@ -10,7 +11,8 @@ import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.PendingOpEntity
 
 sealed interface QueueResult {
-    data class Queued(val opIds: List<Long>) : QueueResult
+    /** [targets]: the kinds of folders the mails go to. Mails that need nothing have no action. */
+    data class Queued(val opIds: List<Long>, val targets: Set<FolderRole> = emptySet()) : QueueResult
     data class NoFolder(val role: FolderRole) : QueueResult
 }
 
@@ -37,7 +39,7 @@ class MailActions(
         val accounts = linkedSetOf<String>()
         db.withTransaction {
             val trash = db.folderDao()
-            for (mail in db.mailDao().byIds(mailIds.toList())) {
+            for (mail in mails(mailIds)) {
                 if (trash.folder(mail.folderId)?.role != FolderRole.TRASH) continue
                 queued += queue(mail, OpType.DELETE, null, null, clock() + UNDO_MILLIS)
                 accounts += mail.accountId
@@ -69,11 +71,14 @@ class MailActions(
         db.pendingOpDao().delete(opId)
     }
 
+    /** In parts: SQLite takes a limited number of values in one query. */
+    private suspend fun mails(ids: Set<Long>): List<MailEntity> = ids.chunked(900).flatMap { db.mailDao().byIds(it) }
+
     private suspend fun flag(mailIds: Set<Long>, type: OpType, value: Boolean): QueueResult {
         val queued = mutableListOf<Long>()
         val accounts = linkedSetOf<String>()
         db.withTransaction {
-            for (mail in db.mailDao().byIds(mailIds.toList())) {
+            for (mail in mails(mailIds)) {
                 queued += queue(mail, type, value, null, clock())
                 accounts += mail.accountId
             }
@@ -85,30 +90,32 @@ class MailActions(
     private suspend fun move(mailIds: Set<Long>, role: FolderRole): QueueResult {
         val queued = mutableListOf<Long>()
         val accounts = linkedSetOf<String>()
+        val roles = mutableSetOf<FolderRole>()
         val missing = db.withTransaction {
-            val mails = db.mailDao().byIds(mailIds.toList())
+            val mails = mails(mailIds)
             val kinds = db.accountDao().accounts().associate { it.id to it.kind }
-            val targets = HashMap<String, Long?>()
+            val targets = HashMap<String, FolderEntity?>()
             for (accountId in mails.map { it.accountId }.distinct()) {
                 val folders = db.folderDao().folders(accountId)
                 // Gmail has no archive folder: "All Mail" is where an archived mail lives.
                 val folder = folders.firstOrNull { it.role == role }
                     ?: if (role == FolderRole.ARCHIVE && kinds[accountId] == AccountKind.GMAIL) folders.firstOrNull { it.role == FolderRole.ALL } else null
-                targets[accountId] = folder?.id
+                targets[accountId] = folder
             }
             // One account without the folder: nothing is queued at all.
             if (targets.values.any { it == null }) return@withTransaction true
             for (mail in mails) {
                 val target = targets.getValue(mail.accountId)!!
-                if (mail.folderId == target) continue
-                queued += queue(mail, OpType.MOVE, null, target, clock() + UNDO_MILLIS)
+                if (mail.folderId == target.id) continue
+                queued += queue(mail, OpType.MOVE, null, target.id, clock() + UNDO_MILLIS)
                 accounts += mail.accountId
+                roles += target.role
             }
             false
         }
         if (missing) return QueueResult.NoFolder(role)
         accounts.forEach { send(it, UNDO_MILLIS) }
-        return QueueResult.Queued(queued)
+        return QueueResult.Queued(queued, roles)
     }
 
     /** One action per mail and type: a new tap replaces the value and raises the revision. */

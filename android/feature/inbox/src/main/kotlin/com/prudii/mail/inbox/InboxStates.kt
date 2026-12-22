@@ -3,6 +3,7 @@ package com.prudii.mail.inbox
 import androidx.paging.PagingData
 import com.prudii.mail.data.FolderRow
 import com.prudii.mail.data.MailFilter
+import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.AccountEntity
@@ -18,6 +19,8 @@ internal data class View(
     val mails: Flow<PagingData<InboxItem>>,
     val dismissed: Set<String> = emptySet(),
     val selection: Set<Long> = emptySet(),
+    /** The mails of the selection, as far as they are read. */
+    val picked: Map<Long, MailRow> = emptyMap(),
     /** Folders that are being fetched because they were opened. */
     val opening: Set<Long> = emptySet(),
     val older: OlderTry? = null,
@@ -85,6 +88,7 @@ internal fun inboxState(
         syncedAt = upToDate.minOrNull() ?: times.values.filterNotNull().minOrNull(),
         banner = banner(accounts, failedActions, app, view.dismissed, loadingFirst.firstOrNull()),
         selection = view.selection,
+        picked = view.picked.values.toList(),
         accountName = single?.let { id -> accounts.find { it.id == id }?.name },
         names = accounts.associate { it.id to it.name },
         colors = accounts.associate { it.id to it.color },
@@ -122,6 +126,14 @@ private fun banner(
         ?: app.pause?.let { Banner.Paused(it.first, it.last) }?.takeIf { it.key !in dismissed }
         ?: Banner.Offline.takeIf { !app.online }
         ?: loadingFirst?.let { Banner.FirstFetch(it.name) }
+
+/** The list still shows the mail, apart from the folder. */
+internal fun View.shows(row: MailRow): Boolean = (scope !is MailScope.Starred || row.starred) && when (filter) {
+    MailFilter.ALL -> true
+    MailFilter.UNREAD -> !row.read
+    MailFilter.STARRED -> row.starred
+    MailFilter.ATTACHMENTS -> row.hasAttachments
+}
 
 /** Names the banner together with its reason. */
 internal val Banner.key: String

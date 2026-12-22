@@ -66,8 +66,12 @@ interface PendingOpDao {
     suspend fun delete(id: Long)
 
     @Query(
-        "SELECT o.id AS id, o.type AS type, COALESCE(o.reason, 'REFUSED') AS reason, COALESCE(m.subject, '') AS subject, a.name AS accountName " +
+        "SELECT o.id AS id, o.type AS type, COALESCE(o.reason, 'REFUSED') AS reason, COALESCE(m.subject, '') AS subject, " +
+            "a.id AS accountId, a.name AS accountName, o.value AS value, " +
+            "CASE o.type WHEN 'READ' THEN m.read WHEN 'STAR' THEN m.starred END AS serverValue, " +
+            "s.role AS sourceRole, s.name AS sourceName, t.role AS targetRole, t.name AS targetName " +
             "FROM pending_ops o JOIN accounts a ON a.id = o.accountId LEFT JOIN mails m ON m.id = o.mailId " +
+            "LEFT JOIN folders s ON s.id = m.folderId LEFT JOIN folders t ON t.id = o.targetFolderId " +
             "WHERE o.state = 'FAILED' ORDER BY o.createdAt, o.id",
     )
     fun failed(): Flow<List<FailedOp>>

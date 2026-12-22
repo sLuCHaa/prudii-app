@@ -3,7 +3,9 @@ package com.prudii.mail.inbox
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.adaptive.Posture
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
@@ -13,7 +15,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.lifecycle.SavedStateHandle
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.db.FolderEntity
@@ -87,6 +93,22 @@ abstract class LayoutTest {
     internal fun mail(subject: String) = compose.onNode(hasContentDescription(subject, substring = true) and hasClickAction())
     internal fun list() = compose.onNode(hasScrollToIndexAction() and SemanticsMatcher.expectValue(SemanticsProperties.TestTag, MAIL_LIST))
     internal fun SemanticsNodeInteraction.tap() = performClick().also { compose.waitForIdle() }
+    /** What TalkBack offers for the mail, next to opening it. */
+    internal fun spokenActions(subject: String) =
+        mail(subject).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+    internal fun speak(subject: String, action: String) {
+        val found = spokenActions(subject).first { it.label == action }
+        compose.runOnUiThread { found.action() }
+        compose.waitForIdle()
+    }
+    internal fun swipe(subject: String, right: Boolean) {
+        mail(subject).performTouchInput { if (right) swipeRight() else swipeLeft() }
+        compose.waitForIdle()
+    }
+    internal fun hold(subject: String) {
+        mail(subject).performTouchInput { longClick() }
+        compose.waitForIdle()
+    }
     internal fun openMenu() = label("Menü").tap()
 
     internal suspend fun TestMailbox.twoAccounts(): Map<String, FolderEntity> {

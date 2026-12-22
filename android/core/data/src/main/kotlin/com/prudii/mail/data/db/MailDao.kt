@@ -17,7 +17,7 @@ internal const val VISIBLE_X = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.
 private const val SELECT_ROW =
     "SELECT m.id AS id, m.accountId AS accountId, a.color AS accountColor, m.fromName AS fromName, m.fromAddress AS fromAddress, " +
         "m.subject AS subject, m.preview AS preview, m.receivedAt AS receivedAt, " + READ_M + " AS read, " + STAR_M + " AS starred, " +
-        "(m.attachments <> '[]') AS hasAttachments " +
+        "(m.attachments <> '[]') AS hasAttachments, f.role AS folder " +
         "FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId "
 private const val FILTER =
     " AND (:filter = 0 OR (:filter = 1 AND " + READ_M + " = 0) OR (:filter = 2 AND " + STAR_M + " = 1) OR (:filter = 3 AND m.attachments <> '[]')) "
@@ -29,13 +29,13 @@ internal const val FOLDER_LIST_SQL = SELECT_ROW + "WHERE m.folderId = :folderId 
 private const val DETAIL =
     "SELECT m.id AS id, m.accountId AS accountId, a.color AS accountColor, m.fromName AS fromName, m.fromAddress AS fromAddress, " +
         "m.subject AS subject, m.preview AS preview, m.receivedAt AS receivedAt, " + READ_M + " AS read, " + STAR_M + " AS starred, " +
-        "(m.attachments <> '[]') AS hasAttachments, m.recipients AS recipients, COALESCE(b.text, '') AS text, m.attachments AS attachments " +
-        "FROM mails m JOIN accounts a ON a.id = m.accountId LEFT JOIN mail_bodies b ON b.mailId = m.id " +
+        "(m.attachments <> '[]') AS hasAttachments, f.role AS folder, m.recipients AS recipients, COALESCE(b.text, '') AS text, m.attachments AS attachments " +
+        "FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId LEFT JOIN mail_bodies b ON b.mailId = m.id " +
         "WHERE m.id = :id AND " + VISIBLE_M
 
 data class MailDetailRow(
     val id: Long, val accountId: String, val accountColor: Int, val fromName: String, val fromAddress: String, val subject: String,
-    val preview: String, val receivedAt: Long, val read: Boolean, val starred: Boolean, val hasAttachments: Boolean,
+    val preview: String, val receivedAt: Long, val read: Boolean, val starred: Boolean, val hasAttachments: Boolean, val folder: FolderRole,
     val recipients: String, val text: String, val attachments: List<AttachmentInfo>,
 )
 
@@ -59,6 +59,9 @@ interface MailDao {
             FILTER + ORDER,
     )
     fun starredList(accountId: String?, filter: Int): PagingSource<Int, MailRow>
+
+    @Query(SELECT_ROW + "WHERE m.id IN (:ids) AND " + VISIBLE_M)
+    fun rows(ids: List<Long>): Flow<List<MailRow>>
 
     @Query(DETAIL)
     fun detail(id: Long): Flow<MailDetailRow?>

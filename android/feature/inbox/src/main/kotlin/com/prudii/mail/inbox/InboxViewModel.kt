@@ -9,6 +9,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.insertSeparators
 import androidx.paging.map
+import com.prudii.mail.data.FailedOp
 import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailRow
@@ -16,33 +17,41 @@ import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.sync.MailActions
+import com.prudii.mail.sync.QueueResult
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.withContext
 
 private const val SCOPE = "scope"
 private const val FILTER = "filter"
 private const val DISMISSED = "dismissed"
 private const val ACCOUNT = "account"
 private const val MAIL = "mail"
+private const val SELECTION = "selection"
 private const val PAGE = 30
 
 private val Inbox = MailScope.AllOf(FolderRole.INBOX)
@@ -63,7 +72,8 @@ class InboxViewModel(
         restoredScope().let { scope ->
             val filter = MailFilter.entries.find { it.name == saved.get<String>(FILTER) } ?: MailFilter.ALL
             val dismissed = saved.get<ArrayList<String>>(DISMISSED).orEmpty().toSet()
-            View(scope, filter, list(scope, filter), dismissed, account = saved[ACCOUNT])
+            val selection = saved.get<LongArray>(SELECTION)?.toSet().orEmpty()
+            View(scope, filter, list(scope, filter), dismissed, selection, account = saved[ACCOUNT])
         },
     )
 
@@ -81,17 +91,32 @@ class InboxViewModel(
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val shownNotice = MutableStateFlow<Notice?>(null)
+    val notice: StateFlow<Notice?> = shownNotice.asStateFlow()
+
+    private val shownOverlay = MutableStateFlow<Overlay?>(null)
+    val overlay: StateFlow<Overlay?> = shownOverlay.asStateFlow()
+
+    /** Null until they are known. */
+    val failed: StateFlow<List<FailedOp>?> =
+        repository.failedOps().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Mails the user is just moving away: they are not "gone". */
+    private var leaving = emptySet<Long>()
+
     private val openId = MutableStateFlow(saved.get<Long>(MAIL))
 
     /** Null if no mail is open. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val openMail: StateFlow<OpenMail?> = openId.flatMapLatest { id ->
-        if (id == null) flowOf(null) else repository.mail(id).map { if (it == null) OpenMail.Gone(id) else OpenMail.Shown(id, it) }
+        if (id == null) flowOf(null)
+        else repository.mail(id).map { if (it != null) OpenMail.Shown(id, it) else if (id in leaving) null else OpenMail.Gone(id) }
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), openId.value?.let { OpenMail.Loading(it) })
 
     init {
         fetchFolder(view.value.scope)
+        viewModelScope.launch { followSelection() }
         // Without a time, only the end of the refusal tells that the next one is new.
         viewModelScope.launch {
             host.states.map { it.needsLogin.keys }.distinctUntilChanged().collect { refused ->
@@ -141,8 +166,75 @@ class InboxViewModel(
     fun setFilter(filter: MailFilter) {
         if (filter == view.value.filter) return
         saved[FILTER] = filter.name
-        view.update { it.copy(filter = filter, mails = list(it.scope, filter), selection = emptySet()) }
+        view.update { it.copy(filter = filter, mails = list(it.scope, filter), selection = emptySet(), picked = emptyMap()) }
     }
+
+    /** Selects the mail or takes it out of the selection. */
+    fun toggle(row: MailRow) = view.update {
+        if (row.id in it.selection) it.copy(selection = it.selection - row.id, picked = it.picked - row.id)
+        else it.copy(selection = it.selection + row.id, picked = it.picked + (row.id to row))
+    }
+
+    fun clearSelection() = unselect(view.value.selection)
+
+    /** True once the mails are on their way; false if they stay where they are. */
+    fun archive(mailIds: Set<Long>): Deferred<Boolean> = move(mailIds, actions::archive) { targets ->
+        when {
+            FolderRole.ALL !in targets -> Went.ARCHIVE
+            targets.size == 1 -> Went.ALL_MAIL
+            else -> Went.ARCHIVE_OR_ALL_MAIL
+        }
+    }
+
+    /** Asks first if the mails lie [inTrash]; then the result is null. */
+    fun remove(mailIds: Set<Long>, inTrash: Boolean): Deferred<Boolean>? {
+        if (!inTrash) return move(mailIds, actions::trash) { Went.TRASH }
+        shownOverlay.value = Overlay.DeleteForever(mailIds)
+        return null
+    }
+
+    /** The user has said yes to [Overlay.DeleteForever]. */
+    fun deleteForever(mailIds: Set<Long>) {
+        closeOverlay()
+        move(mailIds, actions::deleteForever) { Went.DELETED }
+    }
+
+    fun markRead(rows: List<MailRow>, read: Boolean) = act {
+        change(rows.filter { it.read != read }) { actions.markRead(it, read) }
+        unselect(rows.ids())
+    }
+
+    fun star(rows: List<MailRow>, starred: Boolean) = act {
+        change(rows.filter { it.starred != starred }) { actions.star(it, starred) }
+        unselect(rows.ids())
+    }
+
+    /** Takes back what the notice tells, and says so if it is too late for some of it. */
+    internal fun undo(notice: Notice.Moved) {
+        // Only once, however often it is tapped.
+        if (!shownNotice.compareAndSet(notice, null)) return
+        act {
+            val back = notice.opIds.count { actions.undo(listOf(it)) }
+            if (back < notice.opIds.size) shownNotice.compareAndSet(null, Notice.Late(notice.went, back, notice.opIds.size, clock()))
+        }
+    }
+
+    internal fun age(notice: Notice): Long = clock() - notice.at
+
+    internal fun hide(notice: Notice) {
+        shownNotice.compareAndSet(notice, null)
+    }
+
+    fun showFailed() {
+        shownOverlay.value = Overlay.FailedActions
+    }
+
+    fun closeOverlay() {
+        shownOverlay.value = null
+    }
+
+    fun retry(opId: Long) = act { actions.retry(opId) }
+    fun discard(opId: Long) = act { actions.discard(opId) }
 
     fun fetchAll() = host.fetchAll()
     fun openAccounts() = host.openAccounts()
@@ -179,6 +271,55 @@ class InboxViewModel(
 
     private fun today(): LocalDate = dayOf(clock(), zone())
 
+    /** What the user has decided is done even if the screen ends meanwhile. */
+    private fun act(block: suspend () -> Unit) {
+        viewModelScope.launch { withContext(NonCancellable) { block() } }
+    }
+
+    private suspend fun change(rows: List<MailRow>, action: suspend (Set<Long>) -> Unit) {
+        if (rows.isNotEmpty()) action(rows.ids())
+    }
+
+    private fun move(
+        mailIds: Set<Long>,
+        action: suspend (Set<Long>) -> QueueResult,
+        went: (Set<FolderRole>) -> Went,
+    ): Deferred<Boolean> {
+        val moved = CompletableDeferred<Boolean>()
+        act {
+            leaving = leaving + mailIds
+            val result = action(mailIds)
+            if (result is QueueResult.Queued && result.opIds.isNotEmpty()) {
+                if (openId.value in mailIds) closeMail()
+                shownNotice.value = Notice.Moved(went(result.targets), result.opIds, clock())
+            }
+            if (result is QueueResult.Queued) unselect(mailIds)
+            if (result is QueueResult.NoFolder) {
+                val accounts = repository.rows(mailIds).first().distinctBy { it.accountId }.size
+                shownNotice.value = Notice.NoFolder(result.role, several = accounts > 1, clock())
+            }
+            leaving = leaving - mailIds
+            moved.complete(result is QueueResult.Queued && result.opIds.isNotEmpty())
+        }
+        return moved
+    }
+
+    private fun unselect(mailIds: Set<Long>) =
+        view.update { it.copy(selection = it.selection - mailIds, picked = it.picked - mailIds) }
+
+    /** Saves the selection, keeps its mails up to date and drops those the list no longer shows. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun followSelection() = view.map { it.selection }.distinctUntilChanged()
+        .onEach { saved[SELECTION] = it.toLongArray() }
+        .flatMapLatest { ids -> repository.rows(ids).map { ids to it } }
+        .collect { (asked, rows) ->
+            view.update { view ->
+                val shown = rows.filter(view::shows).associateBy { it.id }
+                val selection = view.selection - (asked - shown.keys)
+                view.copy(selection = selection, picked = (view.picked + shown).filterKeys { it in selection })
+            }
+        }
+
     private fun setOlder(scope: MailScope, older: OlderTry?) =
         view.update { if (it.scope == scope) it.copy(older = older) else it }
 
@@ -210,6 +351,8 @@ class InboxViewModel(
 
     private fun restoredScope(): MailScope = saved.get<String>(SCOPE)?.let(::savedScope) ?: Inbox
 }
+
+private fun List<MailRow>.ids() = mapTo(mutableSetOf()) { it.id }
 
 private fun grouped(mails: PagingData<MailRow>, now: Long, zone: ZoneId): PagingData<InboxItem> =
     mails.map { InboxItem.Mail(it, dateGroup(it.receivedAt, now, zone)) }

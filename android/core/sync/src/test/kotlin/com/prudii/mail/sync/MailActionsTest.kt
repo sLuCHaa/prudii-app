@@ -55,6 +55,27 @@ class MailActionsTest {
         assertEquals(listOf("g" to UNDO_MILLIS), sent)
     }
 
+    @Test fun tellsWhereTheMailsGo() = runBlocking {
+        db.account("g", AccountKind.GMAIL)
+        val inbox = db.folder("g", "INBOX", FolderRole.INBOX)
+        db.folder("g", "All", FolderRole.ALL)
+        db.folder("g", "Trash", FolderRole.TRASH)
+        assertEquals(setOf(FolderRole.ALL), (queue.archive(setOf(db.mail("g", inbox, "1"))) as QueueResult.Queued).targets)
+        assertEquals(setOf(FolderRole.TRASH), (queue.trash(setOf(db.mail("g", inbox, "2"))) as QueueResult.Queued).targets)
+    }
+
+    /** SQLite takes a limited number of values in one query. */
+    @Test fun aHugeSelection() = runBlocking {
+        db.account("a")
+        val inbox = db.folder("a", "INBOX", FolderRole.INBOX)
+        db.folder("a", "Archive", FolderRole.ARCHIVE)
+        val mail = db.mail("a", inbox, "1")
+        val many = (1L..40_000L).toSet() + mail
+        assertEquals(1, (queue.markRead(many, true) as QueueResult.Queued).opIds.size)
+        assertEquals(1, (queue.archive(many) as QueueResult.Queued).opIds.size)
+        assertEquals(0, (queue.deleteForever(many) as QueueResult.Queued).opIds.size)
+    }
+
     @Test fun trashAndNoTrash() = runBlocking {
         db.account("a")
         val inbox = db.folder("a", "INBOX", FolderRole.INBOX)

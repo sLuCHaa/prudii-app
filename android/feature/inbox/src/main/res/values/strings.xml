@@ -83,6 +83,56 @@
     <string name="mail_to">To %1$s</string>
     <string name="attachment_unnamed">Attachment</string>
     <string name="mail_later">Attachments and formatting will come later.</string>
+    <string name="archive">Archive</string>
+    <string name="delete">Delete</string>
+    <string name="delete_forever">Delete permanently</string>
+    <string name="more">More</string>
+    <string name="cancel">Cancel</string>
+    <string name="select">Select</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="mark_unread">Mark as unread</string>
+    <string name="star">Add star</string>
+    <string name="unstar">Remove star</string>
+    <string name="undo">Undo</string>
+    <string name="archived">Message archived</string>
+    <string name="trashed">Message moved to the trash</string>
+    <string name="deleted">Message permanently deleted</string>
+    <string name="late">Already on the server. %1$s</string>
+    <string name="late_partly">Brought back: %1$d of %2$d. The rest was already on the server. %3$s</string>
+    <string name="late_archive">You will find the email in the archive.</string>
+    <string name="late_archive_many">You will find the emails in the archive.</string>
+    <string name="late_all">You will find the email under “All mail”.</string>
+    <string name="late_all_many">You will find the emails under “All mail”.</string>
+    <string name="late_trash">You will find the email in the trash.</string>
+    <string name="late_trash_many">You will find the emails in the trash.</string>
+    <string name="late_deleted">The email can no longer be restored.</string>
+    <string name="late_deleted_many">The emails can no longer be restored.</string>
+    <string name="no_archive">This account has no archive folder.</string>
+    <string name="no_archive_some">One of the accounts has no archive folder. Nothing was moved.</string>
+    <string name="no_trash">This account has no trash.</string>
+    <string name="no_trash_some">One of the accounts has no trash. Nothing was moved.</string>
+    <string name="delete_title">Delete permanently?</string>
+    <string name="delete_text">The email is deleted on the server too. It cannot be restored after that.</string>
+    <string name="failed_show">View</string>
+    <string name="failed_title">That did not work</string>
+    <string name="failed_planned">Planned: %1$s</string>
+    <string name="plan_trash">Move to the trash</string>
+    <string name="plan_folder">Move to “%1$s”</string>
+    <string name="plan_move">Move</string>
+    <string name="failed_refused">The server refused it.</string>
+    <string name="failed_not_found">The email or its target folder was not found on the server.</string>
+    <string name="failed_retry">Try again</string>
+    <string name="failed_discard">Discard</string>
+    <string name="discard_title">Discard this action?</string>
+    <string name="after_inbox">The email will be back in your inbox.</string>
+    <string name="after_folder">The email will be back in the folder “%1$s”.</string>
+    <string name="after_unsure">%1$s It is not certain that it is still there on the server.</string>
+    <string name="after_read">The email will count as read again.</string>
+    <string name="after_unread">The email will count as unread again.</string>
+    <string name="after_star">The email will have its star again.</string>
+    <string name="after_no_star">The email will have no star.</string>
+    <string name="after_gone">The email is no longer on this device. Discarding only removes this note.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d of %2$d account up to date · %3$s</item>
         <item quantity="other">%1$d of %2$d accounts up to date · %3$s</item>
@@ -94,5 +144,25 @@
     <plurals name="unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="archived_many">
+        <item quantity="one">%1$d message archived</item>
+        <item quantity="other">%1$d messages archived</item>
+    </plurals>
+    <plurals name="trashed_many">
+        <item quantity="one">%1$d message moved to the trash</item>
+        <item quantity="other">%1$d messages moved to the trash</item>
+    </plurals>
+    <plurals name="deleted_many">
+        <item quantity="one">%1$d message permanently deleted</item>
+        <item quantity="other">%1$d messages permanently deleted</item>
+    </plurals>
+    <plurals name="delete_text_many">
+        <item quantity="one">%1$d email is deleted on the server too. It cannot be restored after that.</item>
+        <item quantity="other">%1$d emails are deleted on the server too. They cannot be restored after that.</item>
     </plurals>
 </resources>

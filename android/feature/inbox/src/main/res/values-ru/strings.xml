@@ -83,6 +83,56 @@
     <string name="mail_to">Кому: %1$s</string>
     <string name="attachment_unnamed">Вложение</string>
     <string name="mail_later">Вложения и форматирование появятся позже.</string>
+    <string name="archive">В архив</string>
+    <string name="delete">Удалить</string>
+    <string name="delete_forever">Удалить навсегда</string>
+    <string name="more">Ещё</string>
+    <string name="cancel">Отмена</string>
+    <string name="select">Выбрать</string>
+    <string name="clear_selection">Снять выделение</string>
+    <string name="mark_read">Отметить как прочитанное</string>
+    <string name="mark_unread">Отметить как непрочитанное</string>
+    <string name="star">В избранное</string>
+    <string name="unstar">Убрать из избранного</string>
+    <string name="undo">Вернуть</string>
+    <string name="archived">Письмо в архиве</string>
+    <string name="trashed">Письмо перемещено в корзину</string>
+    <string name="deleted">Письмо удалено навсегда</string>
+    <string name="late">Уже на сервере. %1$s</string>
+    <string name="late_partly">Возвращено: %1$d из %2$d. Остальное уже было на сервере. %3$s</string>
+    <string name="late_archive">Письмо лежит в архиве.</string>
+    <string name="late_archive_many">Письма лежат в архиве.</string>
+    <string name="late_all">Письмо лежит в папке «Вся почта».</string>
+    <string name="late_all_many">Письма лежат в папке «Вся почта».</string>
+    <string name="late_trash">Письмо лежит в корзине.</string>
+    <string name="late_trash_many">Письма лежат в корзине.</string>
+    <string name="late_deleted">Письмо уже нельзя восстановить.</string>
+    <string name="late_deleted_many">Письма уже нельзя восстановить.</string>
+    <string name="no_archive">В этом аккаунте нет папки архива.</string>
+    <string name="no_archive_some">В одном из аккаунтов нет папки архива. Ничего не перемещено.</string>
+    <string name="no_trash">В этом аккаунте нет корзины.</string>
+    <string name="no_trash_some">В одном из аккаунтов нет корзины. Ничего не перемещено.</string>
+    <string name="delete_title">Удалить навсегда?</string>
+    <string name="delete_text">Письмо удалится и на сервере. Восстановить его потом нельзя.</string>
+    <string name="failed_show">Посмотреть</string>
+    <string name="failed_title">Не получилось</string>
+    <string name="failed_planned">Планировалось: %1$s</string>
+    <string name="plan_trash">Переместить в корзину</string>
+    <string name="plan_folder">Переместить в «%1$s»</string>
+    <string name="plan_move">Переместить</string>
+    <string name="failed_refused">Сервер отклонил это.</string>
+    <string name="failed_not_found">Письмо или папка назначения не найдены на сервере.</string>
+    <string name="failed_retry">Ещё раз</string>
+    <string name="failed_discard">Отбросить</string>
+    <string name="discard_title">Отбросить действие?</string>
+    <string name="after_inbox">Письмо снова будет во входящих.</string>
+    <string name="after_folder">Письмо снова будет в папке «%1$s».</string>
+    <string name="after_unsure">%1$s Осталось ли оно там на сервере, неизвестно.</string>
+    <string name="after_read">Письмо снова будет считаться прочитанным.</string>
+    <string name="after_unread">Письмо снова будет считаться непрочитанным.</string>
+    <string name="after_star">Письмо снова будет в избранном.</string>
+    <string name="after_no_star">Письма не будет в избранном.</string>
+    <string name="after_gone">Письма больше нет на этом устройстве. Исчезнет только это уведомление.</string>
     <plurals name="sync_partly">
         <item quantity="one">Обновлено: %1$d из %2$d аккаунта · %3$s</item>
         <item quantity="few">Обновлено: %1$d из %2$d аккаунтов · %3$s</item>
@@ -100,5 +150,35 @@
         <item quantity="few">%1$d непрочитанных</item>
         <item quantity="many">%1$d непрочитанных</item>
         <item quantity="other">%1$d непрочитанных</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="one">%1$d выбрано</item>
+        <item quantity="few">%1$d выбрано</item>
+        <item quantity="many">%1$d выбрано</item>
+        <item quantity="other">%1$d выбрано</item>
+    </plurals>
+    <plurals name="archived_many">
+        <item quantity="one">%1$d письмо в архиве</item>
+        <item quantity="few">%1$d письма в архиве</item>
+        <item quantity="many">%1$d писем в архиве</item>
+        <item quantity="other">%1$d письма в архиве</item>
+    </plurals>
+    <plurals name="trashed_many">
+        <item quantity="one">%1$d письмо перемещено в корзину</item>
+        <item quantity="few">%1$d письма перемещены в корзину</item>
+        <item quantity="many">%1$d писем перемещено в корзину</item>
+        <item quantity="other">%1$d письма перемещено в корзину</item>
+    </plurals>
+    <plurals name="deleted_many">
+        <item quantity="one">%1$d письмо удалено навсегда</item>
+        <item quantity="few">%1$d письма удалены навсегда</item>
+        <item quantity="many">%1$d писем удалено навсегда</item>
+        <item quantity="other">%1$d письма удалено навсегда</item>
+    </plurals>
+    <plurals name="delete_text_many">
+        <item quantity="one">%1$d письмо удалится и на сервере. Восстановить его потом нельзя.</item>
+        <item quantity="few">%1$d письма удалятся и на сервере. Восстановить их потом нельзя.</item>
+        <item quantity="many">%1$d писем удалятся и на сервере. Восстановить их потом нельзя.</item>
+        <item quantity="other">%1$d письма удалятся и на сервере. Восстановить их потом нельзя.</item>
     </plurals>
 </resources>

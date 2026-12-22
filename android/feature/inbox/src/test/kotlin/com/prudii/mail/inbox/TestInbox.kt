@@ -136,10 +136,22 @@ internal class TestMailbox(private val db: AppDatabase) {
 
     suspend fun readOps(mailId: Long): List<PendingOpEntity> = db.pendingOpDao().forMail(mailId).filter { it.type == OpType.READ }
 
-    suspend fun failedOp(accountId: String, mailId: Long) = db.pendingOpDao().insert(
+    /** The action is on its way and cannot be taken back. */
+    suspend fun sent(mailId: Long) = db.pendingOpDao().run { forMail(mailId).forEach { markStarted(it.id, it.revision) } }
+
+    suspend fun ops(mailId: Long): List<Pair<OpType, Boolean?>> = db.pendingOpDao().forMail(mailId).map { it.type to it.value }
+
+    suspend fun failedOp(
+        accountId: String,
+        mailId: Long,
+        type: OpType = OpType.READ,
+        value: Boolean? = if (type == OpType.READ || type == OpType.STAR) true else null,
+        target: FolderEntity? = null,
+        reason: OpReason = OpReason.REFUSED,
+    ) = db.pendingOpDao().insert(
         PendingOpEntity(
-            accountId = accountId, mailId = mailId, type = OpType.READ, value = true, targetFolderId = null, revision = 1,
-            started = false, attempts = 1, state = OpState.FAILED, reason = OpReason.REFUSED, notBefore = 0, createdAt = 0,
+            accountId = accountId, mailId = mailId, type = type, value = value, targetFolderId = target?.id, revision = 1,
+            started = true, attempts = 1, state = OpState.FAILED, reason = reason, notBefore = 0, createdAt = 0,
         ),
     )
 }
