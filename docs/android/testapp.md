@@ -43,6 +43,17 @@ Steht beim nächsten Öffnen „Dein Gerät hat Prudii angehalten“, notiere da
 
 Tippe auf **Protokoll teilen**. Die Datei enthält Zeiten, Kontoart, Netz und Ergebnis der Abrufe, aber keine Adressen, Passwörter und Mails. Schreib Gerät, Android-Version und One-UI-Version dazu.
 
+## Mit lokalem Mailserver testen
+
+Du kannst die Testapp auch gegen einen Mailserver in deinem Netz prüfen. Dafür braucht der Server ein eigenes Test-Zertifikat, das die IP-Adresse deines Rechners als SAN enthält.
+
+1. Erzeuge das Test-Zertifikat mit dieser IP als SAN.
+2. Installiere es auf dem Gerät als CA-Zertifikat (Einstellungen, Sicherheit, Zertifikat installieren).
+3. Richte in der App ein Konto für den lokalen Server ein.
+4. **Entferne das Zertifikat nach dem Test wieder.**
+
+Das ist wichtig: Solange es installiert ist, vertraut der Debug-Build ihm auch bei echten Konten. Der Release-Build vertraut nur den System-Zertifikaten.
+
 ## Passwörter
 
 Die App verschlüsselt Passwörter mit einem Schlüssel aus dem Android Keystore, der das Gerät nicht verlässt. Sie stehen nicht im Protokoll und nicht in Backups. Nach einem Gerätewechsel gibst du sie neu ein.
