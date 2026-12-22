@@ -66,16 +66,44 @@ class SyncRunner internal constructor(
         started: () -> Unit = {},
         request: () -> SyncRequest,
     ): Map<String, SyncResult> = lock.withLock {
-        val selected = scheduler.rescheduleBeforeSync(toleranceFor(trigger), request())
+        val asked = request()
+        val selected = scheduler.rescheduleBeforeSync(toleranceFor(trigger), asked)
         currentCoroutineContext().ensureActive()
         started()
-        if (selected.isEmpty()) return emptyMap()
+        if (selected.isEmpty()) {
+            logRequest(asked, SyncWord.NONE_DUE, trigger)
+            return emptyMap()
+        }
         val startedAt = clock()
         val results = coroutineScope {
             selected.map { account -> async { account.id to attempt(account, trigger) } }.awaitAll().toMap()
         }
         scheduler.rescheduleAfterSync(selected.associate { it.id to startedAt })
         results
+    }
+
+    /**
+     * Logs [word] for each account of the [request], or for all accounts if it asks for the due
+     * ones. For runs that fetch nothing. Never throws, except for a cancellation.
+     */
+    internal suspend fun logRequest(request: SyncRequest, word: String, trigger: String = SyncTrigger.EVENT) {
+        try {
+            val now = clock()
+            val conditions = context.deviceConditions()
+            for (account in accounts.schedules()) {
+                if (!request.due && account.id !in request.ids) continue
+                log.add(
+                    SyncLogEntry(
+                        account.kind, null, now, now, trigger,
+                        conditions.doze, conditions.bucket, conditions.network, word,
+                    ),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Request not logged: ${e.javaClass.simpleName}")
+        }
     }
 
     /** Arms the alarm at once, even while another run holds the lock. */

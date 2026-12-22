@@ -69,17 +69,21 @@ internal class FetchQueue(
                 }
             }
             idleRounds = if (started.get()) 0 else idleRounds + 1
+            var givenUp: SyncRequest? = null
             synchronized(lock) {
                 // For example after a failure of the store.
                 taken.getAndSet(null)?.let { waiting += it }
                 if (idleRounds >= MAX_IDLE_ROUNDS) {
                     // Another run hangs or the store fails. The watchdog fetches these accounts later.
                     Log.w(TAG, "Fetch given up")
+                    givenUp = waiting
                     waiting = SyncRequest()
                 }
                 active = !waiting.isEmpty
                 stayAwake(active)
             }
+            // Outside the lock: it reads the account list.
+            givenUp?.let { runner.logRequest(it, SyncWord.FETCH_GIVEN_UP) }
             if (!isBusy) return onEmpty()
         }
     }

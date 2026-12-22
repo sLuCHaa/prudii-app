@@ -45,11 +45,29 @@ object SyncWord {
     const val BELL_OFF = "bell-off"
     const val BELL_RETRY = "bell-retry"
 
+    /** The server accepted IDLE. */
+    const val IDLE_READY = "idle-ready"
+
+    /** The server reported a new mail on the IDLE connection. */
+    const val IDLE_NEW = "idle-new"
+
+    /** The server reported a message count that is not higher than known. */
+    const val IDLE_NOT_NEW = "idle-not-new"
+
+    /** An IDLE connection ended; the time is the time since Ready, 0 if it never was ready. */
+    const val IDLE_DOWN = "idle-down"
+
+    /** Fetch requests were given up; the watchdog fetches later. */
+    const val FETCH_GIVEN_UP = "fetch-given-up"
+
+    /** A run found no account to fetch. */
+    const val NONE_DUE = "none-due"
+
     internal const val OTHER = "other"
     internal val all =
         setOf(
             OK, RETRY_LATER, NEEDS_LOGIN, FAILED, TIMEOUT, CANCELLED, REFUSED, UIDL_RESET, IDLE_LOST, BELL_OFF, BELL_RETRY,
-            OTHER,
+            IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, OTHER,
         )
 }
 
@@ -110,12 +128,15 @@ class SyncLog(
     /** Lines in the file; null until first counted. */
     private var lineCount: Int? = null
 
-    override fun record(kind: AccountKind, event: String) {
+    override fun record(kind: AccountKind, event: String) = record(kind, event, 0L)
+
+    /** The duration shows as the difference between startedAt and endedAt. */
+    override fun record(kind: AccountKind, event: String, durationMillis: Long) {
         val now = clock()
         val conditions = context.deviceConditions()
         add(
             SyncLogEntry(
-                kind, null, now, now, SyncTrigger.EVENT,
+                kind, null, now - durationMillis.coerceAtLeast(0), now, SyncTrigger.EVENT,
                 conditions.doze, conditions.bucket, conditions.network, event,
             ),
         )

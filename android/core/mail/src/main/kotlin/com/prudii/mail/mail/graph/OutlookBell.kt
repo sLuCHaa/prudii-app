@@ -50,7 +50,7 @@ class OutlookBell(
                         reset(auth.accountId)
                         send(event)
                     }
-                    IdleEvent.Changed -> send(event)
+                    IdleEvent.Changed, IdleEvent.Unchanged -> send(event)
                     else -> end = event
                 }
             }

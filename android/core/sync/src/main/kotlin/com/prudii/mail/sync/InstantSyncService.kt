@@ -197,6 +197,15 @@ class InstantSyncService : Service() {
             }
         }
 
+        override fun note(accountId: String, word: String, durationMillis: Long) {
+            core.scope.launch {
+                guarded("Note") {
+                    val kind = core.accounts.schedules().find { it.id == accountId }?.kind ?: return@guarded
+                    core.log.record(kind, word, durationMillis)
+                }
+            }
+        }
+
         override fun loginVersion(accountId: String) = core.pauses.loginVersion(accountId)
 
         // Both outlive the connection, which the new plan ends.

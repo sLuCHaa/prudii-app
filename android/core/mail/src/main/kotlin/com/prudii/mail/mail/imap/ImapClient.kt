@@ -82,6 +82,9 @@ sealed interface IdleEvent {
     data object Ready : IdleEvent
 
     data object Changed : IdleEvent
+
+    /** The server reported a message count that is not higher than the known one. For the log only. */
+    data object Unchanged : IdleEvent
     data object NotSupported : IdleEvent
     data object NeedsLogin : IdleEvent
 

@@ -160,7 +160,10 @@ class ImapClientTest {
             }),
         )
         val events = client.idle(server.config(), rarely).toList()
-        assertEquals(listOf(IdleEvent.Ready, IdleEvent.Changed), events.dropLast(1))
+        assertEquals(
+            listOf(IdleEvent.Ready, IdleEvent.Unchanged, IdleEvent.Changed),
+            events.dropLast(1),
+        )
     }
 
     @Test

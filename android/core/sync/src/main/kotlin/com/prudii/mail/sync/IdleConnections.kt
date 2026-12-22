@@ -53,6 +53,9 @@ internal interface IdleHost {
     /** A connection that had reported ready was lost. */
     fun dropped(accountId: String)
 
+    /** For the sync log: [word] is a [SyncWord], [durationMillis] how long the thing had lasted. */
+    fun note(accountId: String, word: String, durationMillis: Long = 0) = Unit
+
     fun loginVersion(accountId: String): Int
     fun notSupported(accountId: String, loginVersion: Int)
     fun loginRejected(accountId: String, loginVersion: Int)
@@ -191,7 +194,11 @@ internal class IdleConnections(
         client.idle(config, { entry.refreshMinutes * MINUTE_MILLIS }, renewals).collect { event ->
             when (event) {
                 IdleEvent.Ready -> onReady(entry)
-                IdleEvent.Changed -> host.fetch(entry.id)
+                IdleEvent.Changed -> {
+                    host.note(entry.id, SyncWord.IDLE_NEW)
+                    host.fetch(entry.id)
+                }
+                IdleEvent.Unchanged -> host.note(entry.id, SyncWord.IDLE_NOT_NEW)
                 else -> end = event
             }
         }
@@ -203,6 +210,7 @@ internal class IdleConnections(
             // Renewed: the connection survived the whole wait.
             entry.earlyDrops = 0
         } else {
+            host.note(entry.id, SyncWord.IDLE_READY)
             entry.state = State.READY
             // Mails from the time without a connection.
             host.fetch(entry.id)
@@ -217,6 +225,8 @@ internal class IdleConnections(
         entry.state = State.WAITING
         when (end) {
             is IdleEvent.Lost -> {
+                // Also when it never was ready, which the drop below does not show.
+                host.note(entry.id, SyncWord.IDLE_DOWN, end.afterMillis)
                 if (wasReady) {
                     host.dropped(entry.id)
                     countDrop(entry)

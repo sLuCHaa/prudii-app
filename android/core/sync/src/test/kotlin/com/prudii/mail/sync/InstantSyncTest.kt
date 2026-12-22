@@ -145,6 +145,12 @@ class InstantSyncTest : SyncTestBase() {
         assertNotNull(startedService)
     }
 
+    /** Runs only, without the events of the connections. */
+    private fun runEntries() = core.log.entries().filter { it.trigger != SyncTrigger.EVENT }
+
+    /** Results of runs, without the connection events. */
+    private val runResults get() = runEntries().map { it.result }
+
     @Test
     fun runningFetchFinishesBeforeTheServiceStops() = testScope.runTest {
         store.put("a", SyncMode.INSTANT, lastRunAt = now)
@@ -157,7 +163,7 @@ class InstantSyncTest : SyncTestBase() {
         assertFalse(shadowOf(service).isStoppedBySelf)
         advanceTimeBy(1_001)
         assertTrue(shadowOf(service).isStoppedBySelf)
-        assertEquals(listOf("ok"), loggedResults)
+        assertEquals(listOf("ok"), runResults)
     }
 
     @Test
@@ -283,7 +289,7 @@ class InstantSyncTest : SyncTestBase() {
         send(0, IdleEvent.Ready)
         send(0, IdleEvent.Changed)
         assertEquals(listOf("a", "a"), syncer.calls)
-        assertEquals(listOf("service", "service"), core.log.entries().map { it.trigger })
+        assertEquals(listOf("service", "service"), runEntries().map { it.trigger })
     }
 
     @Test
@@ -333,7 +339,7 @@ class InstantSyncTest : SyncTestBase() {
         advanceTimeBy(79_000)
         assertTrue(wakeLockHeld())
         advanceTimeBy(1_001)
-        assertEquals(listOf("ok", "ok"), loggedResults)
+        assertEquals(listOf("ok", "ok"), runResults)
         assertFalse(wakeLockHeld())
     }
 
@@ -373,7 +379,7 @@ class InstantSyncTest : SyncTestBase() {
         send(0, IdleEvent.Ready)
         assertTrue(wakeLockHeld())
         advanceTimeBy(90_001)
-        assertEquals(listOf("timeout"), loggedResults)
+        assertEquals(listOf("timeout"), runResults)
         assertFalse(wakeLockHeld())
     }
 
@@ -408,7 +414,7 @@ class InstantSyncTest : SyncTestBase() {
         assertEquals(listOf("b"), syncer.calls)
         assertNull(startedService)
         assertEquals(listOf(now + 5 * MIN), syncAlarms.map { it.triggerAtMs })
-        assertEquals("service", core.log.entries().single().trigger)
+        assertEquals("service", runEntries().single().trigger)
     }
 
     /** The receiver has found [service], but that one no longer or not yet works. */

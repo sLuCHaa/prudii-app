@@ -111,7 +111,7 @@ internal class ImapSession(tls: SSLSocketFactory, private val timeouts: ImapTime
     suspend fun examineInbox() = blocking { messages = maxOf(wire.examine(INBOX).total, 0) }
 
     /** False if the server does not know IDLE after all. */
-    suspend fun startIdle(onNewMail: () -> Unit): Boolean = blocking {
+    suspend fun startIdle(onNewMail: (isNew: Boolean) -> Unit): Boolean = blocking {
         tlsSocket.soTimeout = timeouts.readMillis
         idleTag = wire.writeCommand("IDLE", null)
         var response = readIdle(onNewMail)
@@ -121,7 +121,7 @@ internal class ImapSession(tls: SSLSocketFactory, private val timeouts: ImapTime
     }
 
     /** Reads until the server confirms the end of IDLE. */
-    suspend fun awaitIdleEnd(timeoutMillis: Long, onNewMail: () -> Unit) = blocking {
+    suspend fun awaitIdleEnd(timeoutMillis: Long, onNewMail: (isNew: Boolean) -> Unit) = blocking {
         tlsSocket.soTimeout = timeoutMillis.coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
         do {
             val response = readIdle(onNewMail)
@@ -131,7 +131,7 @@ internal class ImapSession(tls: SSLSocketFactory, private val timeouts: ImapTime
     /** Asks the server to end IDLE. May be called while [awaitIdleEnd] is reading. */
     suspend fun requestIdleEnd() = blocking { wire.idleAbort() }
 
-    private fun readIdle(onNewMail: () -> Unit): Response {
+    private fun readIdle(onNewMail: (isNew: Boolean) -> Unit): Response {
         val response = wire.readResponse()
         if (response.isBYE) throw ImapUnavailableException("server closed")
         if (response is IMAPResponse && response.isUnTagged) {
@@ -140,7 +140,7 @@ internal class ImapSession(tls: SSLSocketFactory, private val timeouts: ImapTime
                 response.keyEquals("EXISTS") -> {
                     val isNew = response.number > messages
                     messages = response.number
-                    if (isNew) onNewMail()
+                    onNewMail(isNew)
                 }
             }
         }

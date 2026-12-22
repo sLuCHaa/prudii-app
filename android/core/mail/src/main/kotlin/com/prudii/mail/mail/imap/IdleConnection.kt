@@ -21,7 +21,7 @@ internal class IdleConnection(
     private val elapsedMillis: () -> Long,
     private val emit: (IdleEvent) -> Unit,
 ) {
-    private val onNewMail = { emit(IdleEvent.Changed) }
+    private val onNewMail = { isNew: Boolean -> emit(if (isNew) IdleEvent.Changed else IdleEvent.Unchanged) }
 
     /** Returns the final event; [emit] gets the others. */
     suspend fun run(config: ImapConfig, refreshMillis: () -> Long, renew: Flow<Unit>): IdleEvent {
