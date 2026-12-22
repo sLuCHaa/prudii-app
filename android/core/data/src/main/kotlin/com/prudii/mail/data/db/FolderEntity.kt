@@ -31,4 +31,6 @@ data class FolderEntity(
     val syncLink: String? = null,
     /** Outlook: a new full round began at this time (after a lost link). */
     val reloadSince: Long? = null,
-)
+) {
+    override fun toString() = "FolderEntity(redacted)"
+}

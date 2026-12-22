@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteFullException
 import com.prudii.mail.data.db.AppDatabase
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.OpType
+import com.prudii.mail.data.db.folder
 import com.prudii.mail.data.db.openTestDb
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -51,11 +52,17 @@ class MailStoreAccountPageTest {
     @Test fun putAccountPageKeepsWaitingFlags() = runBlocking {
         db.account("a")
         val folder = store.folder(db, "a")
-        store.putAccountPage(folder, listOf(remote("A")), 1)
+        store.putAccountPage(folder, listOf(remote("A", read = false)), 1)
         val id = db.mailDao().byRemote(folder.id, "A")!!.id
+        // The user marked it read; the server still says unread, then says read=false while the action waits.
         db.accountDao().insertOp(op("a", id, OpType.READ, true))
         store.putAccountPage(folder, listOf(remote("A", read = false)), 2)
         assertTrue(db.mailDao().folderList(folder.id, 0).all().single().read)
+        // The server value differs from the waiting one in the other direction too.
+        db.pendingOpDao().deleteForMail(id)
+        db.accountDao().insertOp(op("a", id, OpType.READ, false))
+        store.putAccountPage(folder, listOf(remote("A", read = true)), 3)
+        assertTrue(!db.mailDao().folderList(folder.id, 0).all().single().read)
     }
 
     @Test fun linkAndPageTogether() = runBlocking {
@@ -71,6 +78,11 @@ class MailStoreAccountPageTest {
         } catch (e: SQLiteFullException) { /* expected */ }
         assertEquals("old", db.folderDao().folder(folder.id)!!.syncLink)
         assertEquals(0, db.accountDao().mailCount("a"))
+    }
+
+    @Test fun folderToStringHidesLink() {
+        val text = folder("a", "INBOX").copy(syncLink = "https://link.example.test/secret").toString()
+        assertTrue("secret" !in text && "INBOX" !in text && text.endsWith("(redacted)"))
     }
 
     @Test fun emptyFolderListChangesNothing() = runBlocking {
