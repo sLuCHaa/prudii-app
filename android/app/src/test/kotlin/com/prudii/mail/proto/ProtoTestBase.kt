@@ -92,6 +92,10 @@ class FakeImap : ImapClient {
     val calls = mutableListOf<String>()
     var mostOpenAtOnce = 0
 
+    /** The host of every connection that opened a folder for writing. */
+    val writesTo = mutableListOf<String>()
+    private var host = ""
+
     /** What the mailbox of the work says about each mail it is asked for (UIDs from the answer of [answer]). */
     var mailFor: (Long) -> NewMail = { uid ->
         NewMail(
@@ -111,6 +115,7 @@ class FakeImap : ImapClient {
         configs += config
         (config.auth as? ImapAuth.OAuth)?.let { check(it.token().isNotEmpty()) }
         open++
+        host = config.host
         mostOpenAtOnce = maxOf(mostOpenAtOnce, open)
         try {
             onConnect(config)
@@ -129,6 +134,7 @@ class FakeImap : ImapClient {
         override suspend fun open(path: String, writable: Boolean) = answer().also {
             next = it.uidNext
             calls += if (writable) "rw" else "ro"
+            if (writable) writesTo += host
         }
         override suspend fun uidsSince(day: LocalDate) = since
         override suspend fun uidsAbove(uid: Long) = ((uid + 1) until next).toList()

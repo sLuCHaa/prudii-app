@@ -271,4 +271,23 @@ class MailCoreTest : ProtoTestBase() {
 
         assertEquals(connections, app.imap.configs.size)
     }
+
+    @Test
+    fun aServerChangeSendsNothingToTheNewServer() {
+        accountWithMails()
+        val mail = runBlocking { db.mailDao().inRange(db.folderDao().folders("a").single().id, 0, Long.MAX_VALUE).first() }
+        val gate = CompletableDeferred<Unit>()
+        var first = true
+        app.imap.onConnect = { if (first) { first = false; gate.await() } }
+        sync.fetch("a")
+        // The action is due; its flush waits for the fetch to let go.
+        runBlocking { sync.mail.actions.markRead(setOf(mail.id), true) }
+        app.imap.writesTo.clear()
+        app.imap.since = emptyList()
+
+        assertEquals(SaveResult.SAVED, save("a", IMAP.copy(host = "other.test")))
+
+        assertTrue("an action with a UID of the old server", app.imap.writesTo.none { it == "other.test" })
+        assertEquals(0, mails("a"))
+    }
 }

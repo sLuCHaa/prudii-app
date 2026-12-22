@@ -77,6 +77,23 @@ class PendingOpRunnerTest {
         assertEquals(0, again.attempts)
     }
 
+    @Test fun aMoveWithoutItsMailStaysVisibleAsFailed() = runBlocking {
+        val mail = db.mail("a", inbox, "5")
+        val move = (queue.trash(setOf(mail)) as QueueResult.Queued).opIds.single()
+        val read = (queue.markRead(setOf(mail), true) as QueueResult.Queued).opIds.single()
+        db.mailDao().delete(mail)
+        now += UNDO_MILLIS + 1
+
+        val result = runner.run("a")
+
+        val kept = db.pendingOpDao().byId(move)!!
+        assertEquals(OpState.FAILED, kept.state)
+        assertEquals(OpReason.NOT_FOUND, kept.reason)
+        assertNull("a flag without its mail is moot", db.pendingOpDao().byId(read))
+        assertEquals(1, result.failed)
+        assertTrue(fake.calls.isEmpty())
+    }
+
     @Test fun offlineNeverFails() = runBlocking {
         val mail = db.mail("a", inbox, "5")
         fake.script = { ActionResult.RetryLater }

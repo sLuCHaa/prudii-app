@@ -260,9 +260,8 @@ class ProtoSync(
     /** Goes on if the caller is cancelled. */
     suspend fun save(id: String, server: ServerSettings, password: String): SaveResult =
         scope.async {
-            val before = accounts.find(id)?.server
             val result = try {
-                logins.save(id, server, password).also { resetIfMoved(id, before) }
+                saveAndReset(id, server, password)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -279,14 +278,21 @@ class ProtoSync(
         }.await()
 
     /**
-     * The mail of the old server must not stay under the account. Waits for a fetch on the account, which is
-     * given up first, because it uses the old login.
+     * A change of the mailbox and the reset of its mail happen under the lock of the account, so that no fetch or
+     * flush can use the new login with what the old server left (UIDs of actions, cursors). A fetch on the account is
+     * given up first, because it uses the old login; the lock then waits for the others.
      */
-    private suspend fun resetIfMoved(id: String, before: ServerSettings?) {
-        val after = accounts.find(id)?.server ?: return
-        if (before == null || before.sameMailboxAs(after)) return
+    private suspend fun saveAndReset(id: String, server: ServerSettings, password: String): SaveResult {
+        val known = accounts.find(id)?.server
+        if (known == null || known.sameMailboxAs(server)) return logins.save(id, server, password)
         synchronized(fetches) { fetches[id] }?.cancel()
-        locks.withAccount(id) { store.resetAccount(id) }
+        return locks.withAccount(id) {
+            val before = accounts.find(id)?.server
+            val result = logins.save(id, server, password)
+            val after = accounts.find(id)?.server
+            if (before != null && after != null && !before.sameMailboxAs(after)) store.resetAccount(id)
+            result
+        }
     }
 
     /** Goes on if the caller is cancelled. */

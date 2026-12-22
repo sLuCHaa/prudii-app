@@ -49,6 +49,11 @@ class PendingOpRunner(
             val op = dao.byId(planned.id)?.takeIf { it.state == com.prudii.mail.data.db.OpState.WAITING } ?: continue
             val mail = db.mailDao().byId(op.mailId)
             if (mail == null) {
+                // A move must stay visible; the others have nothing left to do.
+                if (op.type == OpType.MOVE) {
+                    if (failOp(kind, op)) failed++
+                    continue
+                }
                 dao.delete(op.id)
                 events.record(kind, SyncWord.OP_MOOT)
                 done++
