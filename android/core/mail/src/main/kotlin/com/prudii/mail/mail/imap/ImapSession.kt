@@ -1,6 +1,7 @@
 package com.prudii.mail.mail.imap
 
 import com.prudii.mail.mail.net.CancellableSocket
+import com.prudii.mail.mail.net.trouble
 import java.io.PrintStream
 import java.net.Socket
 import java.util.Properties
@@ -10,10 +11,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.eclipse.angus.mail.iap.CommandFailedException
 import org.eclipse.angus.mail.iap.ProtocolException
 import org.eclipse.angus.mail.iap.Response
+import org.eclipse.angus.mail.imap.protocol.FetchItem
+import org.eclipse.angus.mail.imap.protocol.FetchResponse
 import org.eclipse.angus.mail.imap.protocol.IMAPProtocol
 import org.eclipse.angus.mail.imap.protocol.IMAPResponse
 
 private const val INBOX = "INBOX"
+
+/** The Gmail message id, the same for every copy of a mail in the labels. */
+internal const val GMAIL_MESSAGE_ID = "X-GM-MSGID"
+
+private object GmailMessageId : FetchItem(GMAIL_MESSAGE_ID, null) {
+    override fun parseItem(r: FetchResponse): Any = r.readLong()
+}
 
 /** Refusals that pass by themselves: response codes of RFC 5530 and wordings without a code. */
 private val TEMPORARY_REFUSALS = listOf(
@@ -23,7 +33,7 @@ private val TEMPORARY_REFUSALS = listOf(
 )
 
 /** The protocol on a socket opened elsewhere, which leaves the closing to us. */
-private class ImapWire(socket: Socket) : IMAPProtocol(
+internal class ImapWire(socket: Socket) : IMAPProtocol(
     socket.getInputStream(),
     PrintStream(socket.getOutputStream()),
     Properties(),
@@ -35,6 +45,12 @@ private class ImapWire(socket: Socket) : IMAPProtocol(
     }
 
     override fun isREV1() = hasCapability("IMAP4rev1")
+
+    // Only Gmail sends this item; for every other server it never shows up.
+    override fun getFetchItems(): Array<FetchItem> {
+        val known: Array<FetchItem>? = super.getFetchItems()
+        return (known ?: emptyArray()) + GmailMessageId
+    }
 }
 
 /** One IMAP connection. Cancelling any call closes the socket and returns at once. */
@@ -106,6 +122,22 @@ internal class ImapSession(tls: SSLSocketFactory, private val timeouts: ImapTime
     }
 
     fun canIdle() = wire.hasCapability("IDLE")
+
+    /** Gmail announces itself with this ability; it is known after the login. */
+    fun isGmail() = wire.hasCapability("X-GM-EXT-1")
+
+    /**
+     * One blocking exchange with the server. Whatever goes wrong becomes an [ImapException]
+     * without a server reply in it.
+     */
+    suspend fun <T> exchange(call: ImapWire.() -> T): T = blocking {
+        try {
+            wire.call()
+        } catch (e: ImapException) {
+            throw e
+        } catch (e: Exception) {
+            throw ImapUnavailableException(e.javaClass.simpleName, e.trouble())        }
+    }
 
     /** From here on the server reports every new mail on this connection. */
     suspend fun examineInbox() = blocking { messages = maxOf(wire.examine(INBOX).total, 0) }

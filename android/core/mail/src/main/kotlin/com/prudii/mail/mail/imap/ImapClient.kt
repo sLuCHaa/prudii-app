@@ -72,6 +72,14 @@ interface ImapClient {
         refreshMillis: () -> Long,
         renew: Flow<Unit> = emptyFlow(),
     ): Flow<IdleEvent>
+
+    /**
+     * One connection for [work]. A rejected token is renewed once, before [work] starts. Failures
+     * of the connection are [ImapException]s; whatever [work] throws itself passes through.
+     * The connection ends with [work], or at once when the caller is cancelled.
+     */
+    suspend fun <T> mailbox(config: ImapConfig, work: suspend ImapMailbox.() -> T): T =
+        throw UnsupportedOperationException("mailbox")
 }
 
 sealed interface IdleEvent {
@@ -158,6 +166,49 @@ class AngusImapClient internal constructor(
             throw ImapUnavailableException(e.javaClass.simpleName, e.trouble())
         } finally {
             session.close()
+        }
+    }
+
+    override suspend fun <T> mailbox(config: ImapConfig, work: suspend ImapMailbox.() -> T): T {
+        val session = openSession(config)
+        try {
+            val result = SessionMailbox(session).work()
+            try {
+                session.logout()
+            } catch (_: IOException) {
+                // the work is done
+            }
+            return result
+        } finally {
+            session.close()
+        }
+    }
+
+    /** A logged-in session; a refused token is renewed once. */
+    private suspend fun openSession(config: ImapConfig): ImapSession {
+        val first = Attempt(config)
+        try {
+            return openOnce(first.config)
+        } catch (e: ImapLoginException) {
+            if (!first.refusedToken()) throw e
+        }
+        return openOnce(Attempt(config).config)
+    }
+
+    private suspend fun openOnce(config: ImapConfig): ImapSession {
+        val session = ImapSession(tls, timeouts)
+        var opened = false
+        try {
+            session.open(config)
+            opened = true
+            return session
+        } catch (e: ImapException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            throw ImapUnavailableException(e.javaClass.simpleName, e.trouble())
+        } finally {
+            if (!opened) session.close()
         }
     }
 

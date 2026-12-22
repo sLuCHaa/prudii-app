@@ -16,6 +16,8 @@ internal class ScriptedImapServer(
     /** Non-null: only these XOAUTH2 tokens are accepted, others get an AUTHENTICATIONFAILED. */
     private val acceptedTokens: Set<String>? = null,
     private val onIdle: Connection.(tag: String) -> Unit = { idleUntilDone(it) },
+    /** Asked first with the tag and the whole line; true if it answered. For commands the server has no script for. */
+    private val custom: (Connection.(tag: String, line: String) -> Boolean)? = null,
 ) : AutoCloseable {
     private val server = TestTls.serverSocket()
     private val sockets = CopyOnWriteArrayList<Socket>()
@@ -51,6 +53,14 @@ internal class ScriptedImapServer(
         fun read(): String =
             (reader.readLine() ?: throw IOException("client gone")).also { commands += it }
 
+        /** A reply with a literal in the middle: [before] {n}, the bytes, then [after]. */
+        fun sendLiteral(before: String, data: ByteArray, after: String) = socket.getOutputStream().run {
+            write("$before {${data.size}}\r\n".toByteArray())
+            write(data)
+            write("$after\r\n".toByteArray())
+            flush()
+        }
+
         fun close() = socket.close()
 
         fun idleUntilDone(tag: String) {
@@ -74,6 +84,7 @@ internal class ScriptedImapServer(
     private fun Connection.answer(line: String) {
         val words = line.split(' ')
         val tag = words[0]
+        if (custom?.invoke(this, tag, line) == true) return
         when (words[1]) {
             "CAPABILITY" -> {
                 send("* CAPABILITY $capabilities")
