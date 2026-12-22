@@ -57,6 +57,12 @@ class ImapUnavailableException(
     val trouble: ConnectionTrouble = ConnectionTrouble.SERVER,
 ) : ImapException(reason)
 
+/**
+ * The server answered a command with NO or BAD. [temporary] is true for answers that pass by
+ * themselves (busy, unavailable). Used for actions only; it never holds the reply.
+ */
+class ImapRefusedException(val temporary: Boolean) : ImapException("refused")
+
 interface ImapClient {
     /** Throws [ImapException]. */
     suspend fun inboxState(config: ImapConfig): FolderState

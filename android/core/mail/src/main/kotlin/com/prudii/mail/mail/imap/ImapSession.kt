@@ -33,6 +33,11 @@ private val TEMPORARY_REFUSALS = listOf(
     "EXCEEDED COMMAND OR BANDWIDTH LIMITS",
 )
 
+internal fun isTemporaryRefusal(refusal: CommandFailedException): Boolean {
+    val reply = refusal.response?.toString().orEmpty().uppercase()
+    return "[AUTHENTICATIONFAILED" !in reply && TEMPORARY_REFUSALS.any { it in reply }
+}
+
 /** The protocol on a socket opened elsewhere, which leaves the closing to us. */
 internal class ImapWire(socket: Socket) : IMAPProtocol(
     socket.getInputStream(),
@@ -101,10 +106,7 @@ internal class ImapSession(tls: SSLSocketFactory, private val timeouts: ImapTime
         }
     }
 
-    private fun isTemporary(refusal: CommandFailedException): Boolean {
-        val reply = refusal.response?.toString().orEmpty().uppercase()
-        return "[AUTHENTICATIONFAILED" !in reply && TEMPORARY_REFUSALS.any { it in reply }
-    }
+    private fun isTemporary(refusal: CommandFailedException) = isTemporaryRefusal(refusal)
 
     suspend fun inboxState(): FolderState = blocking {
         val status = wire.status(INBOX, arrayOf("UIDVALIDITY", "UIDNEXT", "MESSAGES"))

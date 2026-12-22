@@ -126,7 +126,9 @@ internal class ScriptedImapServer(
 }
 
 /** One mail of a [GmailScript]; [gmailId] is the same for every copy in the labels. */
-internal class GmailMail(val uid: Long, val gmailId: String, var read: Boolean, var starred: Boolean, val messageId: String)
+internal class GmailMail(val uid: Long, val gmailId: String, var read: Boolean, var starred: Boolean, val messageId: String) {
+    var deleted = false
+}
 
 internal class GmailBox(val path: String, val attributes: String, val selectable: Boolean = true) {
     val mails = java.util.TreeMap<Long, GmailMail>()
@@ -138,9 +140,12 @@ internal class GmailBox(val path: String, val attributes: String, val selectable
  * special-use attributes, EXAMINE, STATUS, UID SEARCH and UID FETCH, with X-GM-MSGID in the answer
  * only for Gmail. Plug [capabilities] and [answer] into a [ScriptedImapServer].
  */
-internal class GmailScript(val gmail: Boolean = true) {
+internal class GmailScript(val gmail: Boolean = true, val move: Boolean = true, val uidPlus: Boolean = true) {
+    /** A command word such as "UID MOVE": the server does the work, then drops the connection without a reply. Once. */
+    var dropAfter: String? = null
     val boxes = linkedMapOf<String, GmailBox>()
-    val capabilities get() = "IMAP4rev1 IDLE AUTH=PLAIN SPECIAL-USE" + if (gmail) " X-GM-EXT-1" else ""
+    val capabilities get() = "IMAP4rev1 IDLE AUTH=PLAIN SPECIAL-USE" + (if (gmail) " X-GM-EXT-1" else "") +
+        (if (move) " MOVE" else "") + (if (uidPlus) " UIDPLUS" else "")
 
     fun box(path: String, attributes: String = "\\HasNoChildren", selectable: Boolean = true) =
         boxes.getOrPut(path) { GmailBox(path, attributes, selectable) }
@@ -157,7 +162,7 @@ internal class GmailScript(val gmail: Boolean = true) {
 
     private var selected: GmailBox? = null
 
-    private fun flags(m: GmailMail) = "FLAGS (${listOfNotNull("\\Seen".takeIf { m.read }, "\\Flagged".takeIf { m.starred }).joinToString(" ")})"
+    private fun flags(m: GmailMail) = "FLAGS (${listOfNotNull("\\Seen".takeIf { m.read }, "\\Flagged".takeIf { m.starred }, "\\Deleted".takeIf { m.deleted }).joinToString(" ")})"
 
     private val address = "((\"A\" NIL \"a\" \"example.org\"))"
     private fun envelope(m: GmailMail) =
@@ -191,15 +196,55 @@ internal class GmailScript(val gmail: Boolean = true) {
             }
             command.startsWith("UID SEARCH ") -> search(tag, command.substringAfter("UID SEARCH "))
             command.startsWith("UID FETCH ") -> fetch(tag, command.substringAfter("UID FETCH "))
+            command.startsWith("UID STORE ") -> store(tag, command.substringAfter("UID STORE "))
+            command.startsWith("UID COPY ") || command.startsWith("UID MOVE ") -> transfer(tag, command)
+            command.startsWith("UID EXPUNGE ") -> {
+                val uid = command.substringAfter("UID EXPUNGE ").trim().toLong()
+                selected!!.mails.entries.removeAll { it.key == uid && it.value.deleted }
+                send("$tag OK done")
+            }
             else -> return false
         }
         true
+    }
+
+    private fun ScriptedImapServer.Connection.store(tag: String, rest: String) {
+        val (uid, mode, flagList) = rest.split(' ', limit = 3)
+        val on = mode.startsWith("+")
+        selected!!.mails[uid.toLong()]?.let { m ->
+            if ("\\Seen" in flagList) m.read = on
+            if ("\\Flagged" in flagList) m.starred = on
+            if ("\\Deleted" in flagList) m.deleted = on
+        }
+        send("$tag OK done")
+    }
+
+    private fun ScriptedImapServer.Connection.transfer(tag: String, command: String) {
+        val moving = command.startsWith("UID MOVE ")
+        val (uid, target) = command.substringAfter(' ').substringAfter(' ').split(' ', limit = 2)
+        val from = selected!!
+        val m = from.mails[uid.toLong()]
+        if (m != null) {
+            val to = box(pathOf(target))
+            to.mails[to.next] = GmailMail(to.next, m.gmailId, m.read, m.starred, m.messageId).also { to.next++ }
+            if (moving) from.mails.remove(m.uid)
+        }
+        if (dropAfter == if (moving) "UID MOVE" else "UID COPY") {
+            dropAfter = null
+            close()
+            return
+        }
+        send("$tag OK done")
     }
 
     private fun ScriptedImapServer.Connection.search(tag: String, criteria: String) {
         val b = selected!!
         val uids = when {
             criteria.startsWith("SINCE ") -> b.mails.keys.toList()
+            criteria.startsWith("HEADER Message-ID ") ->
+                criteria.substringAfter("HEADER Message-ID ").trim().removeSurrounding("\"").let { id ->
+                    b.mails.values.filter { it.messageId == id }.map { it.uid }
+                }
             criteria.startsWith("UID ") -> {
                 val (from, to) = criteria.substringAfter("UID ").split(':')
                 // Like a real server: "n:*" always includes the last mail.

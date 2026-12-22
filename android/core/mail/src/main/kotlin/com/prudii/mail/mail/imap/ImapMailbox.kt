@@ -11,6 +11,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import org.eclipse.angus.mail.iap.Argument
+import org.eclipse.angus.mail.iap.BadCommandException
+import org.eclipse.angus.mail.iap.CommandFailedException
 import org.eclipse.angus.mail.iap.ConnectionException
 import org.eclipse.angus.mail.iap.ProtocolException
 import org.eclipse.angus.mail.iap.Response
@@ -56,7 +58,20 @@ interface ImapMailbox {
      * be read. A UID the server no longer has is left out. Reads only; nothing is marked read.
      */
     suspend fun mails(uids: List<Long>): List<NewMail>
+
+    /**
+     * Only after [open] with writable = true. A NO or BAD of the server is an [ImapRefusedException].
+     */
+    suspend fun setFlag(uid: Long, flag: MailFlag, on: Boolean)
+
+    /** UID MOVE; without MOVE: COPY, \Deleted, then [expunge]. */
+    suspend fun move(uid: Long, targetPath: String)
+
+    /** UID EXPUNGE for exactly this mail; without UIDPLUS nothing, as a plain EXPUNGE would hit others. */
+    suspend fun expunge(uid: Long)
 }
+
+enum class MailFlag(internal val atom: String) { SEEN("\\Seen"), FLAGGED("\\Flagged"), DELETED("\\Deleted") }
 
 private const val FETCH_CHUNK = 100
 private val SEARCH_DATE = DateTimeFormatter.ofPattern("d-MMM-yyyy", Locale.ENGLISH)
@@ -106,7 +121,12 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
 
     override suspend fun open(path: String, writable: Boolean): FolderState {
         val info = session.exchange {
-            MailboxInfo(execute(if (writable) "SELECT" else "EXAMINE", Argument().writeString(path)))
+            // For actions, a folder the server refuses is a refusal, not trouble to retry blindly.
+            if (writable) {
+                refusable { MailboxInfo(execute("SELECT", Argument().writeString(path))) }
+            } else {
+                MailboxInfo(execute("EXAMINE", Argument().writeString(path)))
+            }
         }
         if (info.uidvalidity < 0) throw ImapUnavailableException("incomplete folder")
         // Not every server names UIDNEXT when selecting.
@@ -142,6 +162,8 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
             for (r in execute("UID FETCH $fromUid:$toUid (UID FLAGS)").filterIsInstance<FetchResponse>()) {
                 val uid = r.getItem(UID::class.java)?.uid ?: continue
                 val flags = r.getItem(FLAGS::class.java) ?: continue
+                // A mail marked \Deleted is as good as gone: it must vanish here, too.
+                if (flags.contains(Flags.Flag.DELETED)) continue
                 if (uid in fromUid..toUid) result[uid] = flags.toMailFlags()
             }
             result
@@ -196,6 +218,28 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
                 )
             }
             heads
+        }
+    }
+
+    override suspend fun setFlag(uid: Long, flag: MailFlag, on: Boolean) {
+        session.exchange {
+            refusable { execute("UID STORE $uid ${if (on) "+" else "-"}FLAGS.SILENT (${flag.atom})") }
+        }
+    }
+
+    override suspend fun move(uid: Long, targetPath: String) {
+        if (session.exchange { hasCapability("MOVE") }) {
+            session.exchange { refusable { execute("UID MOVE $uid", Argument().writeString(targetPath)) } }
+            return
+        }
+        session.exchange { refusable { execute("UID COPY $uid", Argument().writeString(targetPath)) } }
+        setFlag(uid, MailFlag.DELETED, true)
+        expunge(uid)
+    }
+
+    override suspend fun expunge(uid: Long) {
+        session.exchange {
+            if (hasCapability("UIDPLUS")) refusable { execute("UID EXPUNGE $uid") }
         }
     }
 
@@ -257,6 +301,15 @@ private fun ImapWire.execute(command: String, args: Argument? = null): Array<Res
     val replies = command(command, args)
     handleResult(replies[replies.size - 1])
     return replies
+}
+
+/** A NO or BAD of the server; connection trouble passes through. */
+private fun <T> refusable(call: () -> T): T = try {
+    call()
+} catch (e: CommandFailedException) {
+    throw ImapRefusedException(isTemporaryRefusal(e))
+} catch (_: BadCommandException) {
+    throw ImapRefusedException(false)
 }
 
 private fun searchResult(replies: Array<Response>): List<Long> =

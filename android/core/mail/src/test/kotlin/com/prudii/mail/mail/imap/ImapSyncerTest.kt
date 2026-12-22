@@ -101,6 +101,9 @@ private class FakeMailbox(val server: FakeServer) : ImapMailbox {
         call("flags")
         return box.entries.subMap(fromUid, true, toUid, true).mapValues { MailFlags(it.value.read, it.value.starred) }
     }
+    override suspend fun setFlag(uid: Long, flag: MailFlag, on: Boolean) = TODO()
+    override suspend fun move(uid: Long, targetPath: String) = TODO()
+    override suspend fun expunge(uid: Long) = TODO()
     override suspend fun mails(uids: List<Long>): List<NewMail> {
         server.mailCalls += uids
         call("mails")
