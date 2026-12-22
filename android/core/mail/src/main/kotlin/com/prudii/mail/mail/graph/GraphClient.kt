@@ -1,12 +1,13 @@
 package com.prudii.mail.mail.graph
 
-import android.content.Context
 import android.annotation.SuppressLint
+import android.content.Context
 import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.net.trouble
-import kotlinx.coroutines.suspendCancellableCoroutine
-import okhttp3.Call
-import okhttp3.Callback
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -17,8 +18,6 @@ import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** One page of changes. The links are secrets of sorts: they stay out of [toString]. */
 data class DeltaPage(
@@ -49,6 +48,7 @@ interface GraphClient {
     suspend fun inboxDelta(token: String, deltaLink: String?): DeltaPage
 }
 
+private const val MAX_BODY = 1L shl 20
 private const val GRAPH_BASE = "https://graph.microsoft.com"
 
 class OkHttpGraphClient internal constructor(
@@ -87,34 +87,33 @@ class OkHttpGraphClient internal constructor(
         // The token must never leave graph.microsoft.com, not even by a link it hands out.
         if (!isGraph(url)) throw GraphUnavailableException(ConnectionTrouble.SERVER)
         val request = Request.Builder().url(url).header("Authorization", "Bearer $token").get().build()
-        val response = try {
-            execute(http.newCall(request))
-        } catch (e: IOException) {
-            throw GraphUnavailableException(e.trouble())
+        val call = http.newCall(request)
+        return coroutineScope {
+            val work = async(Dispatchers.IO) {
+                try {
+                    call.execute().use { read(it) }
+                } catch (e: IOException) {
+                    if (e is GraphException) throw e
+                    if (call.isCanceled()) throw CancellationException("cancelled")
+                    throw GraphUnavailableException(e.trouble())
+                }
+            }
+            try {
+                work.await()
+            } catch (e: CancellationException) {
+                // Also aborts a body that is being read right now.
+                call.cancel()
+                throw e
+            }
         }
-        response.use { return read(it) }
-    }
-
-    private suspend fun execute(call: Call): Response = suspendCancellableCoroutine { cont ->
-        cont.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (cont.isActive) cont.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                if (cont.isActive) cont.resume(response) else response.close()
-            }
-        })
     }
 
     private fun read(response: Response): DeltaPage {
         val code = response.code
-        val body = try {
-            response.body.string()
-        } catch (e: IOException) {
-            throw GraphUnavailableException(e.trouble())
-        }
+        val source = response.body.source()
+        source.request(MAX_BODY + 1)
+        if (source.buffer.size > MAX_BODY) throw GraphUnavailableException(ConnectionTrouble.SERVER)
+        val body = source.buffer.readUtf8()
         when {
             code == 401 -> throw GraphLoginException()
             code == 410 -> throw DeltaExpiredException()
@@ -169,11 +168,14 @@ class PrefsGraphStateStore(context: Context) : GraphStateStore {
 
     override fun load(accountId: String): String? = prefs.getString(accountId, null)
 
-    // commit, not apply: otherwise the same mails could count again after the process ended.
+    // commit, not apply: a killed process must neither lose a new link nor keep a stale one.
     @SuppressLint("ApplySharedPref", "UseKtx")
     override fun save(accountId: String, deltaLink: String) {
         prefs.edit().putString(accountId, deltaLink).commit()
     }
 
-    override fun forget(accountId: String) = prefs.edit().remove(accountId).apply()
+    @SuppressLint("ApplySharedPref", "UseKtx")
+    override fun forget(accountId: String) {
+        prefs.edit().remove(accountId).commit()
+    }
 }

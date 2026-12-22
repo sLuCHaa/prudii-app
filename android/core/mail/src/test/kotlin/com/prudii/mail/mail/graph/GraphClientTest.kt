@@ -126,6 +126,13 @@ class GraphClientTest {
     }
 
     @Test
+    fun aHugeAnswerIsNoAnswer() = runBlocking {
+        server.enqueue(json("""{"value":[],"pad":"${"x".repeat(2 shl 20)}"}"""))
+        val e = assertThrows(GraphUnavailableException::class.java) { runBlocking { client.inboxDelta("t", null) } }
+        assertEquals(ConnectionTrouble.SERVER, e.trouble)
+    }
+
+    @Test
     fun cancellingEndsTheRequest() = runBlocking {
         server.enqueue(MockResponse.Builder().code(200).headersDelay(30, TimeUnit.SECONDS).build())
         val job = async(start = CoroutineStart.UNDISPATCHED) { client.inboxDelta("t", null) }
