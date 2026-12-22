@@ -542,25 +542,24 @@ Die Messung ist knapp: 24 Mails je Nacht und Konto heißt, dass schon zwei spät
 
 ## Stand
 
-**22.12.2026, Worker 2A fertig (Aufgaben 1 bis 6), alles lokal committet, nicht gepusht.** Branch `sLuCHaa/android-plan`, Commits `8722407` bis `c3758c9` auf `f0ec03d`. Prüfung: `./gradlew testDebugUnitTest lintDebug` in `android/` = BUILD SUCCESSFUL, `python -m unittest discover docs/android/messung` = 17 Tests OK. Jede Aufgabe hatte einen Reviewer, offene wichtige Befunde wurden behoben (`1278fc7`, `87ec454`, `7e32fe7`).
+**22.12.2026, Worker 2B fertig (Aufgaben 7 bis 9), alles lokal committet, nicht gepusht.** Branch `sLuCHaa/android-plan`. 2A: `8722407` bis `c3758c9`. 2B: `f9d043c` (A7 Google), `95e2cec` (A8 Microsoft), `6e0e8ca` (A9 Anmeldung und Verdrahtung), `cbeeec1` (Fixes aus dem Review: Reste in MSAL freigeben, Google-Fehlernummern, Consent-Tests, Doku). Prüfung zuletzt nach `cbeeec1`: `./gradlew testDebugUnitTest lintDebug assembleDebug --rerun-tasks` in `android/` = BUILD SUCCESSFUL. Jede Aufgabe hatte einen Reviewer (A9 mit Opus, zugleich Sicht auf die Verdrahtung); keine offenen wichtigen Befunde.
 
-**Gebaut (Schnittstellen für 2B):**
-- A1: Debug-Overlay `android/app/src/debug/` (user-CA nur Debug), `android.yml` aufgeräumt, `testapp.md` Abschnitt „Mit lokalem Mailserver testen“. Gerätetest (Aufgabe 10) kann beginnen.
-- A2: `SyncLogEntry.newMails`, CSV-Spalte 10, `SyncWord.IDLE_LOST/BELL_OFF/BELL_RETRY`, `IdleHost.dropped`.
-- A3: `MAIL/auth/TokenProvider.kt` (`TokenResult`, `TokenUse`, `refused`), `MAIL/auth/ImapTokens.kt` (`TokenProvider.imapAuth`), `ImapAuth.OAuth(accountId, onRefused, token)`, `IdleEvent.Lost(afterMillis, trouble)`. Ein abgelehntes Token wird einmal erneuert; schlägt `onRefused()` selbst fehl, wird es zu `ImapUnavailableException`/`Lost(trouble)`.
-- A4: `MAIL/graph/GraphClient.kt` (`OkHttpGraphClient`, `PrefsGraphStateStore`, Ausnahmen), `OutlookProbe.kt`. Antwort max. 1 MiB, Lesen auf IO, Abbruch bricht den Call ab. `onTrouble` wird auch bei `GraphUnavailableException` gerufen.
-- A5: `MAIL/graph/OutlookBell.kt` mit `BellState` (Prefs „outlook-bell“), `OUTLOOK_IMAP_HOST`. `BELL_OFF` wird in `InstantSyncService.notSupported` nur für Outlook-Konten geschrieben.
-- A6: `docs/android/messung/` (`testmails.py`, `auswertung.py`, Tests) und `docs/android/messung.md` (Vorlage), `.gitignore` ergänzt. Verzögerung wird bis `endedAt` des Laufs gemessen; Zeilen mit Trigger `event` zählen weder für Abstand noch Verzögerung, `manual` nur nicht für den Abstand.
+**Gebaut in 2B:**
+- A7: `MAIL/auth/GoogleAuth.kt`, `PlayGoogleAuthApi.kt` (`play-services-auth` 22.0.0). `clear` nutzt `GoogleAuthUtil.clearToken`, nie `revokeAccess`. Fremde Fehler = Code -1 = `Offline`. Keine neuen Berechtigungen, nur Activities/Service der Play-Dienste.
+- A8: `MAIL/auth/MicrosoftAuth.kt`, `MsalMicrosoftAuthApi.kt`, `AccountTokens.kt`, `res/raw/msal_config.json`, Feed in `settings.gradle.kts`, `BrowserTabActivity` im Manifest (`tools:ignore="MissingClass"`, weil MSAL nur `implementation` in `core:mail` ist). Sonstige `MsalException` = `REFUSED`; `CANCELLED` beim stillen Token = `Offline`.
+- A9: `PROTO/SignIn.kt` (Anmelde-Abschnitt, Google über Launcher, Microsoft über `LocalActivity`), `AccountLogins.saveSignIn/forgetLogin/release`, `AccountSyncer` (Outlook über `OutlookProbe`, `retryDue` -> `setIdle(UNKNOWN)` + `BELL_RETRY`), `ProtoSync` (Glocke um den IMAP-Client, Fakes für die Anmeldungen per Konstruktor), `testapp.md` aktualisiert. `MainActivity.kt` blieb unverändert.
 
-**Für 2B (Aufgabe 9) ausdrücklich noch zu verdrahten:** `OutlookBell` um den IMAP-Client in `ProtoSync`/`InstantSync` legen (noch nirgends eingebaut, weil es bis dahin keine Outlook-Konten gibt); `BELL_RETRY` samt `retryDue` → `setIdle(id, UNKNOWN)` vor jedem Outlook-Abruf; `BellState.forget` und `graph-state` (`GraphStateStore.forget`) bei Kontowechsel und Löschen. `OutlookProbe` wird ebenfalls erst dort als `MailSyncer` für Outlook eingesetzt.
+**Neue Berechtigungen im zusammengeführten Debug-Manifest (außer INTERNET, ACCESS_NETWORK_STATE):** `android.permission.NFC` (yubikit über MSAL, plus `uses-feature` usb.host und nfc mit `required=false`), `<pkg>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx-intern), zusätzliche Activities von MSAL/yubikit. Erwartet war nur INTERNET und ACCESS_NETWORK_STATE: Der Besitzer sollte NFC kennen (Datenschutz).
 
 **Nicht erledigt / offen:**
-- Gerätepruefungen: nichts davon auf dem Tablet getestet (Tablet hängt an PC 1). Die Aufgaben 10 und 11 laufen dort.
-- Die Breitprüfung über den ganzen Branch (final-review) steht noch aus; sie lohnt sich nach Aufgabe 9 oder 11.
-- Kleine Befunde ohne Änderung: `auswertung.py` `--to` schneidet Läufe nach dem Ende ab (Mail kurz vor Ende kann als fehlend gelten); Fehlerwörter der Auswertung lassen `retry-later`, `cancelled` aus; `testmails.py` nimmt `--user` auch als Absender; `InstantSyncService.dropped` hat keinen eigenen Test. Git meldet CRLF→LF-Warnungen bei einigen Dateien (Diffs blieben klein).
-- Das Skript `task-brief` der Skill kennt nur „Task“-Überschriften; die Briefs wurden mit awk aus den „Aufgabe“-Abschnitten geschnitten (`.superpowers/`, git-ignoriert).
+- Gerätepruefungen: nichts auf dem Tablet getestet (Aufgaben 10 und 11, PC 1). Consent-Pfad nur mit Fakes geprüft, nicht gegen echte Play-Dienste.
+- Die Tests von A9 wurden nach dem Code geschrieben (nie rot gesehen). Der Reviewer schlug vor, je einmal `OTHER_ACCOUNT`-Prüfung, `usesLogin` und `tryTheBellAgain` kaputt zu machen und zu prüfen, dass Tests rot werden.
+- Glocke nicht über den echten `InstantSyncService` getestet (nur Teile); der Gerätetest deckt Konstruktor-Verdrahtung und das Wiederverbinden nach `UNKNOWN` ab.
+- Kleine Befunde ohne Änderung: `MicrosoftAuth.refused` kann bei gleichzeitigem `silent` das Merkzeichen verlieren; Abbruch der Coroutine bricht MSAL nicht ab; wird die Activity während der Microsoft-Anmeldung neu gebaut, geht das Ergebnis verloren (Nutzer meldet sich neu an); Offline zeigt „abgelehnt“ als Text; zweites `Consent` still ignoriert; `noTokenLeavesTheMemory` prüft kein Logcat.
+- Die Breitprüfung über den ganzen Branch seit `3372e7d` (final-review) steht noch aus: sinnvoll nach Aufgabe 11. Git meldet CRLF->LF-Warnungen.
+- Das Skript `task-brief` kennt nur „Task“-Überschriften; Briefs wurden mit sed aus den „Aufgabe“-Abschnitten geschnitten (`.superpowers/`, git-ignoriert).
 
-**Nächster Schritt:** Worker 2B mit Aufgabe 7 (Google-Anmeldung), danach 8 und 9. 2B kann direkt starten.
+**Nächster Schritt:** Worker 2C (Aufgaben 10 und 11) auf PC 1 mit Tablet. Vorher muss der Koordinator den Branch pushen (Rechnerwechsel, Abschnitt 5). Aufgabe 11 braucht die echten Zugänge des Besitzers.
 
 **Offene Vermutungen, prüft Aufgabe 11:**
 - Google liefert im Hintergrund und nach einem Neustart Tokens ohne Activity.
