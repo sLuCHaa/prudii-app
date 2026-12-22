@@ -41,6 +41,23 @@ class MailStoreAccountPageTest {
         assertEquals(1, db.pendingOpDao().countForMail(id))
     }
 
+    @Test fun moveMailMeetsTwin() = runBlocking {
+        db.account("a")
+        val one = store.folder(db, "a", "one")
+        val two = store.folder(db, "a", "two", FolderRole.ARCHIVE)
+        store.putAccountPage(one, listOf(remote("A")), 1)
+        // A sync stored the mail in the target already, under the same id.
+        store.putPage(two, listOf(remote("A")))
+        val id = db.mailDao().byRemote(one.id, "A")!!.id
+        val twin = db.mailDao().byRemote(two.id, "A")!!.id
+        db.accountDao().insertOp(op("a", id, OpType.READ, true))
+        store.moveMail(id, two.id, "A")
+        assertEquals(1, db.accountDao().mailCount("a"))
+        assertEquals(two.id, db.mailDao().byId(id)!!.folderId)
+        assertEquals(null, db.mailDao().byId(twin))
+        assertEquals(1, db.pendingOpDao().countForMail(id))
+    }
+
     @Test fun putAccountPageIsCaseSensitive() = runBlocking {
         db.account("a")
         val folder = store.folder(db, "a")

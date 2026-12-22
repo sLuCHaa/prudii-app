@@ -1,0 +1,169 @@
+package com.prudii.mail.mail.graph
+
+import com.prudii.mail.data.MailFlags
+import com.prudii.mail.data.NewMail
+
+/**
+ * A mailbox in memory: folders, mails with a version number, and delta links that expire. Links carry their state:
+ * `d|folder|version` is a delta link, `n|folder|from|to|since|offset` a next link of a round.
+ */
+class FakeGraphMailbox : GraphMailClient {
+    class Msg(val id: String, var folder: String, val received: Long, var read: Boolean, var starred: Boolean, var version: Long)
+
+    private class Gone(val folder: String, val id: String, val version: Long)
+
+    private class Folder(val id: String, val name: String, val parent: String?)
+
+    private val folderMap = linkedMapOf<String, Folder>()
+    private val wellKnownMap = linkedMapOf<String, String>()
+    val msgs = linkedMapOf<String, Msg>()
+    private val gone = mutableListOf<Gone>()
+    private var seq = 0L
+    private var floor = 0L
+    private var counter = 0
+    private var frozen: Map<String, Pair<Int, Int>>? = null
+
+    /** Mails per page of a round. */
+    var pageSize = 25
+
+    /** A round with a filter ends after this many mails, as Graph does. */
+    var cap = 5000
+
+    /** Called with the name of every request, before it is answered: `folders`, `wellKnown`, `delta:<id>`, `older:<id>`, `places`. */
+    var hook: (String) -> Unit = {}
+    val log = mutableListOf<String>()
+    val deltaCalls = mutableListOf<Pair<String, String?>>()
+
+    private fun call(name: String) {
+        log += name
+        hook(name)
+    }
+
+    fun folder(id: String, name: String = id, parent: String? = "root", wellKnown: String? = null): String {
+        folderMap[id] = Folder(id, name, parent)
+        if (wellKnown != null) wellKnownMap[wellKnown] = id
+        return id
+    }
+
+    fun add(folder: String, received: Long, read: Boolean = false, id: String? = null): String {
+        val mail = id ?: "m${++counter}"
+        msgs[mail] = Msg(mail, folder, received, read, false, ++seq)
+        return mail
+    }
+
+    fun move(id: String, to: String) {
+        val msg = msgs.getValue(id)
+        gone += Gone(msg.folder, id, ++seq)
+        msg.folder = to
+        msg.version = seq
+    }
+
+    fun delete(id: String) {
+        val msg = msgs.remove(id) ?: return
+        gone += Gone(msg.folder, id, ++seq)
+    }
+
+    /** Every delta link and next link handed out so far is dead. */
+    fun expire() {
+        floor = ++seq
+    }
+
+    /** From now on `folders()` reports the numbers of this moment, however the mails change. */
+    fun freezeCounts() {
+        frozen = folderMap.keys.associateWith { counts(it) }
+    }
+
+    private fun counts(folder: String): Pair<Int, Int> {
+        val inside = msgs.values.filter { it.folder == folder }
+        return inside.size to inside.count { !it.read }
+    }
+
+    private fun graphMail(m: Msg) = GraphMail(
+        m.folder,
+        NewMail(
+            remoteId = m.id, messageId = "<${m.id}@example.test>", gmailId = null, subject = "subject ${m.id}", fromName = "from",
+            fromAddress = "from@example.test", recipients = "to@example.test", receivedAt = m.received,
+            flags = MailFlags(m.read, m.starred), attachments = emptyList(), text = "text ${m.id}", html = null,
+        ),
+    )
+
+    override suspend fun folders(token: String): List<GraphFolder> {
+        call("folders")
+        return folderMap.values.map {
+            val (total, unread) = frozen?.get(it.id) ?: counts(it.id)
+            GraphFolder(it.id, it.name, it.parent, total, unread)
+        }
+    }
+
+    override suspend fun wellKnown(token: String, names: List<String>): Map<String, String> {
+        call("wellKnown")
+        return names.mapNotNull { name -> wellKnownMap[name]?.let { name to it } }.toMap()
+    }
+
+    override suspend fun delta(token: String, folderId: String, link: String?, sinceMillis: Long): MailPage {
+        deltaCalls += folderId to link
+        call("delta:$folderId")
+        val from: Long?
+        val to: Long
+        val since: Long
+        val offset: Int
+        if (link == null) {
+            from = null; to = seq; since = sinceMillis; offset = 0
+        } else {
+            val p = link.split("|")
+            when (p[0]) {
+                "d" -> { from = p[2].toLong(); to = seq; since = 0; offset = 0; if (from < floor) throw DeltaExpiredException() }
+                "n" -> {
+                    from = p[2].takeIf { it != "-" }?.toLong(); to = p[3].toLong(); since = p[4].toLong(); offset = p[5].toInt()
+                    if (to < floor) throw DeltaExpiredException()
+                }
+                else -> error("unknown link")
+            }
+        }
+        val changed: List<Msg>
+        val removed: List<String>
+        if (from == null) {
+            changed = msgs.values.filter { it.folder == folderId && it.received >= since && it.version <= to }
+                .sortedWith(compareByDescending<Msg> { it.received }.thenBy { it.id }).take(cap)
+            removed = emptyList()
+        } else {
+            changed = msgs.values.filter { it.folder == folderId && it.version > from && it.version <= to }.sortedBy { it.version }
+            removed = gone.filter { it.folder == folderId && it.version > from && it.version <= to }.map { it.id }
+        }
+        val total = changed.size + removed.size
+        val end = minOf(total, offset + pageSize)
+        val mails = changed.drop(offset).take(end - offset).map(::graphMail)
+        val removedHere = removed.drop(maxOf(0, offset - changed.size)).take(maxOf(0, end - maxOf(offset, changed.size)))
+        val last = end >= total
+        return MailPage(
+            mails = mails,
+            removedIds = removedHere,
+            nextLink = if (last) null else "n|$folderId|${from ?: "-"}|$to|$since|$end",
+            deltaLink = if (last) "d|$folderId|$to" else null,
+        )
+    }
+
+    override suspend fun older(token: String, folderId: String, beforeMillis: Long, count: Int, link: String?): MailPage {
+        call("older:$folderId")
+        val offset = link?.split("|")?.get(1)?.toInt() ?: 0
+        val items = msgs.values.filter { it.folder == folderId && it.received <= beforeMillis }
+            .sortedWith(compareByDescending<Msg> { it.received }.thenBy { it.id })
+        val end = minOf(items.size, offset + count)
+        return MailPage(
+            mails = items.subList(minOf(offset, end), end).map(::graphMail),
+            removedIds = emptyList(),
+            nextLink = if (end < items.size) "o|$end" else null,
+            deltaLink = null,
+        )
+    }
+
+    override suspend fun places(token: String, ids: List<String>): Map<String, MailPlace?> {
+        call("places")
+        return ids.associateWith { id -> msgs[id]?.let { MailPlace(it.folder, MailFlags(it.read, it.starred)) } }
+    }
+
+    override suspend fun setRead(token: String, id: String, read: Boolean) = TODO()
+    override suspend fun setStarred(token: String, id: String, starred: Boolean) = TODO()
+    override suspend fun move(token: String, id: String, folderId: String): String = TODO()
+    override suspend fun delete(token: String, id: String) = TODO()
+}

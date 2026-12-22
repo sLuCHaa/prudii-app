@@ -110,11 +110,19 @@ open class MailStore(private val db: AppDatabase) {
         created
     }
 
-    /** The mail is in another folder now, under this id. Its waiting actions stay. */
+    /**
+     * The mail is in another folder now, under this id. Its waiting actions stay. If the target already holds a row with
+     * this id, the row of [mailId] stays and takes over the actions of the other, as the action queue does.
+     */
     suspend fun moveMail(mailId: Long, folderId: Long, remoteId: String) {
         db.withTransaction {
             val mail = db.mailDao().byId(mailId) ?: return@withTransaction
             if (db.folderDao().folder(folderId) == null) return@withTransaction
+            db.mailDao().byRemote(folderId, remoteId)?.takeIf { it.id != mailId }?.let { twin ->
+                db.pendingOpDao().moveOps(twin.id, mailId)
+                db.pendingOpDao().failWaitingForMail(twin.id, OpReason.NOT_FOUND)
+                db.mailDao().delete(twin.id)
+            }
             db.mailDao().moveTo(mailId, folderId, remoteId, mail.seenAt)
         }
     }

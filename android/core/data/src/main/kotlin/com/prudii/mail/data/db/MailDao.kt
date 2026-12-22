@@ -78,6 +78,16 @@ interface MailDao {
     @Query("UPDATE mails SET seenAt = :seenAt WHERE id = :id")
     suspend fun setSeenAt(id: Long, seenAt: Long)
 
+    /** Outlook: rows no round since [before] has seen. */
+    @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NOT NULL AND (seenAt IS NULL OR seenAt < :before) LIMIT :limit")
+    suspend fun unseenSince(folderId: Long, before: Long, limit: Int): List<MailEntity>
+
+    @Query("SELECT MIN(receivedAt) FROM mails WHERE folderId = :folderId")
+    suspend fun oldestReceived(folderId: Long): Long?
+
+    @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND receivedAt = :receivedAt")
+    suspend fun countReceivedAt(folderId: Long, receivedAt: Long): Int
+
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NULL AND messageId = :messageId AND receivedAt = :receivedAt")
     suspend fun reloadCandidates(folderId: Long, messageId: String, receivedAt: Long): List<MailEntity>
 
