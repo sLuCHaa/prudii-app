@@ -566,10 +566,23 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ## Stand
 
-**22.12.2026, geplant.** Noch nichts gebaut. Grundlage ist Commit `fa2deec` (Etappe 3 fertig, nicht gepusht).
+**22.12.2026, geplant.** Grundlage ist Commit `fa2deec` (Etappe 3 fertig, nicht gepusht).
 
 **Aus Etappe 3 hier aufgenommen:** Meldung in einer Serverpause (Aufgabe 3); „Alle“-Ordner lösen beim Öffnen einen Abruf aus, und „Ältere laden“ scheitert dort nicht mehr wegen eines einzelnen Kontos (Aufgabe 2); „Ältere laden“ auf dem Gerät und geteilter Bildschirm (Aufgabe 15).
 
 **Bewusst nicht aufgenommen, weiter offen in `etappe-3.md`:** Ursache der 4,5 Minuten bei „Sofort“ am Tablet; Abruf, wenn das Netz bei offener App zurückkommt; Wakelock beim ersten Abruf; Feinheiten von IMAP und Gmail; TalkBack, Haptik und Zurück-Geste auf einem echten Gerät; Durchsicht der Übersetzungen durch Muttersprachler.
 
-**Nächster Schritt:** Worker 4A, Aufgabe 1.
+**Worker 4A fertig (23.12.2026), lokal auf `sLuCHaa/android-plan`, nicht gepusht.** Aufgaben 1 bis 3, je Aufgabe Prüfung durch frischen Teil-Agenten, danach Gesamtprüfung: nichts Kritisches. Commits: `2502996` und `195e8a1` (Schema 2), `48a4ed9` und `f9c0ebb` (ein Syncer-Interface), `69ad06f` und `709aeb6` (Pause und `Moved`). `./gradlew testDebugUnitTest lintDebug` war nach jedem Commit grün.
+
+**Für 4B bis 4D wichtig:**
+- `MailStore.putAccountPage`, `moveMail`, `removeMail` stehen (`DATA/MailStore.kt`). `moveMail` hat noch keinen Aufrufer und keine Behandlung für „Zielordner hat schon eine Zeile mit dieser `remoteId`“; `PendingOpRunner.settle` (`SYNC/PendingOpRunner.kt` ca. 147-158) macht das beim `Moved` selbst (Zeile mit den Aktionen bleibt, Duplikat geht, Aktionen wandern über `PendingOpDao.moveOps`). Wer `moveMail` benutzt, braucht dieselbe Behandlung oder ruft eine gemeinsame Stelle.
+- `MailCore` und `AccountSyncer` nehmen `syncers: (AccountKind) -> MailboxSyncer?`; `ProtoSync` liefert für OUTLOOK und POP3 `null` (Aufgabe 11 ersetzt das). `AccountSyncer` nimmt `remoteActions` statt `imapClient`; `ProtoSync` hat Testparameter `syncers` und `actions`.
+- Verbindungsprobleme des gemeinsamen `ImapSyncer` laufen über `TroubleSink` (`MAIL/net/TroubleSink.kt`, Coroutine-Kontext); der alte `onTrouble`-Rückruf ist dort tot.
+- Beim `Pause` bleibt die Aktion als „gestartet“ markiert: die Wiederholung bekommt `attempts+1` in `RemoteMailRef`, ohne dass ein Fehlversuch zählt. Bei Graph-Verschieben (idempotent) harmlos.
+- Als „verpasst“ (`SyncPauseStore.missed`) gilt nur ein ausdrücklich angeforderter Abruf, nicht der bloße Takt. `SyncPauseStore.hold` und `isOnHold` sind öffentlich.
+- „Alle“-Ordner lösen beim Öffnen einen Abruf aus (`MailCore.openAll`, `InboxHost.openAll`, Anzeige „öffnet“ wie bei einem Ordner). `openFolder` überspringt Konten in Pause.
+- `FolderEntity.toString()` und `Pop3MailEntity.toString()` sind geschwärzt.
+
+**Offene Kleinigkeiten (nicht dringend):** `AccountSyncer.store` ist ungenutzt (mit Argument in `ProtoSync` entfernbar); `ImapSyncer.guarded` meldet über zwei Wege; `moveMail`/`removeMail` ohne eigenen Test; ein später eintreffendes `Moved` nach neuerem Tipp schickt noch einmal dasselbe Verschieben.
+
+**Nächster Schritt:** Worker 4B, Aufgabe 4.
