@@ -561,6 +561,10 @@ Die Messung ist knapp: 24 Mails je Nacht und Konto heißt, dass schon zwei spät
 
 **23.12.2026, Aufgabe 10 am Tablet geprüft:** Ergebnisse in `messung.md` (Abschnitt „Gerätetest Etappe 1 nachgeholt“). Offen: Prudii erscheint nicht in Samsungs Liste „Nie in den Standby“ (Auswahl); Signatur-SHA-1 weicht ab (Test-Schlüssel fehlt auf PC 1); `idle-lost` ohne Netzänderung einmal beobachtet; Router-Trennung nicht prüfbar. Aufgabe 11 nicht begonnen.
 
+**22.12.2026, Aufgabe 11 am Tablet (kurz, Tablet danach an Komtex):** Gmail (Testkonto) und Outlook (echtes privates Konto) angemeldet, erster Abruf ok/0, dann ok/1. IMAP-Recht kam bei Outlook offenbar gleich mit (kein „IMAP erlauben“, nach „Sofort“ zwei Verbindungen auf Port 993). Keine Tokens im Klartext. **Offen:** Nach „Sofort“ lösten Testmails in 4,5 Minuten keinen `service`-Abruf aus, obwohl der Dienst lief; Ursache ungeklärt. Nicht geprüft: zweite Konten, still erneuern, Neustart, Offline, Doze, Zugriff entziehen, IMAP aus. Einzelheiten in `C:/tmp/android-aufgabe11/bericht.md`.
+
+**Nächster Schritt jetzt:** „Sofort“ mit dem Gmail-Testkonto klären (`IdleConnections.kt`, `InstantSyncService.kt`), danach die langen Punkte von Aufgabe 11 nachholen.
+
 **Nächster Schritt:** Worker 2C (Aufgaben 10 und 11) auf PC 1 mit Tablet. Vorher muss der Koordinator den Branch pushen (Rechnerwechsel, Abschnitt 5). Aufgabe 11 braucht die echten Zugänge des Besitzers.
 
 **Offene Vermutungen, prüft Aufgabe 11:**
