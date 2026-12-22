@@ -603,6 +603,7 @@
       "loadImagesNever": "Nunca",
       "password": "Senha",
       "passwordDesc": "Deixe vazio para manter a senha atual. Insira apenas se precisar alterá-la.",
+      "storageUnprotected": "Nenhum chaveiro do sistema foi encontrado. As senhas salvas são protegidas apenas pelas permissões de arquivo.",
       "passwordPlaceholder": "Inserir nova senha...",
       "oauthHint": "Esta conta usa login OAuth (Google/Microsoft). Para restaurá-la após um backup, remova a conta e adicione-a novamente pelo fluxo de login.",
       "saveFailed": "Falha ao salvar configurações",

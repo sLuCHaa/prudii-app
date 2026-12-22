@@ -478,6 +478,12 @@ export async function unregisterMailtoHandler(): Promise<void> {
   return invoke("unregister_mailto_handler");
 }
 
+export type CredentialStorageStatus = "sealed" | "dpapi" | "unprotected";
+
+export async function credentialStorageStatus(): Promise<CredentialStorageStatus> {
+  return invoke("credential_storage_status");
+}
+
 export async function isMailtoHandler(): Promise<boolean> {
   return invoke("is_mailto_handler");
 }

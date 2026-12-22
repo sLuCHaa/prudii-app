@@ -603,6 +603,7 @@
       "loadImagesNever": "Never",
       "password": "Password",
       "passwordDesc": "Leave empty to keep the current password. Only enter a new password if you need to change it.",
+      "storageUnprotected": "No system keychain was found. Saved passwords are protected by file permissions only.",
       "passwordPlaceholder": "Enter new password...",
       "oauthHint": "This account uses OAuth sign-in (Google/Microsoft). To restore it after a backup, remove the account and re-add it using the sign-in flow.",
       "saveFailed": "Failed to save settings",

@@ -2039,7 +2039,7 @@ pub(crate) fn restore_credentials(
         }
         match store.set(&entry.account_id, &entry.secret) {
             Ok(()) => restored.push(entry.email.clone()),
-            Err(e) => log::warn!("[backup] Storing the secret for account {} failed: {}", entry.account_id, e),
+            Err(e) => log::warn!("[backup] Storing a restored secret failed: {}", e),
         }
     }
     restored

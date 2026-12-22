@@ -38,7 +38,7 @@
 
 - 🛡️ **Tracker blocker, on by default** — detects and strips tracking pixels, hidden images, and **50+ known tracker domains**, so senders can't tell when (or whether) you opened their mail. A mail that looks broken without its images gets them back with one click; the invisible pixels stay blocked.
 - 🔒 **Everything local** — your emails live on your machine, not in someone's cloud. No server ever sees them.
-- 🔑 **Passwords encrypted at rest** — Windows DPAPI · macOS Keychain · Linux keyring. Other apps can't touch them.
+- 🔑 **Passwords encrypted at rest** — sealed with Windows DPAPI, or with a key kept in the macOS Keychain / Linux Secret Service. Without a Secret Service on Linux they're protected by file permissions only, and Prudii tells you so.
 - 📥 **All your accounts, one inbox** — Gmail, Outlook / Microsoft 365, iCloud, Fastmail, GMX, WEB.DE, ProtonMail (via Bridge), any IMAP/SMTP.
 - ⚡ **Native & fast** — Rust + Tauri, not Electron. Starts in seconds, sips memory.
 - 🤖 **Local AI (optional)** — summaries and reply suggestions via [Ollama](https://ollama.com) on *your* machine. No cloud, no API keys, nothing leaves your network.

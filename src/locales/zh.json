@@ -602,6 +602,7 @@
       "loadImagesNever": "从不",
       "password": "密码",
       "passwordDesc": "留空以保持当前密码。仅在需要更改时输入新密码。",
+      "storageUnprotected": "未找到系统密钥链。已保存的密码仅受文件权限保护。",
       "passwordPlaceholder": "输入新密码...",
       "oauthHint": "此账户使用 OAuth 登录（Google/Microsoft）。要在备份后恢复，请删除该账户并通过登录流程重新添加。",
       "saveFailed": "保存设置失败",

@@ -1,3 +1,4 @@
+use crate::credentials::seal_key::{self, Key};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -89,7 +90,10 @@ impl VaultBackend for FileVault {
             return VaultRead::Unreadable;
         };
         #[cfg(not(windows))]
-        let json = raw;
+        let json = match open_content(raw.trim(), crate::credentials::sealing_key) {
+            Ok(json) => json,
+            Err(read) => return read,
+        };
         parse_entry(json.as_bytes())
     }
 
@@ -102,8 +106,34 @@ impl VaultBackend for FileVault {
             return false;
         };
         #[cfg(not(windows))]
-        let content = json;
+        let Some(content) = seal_content(json, crate::credentials::sealing_key()) else {
+            return false;
+        };
         write_private(&self.path, content.as_bytes())
+    }
+}
+
+/// `key` is only asked for sealed content.
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn open_content(raw: &str, key: impl FnOnce() -> Option<Key>) -> Result<String, VaultRead> {
+    if !seal_key::is_sealed(raw) {
+        return Ok(raw.to_string());
+    }
+    match key() {
+        None => Err(VaultRead::Unreadable),
+        // The store's key will never open it: start over like an empty vault.
+        Some(key) => {
+            seal_key::unseal_with(&key, seal_key::LICENSE_VAULT, "1", raw).ok_or(VaultRead::Missing)
+        }
+    }
+}
+
+/// Without a key from the OS secret store the vault stays a private plain file, as before.
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn seal_content(json: String, key: Option<Key>) -> Option<String> {
+    match key {
+        Some(key) => seal_key::seal_verified(&key, seal_key::LICENSE_VAULT, "1", &json),
+        None => Some(json),
     }
 }
 
@@ -263,8 +293,47 @@ mod tests {
         assert_eq!(vault.load(), None);
         assert!(matches!(vault.read(), VaultRead::Unreadable));
         assert!(!update(vault.as_ref(), |d| d.seq = 1));
-        assert_eq!(std::fs::read(dir.join("license.vault")).unwrap(), b"not a vault");
+        assert_eq!(
+            std::fs::read(dir.join("license.vault")).unwrap(),
+            b"not a vault"
+        );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn test_key() -> Key {
+        ring::rand::generate(&ring::rand::SystemRandom::new())
+            .unwrap()
+            .expose()
+    }
+
+    #[test]
+    fn sealed_vault_content_opens_only_with_its_key() {
+        let json = serde_json::to_string(&sample()).unwrap();
+        assert_eq!(
+            seal_content(json.clone(), None).as_deref(),
+            Some(json.as_str())
+        );
+
+        let key = test_key();
+        let sealed = seal_content(json.clone(), Some(key)).unwrap();
+        assert!(seal_key::is_sealed(&sealed) && !sealed.contains("token-example"));
+        assert_eq!(open_content(&sealed, || Some(key)).ok(), Some(json.clone()));
+        assert!(matches!(
+            open_content(&sealed, || None),
+            Err(VaultRead::Unreadable)
+        ));
+        assert!(matches!(
+            open_content(&sealed, || Some(test_key())),
+            Err(VaultRead::Missing)
+        ));
+
+        let mut asked = false;
+        let plain = open_content(&json, || {
+            asked = true;
+            None
+        });
+        assert_eq!(plain.ok(), Some(json));
+        assert!(!asked, "plain content needs no key");
     }
 
     struct Unreadable;
@@ -302,7 +371,10 @@ mod tests {
             }
             _ => panic!("expected data"),
         }
-        assert!(matches!(parse_entry(b"{\"seq\":\"x\"}"), VaultRead::Unreadable));
+        assert!(matches!(
+            parse_entry(b"{\"seq\":\"x\"}"),
+            VaultRead::Unreadable
+        ));
         assert!(matches!(parse_entry(b"garbage"), VaultRead::Unreadable));
     }
 }

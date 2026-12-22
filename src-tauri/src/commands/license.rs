@@ -1,3 +1,4 @@
+use crate::credentials::seal_key;
 use crate::db::Database;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -334,7 +335,7 @@ fn store_token_in_db(conn: &rusqlite::Connection, token: &str) {
     }
     #[cfg(not(windows))]
     {
-        value = token.to_string();
+        value = db_token_value(crate::credentials::sealing_key().as_ref(), token);
     }
 
     let _ = conn.execute(
@@ -385,8 +386,40 @@ fn read_token_from_db(conn: &rusqlite::Connection) -> Option<String> {
 
     #[cfg(not(windows))]
     {
+        let key = crate::credentials::sealing_key();
+        if seal_key::is_sealed(&stored) {
+            return open_db_token(key.as_ref(), &stored);
+        }
+        if let Some(sealed) = key.and_then(|k| seal_key::seal_verified(&k, seal_key::LICENSE_TOKEN_COLUMN, "1", &stored)) {
+            let _ = conn.execute(
+                "UPDATE license_cache SET pb_auth_token = ?1 WHERE id = 1 AND pb_auth_token = ?2",
+                rusqlite::params![sealed, stored],
+            );
+        }
         Some(stored)
     }
+}
+
+/// Without a key from the OS secret store the token stays readable, as before.
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn db_token_value(key: Option<&seal_key::Key>, token: &str) -> String {
+    match key {
+        Some(key) if !token.is_empty() => {
+            seal_key::seal_verified(key, seal_key::LICENSE_TOKEN_COLUMN, "1", token).unwrap_or_else(|| {
+                log::error!("[license] sealing the auth token failed");
+                String::new()
+            })
+        }
+        _ => token.to_string(),
+    }
+}
+
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn open_db_token(key: Option<&seal_key::Key>, stored: &str) -> Option<String> {
+    if seal_key::is_sealed(stored) {
+        return seal_key::unseal_with(key?, seal_key::LICENSE_TOKEN_COLUMN, "1", stored);
+    }
+    Some(stored.to_string())
 }
 
 const VAULT_PLACEHOLDER: &str = "vault";
@@ -1776,6 +1809,20 @@ mod tests {
     fn db_token(conn: &rusqlite::Connection) -> String {
         conn.query_row("SELECT pb_auth_token FROM license_cache WHERE id = 1", [], |r| r.get(0))
             .unwrap()
+    }
+
+    #[test]
+    fn db_token_is_sealed_when_a_key_exists() {
+        let token = uuid::Uuid::new_v4().to_string();
+        assert_eq!(db_token_value(None, &token), token);
+        assert_eq!(open_db_token(None, &token).as_deref(), Some(token.as_str()));
+
+        let key: seal_key::Key = ring::rand::generate(&ring::rand::SystemRandom::new()).unwrap().expose();
+        let sealed = db_token_value(Some(&key), &token);
+        assert!(seal_key::is_sealed(&sealed) && !sealed.contains(&token));
+        assert_eq!(open_db_token(Some(&key), &sealed).as_deref(), Some(token.as_str()));
+        assert_eq!(open_db_token(None, &sealed), None);
+        assert_eq!(db_token_value(Some(&key), ""), "");
     }
 
     fn memory_vault() -> MemoryVault {

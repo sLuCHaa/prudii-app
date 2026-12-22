@@ -594,6 +594,7 @@
       "loadImagesNever": "Nunca",
       "password": "Contraseña",
       "passwordDesc": "Dejar vacío para mantener la contraseña actual. Solo introducir si necesitas cambiarla.",
+      "storageUnprotected": "No se encontró ningún llavero del sistema. Las contraseñas guardadas solo están protegidas por los permisos de archivo.",
       "passwordPlaceholder": "Introducir nueva contraseña...",
       "oauthHint": "Esta cuenta usa inicio de sesión OAuth (Google/Microsoft). Para restaurarla después de un backup, elimina la cuenta y vuelve a añadirla con el flujo de inicio de sesión.",
       "saveFailed": "Error al guardar la configuración",
