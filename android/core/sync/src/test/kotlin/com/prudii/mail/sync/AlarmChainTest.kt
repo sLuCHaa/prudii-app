@@ -14,7 +14,9 @@ import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -267,6 +269,18 @@ class AlarmChainTest : SyncTestBase() {
         runWatchdog()
         assertEquals(listOf("a"), syncer.calls)
         assertTrue(alarms.isEmpty())
+    }
+
+    @Test
+    fun watchdogWaitingForARunKeepsItsFullTime() = testScope.runTest {
+        store.put("a")
+        store.put("b")
+        syncer.onSync = { delay(if (it == "b") 80_000 else 60_000); SyncResult.Ok(0) }
+        launch { core.runner.runAccounts(setOf("b"), SyncTrigger.ALARM) }
+        runCurrent()
+        launch { runWatchdog() }
+        advanceUntilIdle()
+        assertEquals(listOf("ok", "ok"), loggedResults)
     }
 
     private suspend fun runWatchdog() {

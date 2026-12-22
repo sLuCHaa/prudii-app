@@ -6,6 +6,7 @@ import com.prudii.mail.data.AccountStore
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.SyncResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -48,6 +49,10 @@ class SyncRunner internal constructor(
      */
     suspend fun runDue(trigger: String): Map<String, SyncResult> =
         run(trigger) { SyncRequest(due = true) }
+
+    /** Like [runDue], but completes [turn] when the run in progress is over and this one starts. */
+    internal suspend fun runDue(trigger: String, turn: CompletableJob): Map<String, SyncResult> =
+        run(trigger) { SyncRequest(due = true).also { turn.complete() } }
 
     /**
      * Fetches these accounts whether they are due or not, also those with

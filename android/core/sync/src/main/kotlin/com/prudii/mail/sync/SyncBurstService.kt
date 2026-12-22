@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.IBinder
 import android.os.PowerManager
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
@@ -57,7 +58,9 @@ class SyncBurstService : Service() {
         val scope = CoroutineScope(job + core.dispatcher)
         scope.launch {
             try {
-                scope.runLimited { core.runner.runDue(SyncTrigger.ALARM) }
+                // The wait for a run in progress does not shorten the time of this one.
+                val turn = Job()
+                scope.runLimited(turn) { core.runner.runDue(SyncTrigger.ALARM, turn) }
             } finally {
                 runEnded()
             }
