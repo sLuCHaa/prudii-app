@@ -882,6 +882,8 @@ Keine dieser Fragen hält Etappe 1 auf. Dafür fehlt nur die Zustimmung aus Teil
 
 ## Stand
 
+**22.12.2026, Etappe 4 geplant:** Der Bauplan steht in `docs/android/etappe-4.md`. Etappe 3 ist gebaut und im Emulator geprüft, nicht gepusht; Stand und offene Punkte stehen in `docs/android/etappe-3.md`.
+
 **22.12.2026, Etappe 2 geplant:** Der Bauplan steht in `docs/android/etappe-2.md`. Etappe 1 ist inzwischen gepusht (`3372e7d`, kein PR). Der Test auf dem Tablet SM-X710 ist ausgewertet, nichts ist durchgefallen. Was dort offen blieb, steht in `etappe-2.md`, Aufgabe 10.
 
 **22.12.2026, Etappe 1 gebaut (Commits `2f5061b` bis `0166318`, nur lokal, nicht gepusht).** Die Aufgaben 1 bis 7 sind fertig, bis auf den Lauf auf einem Gerät.
