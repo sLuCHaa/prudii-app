@@ -57,6 +57,7 @@ class GraphClientTest {
         assertEquals("id", request.url.queryParameter("\$select"))
         assertEquals("receivedDateTime ge 2023-11-14T22:13:20Z", request.url.queryParameter("\$filter"))
         assertEquals("Bearer t", request.headers["Authorization"])
+        assertEquals("odata.maxpagesize=100", request.headers["Prefer"])
     }
 
     @Test

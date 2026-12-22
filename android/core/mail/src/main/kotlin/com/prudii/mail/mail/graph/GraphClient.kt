@@ -86,7 +86,9 @@ class OkHttpGraphClient internal constructor(
         }
         // The token must never leave graph.microsoft.com, not even by a link it hands out.
         if (!isGraph(url)) throw GraphUnavailableException(ConnectionTrouble.SERVER)
-        val request = Request.Builder().url(url).header("Authorization", "Bearer $token").get().build()
+        val request = Request.Builder().url(url).header("Authorization", "Bearer $token")
+            // Larger pages: a long backlog must fit into the time of one run.
+            .header("Prefer", "odata.maxpagesize=100").get().build()
         val call = http.newCall(request)
         return coroutineScope {
             val work = async(Dispatchers.IO) {
