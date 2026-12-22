@@ -86,7 +86,7 @@ class SyncRunner internal constructor(
     private suspend fun attempt(account: DueAccount, trigger: String): SyncResult {
         val startedAt = clock()
         val conditions = context.deviceConditions()
-        fun logResult(result: String) = log.add(
+        fun logResult(result: String, newMails: Int? = null) = log.add(
             SyncLogEntry(
                 kind = account.kind,
                 plannedAt = account.plannedAt,
@@ -97,6 +97,7 @@ class SyncRunner internal constructor(
                 bucket = conditions.bucket,
                 network = conditions.network,
                 result = result,
+                newMails = newMails,
             ),
         )
 
@@ -117,7 +118,7 @@ class SyncRunner internal constructor(
             Log.w(TAG, "Sync failed: ${e.javaClass.simpleName}")
             SyncResult.Failed
         }
-        logResult(result.word())
+        logResult(result.word(), (result as? SyncResult.Ok)?.newMails)
         return result
     }
 

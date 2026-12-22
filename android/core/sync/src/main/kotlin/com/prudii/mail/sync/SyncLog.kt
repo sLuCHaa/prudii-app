@@ -40,9 +40,17 @@ object SyncWord {
     const val REFUSED = "refused"
     const val UIDL_RESET = "uidl-reset"
 
+    /** An IDLE connection that worked was lost. */
+    const val IDLE_LOST = "idle-lost"
+    const val BELL_OFF = "bell-off"
+    const val BELL_RETRY = "bell-retry"
+
     internal const val OTHER = "other"
     internal val all =
-        setOf(OK, RETRY_LATER, NEEDS_LOGIN, FAILED, TIMEOUT, CANCELLED, REFUSED, UIDL_RESET, OTHER)
+        setOf(
+            OK, RETRY_LATER, NEEDS_LOGIN, FAILED, TIMEOUT, CANCELLED, REFUSED, UIDL_RESET, IDLE_LOST, BELL_OFF, BELL_RETRY,
+            OTHER,
+        )
 }
 
 /** Times are epoch millis; [bucket] is the app standby bucket. */
@@ -56,6 +64,8 @@ data class SyncLogEntry(
     val bucket: Int,
     val network: String,
     val result: String,
+    /** Mails the run found; null if unknown or the run did not end with ok. */
+    val newMails: Int? = null,
 )
 
 internal data class DeviceConditions(val doze: Boolean, val bucket: Int, val network: String)
@@ -158,7 +168,7 @@ class SyncLog(
     }
 }
 
-private const val CSV_HEADER = "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result"
+private const val CSV_HEADER = "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result,newMails"
 
 private fun SyncLogEntry.toCsvLine() = listOf(
     kind.name,
@@ -170,12 +180,14 @@ private fun SyncLogEntry.toCsvLine() = listOf(
     bucket,
     network,
     result.takeIf { it in SyncWord.all } ?: SyncWord.OTHER,
+    newMails ?: "",
 ).joinToString(",")
 
 /** Null for a damaged line. */
 private fun parseLine(line: String): SyncLogEntry? {
     val fields = line.split(',')
-    if (fields.size != 9) return null
+    // Lines of the old format have no newMails field.
+    if (fields.size != 9 && fields.size != 10) return null
     return SyncLogEntry(
         kind = AccountKind.entries.find { it.name == fields[0] } ?: return null,
         plannedAt = if (fields[1].isEmpty()) null else fields[1].toLongOrNull() ?: return null,
@@ -186,5 +198,6 @@ private fun parseLine(line: String): SyncLogEntry? {
         bucket = fields[6].toIntOrNull() ?: return null,
         network = fields[7],
         result = fields[8].takeIf { it in SyncWord.all } ?: return null,
+        newMails = fields.getOrNull(9)?.takeIf { it.isNotEmpty() }?.let { it.toIntOrNull() ?: return null },
     )
 }

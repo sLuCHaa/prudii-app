@@ -50,6 +50,9 @@ internal interface IdleHost {
     /** Whether the device must stay awake for the connections. May repeat. */
     fun stayAwake(on: Boolean)
 
+    /** A connection that had reported ready was lost. */
+    fun dropped(accountId: String)
+
     fun loginVersion(accountId: String): Int
     fun notSupported(accountId: String, loginVersion: Int)
     fun loginRejected(accountId: String, loginVersion: Int)
@@ -214,7 +217,10 @@ internal class IdleConnections(
         entry.state = State.WAITING
         when (end) {
             is IdleEvent.Lost -> {
-                if (wasReady) countDrop(entry)
+                if (wasReady) {
+                    host.dropped(entry.id)
+                    countDrop(entry)
+                }
                 if (end.afterMillis >= STABLE_MILLIS) entry.attempt = 0
                 entry.attempt++
                 if (online) entry.retryAt = elapsedMillis() + backoffSeconds(entry.attempt) * 1_000L

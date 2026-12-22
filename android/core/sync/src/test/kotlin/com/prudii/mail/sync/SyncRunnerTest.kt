@@ -41,6 +41,17 @@ class SyncRunnerTest : SyncTestBase() {
     }
 
     @Test
+    fun newMailsAreLogged() = testScope.runTest {
+        store.put("a")
+        store.put("b")
+        syncer.onSync = { if (it == "a") SyncResult.Ok(2) else SyncResult.Failed }
+        core.runner.runDue(SyncTrigger.ALARM)
+        val lines = core.log.csv().trimEnd().lines().drop(1)
+        assertTrue(lines.any { it.endsWith(",ok,2") })
+        assertTrue(lines.any { it.endsWith(",failed,") })
+    }
+
+    @Test
     fun oneBrokenAccountDoesNotStopOthers() = testScope.runTest {
         store.put("a")
         store.put("b")

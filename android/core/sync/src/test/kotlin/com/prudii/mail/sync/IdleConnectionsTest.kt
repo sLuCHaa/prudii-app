@@ -32,6 +32,7 @@ class IdleConnectionsTest {
         val unsupported = mutableListOf<String>()
         val rejected = mutableListOf<Pair<String, Int>>()
         val loginVersions = mutableMapOf<String, Int>()
+        val droppedAccounts = mutableListOf<String>()
         var wakeAt: Long? = null
         var awake = false
 
@@ -50,6 +51,10 @@ class IdleConnectionsTest {
         override fun loginVersion(accountId: String) = loginVersions[accountId] ?: 0
         override fun notSupported(accountId: String, loginVersion: Int) {
             unsupported += accountId
+        }
+
+        override fun dropped(accountId: String) {
+            droppedAccounts += accountId
         }
 
         override fun loginRejected(accountId: String, loginVersion: Int) {
@@ -97,6 +102,16 @@ class IdleConnectionsTest {
         assertEquals(25, nextRefresh(25, 1))
         assertEquals(12, nextRefresh(25, 2))
         assertEquals(5, nextRefresh(6, 2))
+    }
+
+    @Test
+    fun aDropAfterReadyIsReportedOnce() = test {
+        start("a", "b")
+        send(0, IdleEvent.Ready)
+        send(0, IdleEvent.Lost(60_000))
+        assertEquals(listOf("a"), host.droppedAccounts)
+        send(1, IdleEvent.Lost(0))
+        assertEquals(listOf("a"), host.droppedAccounts)
     }
 
     @Test

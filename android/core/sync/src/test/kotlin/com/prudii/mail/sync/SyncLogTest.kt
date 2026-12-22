@@ -35,10 +35,29 @@ class SyncLogTest : SyncTestBase() {
         val log = SyncLog(app)
         log.add(entry(7))
         assertEquals(
-            "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result\n" +
-                "POP3,,7,12,alarm,true,10,wifi,ok\n",
+            "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result,newMails\n" +
+                "POP3,,7,12,alarm,true,10,wifi,ok,\n",
             log.csv(),
         )
+    }
+
+    @Test
+    fun linesOfTheOldFormatAreStillRead() {
+        file.writeText("POP3,,7,12,alarm,true,10,wifi,ok\n")
+        val read = SyncLog(app).entries()
+        assertEquals(1, read.size)
+        assertEquals(null, read[0].newMails)
+    }
+
+    @Test
+    fun newMailCountSurvivesAndNewWordsAreKept() {
+        val log = SyncLog(app)
+        log.add(entry(1).copy(newMails = 3))
+        log.record(AccountKind.GMAIL, SyncWord.IDLE_LOST)
+        log.record(AccountKind.GMAIL, SyncWord.BELL_OFF)
+        log.record(AccountKind.GMAIL, SyncWord.BELL_RETRY)
+        assertEquals(3, log.entries()[0].newMails)
+        assertEquals(listOf("ok", "idle-lost", "bell-off", "bell-retry"), log.entries().map { it.result })
     }
 
     @Test
