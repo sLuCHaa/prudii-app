@@ -67,7 +67,6 @@ import { useMailFrameFit } from "../../hooks/useMailFrameFit";
 import { mailTextScale } from "../../lib/mailTextSize";
 import { useLoadingHold } from "../../hooks/useLoadingHold";
 import { landSubjectFly } from "../motion/subjectFly";
-import { prefersReducedMotion } from "../motion/tokens";
 import { markDocument, searchTerms, splitMatches, termPattern } from "../../lib/searchHighlight";
 import { useOpenCheckedLink } from "../../hooks/useOpenCheckedLink";
 
@@ -1923,57 +1922,6 @@ export function ThreadView({ mail }: ThreadViewProps) {
   useLayoutEffect(() => {
     if (titleRef.current) landSubjectFly(mail.id, titleRef.current);
   }, [mail.id]);
-
-  // Reading down a long mail, the header folds to one line; the gap between the thresholds keeps it from flickering.
-  const headerRef = useRef<HTMLDivElement>(null);
-  const [compactHeader, setCompactHeader] = useState(false);
-  const headerBefore = useRef<{ height: number; title: DOMRect; font: number } | null>(null);
-  useEffect(() => {
-    const scroller = messagesScrollRef.current;
-    if (!scroller) return;
-    let compact = false;
-    // Only the reader's own scrolling folds it; the chat view opening at the newest bubble does not.
-    let byUser = false;
-    const markUser = () => { byUser = true; };
-    const inputs = ["wheel", "keydown", "pointerdown", "touchstart"] as const;
-    inputs.forEach((type) => window.addEventListener(type, markUser, { capture: true, passive: true }));
-    const onScroll = () => {
-      if (!byUser) return;
-      // Folding gives back up to ~50px of scroll; folding later than that keeps it from unfolding at once.
-      const want = compact ? scroller.scrollTop > 4 : scroller.scrollTop > 120;
-      const header = headerRef.current;
-      const title = titleRef.current;
-      if (want === compact || !header || !title) return;
-      headerBefore.current = { height: header.offsetHeight, title: title.getBoundingClientRect(), font: parseFloat(getComputedStyle(title).fontSize) || 16 };
-      compact = want;
-      setCompactHeader(want);
-    };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      scroller.removeEventListener("scroll", onScroll);
-      inputs.forEach((type) => window.removeEventListener(type, markUser, { capture: true }));
-    };
-  }, [messagesScrollRef]);
-  useLayoutEffect(() => {
-    const before = headerBefore.current;
-    const header = headerRef.current;
-    const title = titleRef.current;
-    const scroller = messagesScrollRef.current;
-    headerBefore.current = null;
-    if (!before || !header || !title || !scroller) return;
-    // The text below must not move when the header changes height above it.
-    scroller.scrollTop += header.offsetHeight - before.height;
-    if (prefersReducedMotion()) return;
-    const now = title.getBoundingClientRect();
-    const font = parseFloat(getComputedStyle(title).fontSize) || before.font;
-    title.animate(
-      [
-        { transform: `translate(${before.title.left - now.left}px, ${before.title.top - now.top}px) scale(${before.font / font})`, transformOrigin: "0 0" },
-        { transform: "none", transformOrigin: "0 0" },
-      ],
-      { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-    );
-  }, [compactHeader]); // eslint-disable-line react-hooks/exhaustive-deps
   // Until each body frame has its real height, everything below it sits against a placeholder and would jump.
   const [pendingFrames, setPendingFrames] = useState(0);
   const pendingFrame = useCallback(() => {
@@ -2002,23 +1950,8 @@ export function ThreadView({ mail }: ThreadViewProps) {
   return (
     <div className="relative isolate flex flex-col h-full bg-bg-secondary">
       <ReadingAmbient />
-      <div ref={headerRef} className={`px-5 ${compactHeader ? "py-1.5" : "py-3"} bg-surface border-b border-border`}>
-        <div className={`flex justify-between gap-3 ${compactHeader ? "items-center" : "items-start"}`}>
-          <div className="min-w-0 flex-1">
-            {/* Zweizeilig statt einzeilig abgeschnitten: ein langer Betreff
-                endet sonst mitten im Wort, und dies ist die einzige Stelle, an
-                der er ueberhaupt vollstaendig steht. title zeigt ihn ganz. */}
-            <h2 ref={titleRef} title={mail.subject} className={`${compactHeader ? "text-sm line-clamp-1" : "text-base line-clamp-2"} font-semibold text-text leading-snug select-text`}><MarkedText text={mail.subject} pattern={highlight} /></h2>
-            {!loading && threadCount > 1 && !compactHeader && (
-              <span className="inline-flex items-center gap-1.5 mt-1 text-xs text-text-tertiary">
-                <MessageSquare className="w-3.5 h-3.5" />
-                {t("mailDetail.message", { count: threadCount })}
-              </span>
-            )}
-          </div>
-
-          {/* Aktionen teilen sich die Kopfzeile, statt eine eigene zu belegen —
-              shrink-0, damit ein langer Betreff sie nie zusammendrueckt. */}
+      <div className="px-5 py-2 bg-surface border-b border-border">
+        <div className="flex justify-end gap-3 items-center">
           <div className="flex items-center gap-0.5 shrink-0">
             <Tooltip label={t("mailDetail.reply")} shortcut="Mod+R">
               <button
@@ -2094,9 +2027,7 @@ export function ThreadView({ mail }: ThreadViewProps) {
             <div className="w-px h-4 bg-border mx-0.5" />
             <AiSummaryButton mailId={mail.id} threadMode={!isSingleMail} onToggle={() => setShowAiSummary((v) => !v)} active={showAiSummary} />
             <AiReplyButton mailId={latestMail.id} onToggle={() => setShowAiReplies((v) => !v)} active={showAiReplies} />
-            {listStatus?.subscription ? (
-              <ListStatusChip sub={listStatus.subscription} busy={unsubscribeBusy} onAction={handleListAction} />
-            ) : listStatus && listStatus.offer !== "none" ? (
+            {listStatus?.subscription ? null : listStatus && listStatus.offer !== "none" ? (
               <Tooltip label={t(listStatus.offer === "block" ? "unsubscribe.block" : "unsubscribe.title")}>
               <button
                 aria-label={t(listStatus.offer === "block" ? "unsubscribe.block" : "unsubscribe.title")}
@@ -2119,14 +2050,6 @@ export function ThreadView({ mail }: ThreadViewProps) {
             )}
           </div>
         </div>
-
-        {linkedTasks.data && linkedTasks.data.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 mt-2">
-            {linkedTasks.data.map((task) => (
-              <LinkedTaskChip key={task.id} task={task} />
-            ))}
-          </div>
-        )}
       </div>
 
       {showAiSummary && <AiSummaryPanel mailId={mail.id} threadMode={!isSingleMail} />}
@@ -2141,6 +2064,25 @@ export function ThreadView({ mail }: ThreadViewProps) {
                 stretch across the full pane width. HTML newsletters bring their
                 own (narrower) layout and are unaffected. */}
             {/* Chat bubbles cap their own width; the free space belongs between the sides. */}
+            <div className={`mx-auto w-full ${chatView && !isSingleMail ? "max-w-7xl" : "max-w-[840px]"} mt-4 mb-1 px-1`}>
+              <h1 ref={titleRef} title={mail.subject} className="font-heading text-2xl font-semibold leading-[1.2] tracking-tight text-text break-words select-text"><MarkedText text={mail.subject} pattern={highlight} /></h1>
+              {((!loading && threadCount > 1) || (linkedTasks.data && linkedTasks.data.length > 0) || listStatus?.subscription) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-text-tertiary">
+                  {!loading && threadCount > 1 && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      {t("mailDetail.message", { count: threadCount })}
+                    </span>
+                  )}
+                  {linkedTasks.data?.map((task) => (
+                    <LinkedTaskChip key={task.id} task={task} />
+                  ))}
+                  {listStatus?.subscription && (
+                    <ListStatusChip sub={listStatus.subscription} busy={unsubscribeBusy} onAction={handleListAction} />
+                  )}
+                </div>
+              )}
+            </div>
             <div
               ref={messagesContentRef}
               className={`mx-auto w-full ${chatView && !isSingleMail ? "max-w-7xl" : "max-w-[840px]"}`}
