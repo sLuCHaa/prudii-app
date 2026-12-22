@@ -266,7 +266,7 @@ Samsung sagt zu: Seit One UI 6 laufen Vordergrunddienste von Apps mit Ziel Andro
 | Tablet | eine App, Liste und Mail nebeneinander über `ListDetailSceneStrategy` | siehe 4.5 |
 | Verteilung | signierte APK über GitHub Releases, eigener Update-Hinweis | siehe 4.6 |
 
-**Bibliotheken (Maven, 22.12.2026):** Kotlin 2.5.0, AGP 9.5.3, Compose BOM 2026.12.00, Material 3 Adaptive 1.3.0 (`adaptive`, `adaptive-layout`, `adaptive-navigation3`), Room 2.8.5, WorkManager 2.12.0, Navigation3 1.2.2, Paging 3.5.3, WebKit 1.18.0, DataStore 1.3.0, Hilt 2.61, OkHttp 5.5.1, jsoup 1.24.1, Angus Mail 2.0.5 (EPL-2.0), play-services-auth 22.0.0, MSAL 8.7.1. Tests: GreenMail 2.1.18, Turbine 1.2.1, Robolectric 4.18.1.
+**Bibliotheken (Maven, 22.12.2026):** Kotlin 2.5.0, AGP 9.5.3, Compose BOM 2026.09.00 (neuere brauchen mehr als `compileSdk 37.0`), Material 3 Adaptive 1.3.0 (`adaptive`, `adaptive-layout`, `adaptive-navigation3`), Room 2.8.5, WorkManager 2.12.0, Navigation3 1.2.2, Paging 3.5.3, WebKit 1.18.0, DataStore 1.3.0, Hilt 2.61, OkHttp 5.5.1, jsoup 1.24.1, Angus Mail 2.0.5 (EPL-2.0), play-services-auth 22.0.0, MSAL 8.7.1. Tests: GreenMail 2.1.18, Turbine 1.2.1, Robolectric 4.18.1, `work-testing` 2.12.0.
 
 ### 4.2 Module
 
@@ -287,6 +287,7 @@ Samsung sagt zu: Seit One UI 6 laufen Vordergrunddienste von Apps mit Ziel Andro
 - App-ID `com.prudii.mail`, Testversion `com.prudii.mail.debug`. `minSdk 29`, `targetSdk 36`, `compileSdk 37`.
 - Kein eigener Server, keine Telemetrie, kein FCM.
 - Zugangsdaten, Betreffs und Mailinhalte stehen nie im Log.
+- **Geheimnisse nur mit Schlüssel aus dem Android Keystore:** Passwörter, OAuth-Tokens und geheime Abo-Links liegen nie im Klartext in Datenbank, Dateien, Einstellungen oder WorkManager-Daten. Sie stehen auch nicht in Logs, Exporten oder Backups. Vom Desktop wird keine andere Art der Ablage übernommen. Jede Etappe, die ein neues Geheimnis einführt, testet das.
 - TLS ist Pflicht, Zertifikatsfehler lassen sich nicht wegklicken.
 - Wartende Aktionen und Entwürfe werden nie still gelöscht.
 - POP3 löscht auf dem Server nur, wenn die Quelle lokal gesichert ist. Der Warnhinweis ist sichtbar.
@@ -380,15 +381,15 @@ Tests liegen im selben Paket unter `src/test`.
 
 Auf PC 1 fehlen Java, Android-SDK und `adb` (geprüft am 22.12.2026).
 
-- [ ] Java: `winget install --id EclipseAdoptium.Temurin.21.JDK`. Prüfen: `java -version` nennt 21.
-- [ ] Android „Command line tools“ für Windows von https://developer.android.com/studio nach `%LOCALAPPDATA%\Android\Sdk\cmdline-tools\latest` entpacken und `ANDROID_HOME` setzen. **Den Lizenzen stimmt der Besitzer zu.** Liegt die Zustimmung nicht vor, über den Koordinator fragen.
-- [ ] `sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"`. Prüfen: `adb version`.
-- [ ] Projekt mit den Versionen aus 4.1 anlegen, `allowBackup="false"`, Berechtigungen `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
-- [ ] Fester Test-Schlüssel außerhalb des Repos: `keytool -genkeypair -keystore %USERPROFILE%\.prudii\android-test.jks -alias prudii-test -keyalg RSA -keysize 4096 -validity 10000`. Pfad und Passwort stehen in `%USERPROFILE%\.gradle\gradle.properties` als `prudii.testKeystore` und `prudii.testKeystorePassword`. Fehlen sie, zum Beispiel in der CI, nimmt der Debug-Build den üblichen Debug-Schlüssel. Ein bereits vorhandener Test-Schlüssel wird nie überschrieben.
-- [ ] `./gradlew :app:signingReport` ausführen. SHA-1, SHA-256 und den Microsoft-Hash des Test-Schlüssels in `docs/android/fingerabdruecke.md` eintragen. Fingerabdrücke sind nicht geheim. Den Microsoft-Hash liefert in Git Bash: `keytool -exportcert -alias prudii-test -keystore ~/.prudii/android-test.jks | openssl sha1 -binary | openssl base64`.
-- [ ] Test `ManifestTest.backupIsDisabled`: `assertEquals(0, applicationInfo.flags and FLAG_ALLOW_BACKUP)`.
-- [ ] `./gradlew testDebugUnitTest lintDebug assembleDebug` in `android/` → `BUILD SUCCESSFUL`.
-- [ ] `git status` zeigt keine `.jks`-Datei und keine `local.properties`. Commit `feat(android): project skeleton`.
+- [x] Java: `winget install --id EclipseAdoptium.Temurin.21.JDK`. Prüfen: `java -version` nennt 21.
+- [x] Android „Command line tools“ für Windows von https://developer.android.com/studio nach `%LOCALAPPDATA%\Android\Sdk\cmdline-tools\latest` entpacken und `ANDROID_HOME` setzen. **Den Lizenzen stimmt der Besitzer zu.** Liegt die Zustimmung nicht vor, über den Koordinator fragen.
+- [x] `sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"`. Prüfen: `adb version`.
+- [x] Projekt mit den Versionen aus 4.1 anlegen, `allowBackup="false"`, Berechtigungen `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+- [x] Fester Test-Schlüssel außerhalb des Repos: `keytool -genkeypair -keystore %USERPROFILE%\.prudii\android-test.jks -alias prudii-test -keyalg RSA -keysize 4096 -validity 10000`. Pfad und Passwort stehen in `%USERPROFILE%\.gradle\gradle.properties` als `prudii.testKeystore` und `prudii.testKeystorePassword`. Fehlen sie, zum Beispiel in der CI, nimmt der Debug-Build den üblichen Debug-Schlüssel. Ein bereits vorhandener Test-Schlüssel wird nie überschrieben.
+- [x] `./gradlew :app:signingReport` ausführen. SHA-1, SHA-256 und den Microsoft-Hash des Test-Schlüssels in `docs/android/fingerabdruecke.md` eintragen. Fingerabdrücke sind nicht geheim. Den Microsoft-Hash liefert in Git Bash: `keytool -exportcert -alias prudii-test -keystore ~/.prudii/android-test.jks | openssl sha1 -binary | openssl base64`.
+- [x] Test `ManifestTest.backupIsDisabled`: `assertEquals(0, applicationInfo.flags and FLAG_ALLOW_BACKUP)`.
+- [x] `./gradlew testDebugUnitTest lintDebug assembleDebug` in `android/` → `BUILD SUCCESSFUL`.
+- [x] `git status` zeigt keine `.jks`-Datei und keine `local.properties`. Commit `feat(android): project skeleton`.
 
 #### Aufgabe 2: Planer als reine Funktion
 
@@ -426,7 +427,7 @@ fun dueAccounts(accounts: List<AccountSchedule>, device: DeviceState): Set<Strin
 - `workerMinutes`: 15, sobald ein IDLE-Konto oder ein Wecker existiert; sonst der kleinste Abstand; `null`, wenn alles von Hand läuft.
 - `dueAccounts`: fällig ist ein Konto, das nie lief, dessen `lastRunAt` in der Zukunft liegt oder dessen Abstand bis auf 30 Sekunden um ist. `MANUAL` ist nie fällig.
 
-- [ ] Tests schreiben (`now = 1_000_000_000L`, `M = 60_000L`, Konto `"a"`, IMAP, mit Freigabe, wenn nicht anders genannt):
+- [x] Tests schreiben (`now = 1_000_000_000L`, `M = 60_000L`, Konto `"a"`, IMAP, mit Freigabe, wenn nicht anders genannt):
   - `fiveMinutes`: letzter Lauf vor 2 min → `nextAlarmAt == now + 3*M`, `runService == false`, `workerMinutes == 15`, `slower` leer.
   - `fiveMinutesRestricted`: ohne Freigabe → `nextAlarmAt == null`, `workerMinutes == 15`, `slower == mapOf("a" to NEEDS_BATTERY_ACCESS)`.
   - `fiveMinutesKeepAlive`: letzter Lauf vor 2 min → `runService == true`, `nextAlarmAt == now + 3*M`.
@@ -440,8 +441,8 @@ fun dueAccounts(accounts: List<AccountSchedule>, device: DeviceState): Set<Strin
   - `clockMovedBack`: `lastRunAt = now + 60*M` → `nextAlarmAt == now + 5*M` und `dueAccounts == setOf("a")`.
   - `onlyThirty`: `workerMinutes == 30`, kein Wecker, kein Dienst.
   - `manualOnly`: alles leer, `false` oder `null`; `dueAccounts` leer.
-- [ ] Test starten → schlägt fehl, `planSync` fehlt. Umsetzen. `./gradlew :core:sync:testDebugUnitTest` → grün.
-- [ ] Commit `feat(android): sync planner`.
+- [x] Test starten → schlägt fehl, `planSync` fehlt. Umsetzen. `./gradlew :core:sync:testDebugUnitTest` → grün.
+- [x] Commit `feat(android): sync planner`.
 
 #### Aufgabe 3: Wecker, kurzer Dienst und Wächter
 
@@ -468,7 +469,7 @@ data class SyncLogEntry(val kind: AccountKind, val plannedAt: Long?, val started
     val trigger: String, val doze: Boolean, val bucket: Int, val network: String, val result: String)
 ```
 
-- [ ] Tests:
+- [x] Tests:
   - `receiverArmsNextAlarmBeforeSync`: `MailSyncer` wirft einen Fehler → in `ShadowAlarmManager` steht trotzdem genau ein neuer Wecker.
   - `rescheduleOnBoot`, `rescheduleOnPackageReplaced`, `rescheduleOnTimeSet` → genau ein Wecker.
   - `burstStopsAfter90Seconds`: hängender `MailSyncer` → Dienst beendet, Protokoll `timeout`.
@@ -477,8 +478,8 @@ data class SyncLogEntry(val kind: AccountKind, val plannedAt: Long?, val started
   - `oneBrokenAccountDoesNotStopOthers`: `"a"` wirft einen Fehler → `"b"` wird trotzdem geholt.
   - `needsLoginPausesAccount`: Ergebnis `NeedsLogin` → weitere Auslöser rufen `sync` für dieses Konto nicht mehr auf, bis neue Zugangsdaten gespeichert sind.
   - `retryLaterIsRespected`: `RetryLater(now + 10*M)` → vorher kein weiterer Aufruf.
-- [ ] Umsetzen mit `setExactAndAllowWhileIdle(RTC_WAKEUP, …)`, Diensttyp `shortService` ab API 34, `onTimeout` ruft `stopSelf()`. `SyncLog` schreibt keine Kontonamen und keine Inhalte.
-- [ ] Tests grün. Commit `feat(android): reliable alarm chain`.
+- [x] Umsetzen mit `setExactAndAllowWhileIdle(RTC_WAKEUP, …)`, Diensttyp `shortService` ab API 34, `onTimeout` ruft `stopSelf()`. `SyncLog` schreibt keine Kontonamen und keine Inhalte.
+- [x] Tests grün. Commit `feat(android): reliable alarm chain`.
 
 #### Aufgabe 4: IMAP und „Sofort“
 
@@ -509,7 +510,7 @@ fun nextRefresh(currentMinutes: Int, earlyDrops: Int): Int
 fun backoffSeconds(attempt: Int): Int
 ```
 
-- [ ] Tests:
+- [x] Tests:
   - `newMailEmitsChanged`: Mail an GreenMail → `Changed` in 5 s.
   - `serverCloseEmitsLost`.
   - `noIdleCapability` → `NotSupported`, danach `AccountStore.setIdle(id, NO)`.
@@ -518,8 +519,8 @@ fun backoffSeconds(attempt: Int): Int
   - `newUidValidityCountsNothing`: neue `uidValidity` → `Ok(0)`, neuer Stand gespeichert.
   - `nextRefresh(25, 1) == 25`, `nextRefresh(25, 2) == 12`, `nextRefresh(6, 2) == 5`.
   - `backoffSeconds(1..5) == 30, 60, 120, 300, 300`.
-- [ ] Umsetzen. Zeitlimits: Verbinden 20 s, Lesen 30 s, beim IDLE Lesen = Erneuerung + 60 s. Dienst mit `specialUse` samt Begründung im Manifest, Benachrichtigung „Prudii wartet auf neue Mails“ mit niedriger Wichtigkeit.
-- [ ] Tests grün. Commit `feat(android): imap instant sync`.
+- [x] Umsetzen. Zeitlimits: Verbinden 20 s, Lesen 30 s, beim IDLE Lesen = Erneuerung + 60 s. Dienst mit `specialUse` samt Begründung im Manifest, Benachrichtigung „Prudii wartet auf neue Mails“ mit niedriger Wichtigkeit.
+- [x] Tests grün. Commit `feat(android): imap instant sync`.
 
 #### Aufgabe 5: POP3-Abruf
 
@@ -542,7 +543,7 @@ fun pop3BackoffMinutes(intervalMinutes: Int, failures: Int): Int
 class Pop3Probe : MailSyncer
 ```
 
-- [ ] Tests:
+- [x] Tests:
   - `firstRunReportsNothing`: `newUidls(null, listOf("1","2"))` ist leer.
   - `findsOnlyNew`: `newUidls(setOf("1"), listOf("1","2","2")) == setOf("2")`.
   - `allUidlsChanged`: 50 bekannte, 50 ganz andere → Protokoll `uidl-reset`, `Ok(0)`, neue Liste gespeichert.
@@ -551,8 +552,8 @@ class Pop3Probe : MailSyncer
   - `loginDelayWaits`: `CAPA` meldet `LOGIN-DELAY 900` → nächster Abruf frühestens nach 15 min.
   - `starttlsIsRequired`: Server ohne `STLS` → Fehler, Passwort wurde nicht gesendet.
   - `pop3BackoffMinutes(5, 1) == 10`, `(5, 2) == 20`, `(5, 4) == 60`.
-- [ ] Umsetzen. `[IN-USE]` und `[LOGIN-DELAY]` stehen in RFC 2449 [Q19]. Ein `-ERR` bei der Anmeldung ohne Code gilt als `NeedsLogin`.
-- [ ] Tests grün. Commit `feat(android): pop3 polling`.
+- [x] Umsetzen. `[IN-USE]` und `[LOGIN-DELAY]` stehen in RFC 2449 [Q19]. Ein `-ERR` bei der Anmeldung ohne Code gilt als `NeedsLogin`.
+- [x] Tests grün. Commit `feat(android): pop3 polling`.
 
 #### Aufgabe 6: Testbildschirm und Samsung-Hilfe
 
@@ -570,7 +571,7 @@ fun wasPaused(lastRunAt: Long, now: Long, intervalMinutes: Int): Boolean  // Lü
 class CredentialStore { fun save(accountId: String, secret: String); fun load(accountId: String): String?; fun delete(accountId: String) }
 ```
 
-- [ ] Tests:
+- [x] Tests:
   - 5 min ohne Freigabe → „Zurzeit alle 15 Minuten. Für 5 Minuten Akku freigeben.“ und ein Knopf mit `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` für das eigene Paket. Bei Rückkehr in die App wird neu geplant.
   - Freigabe zurückgenommen → derselbe Text erscheint wieder.
   - `neverSleepingIntent()` hat Aktion, Paket und `activity_type = 2` wie in 3.6. Ist sie nicht startbar, öffnet sich `fallbackIntent`.
@@ -578,15 +579,15 @@ class CredentialStore { fun save(accountId: String, secret: String); fun load(ac
   - POP3 → „Sofort“ ist nicht wählbar, der Satz aus 3.5 steht dort.
   - `wasPaused`: 5 min gewählt, Lücke 61 min → `true`; Lücke 59 min → `false`; 60 min gewählt, Lücke 150 min → `false`.
   - Die Datei des `CredentialStore` enthält das Passwort nicht als Text. Den echten Android Keystore prüft ein Test auf dem Gerät.
-- [ ] Umsetzen: mehrere Konten (IMAP oder POP3), Abruf-Art je Konto, Schalter „Dauerhaft aktiv halten“, Knopf „Jetzt abrufen“, Benachrichtigungs-Erlaubnis, Protokoll als CSV teilen. Der Bildschirm lässt sich drehen und bei 1280 dp Breite bedienen.
-- [ ] Tests grün. Commit `feat(android): sync test screen`.
+- [x] Umsetzen: mehrere Konten (IMAP oder POP3), Abruf-Art je Konto, Schalter „Dauerhaft aktiv halten“, Knopf „Jetzt abrufen“, Benachrichtigungs-Erlaubnis, Protokoll als CSV teilen. Der Bildschirm lässt sich drehen und bei 1280 dp Breite bedienen.
+- [x] Tests grün. Commit `feat(android): sync test screen`.
 
 #### Aufgabe 7: Abnahme und Übergabe
 
-- [ ] `./gradlew testDebugUnitTest lintDebug assembleDebug` → `BUILD SUCCESSFUL`. APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
-- [ ] `docs/android/testapp.md` für den Besitzer schreiben: APK installieren (Auto Blocker aus, siehe 4.6), Konto anlegen, zwei Akku-Schritte, Protokoll teilen.
+- [x] `./gradlew testDebugUnitTest lintDebug assembleDebug` → `BUILD SUCCESSFUL`. APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
+- [x] `docs/android/testapp.md` für den Besitzer schreiben: APK installieren (Auto Blocker aus, siehe 4.6), Konto anlegen, zwei Akku-Schritte, Protokoll teilen.
 - [ ] Ist ein Testgerät angeschlossen: installieren, je ein IMAP- und POP3-Konto 1 Stunde laufen lassen, dazu der Doze-Schnelltest aus Etappe 2. Ist keins da, das im „Stand“ als offen vermerken.
-- [ ] „Stand“ in dieser Datei ergänzen und committen.
+- [x] „Stand“ in dieser Datei ergänzen und committen.
 
 **Abnahme:** Alle Tests grün, APK gebaut, Fingerabdrücke für den Besitzer eingetragen. **Kein Schritt braucht Zugang zu Google oder Microsoft.**
 
@@ -614,6 +615,8 @@ class OutlookProbe : MailSyncer
 **Vorgaben:** Die Client-ID für Microsoft steht in `st/oauth.rs` und ist nicht geheim. Google erkennt die App an App-ID und Fingerabdruck. Die Anmeldung fragt zuerst nur die Graph-Rechte ab (`Mail.ReadWrite`, `Mail.Send`) und das IMAP-Recht gleich mit über `withOtherScopesToAuthorize`. Klappt das bei privaten Konten nicht, fragt die App das IMAP-Recht erst, wenn „Sofort“ gewählt wird.
 
 **Tests:**
+- Tokens der Play-Dienste und von MSAL: Legt die App selbst eines ab, dann nur über den `CredentialStore`. Prüfen, wo die Bibliotheken ihre Tokens ablegen, und das Ergebnis im Etappenplan festhalten. Kein Token in Log, Export oder Backup.
+- Nach einer Ablehnung wird das Token einmal frisch geholt, erst dann gilt `NeedsLogin`.
 - Token abgelaufen → einmal still erneuert, dann derselbe Befehl. Offline → kein `NeedsLogin`.
 - Klingel meldet sich → genau eine Delta-Abfrage, keine Mail über IMAP geladen.
 - Klingel scheitert 3-mal hintereinander → `setIdle(id, NO)`, ab da alle 2 Minuten; am nächsten Tag ein neuer Versuch.
@@ -658,6 +661,7 @@ class OutlookProbe : MailSyncer
 **Schnittstellen:** `ImapSyncer : MailSyncer`; `PendingOpRunner.run(accountId): PendingResult`; `PendingOp.state: WAITING | FAILED`; `RemoteActions` mit `markRead`, `star`, `move`, `delete`, je Kontoart eine Umsetzung. Das Datenmodell trägt von Anfang an alle vier Arten: `remoteId` ist UID, Graph-ID oder UIDL.
 
 **Tests:**
+- Die Datenbankdatei enthält nach dem Anlegen eines Kontos kein Passwort und kein Token.
 - Neue `UIDVALIDITY` → Ordner neu geladen, wartende Aktionen noch da (Zuordnung über Message-ID), 0 Meldungen für alte Mails.
 - Aktion scheitert 10-mal → Zustand `FAILED`, Zeile bleibt, App zeigt sie mit „Nochmal“ und „Verwerfen“.
 - Offline gelesen, danach Abgleich → bleibt gelesen.
@@ -693,6 +697,7 @@ class OutlookProbe : MailSyncer
 **Dateien:** `android/feature/accounts/`, `android/core/data/.../ProviderPresets.kt` (Werte aus `src/lib/providers.ts:21-135`).
 
 **Tests:**
+- Passwörter liegen nur im `CredentialStore`, auch die für SMTP. Antwortet der Keystore kurz nicht, geht kein gespeichertes Passwort verloren (auch auf einem Gerät mit API 29 oder 30 prüfen).
 - Falsches Passwort → genau ein Versuch, Konto auf „Anmeldung nötig“, Abruf pausiert, eine Benachrichtigung.
 - Vorlagen stimmen mit der Desktop-Liste überein; Proton Bridge fehlt absichtlich. GMX und WEB.DE bieten IMAP und POP3, IMAP ist vorgewählt.
 - Die Abruf-Auswahl zeigt je Kontoart nur, was geht, und die Folge in einem Satz.
@@ -753,6 +758,7 @@ class OutlookProbe : MailSyncer
 **Schnittstellen:** `BackupImporter.read(uri, passphrase?): ImportPreview` und `apply(preview, selection)`; `UpdateChecker.check(): UpdateInfo?`; `ApkInstaller.install(file, info): InstallResult` mit `Done | NeedsUserAction | Blocked | Invalid`.
 
 **Tests:**
+- Zugangsdaten aus `credentials.enc` gehen direkt in den `CredentialStore`. Entschlüsselte Zwischenstände landen nie in einer Datei.
 - Backup vom Desktop mit und ohne `credentials.enc`; falsches Passwort → klare Meldung, nichts übernommen.
 - Neuere Backup-Version → abgelehnt, nichts verändert.
 - Google- und Microsoft-Konten → „Bitte neu anmelden“. Tokens vom PC werden nicht genutzt.
@@ -772,7 +778,7 @@ Diese Schritte kann kein Worker übernehmen. Passwörter und Schlüsseldateien n
 
 ### Teil A: Vor Etappe 1
 
-1. [ ] Den Lizenzen des Android-SDK zustimmen: https://developer.android.com/studio/terms. Eine kurze Antwort „ja“ an den Koordinator genügt.
+1. [x] Den Lizenzen des Android-SDK zustimmen: https://developer.android.com/studio/terms. Eine kurze Antwort „ja“ an den Koordinator genügt.
 
 ### Teil B: Vor der Messung in Etappe 2
 
@@ -876,12 +882,47 @@ Keine dieser Fragen hält Etappe 1 auf. Dafür fehlt nur die Zustimmung aus Teil
 
 ## Stand
 
+**22.12.2026, Etappe 1 gebaut (Commits `2f5061b` bis `0166318`, nur lokal, nicht gepusht).** Die Aufgaben 1 bis 7 sind fertig, bis auf den Lauf auf einem Gerät.
+
+**Prüfungen:** `./gradlew testDebugUnitTest lintDebug assembleDebug --rerun-tasks` → `BUILD SUCCESSFUL`. 295 Tests, 0 Fehler, 1 auf Windows übersprungen (CSV teilen über den `FileProvider`). Lint: 0 Fehler, 3 Warnungen. Jede Aufgabe und der ganze Branch wurden unabhängig geprüft, alle wichtigen Funde sind behoben.
+
+**APK:** `android/app/build/outputs/apk/debug/app-debug.apk`, signiert mit dem Test-Schlüssel aus `docs/android/fingerabdruecke.md`. Anleitung: `docs/android/testapp.md`.
+
+**Werkzeuge auf PC 1:** Temurin 21, Android-SDK unter `%LOCALAPPDATA%\Android\Sdk`, Test-Schlüssel unter `%USERPROFILE%\.prudii`. Der Test-Schlüssel braucht eine Sicherung: Ohne ihn lässt sich die Testapp nicht mehr aktualisieren. `sdkmanager` hat zusätzlich Googles „Android CLI“ nach `~/.android` geladen; sie sammelt Nutzungsdaten, wenn man sie ohne `--no-metrics` aufruft.
+
+**Wichtige Stellen:**
+- `core/sync`: `SyncPlanner.kt` (Regeln), `SyncScheduler.kt` (Wecker), `SyncRunner.kt` (ein Lauf zur Zeit), `SyncPauseStore.kt` (Anmeldung nötig, Wartezeit), `InstantSync*.kt`, `IdleConnections.kt` und `FetchQueue.kt` („Sofort“).
+- `core/mail`: `imap/ImapSession.kt`, `pop3/Pop3Client.kt`. `core/data`: `CredentialStore.kt`.
+- `app/proto`: `AccountLogins.kt` und `AccountSyncer.kt`. Beide vor der echten App aus `proto` herausziehen.
+
+**Entscheidungen beim Bauen, wo der Plan Lücken hatte:**
+- Beim Klingeln plant die App fällige Konten so, als wären sie eben gelaufen. Sonst käme der nächste Wecker nach einer Sekunde. Jeder Versuch zählt als Lauf, auch ein gescheiterter.
+- „Sofort“ ohne Akku-Freigabe heißt alle 15 Minuten.
+- Der Wächter holt Konten bis zu 5 Minuten zu früh ab, höchstens aber ein Drittel ihres Abstands. Denn WorkManager läuft nicht pünktlich.
+- POP3: Sagt ein Server ohne Code nur in Worten „Postfach gesperrt“ oder „zu viele Anmeldungen“, wartet die App. Alles andere ohne Code gilt als falsche Anmeldung.
+- POP3: `uidl-reset` greift erst ab 5 Nachrichten.
+- `CredentialStore.load` liefert `null`, wenn das Passwort endgültig weg ist. Bei kurzen Störungen wirft es `CredentialsUnavailableException`, und das Konto wird nicht pausiert.
+
+**Offen, braucht ein Gerät (`adb devices` war leer):** eine Stunde IMAP und POP3, Doze-Schnelltest, Netzwechsel, Samsung-Liste, Akku-Dialog, `CredentialStoreDeviceTest` (`./gradlew :core:data:connectedDebugAndroidTest`).
+
+**Offen, klein:**
+- `.github/workflows/android.yml` ist noch nie gelaufen. Es baut bei einem PR doppelt und hat kein Zeitlimit.
+- POP3 ohne Code: „too many connections“ und „unavailable“ pausieren das Konto noch. `SYS/PERM` wird in jedem Takt neu versucht.
+- `InstantSyncService.kt:223-235`: Schaltet der Plan den Dienst sehr schnell an und wieder aus, kann seine Benachrichtigung bis zum nächsten Plan stehen bleiben.
+- `IdleConnections.kt:186`: Das Zeitlimit greift nicht, wenn der Keystore selbst hängt.
+- Eine Lücke („angehalten“) erkennt die App nur beim Öffnen. Eine neue Abruf-Art setzt „Letzter Abruf“ zurück.
+- `Pop3Probe.kt` wiederholt die Abstände des Planers.
+- Die Texte der App sind nur deutsch, die Benachrichtigungen haben alle 7 Sprachen.
+
+**Nächster Schritt:** Der Besitzer installiert die Testapp nach `docs/android/testapp.md`. Teil B (Abschnitt 5) kann beginnen, die Fingerabdrücke sind da. Danach schreibt ein Plan-Worker `docs/android/etappe-2.md`.
+
+### Aus der Planung
+
 **22.12.2026, zweite Fassung:** Plan an die Antworten des Besitzers angepasst. Es wurde kein Code geändert, gebaut oder gemessen.
 
 **Schon ausgewertet, nicht noch einmal suchen:** alle Fundstellen in Abschnitt 1, die Quellen Q1 bis Q27.
 
 **Geprüft:**
-- PC 1 hat kein Java, kein Android-SDK und kein `adb`.
 - Das Repo ist öffentlich. Der Desktop-Updater hängt an `releases/latest` (4.6).
 - `withOtherScopesToAuthorize` gibt es in MSAL für Android, GreenMail kennt IDLE (beides im Quellcode nachgesehen).
 - Google nennt für das eingeschränkte Konto höchstens 50 Geräte. Ältere Beiträge mit 20 sind überholt.
@@ -900,5 +941,3 @@ Keine dieser Fragen hält Etappe 1 auf. Dafür fehlt nur die Zustimmung aus Teil
 **Später beachten:**
 - Ab `targetSdk 37` braucht Zugriff auf Geräte im Heimnetz eine eigene Erlaubnis (`ACCESS_LOCAL_NETWORK`). Das betrifft Mail-Server im Heimnetz.
 - Für den Play Store: Update-Modul entfernen, Akku-Dialog und `specialUse` neu begründen, Zielversion prüfen [Q14].
-
-**Nächster Schritt:** Der Besitzer stimmt den SDK-Lizenzen zu (Abschnitt 5, Teil A). Danach startet Etappe 1, Aufgabe 1. Teil B kann beginnen, sobald `docs/android/fingerabdruecke.md` da ist.
