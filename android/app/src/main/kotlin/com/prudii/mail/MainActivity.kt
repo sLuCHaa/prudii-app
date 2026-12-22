@@ -38,4 +38,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         sync.returnedToApp()
     }
+
+    override fun onPause() {
+        sync.leftApp()
+        super.onPause()
+    }
 }

@@ -5,6 +5,7 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
@@ -14,6 +15,11 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.prudii.mail.PrudiiApp
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.MailFlags
+import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.NewMail
+import com.prudii.mail.data.RemoteFolder
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.mail.auth.GoogleAuthApi
 import com.prudii.mail.mail.auth.GoogleGrant
 import com.prudii.mail.mail.auth.MicrosoftAuthApi
@@ -27,12 +33,16 @@ import com.prudii.mail.mail.imap.IdleEvent
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapClient
 import com.prudii.mail.mail.imap.ImapConfig
+import com.prudii.mail.mail.imap.ImapMailbox
+import com.prudii.mail.mail.imap.MailFlag
 import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3Security
 import java.time.Duration
+import java.time.LocalDate
 import java.util.concurrent.Executor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -68,11 +78,71 @@ class FakeImap : ImapClient {
     var answer: suspend () -> FolderState = { FolderState(uidValidity = 1, uidNext = 5, messages = 4) }
     var idleScript: (ImapConfig) -> Flow<IdleEvent> = { flow { awaitCancellation() } }
 
+    /** Runs when a connection has been opened, before the work starts. */
+    var onConnect: suspend (ImapConfig) -> Unit = {}
+    var open = 0
+
+    /** UIDs of the 90 day window of the inbox. */
+    var since: List<Long> = emptyList()
+
+    /** Runs before the mails of these UIDs are read. */
+    var onMails: suspend (List<Long>) -> Unit = {}
+
+    /** What the work did on the server: "ro" and "rw" for each folder it opened. */
+    val calls = mutableListOf<String>()
+    var mostOpenAtOnce = 0
+
+    /** What the mailbox of the work says about each mail it is asked for (UIDs from the answer of [answer]). */
+    var mailFor: (Long) -> NewMail = { uid ->
+        NewMail(
+            uid.toString(), "<m$uid@test>", null, "subject $uid", "from", "from@example.test", "to@example.test", START,
+            MailFlags(read = false, starred = false), emptyList(), "text $uid", null,
+        )
+    }
+
     override suspend fun inboxState(config: ImapConfig): FolderState {
         configs += config
         // As the real client does: the token is asked for when the login happens.
         (config.auth as? ImapAuth.OAuth)?.let { check(it.token().isNotEmpty()) }
         return answer()
+    }
+
+    override suspend fun <T> mailbox(config: ImapConfig, work: suspend ImapMailbox.() -> T): T {
+        configs += config
+        (config.auth as? ImapAuth.OAuth)?.let { check(it.token().isNotEmpty()) }
+        open++
+        mostOpenAtOnce = maxOf(mostOpenAtOnce, open)
+        try {
+            onConnect(config)
+            return FakeMailbox().work()
+        } finally {
+            open--
+        }
+    }
+
+    /** One inbox; every UID below the UID next of [answer] is a mail. */
+    private inner class FakeMailbox : ImapMailbox {
+        private var next = 1L
+        override val isGmail = false
+        override suspend fun folders() = listOf(RemoteFolder("INBOX", "INBOX", FolderRole.INBOX, true))
+        override suspend fun status(path: String) = answer()
+        override suspend fun open(path: String, writable: Boolean) = answer().also {
+            next = it.uidNext
+            calls += if (writable) "rw" else "ro"
+        }
+        override suspend fun uidsSince(day: LocalDate) = since
+        override suspend fun uidsAbove(uid: Long) = ((uid + 1) until next).toList()
+        override suspend fun uidsBelow(uid: Long) = emptyList<Long>()
+        override suspend fun uidsByMessageId(messageId: String) = emptyList<Long>()
+        override suspend fun flags(fromUid: Long, toUid: Long) =
+            (fromUid..minOf(toUid, next - 1)).associateWith { MailFlags(read = false, starred = false) }
+        override suspend fun mails(uids: List<Long>): List<NewMail> {
+            onMails(uids)
+            return uids.map(mailFor)
+        }
+        override suspend fun setFlag(uid: Long, flag: MailFlag, on: Boolean) = Unit
+        override suspend fun move(uid: Long, targetPath: String) = Unit
+        override suspend fun expunge(uid: Long) = Unit
     }
 
     override fun idle(
@@ -178,9 +248,16 @@ class TestPrudiiApp : PrudiiApp() {
     public override fun createSync() =
         ProtoSync(
             this, imap, pop3, { now }, Executor { it.run() }.asCoroutineDispatcher(),
-            google, microsoft, graph,
+            google, microsoft, graph, testDatabase(this),
         )
 }
+
+/** Queries run on the calling thread, so that a test sees the result of a call when it returns. */
+fun testDatabase(context: Context): AppDatabase =
+    Room.databaseBuilder(context, AppDatabase::class.java, "prudii.db")
+        .allowMainThreadQueries()
+        .setQueryCoroutineContext(Executor { it.run() }.asCoroutineDispatcher())
+        .build()
 
 private class IdleWorkerFactory : WorkerFactory() {
     override fun createWorker(

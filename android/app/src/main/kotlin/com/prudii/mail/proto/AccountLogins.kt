@@ -14,7 +14,6 @@ import com.prudii.mail.mail.graph.GraphStateStore
 import com.prudii.mail.mail.graph.OUTLOOK_IMAP_HOST
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapConfig
-import com.prudii.mail.mail.imap.ImapStateStore
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.pop3.Pop3StateStore
 import com.prudii.mail.sync.SyncPauseStore
@@ -41,7 +40,6 @@ class AccountLogins(
     private val accounts: ProtoAccountStore,
     private val secrets: CredentialStore,
     private val pauses: SyncPauseStore,
-    private val imapStates: ImapStateStore,
     private val pop3States: Pop3StateStore,
     private val graphStates: GraphStateStore,
     private val bell: BellState,
@@ -170,7 +168,6 @@ class AccountLogins(
     }
 
     suspend fun forgetState(id: String) {
-        imapStates.forget(id)
         pop3States.forget(id)
         graphStates.forget(id)
         bell.forget(id)

@@ -28,7 +28,7 @@ class SyncPauseStore(context: Context) {
 
     /** Ignored if the login changed since [version] was read: the result is about the old one. */
     @Synchronized
-    internal fun pauseForLogin(accountId: String, version: Int) {
+    fun pauseForLogin(accountId: String, version: Int) {
         if (version != loginVersion(accountId)) return
         save { putBoolean(loginKey(accountId), true) }
     }

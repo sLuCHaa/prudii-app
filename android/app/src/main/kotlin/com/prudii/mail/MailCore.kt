@@ -1,0 +1,102 @@
+package com.prudii.mail
+
+import android.util.Log
+import com.prudii.mail.data.AccountLocks
+import com.prudii.mail.data.MailRepository
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.SyncResult
+import com.prudii.mail.data.db.AccountInfo
+import com.prudii.mail.data.db.AccountMirror
+import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.mail.imap.ImapSyncer
+import com.prudii.mail.sync.MailActions
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** A folder that was fetched less than this ago is not fetched again when it is opened. */
+private const val FRESH_MILLIS = 60_000L
+
+/**
+ * The mail side of the app: what the screens read, what the user does, and the fetches that they start.
+ * Fetching of whole accounts is done by the syncer of the sync core; this class only does the work that a screen starts.
+ */
+class MailCore(
+    val db: AppDatabase,
+    val repository: MailRepository,
+    val actions: MailActions,
+    private val syncer: ImapSyncer,
+    private val locks: AccountLocks,
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Told what a fetch of an opened folder found, e.g. a refused login. */
+    private val onResult: (accountId: String, result: SyncResult) -> Unit = { _, _ -> },
+) {
+    /** Fetches the folder if it is older than a minute. */
+    suspend fun openFolder(folderId: Long) {
+        val folder = db.folderDao().folder(folderId) ?: return
+        val at = folder.syncedAt
+        if (at != null && clock() - at in 0 until FRESH_MILLIS) return
+        try {
+            val result = locks.withAccount(folder.accountId) { syncer.syncFolder(folder.accountId, folderId) }
+            onResult(folder.accountId, result)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Folder not fetched: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** True if older mails were loaded. */
+    suspend fun loadOlder(scope: MailScope): Boolean = when (scope) {
+        is MailScope.Folder -> olderIn(scope.id)
+        is MailScope.AllOf -> {
+            val ids = repository.folders().first().filter { it.role == scope.role }.map { it.id }
+            var any = false
+            for (id in ids) if (olderIn(id)) any = true
+            any
+        }
+        is MailScope.Starred -> false
+    }
+
+    private suspend fun olderIn(folderId: Long): Boolean {
+        val folder = db.folderDao().folder(folderId) ?: return false
+        return try {
+            locks.withAccount(folder.accountId) { syncer.loadOlder(folder.accountId, folderId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Older mails not loaded: ${e.javaClass.simpleName}")
+            false
+        }
+    }
+
+    private companion object {
+        const val TAG = "MailCore"
+    }
+}
+
+/**
+ * Keeps the account rows of the database as the account settings say. It always looks at the current settings,
+ * so that a late update can not bring back an account that was just deleted. Damaged settings read as no
+ * accounts, which must never delete anything: only [delete] does.
+ */
+class AccountMirrorGate(
+    private val mirror: AccountMirror,
+    private val current: () -> List<AccountInfo>,
+) {
+    private val mutex = Mutex()
+
+    suspend fun syncAll() = mutex.withLock {
+        val all = current()
+        if (all.isNotEmpty()) mirror.update(all)
+    }
+
+    suspend fun ensure(accountId: String) = mutex.withLock {
+        val one = current().filter { it.id == accountId }
+        if (one.isNotEmpty()) mirror.update(one)
+    }
+
+    /** Call after the account has left the settings. */
+    suspend fun delete(accountId: String) = mutex.withLock { mirror.delete(accountId) }
+}

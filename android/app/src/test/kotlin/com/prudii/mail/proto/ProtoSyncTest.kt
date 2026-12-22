@@ -126,7 +126,7 @@ class ProtoSyncTest : ProtoTestBase() {
 
     /** Runs on virtual time, for time limits. */
     private fun timedSync() =
-        ProtoSync(app, app.imap, app.pop3, { app.now }, StandardTestDispatcher(scheduler))
+        ProtoSync(app, app.imap, app.pop3, { app.now }, StandardTestDispatcher(scheduler), database = sync.mail.db)
 
     @Test
     fun aFetchByHandThatHangsTellsThatItTookTooLong() {
@@ -209,19 +209,20 @@ class ProtoSyncTest : ProtoTestBase() {
     }
 
     @Test
-    fun aNewServerDoesNotUseTheOldProbeState() {
+    fun aNewServerIsFetchedWithItsOwnHost() {
         addAccount("a")
         app.imap.answer = { FolderState(1, 50, 49) }
         save("a", IMAP.copy(host = "other.test"))
-        assertEquals("first look at a new mailbox", FetchOutcome.Ok(0), account("a").outcome)
+        assertEquals("other.test", app.imap.configs.last().host)
+        assertTrue(account("a").outcome is FetchOutcome.Ok)
 
-        app.imap.answer = { FolderState(1, 60, 59) }
         save("a", IMAP.copy(host = "other.test"), password = "")
-        assertEquals("same mailbox", FetchOutcome.Ok(10), account("a").outcome)
+        assertEquals("other.test", app.imap.configs.last().host)
+        assertTrue(account("a").outcome is FetchOutcome.Ok)
     }
 
     @Test
-    fun aNewServerForgetsTheOldProbeStateEvenIfThePasswordIsNotSaved() {
+    fun aNewServerNeedsItsPasswordEvenIfTheFirstSaveFailed() {
         addAccount("a")
         val moved = IMAP.copy(host = "other.test")
         FakeAndroidKeyStore.broken = true
@@ -231,7 +232,7 @@ class ProtoSyncTest : ProtoTestBase() {
 
         app.imap.answer = { FolderState(1, 50, 49) }
         assertEquals(SaveResult.SAVED, save("a", moved))
-        assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+        assertTrue(account("a").outcome is FetchOutcome.Ok)
     }
 
     @Test

@@ -11,7 +11,19 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.edit
+import com.prudii.mail.AccountMirrorGate
+import com.prudii.mail.MailCore
 import com.prudii.mail.R
+import com.prudii.mail.data.AccountLocks
+import com.prudii.mail.data.MailRepository
+import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.SyncResult
+import com.prudii.mail.data.db.AccountInfo
+import com.prudii.mail.data.db.AccountMirror
+import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.openDatabase
+import com.prudii.mail.sync.MailActions
+import kotlinx.coroutines.delay
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.CredentialStore
 import com.prudii.mail.data.IdleSupport
@@ -36,7 +48,8 @@ import com.prudii.mail.mail.graph.OutlookBell
 import com.prudii.mail.mail.graph.PrefsGraphStateStore
 import com.prudii.mail.mail.imap.AngusImapClient
 import com.prudii.mail.mail.imap.ImapClient
-import com.prudii.mail.mail.imap.PrefsImapStateStore
+import com.prudii.mail.mail.imap.ImapActions
+import com.prudii.mail.mail.imap.ImapSyncer
 import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.PrefsPop3StateStore
 import com.prudii.mail.mail.pop3.SocketPop3Client
@@ -98,6 +111,7 @@ class ProtoSync(
     private val googleApi: GoogleAuthApi = PlayGoogleAuthApi(context),
     microsoftApi: MicrosoftAuthApi = MsalMicrosoftAuthApi(context, R.raw.msal_config),
     graph: GraphClient = OkHttpGraphClient(clock),
+    database: AppDatabase = openDatabase(context),
 ) {
     private val appContext = context.applicationContext ?: context
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -109,7 +123,6 @@ class ProtoSync(
     private val accounts = ProtoAccountStore(context)
     private val log = SyncLog(context, clock)
     private val pauses = SyncPauseStore(context)
-    private val imapStates = PrefsImapStateStore(context)
     private val pop3States = PrefsPop3StateStore(context)
     private val graphStates = PrefsGraphStateStore(context)
     private val bell = BellState(context)
@@ -120,17 +133,54 @@ class ProtoSync(
         microsoft = microsoft,
     )
     private val logins = AccountLogins(
-        accounts, CredentialStore(context), pauses, imapStates, pop3States, graphStates, bell, tokens, microsoft,
+        accounts, CredentialStore(context), pauses, pop3States, graphStates, bell, tokens, microsoft,
     )
-    private val syncer = AccountSyncer(
-        accounts, logins, imapClient, pop3Client, imapStates, pop3States, pauses, log, clock,
-        tokens, graph, graphStates, bell,
+    private val locks = AccountLocks()
+    private val store = MailStore(database)
+    private val mirrorGate = AccountMirrorGate(AccountMirror(database)) {
+        accounts.accounts.value.map { AccountInfo(it.id, it.server.kind, it.server.user) }
+    }
+
+    /** Set while the app is on the screen; then a first fetch that is not finished goes on at once. */
+    @Volatile private var visible = false
+    private val syncer: AccountSyncer = AccountSyncer(
+        accounts, logins, imapClient, pop3Client, pop3States, pauses, log, clock,
+        tokens, graph, graphStates, bell, database, store, locks, mirrorGate,
+    ) { id ->
+        if (visible) scope.launch { core.runner.runAccounts(setOf(id), SyncTrigger.MANUAL) }
+    }
+
+    /** What the screens read and do with mails. */
+    val mail = MailCore(
+        db = database,
+        repository = MailRepository(database),
+        actions = MailActions(database, clock) { id, delayMillis ->
+            scope.launch {
+                if (delayMillis > 0) delay(delayMillis)
+                syncer.flush(id)
+            }
+        },
+        syncer = ImapSyncer(imapClient, { logins.imap(it) }, store, database, clock) {},
+        locks = locks,
+        clock = clock,
+        onResult = { id, result ->
+            if (result == SyncResult.NeedsLogin) {
+                pauses.pauseForLogin(id, pauses.loginVersion(id))
+                syncer.report(id, FetchOutcome.LoginRejected)
+            }
+        },
     )
+
+    init {
+        scope.launch {
+            accounts.accounts.collect { guarded("Mirror") { mirrorGate.syncAll() } }
+        }
+    }
 
     /** The IMAP client of the instant service: for Outlook the bell, which never pauses the account. */
     internal val instantClient = OutlookBell(imapClient, bell, clock)
 
-    val core = SyncCore(
+    val core: SyncCore = SyncCore(
         context = context,
         accounts = accounts,
         syncer = syncer,
@@ -192,7 +242,12 @@ class ProtoSync(
 
     fun reschedule() = change {}
 
+    fun leftApp() {
+        visible = false
+    }
+
     fun returnedToApp() {
+        visible = true
         refresh()
         scope.launch {
             noticePause()
@@ -292,6 +347,7 @@ class ProtoSync(
 
     fun delete(id: String) = change {
         logins.delete(id)
+        mirrorGate.delete(id)
         syncer.report(id, null)
     }
 

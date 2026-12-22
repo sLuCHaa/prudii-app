@@ -1,0 +1,235 @@
+package com.prudii.mail
+
+import android.content.Context
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.db.OpState
+import com.prudii.mail.data.db.OpType
+import com.prudii.mail.data.db.PendingOpEntity
+import com.prudii.mail.mail.imap.FolderState
+import com.prudii.mail.mail.imap.ImapLoginException
+import com.prudii.mail.proto.FetchOutcome
+import com.prudii.mail.proto.GMAIL
+import com.prudii.mail.proto.IMAP
+import com.prudii.mail.proto.OUTLOOK
+import com.prudii.mail.proto.POP3
+import com.prudii.mail.proto.ProtoSync
+import com.prudii.mail.proto.ProtoTestBase
+import com.prudii.mail.proto.PASSWORD
+import com.prudii.mail.proto.SaveResult
+import com.prudii.mail.sync.SyncTrigger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MailCoreTest : ProtoTestBase() {
+    private val db get() = sync.mail.db
+    private val scheduler = TestCoroutineScheduler()
+
+    private fun mails(id: String) = runBlocking { db.accountDao().mailCount(id) }
+
+    private fun accountIds() = runBlocking { db.accountDao().accounts().map { it.id }.sorted() }
+
+    private fun timedSync() =
+        ProtoSync(app, app.imap, app.pop3, { app.now }, StandardTestDispatcher(scheduler), database = db)
+
+    /** Two fetches: the first one only notes where the inbox stands, the second one loads what came after. */
+    private fun accountWithMails(id: String = "a", server: com.prudii.mail.proto.ServerSettings = IMAP) {
+        addAccount(id, server)
+        app.imap.answer = { FolderState(1, 9, 8) }
+        sync.fetch(id)
+    }
+
+    @Test
+    fun existingAccountsAppear() {
+        val json = """[
+            {"id":"i","kind":"IMAP","host":"imap.test","port":993,"security":"TLS","user":"anna","mode":"EVERY_15","idle":"UNKNOWN"},
+            {"id":"p","kind":"POP3","host":"pop.test","port":995,"security":"TLS","user":"bert","mode":"EVERY_15","idle":"UNKNOWN"},
+            {"id":"g","kind":"GMAIL","host":"imap.gmail.com","port":993,"security":"TLS","user":"gerda@gmail.test","mode":"EVERY_15","idle":"UNKNOWN"},
+            {"id":"o","kind":"OUTLOOK","host":"outlook.office365.com","port":993,"security":"TLS","user":"olaf@outlook.test","loginId":"login-1","mode":"EVERY_15","idle":"UNKNOWN"}
+        ]"""
+        val prefs = app.getSharedPreferences("proto-accounts", Context.MODE_PRIVATE)
+        prefs.edit().putString("accounts", json).commit()
+        val before = prefs.getString("accounts", null)
+
+        val next = app.createSync()
+
+        assertEquals(listOf("g", "i", "o", "p"), runBlocking { next.mail.db.accountDao().accounts().map { it.id }.sorted() })
+        assertEquals(
+            setOf(AccountKind.IMAP, AccountKind.POP3, AccountKind.GMAIL, AccountKind.OUTLOOK),
+            runBlocking { next.mail.db.accountDao().accounts().map { it.kind }.toSet() },
+        )
+        assertEquals("the settings are not touched", before, prefs.getString("accounts", null))
+        assertEquals(4, next.currentState().accounts.size)
+        assertEquals("anna", next.currentState().accounts.first { it.account.id == "i" }.account.server.user)
+    }
+
+    @Test
+    fun damagedSettingsKeepMails() {
+        accountWithMails()
+        assertTrue(mails("a") > 0)
+        app.getSharedPreferences("proto-accounts", Context.MODE_PRIVATE).edit().putString("accounts", "{kaputt").commit()
+
+        val next = app.createSync()
+
+        assertTrue(next.currentState().accounts.isEmpty())
+        assertEquals(listOf("a"), runBlocking { next.mail.db.accountDao().accounts().map { it.id } })
+        assertTrue(runBlocking { next.mail.db.accountDao().mailCount("a") } > 0)
+    }
+
+    @Test
+    fun actionsBeforeFetch() {
+        accountWithMails()
+        val mail = runBlocking { db.mailDao().inRange(db.folderDao().folders("a").single().id, 0, Long.MAX_VALUE).first() }
+        runBlocking {
+            db.pendingOpDao().insert(
+                PendingOpEntity(
+                    accountId = "a", mailId = mail.id, type = OpType.READ, value = true, targetFolderId = null, revision = 1,
+                    started = false, attempts = 0, state = OpState.WAITING, reason = null, notBefore = 0, createdAt = 0,
+                ),
+            )
+        }
+        app.imap.calls.clear()
+
+        sync.fetch("a")
+
+        assertEquals("send first, then load", listOf("rw", "ro"), app.imap.calls)
+    }
+
+    @Test
+    fun aRefusedLoginWhileSendingStopsTheFetch() {
+        accountWithMails()
+        val mail = runBlocking { db.mailDao().inRange(db.folderDao().folders("a").single().id, 0, Long.MAX_VALUE).first() }
+        runBlocking {
+            db.pendingOpDao().insert(
+                PendingOpEntity(
+                    accountId = "a", mailId = mail.id, type = OpType.READ, value = true, targetFolderId = null, revision = 1,
+                    started = false, attempts = 0, state = OpState.WAITING, reason = null, notBefore = 0, createdAt = 0,
+                ),
+            )
+        }
+        app.imap.onConnect = { throw ImapLoginException() }
+        val connections = app.imap.configs.size
+
+        sync.fetch("a")
+
+        assertEquals("no second login for the fetch", connections + 1, app.imap.configs.size)
+        assertTrue(account("a").needsLogin)
+        assertEquals(FetchOutcome.LoginRejected, account("a").outcome)
+    }
+
+    @Test
+    fun flushAndFetchNeverOverlap() {
+        accountWithMails()
+        val mail = runBlocking { db.mailDao().inRange(db.folderDao().folders("a").single().id, 0, Long.MAX_VALUE).first() }
+        val gate = CompletableDeferred<Unit>()
+        app.imap.onConnect = { gate.await() }
+        app.imap.mostOpenAtOnce = 0
+        val connections = app.imap.configs.size
+
+        sync.fetch("a")
+        runBlocking { sync.mail.actions.markRead(setOf(mail.id), true) }
+        assertEquals("the fetch is connected, the actions wait for it", connections + 1, app.imap.configs.size)
+        gate.complete(Unit)
+
+        assertEquals(connections + 2, app.imap.configs.size)
+        assertEquals(1, app.imap.mostOpenAtOnce)
+        assertTrue(runBlocking { db.mailDao().byId(mail.id)!!.read })
+    }
+
+    @Test
+    fun deletedAccountLeavesNothing() {
+        accountWithMails()
+        assertTrue(mails("a") > 0)
+        val gate = CompletableDeferred<Unit>()
+        app.imap.answer = { gate.await(); FolderState(1, 12, 11) }
+
+        sync.fetch("a")
+        sync.delete("a")
+        gate.complete(Unit)
+
+        assertTrue(accountIds().isEmpty())
+        assertEquals(0, mails("a"))
+        assertEquals(0, runBlocking { db.accountDao().folderCount("a") })
+        assertEquals(0, runBlocking { db.accountDao().opCount("a") })
+    }
+
+    @Test
+    fun outlookAndPop3StillCount() {
+        addAccount("p", POP3)
+        assertEquals(SaveResult.SAVED, runBlocking { sync.saveSignIn("o", OUTLOOK) })
+
+        assertEquals(FetchOutcome.Ok(0), account("p").outcome)
+        assertEquals(FetchOutcome.Ok(0), account("o").outcome)
+        assertEquals(0, mails("p") + mails("o"))
+        assertTrue("Outlook goes over Graph", app.imap.configs.isEmpty())
+    }
+
+    @Test
+    fun firstFetchContinuesWhileVisible() {
+        val timed = unfinishedFirstFetch()
+        timed.returnedToApp()
+        scheduler.runCurrent()
+
+        timed.fetch("a")
+        scheduler.advanceTimeBy(90_001)
+        scheduler.runCurrent()
+        scheduler.advanceUntilIdle()
+
+        assertEquals(3, mails("a"))
+        assertFalse(account("a", timed).fetching)
+    }
+
+    @Test
+    fun firstFetchStopsInBackground() {
+        val timed = unfinishedFirstFetch()
+        timed.returnedToApp()
+        timed.leftApp()
+        scheduler.runCurrent()
+
+        timed.fetch("a")
+        scheduler.advanceTimeBy(90_001)
+        scheduler.runCurrent()
+        scheduler.advanceUntilIdle()
+
+        assertEquals(0, mails("a"))
+    }
+
+    /** The account exists; its next fetch notes the inbox, then hangs while loading the window, once. */
+    private fun unfinishedFirstFetch(): ProtoSync {
+        app.imap.onConnect = { throw com.prudii.mail.mail.imap.ImapUnavailableException("x") }
+        addAccount("a")
+        app.imap.onConnect = {}
+        app.imap.answer = { FolderState(1, 10, 9) }
+        app.imap.since = listOf(1, 2, 3)
+        var hung = false
+        app.imap.onMails = {
+            if (!hung) {
+                hung = true
+                awaitCancellation()
+            }
+        }
+        return timedSync()
+    }
+
+    @Test
+    fun openingAFolderFetchesItOnlyWhenItIsOld() {
+        accountWithMails()
+        val folder = runBlocking { db.folderDao().folders("a").single() }
+        val connections = app.imap.configs.size
+
+        runBlocking { sync.mail.openFolder(folder.id) }
+        assertEquals("fresh", connections, app.imap.configs.size)
+
+        pass(2)
+        runBlocking { sync.mail.openFolder(folder.id) }
+        assertEquals(connections + 1, app.imap.configs.size)
+    }
+}
