@@ -213,6 +213,16 @@ class InstantSyncTest : SyncTestBase() {
     }
 
     @Test
+    fun lateMissingIdleOfTheOldServerDoesNotCountForTheNewOne() = testScope.runTest {
+        store.put("a", SyncMode.INSTANT, lastRunAt = now)
+        startService()
+        core.pauses.loginChanged("a")
+        send(0, IdleEvent.NotSupported)
+        assertEquals(IdleSupport.UNKNOWN, store.schedules().single().idle)
+        assertEquals(listOf("a", "a"), client.accounts)
+    }
+
+    @Test
     fun newLoginCountsEvenIfThePausedPlanWasNeverSeen() = testScope.runTest {
         store.put("a", SyncMode.INSTANT, lastRunAt = now)
         startService()

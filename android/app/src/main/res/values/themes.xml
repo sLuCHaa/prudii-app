@@ -1,0 +1,8 @@
+<resources>
+    <color name="window_background">#FFFFFF</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
+
+    <style name="Theme.Prudii" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

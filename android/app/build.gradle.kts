@@ -64,4 +64,7 @@ dependencies {
     implementation(libs.activity.compose)
 
     testImplementation(libs.bundles.unit.test)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
+    testImplementation(libs.work.testing)
 }

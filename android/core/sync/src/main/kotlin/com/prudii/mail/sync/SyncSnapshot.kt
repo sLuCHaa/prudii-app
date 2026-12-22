@@ -61,13 +61,28 @@ internal class SyncSnapshotReader(
     private val powerManager = context.getSystemService(PowerManager::class.java)
 
     suspend fun read(): SyncSnapshot {
-        val active = accounts.schedules().filterNot { pauses.needsLogin(it.id) }
-        val device = DeviceState(
-            now = clock(),
-            unrestricted = powerManager.isIgnoringBatteryOptimizations(packageName),
-            keepAlive = settings.keepAlive,
-        )
+        val active = activeAccounts()
+        val device = deviceState()
         val onHold = active.map { it.id }.filter { pauses.isOnHold(it, device.now) }.toSet()
         return SyncSnapshot(active, onHold, device)
     }
+
+    /** See [SyncCore.wasPaused]. */
+    suspend fun wasPaused(ignoreBefore: Long): Boolean {
+        val device = deviceState()
+        return activeAccounts().any { account ->
+            val lastRunAt = account.lastRunAt ?: return@any false
+            val interval = intervalMinutes(account, device) ?: return@any false
+            val gapStart = maxOf(lastRunAt, ignoreBefore, pauses.heldUntil(account.id))
+            wasPaused(gapStart, device.now, interval)
+        }
+    }
+
+    fun deviceState() = DeviceState(
+        now = clock(),
+        unrestricted = powerManager.isIgnoringBatteryOptimizations(packageName),
+        keepAlive = settings.keepAlive,
+    )
+
+    private suspend fun activeAccounts() = accounts.schedules().filterNot { pauses.needsLogin(it.id) }
 }

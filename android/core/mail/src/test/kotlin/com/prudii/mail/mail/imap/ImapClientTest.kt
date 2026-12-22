@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.icegreen.greenmail.util.GreenMail
 import com.icegreen.greenmail.util.GreenMailUtil
 import com.icegreen.greenmail.util.ServerSetup
+import com.prudii.mail.mail.net.ConnectionTrouble
 import java.io.IOException
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
@@ -291,7 +292,7 @@ class ImapClientTest {
         fun failure(client: ImapClient, config: ImapConfig) =
             assertThrows(ImapUnavailableException::class.java) {
                 runBlocking { client.inboxState(config) }
-            }.message
+            }.also { assertEquals(ConnectionTrouble.INSECURE, it.trouble) }.message
 
         val systemTrust = client(tls = SSLSocketFactory.getDefault() as SSLSocketFactory)
         assertEquals("SSLHandshakeException", failure(systemTrust, mail.config()))

@@ -4,6 +4,8 @@ import com.icegreen.greenmail.util.GreenMail
 import com.icegreen.greenmail.util.GreenMailUtil
 import com.icegreen.greenmail.util.ServerSetup
 import com.prudii.mail.mail.imap.TestTls
+import com.prudii.mail.mail.net.ConnectionTrouble
+import java.net.ServerSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -38,6 +40,9 @@ class Pop3ClientTest {
 
     private fun failure(config: Pop3Config, with: Pop3Client = client) =
         assertThrows(Pop3UnavailableException::class.java) { list(config, with) }.message
+
+    private fun trouble(config: Pop3Config, with: Pop3Client = client) =
+        assertThrows(Pop3UnavailableException::class.java) { list(config, with) }.trouble
 
     private fun ScriptedPop3Server.awaitClientGone() = runBlocking {
         withTimeout(5_000) { while (clientsGone.get() < connections) delay(5) }
@@ -167,6 +172,17 @@ class Pop3ClientTest {
             ScriptedPop3Server(Pop3Security.STARTTLS, injected = "-ERR [IN-USE] injected"),
         )
         assertTrue(list(server.config(Pop3Security.STARTTLS)) is Pop3Listing.Uidls)
+    }
+
+    @Test
+    fun failuresTellWhatIsWrong() {
+        val noStls = scripted(ScriptedPop3Server(Pop3Security.STARTTLS, stlsReply = "-ERR no"))
+        assertEquals(ConnectionTrouble.NO_ENCRYPTION, trouble(noStls.config(Pop3Security.STARTTLS)))
+        val server = scripted(ScriptedPop3Server(Pop3Security.TLS))
+        val systemTrust = SocketPop3Client(SSLSocketFactory.getDefault() as SSLSocketFactory)
+        assertEquals(ConnectionTrouble.INSECURE, trouble(server.config(), systemTrust))
+        val closedPort = ServerSocket(0).use { it.localPort }
+        assertEquals(ConnectionTrouble.UNREACHABLE, trouble(server.config().copy(port = closedPort)))
     }
 
     @Test

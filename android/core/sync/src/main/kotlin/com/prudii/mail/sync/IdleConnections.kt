@@ -47,7 +47,7 @@ internal interface IdleHost {
     fun stayAwake(on: Boolean)
 
     fun loginVersion(accountId: String): Int
-    fun notSupported(accountId: String)
+    fun notSupported(accountId: String, loginVersion: Int)
     fun loginRejected(accountId: String, loginVersion: Int)
 }
 
@@ -214,7 +214,7 @@ internal class IdleConnections(
             }
             IdleEvent.NotSupported -> {
                 entry.state = State.STOPPED
-                host.notSupported(entry.id)
+                host.notSupported(entry.id, entry.loginVersion)
             }
             IdleEvent.NeedsLogin -> {
                 entry.state = State.STOPPED

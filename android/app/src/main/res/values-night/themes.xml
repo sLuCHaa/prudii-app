@@ -1,0 +1,7 @@
+<resources>
+    <color name="window_background">#121214</color>
+
+    <style name="Theme.Prudii" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

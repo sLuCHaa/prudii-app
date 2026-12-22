@@ -1,6 +1,8 @@
 package com.prudii.mail.mail.pop3
 
 import com.prudii.mail.mail.net.CancellableSocket
+import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.net.trouble
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -46,7 +48,10 @@ sealed interface Pop3Listing {
 }
 
 /** Network, certificate or server trouble. Messages never contain server replies. */
-class Pop3UnavailableException(reason: String) : IOException(reason)
+class Pop3UnavailableException(
+    reason: String,
+    val trouble: ConnectionTrouble = ConnectionTrouble.SERVER,
+) : IOException(reason)
 
 interface Pop3Client {
     /** One session that changes nothing in the mailbox. Throws [Pop3UnavailableException]. */
@@ -73,7 +78,7 @@ class SocketPop3Client internal constructor(
             throw e
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
-            throw Pop3UnavailableException(e.javaClass.simpleName)
+            throw Pop3UnavailableException(e.javaClass.simpleName, e.trouble())
         } finally {
             socket.close()
         }
@@ -87,7 +92,7 @@ class SocketPop3Client internal constructor(
         if (startTls) {
             if (!wire.command("STLS").ok) {
                 wire.quit()
-                throw Pop3UnavailableException("no STLS")
+                throw Pop3UnavailableException("no STLS", ConnectionTrouble.NO_ENCRYPTION)
             }
             // A new reader: whatever arrived in plain text after the STLS reply is dropped.
             wire = Pop3Wire(socket.startTls(config.host, config.port))

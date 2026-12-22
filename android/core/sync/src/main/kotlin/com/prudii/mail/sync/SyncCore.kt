@@ -44,6 +44,15 @@ class SyncCore(
     val scheduler = SyncScheduler(appContext, snapshots, instantService, clock)
     val runner = SyncRunner(appContext, accounts, syncer, scheduler, pauses, log, clock)
 
+    fun deviceState(): DeviceState = snapshots.deviceState()
+
+    /**
+     * Whether an account was not fetched for much longer than its interval, although Prudii
+     * wanted to. Ask before [SyncScheduler.reschedule]. Time before [ignoreBefore] (epoch
+     * millis) does not count, for instance while the device was switched off.
+     */
+    suspend fun wasPaused(ignoreBefore: Long): Boolean = snapshots.wasPaused(ignoreBefore)
+
     /** Logs that Android refused the service, once for each account that had to wait for it. */
     internal suspend fun logRefusedStart(trigger: String) {
         try {

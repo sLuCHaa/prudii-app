@@ -113,6 +113,10 @@ fun dueAccounts(
         last == null || last > device.now || device.now - last >= pace.intervalMillis - tolerance
     }.map { it.id }.toSet()
 
+/** How often the account is fetched at the moment; null if only by hand. */
+internal fun intervalMinutes(account: AccountSchedule, device: DeviceState): Int? =
+    effectivePace(account, device.unrestricted)?.minutes
+
 /** When the account's next run was meant to be; null if it never ran or the clock was moved back. */
 internal fun plannedRunAt(account: AccountSchedule, device: DeviceState): Long? {
     val pace = effectivePace(account, device.unrestricted) ?: return null

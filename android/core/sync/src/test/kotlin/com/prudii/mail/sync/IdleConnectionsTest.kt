@@ -47,7 +47,7 @@ class IdleConnectionsTest {
         }
 
         override fun loginVersion(accountId: String) = loginVersions[accountId] ?: 0
-        override fun notSupported(accountId: String) {
+        override fun notSupported(accountId: String, loginVersion: Int) {
             unsupported += accountId
         }
 

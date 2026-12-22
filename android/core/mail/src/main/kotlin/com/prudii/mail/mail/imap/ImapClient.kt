@@ -1,6 +1,8 @@
 package com.prudii.mail.mail.imap
 
 import android.os.SystemClock
+import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.net.trouble
 import java.io.IOException
 import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.channels.Channel
@@ -44,7 +46,10 @@ sealed class ImapException(message: String) : IOException(message)
 class ImapLoginException : ImapException("login refused")
 
 /** Network, certificate or server trouble, including a temporarily refused login. */
-class ImapUnavailableException(reason: String) : ImapException(reason)
+class ImapUnavailableException(
+    reason: String,
+    val trouble: ConnectionTrouble = ConnectionTrouble.SERVER,
+) : ImapException(reason)
 
 interface ImapClient {
     /** Throws [ImapException]. */
@@ -101,7 +106,7 @@ class AngusImapClient internal constructor(
             throw e
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
-            throw ImapUnavailableException(e.javaClass.simpleName)
+            throw ImapUnavailableException(e.javaClass.simpleName, e.trouble())
         } finally {
             session.close()
         }

@@ -46,6 +46,9 @@ class SyncPauseStore(context: Context) {
         return !clockMovedBack && prefs.getLong(holdKey(accountId), 0) > now
     }
 
+    /** End of the last hold, epoch millis; 0 if there was none. */
+    internal fun heldUntil(accountId: String): Long = prefs.getLong(holdKey(accountId), 0)
+
     // commit, not apply: a pause must be on disk before the process may end.
     @SuppressLint("ApplySharedPref")
     private fun save(change: SharedPreferences.Editor.() -> Unit) {

@@ -176,8 +176,11 @@ class InstantSyncService : Service() {
         override fun loginVersion(accountId: String) = core.pauses.loginVersion(accountId)
 
         // Both outlive the connection, which the new plan ends.
-        override fun notSupported(accountId: String) = change {
-            core.accounts.setIdle(accountId, IdleSupport.NO)
+        override fun notSupported(accountId: String, loginVersion: Int) = change {
+            // Otherwise it is about the server the account had before.
+            if (loginVersion == core.pauses.loginVersion(accountId)) {
+                core.accounts.setIdle(accountId, IdleSupport.NO)
+            }
         }
 
         override fun loginRejected(accountId: String, loginVersion: Int) = change {

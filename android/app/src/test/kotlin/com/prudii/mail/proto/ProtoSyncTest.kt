@@ -1,0 +1,316 @@
+package com.prudii.mail.proto
+
+import android.content.Context
+import com.prudii.mail.data.SyncMode
+import com.prudii.mail.mail.imap.FolderState
+import com.prudii.mail.mail.imap.ImapAuth
+import com.prudii.mail.mail.imap.ImapLoginException
+import com.prudii.mail.mail.imap.ImapUnavailableException
+import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.pop3.Pop3Listing
+import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.mail.pop3.Pop3UnavailableException
+import com.prudii.mail.sync.SlowReason
+import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProtoSyncTest : ProtoTestBase() {
+    private val dataFiles: List<File>
+        get() = app.dataDir.walkTopDown().filter { it.isFile }.toList()
+
+    private fun secret(id: String) =
+        app.getSharedPreferences("credentials", Context.MODE_PRIVATE).getString(id, null)
+
+    @Test
+    fun savingFetchesWithTheProbeOfTheKind() {
+        addAccount("i", IMAP)
+        addAccount("p", POP3.copy(port = 110, security = Pop3Security.STARTTLS))
+
+        val imap = app.imap.configs.single()
+        assertEquals("imap.test", imap.host)
+        assertEquals(993, imap.port)
+        assertEquals("anna", imap.user)
+        assertEquals(ImapAuth.Password(PASSWORD), imap.auth)
+        val pop3 = app.pop3.configs.single()
+        assertEquals(110, pop3.port)
+        assertEquals(Pop3Security.STARTTLS, pop3.security)
+        assertEquals(PASSWORD, pop3.password)
+        assertEquals(FetchOutcome.Ok(0), account("i").outcome)
+        assertEquals(FetchOutcome.Ok(0), account("p").outcome)
+    }
+
+    @Test
+    fun aNewProcessKnowsAccountsAndPasswords() {
+        addAccount("a")
+        val next = app.createSync()
+        next.fetch("a")
+
+        assertEquals(ImapAuth.Password(PASSWORD), app.imap.configs.last().auth)
+        assertEquals(FetchOutcome.Ok(0), account("a", next).outcome)
+    }
+
+    @Test
+    fun fetchNowWorksForManualAccounts() {
+        addAccount("a")
+        sync.setMode("a", SyncMode.MANUAL)
+        app.imap.answer = { FolderState(1, 7, 6) }
+        pass(1)
+        sync.fetch("a")
+
+        assertEquals(2, app.imap.configs.size)
+        assertEquals(FetchOutcome.Ok(2), account("a").outcome)
+        assertEquals(app.now, account("a").account.lastRunAt)
+    }
+
+    @Test
+    fun aSecondTapDoesNotFetchTwice() {
+        addAccount("a")
+        val gate = CompletableDeferred<FolderState>()
+        app.imap.answer = { gate.await() }
+        sync.fetch("a")
+        sync.fetch("a")
+        assertTrue(account("a").fetching)
+        gate.complete(FolderState(1, 5, 4))
+
+        assertFalse(account("a").fetching)
+        assertEquals(2, app.imap.configs.size)
+    }
+
+    @Test
+    fun aRejectedLoginPausesUntilTheAccountIsSavedAgain() {
+        app.imap.answer = { throw ImapLoginException() }
+        addAccount("a")
+        assertTrue(account("a").needsLogin)
+        assertEquals(FetchOutcome.LoginRejected, account("a").outcome)
+        sync.fetch("a")
+        assertEquals("no second try with a rejected login", 1, app.imap.configs.size)
+        assertEquals(FetchOutcome.LoginRejected, account("a").outcome)
+
+        app.imap.answer = { FolderState(1, 5, 4) }
+        assertEquals(SaveResult.SAVED, save("a", password = "neu"))
+        assertFalse(account("a").needsLogin)
+        assertEquals(ImapAuth.Password("neu"), app.imap.configs.last().auth)
+        assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+    }
+
+    @Test
+    fun failuresTellTheirReason() {
+        app.imap.answer = { throw ImapUnavailableException("x", ConnectionTrouble.UNREACHABLE) }
+        addAccount("i", IMAP)
+        app.pop3.answer = { throw Pop3UnavailableException("x", ConnectionTrouble.NO_ENCRYPTION) }
+        addAccount("p", POP3)
+
+        assertEquals(FetchOutcome.Failed(ConnectionTrouble.UNREACHABLE), account("i").outcome)
+        assertEquals(FetchOutcome.Failed(ConnectionTrouble.NO_ENCRYPTION), account("p").outcome)
+    }
+
+    @Test
+    fun aServerThatWantsABreakIsNotAskedAgainByHand() {
+        app.pop3.answer = { Pop3Listing.InUse }
+        addAccount("p", POP3)
+        assertEquals(FetchOutcome.Waiting, account("p").outcome)
+        sync.fetch("p")
+
+        assertEquals(1, app.pop3.configs.size)
+        assertEquals(FetchOutcome.Waiting, account("p").outcome)
+    }
+
+    @Test
+    fun anEmptyPasswordKeepsTheStoredOneOnlyForTheSameMailbox() {
+        assertEquals(SaveResult.PASSWORD_NEEDED, save("a", password = ""))
+        assertTrue(sync.currentState().accounts.isEmpty())
+        addAccount("a")
+
+        assertEquals(SaveResult.SAVED, save("a", IMAP.copy(port = 1993), password = ""))
+        assertEquals(1993, app.imap.configs.last().port)
+        assertEquals(ImapAuth.Password(PASSWORD), app.imap.configs.last().auth)
+        for (moved in listOf(IMAP.copy(host = "evil.test"), IMAP.copy(user = "eva"))) {
+            assertEquals(SaveResult.PASSWORD_NEEDED, save("a", moved, password = ""))
+        }
+        assertEquals("imap.test", account("a").account.server.host)
+        assertEquals(2, app.imap.configs.size)
+    }
+
+    @Test
+    fun aNewServerDoesNotUseTheOldProbeState() {
+        addAccount("a")
+        app.imap.answer = { FolderState(1, 50, 49) }
+        save("a", IMAP.copy(host = "other.test"))
+        assertEquals("first look at a new mailbox", FetchOutcome.Ok(0), account("a").outcome)
+
+        app.imap.answer = { FolderState(1, 60, 59) }
+        save("a", IMAP.copy(host = "other.test"), password = "")
+        assertEquals("same mailbox", FetchOutcome.Ok(10), account("a").outcome)
+    }
+
+    @Test
+    fun aNewServerForgetsTheOldProbeStateEvenIfThePasswordIsNotSaved() {
+        addAccount("a")
+        val moved = IMAP.copy(host = "other.test")
+        FakeAndroidKeyStore.broken = true
+        assertEquals(SaveResult.FAILED, save("a", moved))
+        FakeAndroidKeyStore.broken = false
+        assertEquals("the old password is gone", SaveResult.PASSWORD_NEEDED, save("a", moved, password = ""))
+
+        app.imap.answer = { FolderState(1, 50, 49) }
+        assertEquals(SaveResult.SAVED, save("a", moved))
+        assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+    }
+
+    @Test
+    fun aFetchOfTheOldServerLeavesNothingBehind() {
+        addAccount("a")
+        val gate = CompletableDeferred<FolderState>()
+        app.imap.answer = { gate.await() }
+        sync.fetch("a")
+        sync.delete("a")
+        gate.complete(FolderState(1, 90, 89))
+        assertTrue(sync.currentState().accounts.isEmpty())
+
+        app.imap.answer = { FolderState(1, 95, 94) }
+        addAccount("a")
+        assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+    }
+
+    @Test
+    fun deletingRemovesSecretPauseAndSchedule() {
+        exempt(true)
+        app.imap.answer = { throw ImapLoginException() }
+        addAccount("a")
+        sync.setMode("a", SyncMode.EVERY_5)
+        assertTrue(secret("a") != null)
+        sync.delete("a")
+
+        assertNull(secret("a"))
+        assertFalse(sync.core.pauses.needsLogin("a"))
+        assertTrue(alarmTimes.isEmpty())
+        assertTrue(sync.currentState().accounts.isEmpty())
+        assertTrue(app.createSync().currentState().accounts.isEmpty())
+    }
+
+    @Test
+    fun aLostKeyAsksForTheLogin() {
+        addAccount("a")
+        FakeAndroidKeyStore.loseKeys()
+        sync.fetch("a")
+        assertEquals(FetchOutcome.PasswordMissing, account("a").outcome)
+        assertTrue(account("a").needsLogin)
+        assertEquals(SaveResult.PASSWORD_NEEDED, save("a", password = ""))
+
+        addAccount("a")
+        assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+    }
+
+    @Test
+    fun changesArePlannedAtOnce() {
+        exempt(true)
+        addAccount("a")
+        assertTrue(alarmTimes.isEmpty())
+        sync.setMode("a", SyncMode.EVERY_5)
+        assertEquals(1, alarmTimes.size)
+        sync.setMode("a", SyncMode.MANUAL)
+        assertTrue(alarmTimes.isEmpty())
+    }
+
+    @Test
+    fun aNewProcessPlansAgain() {
+        exempt(true)
+        addAccount("a")
+        sync.setMode("a", SyncMode.EVERY_5)
+        exempt(false)
+        sync.returnedToApp()
+        assertTrue(alarmTimes.isEmpty())
+        assertEquals(SlowReason.NEEDS_BATTERY_ACCESS, account("a").slower)
+
+        exempt(true)
+        app.onCreate()
+        assertEquals(1, alarmTimes.size)
+    }
+
+    @Test
+    fun aGapIsNoticedAndStaysUntilConfirmed() {
+        addAccount("a")
+        pass(59)
+        sync.returnedToApp()
+        assertFalse(sync.currentState().paused)
+        pass(2)
+        sync.returnedToApp()
+        assertTrue(sync.currentState().paused)
+        sync.fetch("a")
+        assertTrue("a run must not hide it", app.createSync().currentState().paused)
+
+        sync.samsungStepDone()
+        assertFalse(sync.currentState().paused)
+        sync.returnedToApp()
+        assertFalse(sync.currentState().paused)
+    }
+
+    @Test
+    fun aConfirmedGapIsNotReportedAgainWithoutANewOne() {
+        app.imap.answer = { throw ImapUnavailableException("x", ConnectionTrouble.UNREACHABLE) }
+        addAccount("a")
+        pass(120)
+        sync.returnedToApp()
+        sync.samsungStepDone()
+        pass(10)
+        sync.returnedToApp()
+        assertFalse(sync.currentState().paused)
+        pass(61)
+        sync.returnedToApp()
+        assertTrue(sync.currentState().paused)
+    }
+
+    @Test
+    fun theGapIsNoticedWhenTheProcessStarts() {
+        addAccount("a")
+        pass(61)
+        app.onCreate()
+
+        assertTrue(sync.currentState().paused)
+    }
+
+    @Test
+    fun manualAccountsAreNeverPaused() {
+        addAccount("a")
+        sync.setMode("a", SyncMode.MANUAL)
+        pass(24 * 60)
+        sync.returnedToApp()
+        assertFalse(sync.currentState().paused)
+        sync.setMode("a", SyncMode.EVERY_15)
+        sync.returnedToApp()
+        assertFalse("time as a manual account does not count", sync.currentState().paused)
+    }
+
+    @Test
+    fun timeWhileTheDeviceWasOffIsNoPause() {
+        addAccount("a")
+        pass(30 * 24 * 60, deviceOn = false)
+        sync.returnedToApp()
+        assertFalse(sync.currentState().paused)
+    }
+
+    @Test
+    fun nothingThatNamesAnAccountOrItsPasswordLeaksIntoFiles() {
+        addAccount("a", IMAP)
+        app.pop3.answer = { throw Pop3UnavailableException("x") }
+        addAccount("p", POP3)
+        val csv = runBlocking { sync.exportLog() }.readText()
+
+        assertEquals(3, csv.trim().lines().size)
+        for (word in listOf(IMAP.host, IMAP.user, POP3.host, POP3.user, PASSWORD)) {
+            assertFalse(word, word in csv)
+        }
+        assertTrue(dataFiles.isNotEmpty())
+        for (file in dataFiles) assertFalse(file.name, PASSWORD in file.readText(Charsets.ISO_8859_1))
+        for (name in listOf("proto-accounts", "proto-settings", "credentials")) {
+            val prefs = app.getSharedPreferences(name, Context.MODE_PRIVATE)
+            assertFalse(name, PASSWORD in prefs.all.toString())
+        }
+    }
+}

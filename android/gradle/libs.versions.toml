@@ -24,6 +24,8 @@ coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", ve
 angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angusMail" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTest" }
+compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTest" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 greenmail = { module = "com.icegreen:greenmail", version.ref = "greenmail" }
