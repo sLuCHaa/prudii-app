@@ -51,4 +51,21 @@
     <string name="compose_video_hint">Kann den Aufnahmeort enthalten</string>
     <string name="compose_retry">Erneut versuchen</string>
     <string name="compose_retry_file">%1$s erneut versuchen</string>
+    <string name="compose_blocker_no_recipient">Gib zuerst einen Empfänger an.</string>
+    <string name="compose_blocker_bad_recipient">„%1$s“ ist keine gültige Adresse.</string>
+    <string name="compose_blocker_file_loading">Eine Datei wird noch geladen. Warte einen Moment.</string>
+    <string name="compose_blocker_file_failed">Eine Datei konnte nicht geladen werden. Versuche es erneut oder entferne sie.</string>
+    <string name="compose_blocker_too_large">Die Dateien sind zusammen zu groß (höchstens 25 MB).</string>
+    <string name="compose_blocker_no_server">Für dieses Konto fehlt noch der Postausgangsserver.</string>
+    <string name="compose_blocker_open_account">Konto öffnen</string>
+    <string name="compose_notice_send">Das Senden hat nicht geklappt. Der Entwurf bleibt erhalten.</string>
+    <string name="compose_ask_title">Anhang vergessen?</string>
+    <string name="compose_ask_text">In deiner Nachricht ist von einem Anhang die Rede, aber es ist keine Datei angehängt.</string>
+    <string name="compose_ask_send">Ohne Anhang senden</string>
+    <string name="compose_ask_attach">Datei anhängen</string>
+    <string name="compose_sending">Nachricht wird gesendet …</string>
+    <string name="compose_undo">Rückgängig</string>
+    <string name="compose_too_late">Wird schon gesendet</string>
+    <string name="compose_offline">1 Mail im Postausgang. Sie geht raus, sobald du online bist.</string>
+    <string name="compose_sending_state">Wird gesendet …</string>
 </resources>

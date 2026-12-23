@@ -51,7 +51,17 @@ class FakeComposeHost(draft: DraftEntity? = blankDraft(), accounts: List<SenderA
     override suspend fun removeFile(fileId: Long) = Unit
     val originals = mutableListOf<Pair<Long, Boolean>>()
     override suspend fun useOriginal(fileId: Long, on: Boolean) { originals += fileId to on }
-    override suspend fun send(draftId: Long): QueueMail = QueueMail.DraftGone
+    val sent = mutableListOf<DraftWithFiles?>()
+    var sendAnswer: QueueMail = QueueMail.Queued(1)
+    var sendGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    var sendFails = false
+    override suspend fun send(draftId: Long): QueueMail {
+        // What the outbox would build the mail from: the stored draft at this moment.
+        sent += stored.value
+        sendGate?.await()
+        if (sendFails) throw IllegalArgumentException("unusable address")
+        return sendAnswer
+    }
 
     /** The account goes and takes its drafts with it. */
     fun removeAccount(id: String) {

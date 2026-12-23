@@ -36,9 +36,10 @@ interface ComposeHost {
 enum class ComposeField { FROM, TO, CC, BCC, SUBJECT, BODY }
 
 /** Why the screen goes away; the activity tells the user. */
-enum class ComposeClosed { EMPTY, KEPT, DISCARDED, ACCOUNT_GONE, GONE }
+/** [SENT]: the mail is in the outbox; the activity shows "Undo". */
+enum class ComposeClosed { EMPTY, KEPT, DISCARDED, ACCOUNT_GONE, GONE, SENT }
 
-enum class ComposeNotice { SAVE_FAILED, DISCARD_FAILED, NO_SPACE, UNREADABLE }
+enum class ComposeNotice { SAVE_FAILED, DISCARD_FAILED, NO_SPACE, UNREADABLE, SEND_FAILED }
 
 enum class PendingState { LOADING, FAILED, TOO_LARGE }
 
@@ -71,6 +72,11 @@ sealed interface ComposeUi {
         val notice: ComposeNotice?,
         val focus: ComposeField?,
         val pending: List<PendingFile> = emptyList(),
+        /** The mail is being saved and queued: nothing can be changed and the button is off. */
+        val sending: Boolean = false,
+        val blocker: SendBlocker? = null,
+        /** The text speaks of an attachment and there is none: the screen asks. */
+        val askAttachment: Boolean = false,
     ) : ComposeUi {
         override fun toString() = "Editing(redacted)"
     }

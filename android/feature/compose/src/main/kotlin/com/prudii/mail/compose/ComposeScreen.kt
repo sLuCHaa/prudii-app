@@ -66,6 +66,16 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,18 +89,35 @@ internal val MAX_TEXT_WIDTH = 840.dp
 
 /** The screen of one draft. [onClosed] says why it ends; the caller leaves the screen and tells the user. */
 @Composable
-fun ComposeScreen(model: ComposeViewModel, onClosed: (ComposeClosed) -> Unit, modifier: Modifier = Modifier) {
+fun ComposeScreen(
+    model: ComposeViewModel,
+    onClosed: (ComposeClosed) -> Unit,
+    modifier: Modifier = Modifier,
+    /** The hint "no outgoing server" leads to the page of this account. */
+    onOpenAccount: (accountId: String) -> Unit = {},
+) {
     val ui by model.ui.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.closing.collect(onClosed) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.onStop() }
     BackHandler { model.close() }
     val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-    Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    val focus = LocalFocusManager.current
+    val sending = (ui as? ComposeUi.Editing)?.sending == true
+    // The keyboard goes away while the mail is queued: nothing can be typed that would not be sent.
+    LaunchedEffect(sending) { if (sending) focus.clearFocus(force = true) }
+    Surface(
+        modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            val send = event.type == KeyEventType.KeyDown && event.isCtrlPressed && (event.key == Key.Enter || event.key == Key.NumPadEnter)
+            if (send) model.send()
+            send
+        },
+        color = MaterialTheme.colorScheme.background,
+    ) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(sides).imePadding()) {
             val shown = ui as? ComposeUi.Editing
             TopBar(model, shown)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            if (shown != null) Form(model, shown)
+            if (shown != null) Form(model, shown, onOpenAccount)
         }
     }
 }
@@ -125,8 +152,12 @@ private fun TopBar(model: ComposeViewModel, ui: ComposeUi.Editing?) {
                 onDismiss = { sheet = false },
             )
         }
-        // Task 14 turns sending on.
-        FilledIconButton({}, enabled = false) { Icon(painterResource(PrudiiIcons.Sent), stringResource(R.string.compose_send)) }
+        val sendingText = stringResource(R.string.compose_sending_state)
+        FilledIconButton(
+            { model.send() },
+            Modifier.testTag("send").semantics { if (ui?.sending == true) stateDescription = sendingText },
+            enabled = ui != null && !ui.sending,
+        ) { Icon(painterResource(PrudiiIcons.Sent), stringResource(R.string.compose_send)) }
         Box {
             IconButton({ menu = true }, enabled = ui != null) { Icon(painterResource(PrudiiIcons.More), stringResource(R.string.compose_more)) }
             DropdownMenu(menu, { menu = false }) {
@@ -139,6 +170,20 @@ private fun TopBar(model: ComposeViewModel, ui: ComposeUi.Editing?) {
                 )
             }
         }
+    }
+    if (ui?.askAttachment == true) {
+        AlertDialog(
+            onDismissRequest = model::dismissAsk,
+            title = { Text(stringResource(R.string.compose_ask_title)) },
+            text = { Text(stringResource(R.string.compose_ask_text)) },
+            confirmButton = { TextButton({ model.send(withoutAttachment = true) }) { Text(stringResource(R.string.compose_ask_send)) } },
+            dismissButton = {
+                TextButton({
+                    model.dismissAsk()
+                    sheet = true
+                }) { Text(stringResource(R.string.compose_ask_attach)) }
+            },
+        )
     }
     if (asking) {
         AlertDialog(
@@ -157,7 +202,7 @@ private fun TopBar(model: ComposeViewModel, ui: ComposeUi.Editing?) {
 }
 
 @Composable
-private fun Form(model: ComposeViewModel, ui: ComposeUi.Editing) {
+private fun Form(model: ComposeViewModel, ui: ComposeUi.Editing, onOpenAccount: (String) -> Unit) {
     val form = ui.form
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -174,17 +219,24 @@ private fun Form(model: ComposeViewModel, ui: ComposeUi.Editing) {
                     Recipients(ComposeField.CC, stringResource(R.string.compose_cc), form.cc, ui.focus, model, model::setCc, Modifier.fillMaxWidth())
                     Recipients(ComposeField.BCC, stringResource(R.string.compose_bcc), form.bcc, ui.focus, model, model::setBcc, Modifier.fillMaxWidth())
                 }
-                Field(ComposeField.SUBJECT, stringResource(R.string.compose_subject), form.subject, ui.focus, model, model::setSubject, Modifier.fillMaxWidth())
+                Field(ComposeField.SUBJECT, stringResource(R.string.compose_subject), form.subject, ui.focus, model, model::setSubject, Modifier.fillMaxWidth(), readOnly = ui.sending)
                 Field(
                     ComposeField.BODY, stringResource(R.string.compose_body), form.body, ui.focus, model, model::setBody,
-                    Modifier.fillMaxWidth().heightIn(min = 240.dp), singleLine = false,
+                    Modifier.fillMaxWidth().heightIn(min = 240.dp), singleLine = false, readOnly = ui.sending,
                 )
                 for (file in ui.files) FileRow(file, model)
                 for (file in ui.pending) PendingRow(file, model)
                 if (ui.files.isNotEmpty()) FilesTotal(ui.files)
             }
         }
-        ui.notice?.let { NoticeBar(it, model::dismissNotice, Modifier.align(Alignment.BottomCenter).padding(16.dp)) }
+        val blocker = ui.blocker
+        if (blocker != null) {
+            BlockerBar(blocker, { onOpenAccount(ui.form.accountId) }, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+        } else {
+            ui.notice?.let { NoticeBar(it, model::dismissNotice, Modifier.align(Alignment.BottomCenter).padding(16.dp)) }
+        }
+        // While the mail is queued a touch changes nothing.
+        if (ui.sending) Box(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
     }
 }
 
@@ -215,6 +267,7 @@ private fun Field(
     modifier: Modifier,
     singleLine: Boolean = true,
     email: Boolean = false,
+    readOnly: Boolean = false,
 ) {
     // The field keeps what is typed in its own state: the IME and the model must not fight over the cursor.
     var local by remember { mutableStateOf(value) }
@@ -230,6 +283,7 @@ private fun Field(
         modifier = modifier.testTag("field-${field.name}").focusRequester(requester).onFocusChanged { if (it.isFocused) model.focused(field) },
         label = { Text(label) },
         singleLine = singleLine,
+        readOnly = readOnly,
         keyboardOptions = if (email) KeyboardOptions(keyboardType = KeyboardType.Email) else KeyboardOptions.Default,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
@@ -291,12 +345,36 @@ private fun NoticeBar(notice: ComposeNotice, onDismiss: () -> Unit, modifier: Mo
             ComposeNotice.DISCARD_FAILED -> R.string.compose_notice_discard
             ComposeNotice.NO_SPACE -> R.string.compose_notice_space
             ComposeNotice.UNREADABLE -> R.string.compose_notice_unreadable
+            ComposeNotice.SEND_FAILED -> R.string.compose_notice_send
         },
     )
     Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).padding(vertical = 12.dp))
             TextButton(onDismiss) { Text(stringResource(R.string.compose_dismiss), color = MaterialTheme.colorScheme.inversePrimary) }
+        }
+    }
+}
+
+@Composable
+private fun BlockerBar(blocker: SendBlocker, onAccount: () -> Unit, modifier: Modifier) {
+    val text = when (blocker) {
+        SendBlocker.NoRecipient -> stringResource(R.string.compose_blocker_no_recipient)
+        is SendBlocker.BadRecipient -> stringResource(R.string.compose_blocker_bad_recipient, blocker.address)
+        SendBlocker.FileLoading -> stringResource(R.string.compose_blocker_file_loading)
+        SendBlocker.FileFailed -> stringResource(R.string.compose_blocker_file_failed)
+        SendBlocker.TooLarge -> stringResource(R.string.compose_blocker_too_large)
+        SendBlocker.NoServer -> stringResource(R.string.compose_blocker_no_server)
+    }
+    Surface(
+        modifier.testTag("blocker"), shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+    ) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f).padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            if (blocker == SendBlocker.NoServer) {
+                TextButton(onAccount) { Text(stringResource(R.string.compose_blocker_open_account), color = MaterialTheme.colorScheme.inversePrimary) }
+            }
         }
     }
 }

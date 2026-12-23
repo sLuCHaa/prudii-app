@@ -46,6 +46,9 @@ internal fun clearComposeCache(context: Context) {
     File(context.cacheDir, COMPOSE_CACHE).deleteRecursively()
 }
 
+/** The answer of "Undo" after sending. */
+internal enum class Undone { BACK, TOO_LATE }
+
 /** Connects the writing screen with the drafts, the outbox and the accounts. Nothing here logs addresses, subjects or names. */
 internal class ComposeBridge(private val context: Context, private val sync: AppSync) : ComposeHost {
     override fun draft(id: Long): Flow<DraftWithFiles?> = sync.drafts.draft(id)
@@ -153,6 +156,15 @@ internal class ComposeBridge(private val context: Context, private val sync: App
     }
 
     override suspend fun send(draftId: Long): QueueMail = sync.outbox.queue(draftId)
+
+    /**
+     * "Undo": takes the mail out of the outbox so that the draft is editable again. [Undone.TOO_LATE]: the sender has taken it
+     * (or it is gone); nothing changes and no second draft appears.
+     */
+    suspend fun undoSend(draftId: Long): Undone {
+        val row = sync.mail.db.outboxDao().byDraft(draftId) ?: return Undone.TOO_LATE
+        return if (sync.outbox.undo(row.id)) Undone.BACK else Undone.TOO_LATE
+    }
 
     /**
      * Creates an empty draft. The sender is [preferred] if that account exists, else the one used last, else the first.

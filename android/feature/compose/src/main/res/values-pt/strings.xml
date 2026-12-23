@@ -51,4 +51,21 @@
     <string name="compose_video_hint">Pode conter o local da gravação</string>
     <string name="compose_retry">Tentar novamente</string>
     <string name="compose_retry_file">Tentar %1$s novamente</string>
+    <string name="compose_blocker_no_recipient">Primeiro adicione um destinatário.</string>
+    <string name="compose_blocker_bad_recipient">“%1$s” não é um endereço válido.</string>
+    <string name="compose_blocker_file_loading">Um ficheiro ainda está a carregar. Aguarde um momento.</string>
+    <string name="compose_blocker_file_failed">Não foi possível carregar um ficheiro. Tente de novo ou remova-o.</string>
+    <string name="compose_blocker_too_large">Os ficheiros juntos são demasiado grandes (máximo 25 MB).</string>
+    <string name="compose_blocker_no_server">Esta conta ainda não tem servidor de saída.</string>
+    <string name="compose_blocker_open_account">Abrir conta</string>
+    <string name="compose_notice_send">O envio falhou. O rascunho foi mantido.</string>
+    <string name="compose_ask_title">Esqueceu o anexo?</string>
+    <string name="compose_ask_text">A sua mensagem menciona um anexo, mas nenhum ficheiro está anexado.</string>
+    <string name="compose_ask_send">Enviar sem anexo</string>
+    <string name="compose_ask_attach">Anexar ficheiro</string>
+    <string name="compose_sending">A enviar mensagem …</string>
+    <string name="compose_undo">Anular</string>
+    <string name="compose_too_late">Já está a ser enviada</string>
+    <string name="compose_offline">1 mensagem na caixa de saída. Sai assim que estiver online.</string>
+    <string name="compose_sending_state">A enviar …</string>
 </resources>

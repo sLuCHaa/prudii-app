@@ -51,4 +51,21 @@
     <string name="compose_video_hint">May contain the place it was taken</string>
     <string name="compose_retry">Try again</string>
     <string name="compose_retry_file">Try %1$s again</string>
+    <string name="compose_blocker_no_recipient">Add a recipient first.</string>
+    <string name="compose_blocker_bad_recipient">“%1$s” is not a valid address.</string>
+    <string name="compose_blocker_file_loading">A file is still loading. Wait a moment.</string>
+    <string name="compose_blocker_file_failed">A file could not be loaded. Try again or remove it.</string>
+    <string name="compose_blocker_too_large">The files together are too large (25 MB at most).</string>
+    <string name="compose_blocker_no_server">This account has no outgoing mail server yet.</string>
+    <string name="compose_blocker_open_account">Open account</string>
+    <string name="compose_notice_send">Sending did not work. The draft is kept.</string>
+    <string name="compose_ask_title">Forgot the attachment?</string>
+    <string name="compose_ask_text">Your message mentions an attachment, but no file is attached.</string>
+    <string name="compose_ask_send">Send without attachment</string>
+    <string name="compose_ask_attach">Attach file</string>
+    <string name="compose_sending">Sending message …</string>
+    <string name="compose_undo">Undo</string>
+    <string name="compose_too_late">Already being sent</string>
+    <string name="compose_offline">1 mail in the outbox. It goes out as soon as you are online.</string>
+    <string name="compose_sending_state">Sending …</string>
 </resources>

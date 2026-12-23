@@ -149,3 +149,54 @@ private fun Went.place(many: Boolean): String = when (this) {
     Went.DELETED -> stringResource(if (many) R.string.late_deleted_many else R.string.late_deleted)
     Went.FOLDER -> stringResource(if (many) R.string.late_folder_many else R.string.late_folder)
 }
+
+/**
+ * A one-line bar at the bottom, with an optional action, that goes after [millis] (longer with the accessibility timeout).
+ * [key] starts the time again; [shownFor] is how long it has been there (a turn of the screen does not restart it).
+ */
+@Composable
+fun MessageBar(
+    text: String,
+    icon: Int,
+    key: Any,
+    millis: Long,
+    shownFor: Long,
+    onTimeout: () -> Unit,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
+) {
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(key) {
+        val shown = accessibility?.calculateRecommendedTimeoutMillis(millis, containsIcons = true, containsText = true, containsControls = actionLabel != null) ?: millis
+        delay(shown - shownFor.coerceIn(0, shown))
+        onTimeout()
+    }
+    Surface(
+        modifier.widthIn(max = 560.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+    ) {
+        Row(
+            Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = if (actionLabel != null) 4.dp else 16.dp),
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(icon), null)
+            Text(
+                text,
+                Modifier.weight(1f).padding(vertical = 13.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.labelMedium,
+            )
+            if (actionLabel != null) {
+                TextButton(
+                    onAction,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inverseOnSurface),
+                ) {
+                    Text(actionLabel, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}

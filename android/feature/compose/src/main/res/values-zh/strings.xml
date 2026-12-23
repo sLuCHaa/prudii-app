@@ -51,4 +51,21 @@
     <string name="compose_video_hint">可能包含拍摄地点</string>
     <string name="compose_retry">重试</string>
     <string name="compose_retry_file">重试 %1$s</string>
+    <string name="compose_blocker_no_recipient">请先添加收件人。</string>
+    <string name="compose_blocker_bad_recipient">“%1$s”不是有效的地址。</string>
+    <string name="compose_blocker_file_loading">仍有文件正在加载，请稍等。</string>
+    <string name="compose_blocker_file_failed">有文件无法加载。请重试或将其移除。</string>
+    <string name="compose_blocker_too_large">文件合计过大（最多 25 MB）。</string>
+    <string name="compose_blocker_no_server">此账户尚未设置发件服务器。</string>
+    <string name="compose_blocker_open_account">打开账户</string>
+    <string name="compose_notice_send">发送失败，草稿已保留。</string>
+    <string name="compose_ask_title">忘了附件？</string>
+    <string name="compose_ask_text">你的邮件提到了附件，但没有附加任何文件。</string>
+    <string name="compose_ask_send">不带附件发送</string>
+    <string name="compose_ask_attach">添加文件</string>
+    <string name="compose_sending">正在发送邮件 …</string>
+    <string name="compose_undo">撤销</string>
+    <string name="compose_too_late">已在发送中</string>
+    <string name="compose_offline">发件箱中有 1 封邮件，联网后会立即发出。</string>
+    <string name="compose_sending_state">正在发送 …</string>
 </resources>

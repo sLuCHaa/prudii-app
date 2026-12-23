@@ -51,4 +51,21 @@
     <string name="compose_video_hint">Может содержать место съёмки</string>
     <string name="compose_retry">Повторить</string>
     <string name="compose_retry_file">Повторить: %1$s</string>
+    <string name="compose_blocker_no_recipient">Сначала добавьте получателя.</string>
+    <string name="compose_blocker_bad_recipient">«%1$s» — недопустимый адрес.</string>
+    <string name="compose_blocker_file_loading">Файл ещё загружается. Подождите немного.</string>
+    <string name="compose_blocker_file_failed">Не удалось загрузить файл. Повторите попытку или удалите его.</string>
+    <string name="compose_blocker_too_large">Файлы вместе слишком велики (не более 25 МБ).</string>
+    <string name="compose_blocker_no_server">Для этой учётной записи ещё не указан сервер исходящей почты.</string>
+    <string name="compose_blocker_open_account">Открыть учётную запись</string>
+    <string name="compose_notice_send">Не удалось отправить. Черновик сохранён.</string>
+    <string name="compose_ask_title">Забыли вложение?</string>
+    <string name="compose_ask_text">В сообщении упоминается вложение, но файл не прикреплён.</string>
+    <string name="compose_ask_send">Отправить без вложения</string>
+    <string name="compose_ask_attach">Прикрепить файл</string>
+    <string name="compose_sending">Сообщение отправляется …</string>
+    <string name="compose_undo">Отменить</string>
+    <string name="compose_too_late">Уже отправляется</string>
+    <string name="compose_offline">1 письмо в исходящих. Оно уйдёт, как только появится сеть.</string>
+    <string name="compose_sending_state">Отправка …</string>
 </resources>

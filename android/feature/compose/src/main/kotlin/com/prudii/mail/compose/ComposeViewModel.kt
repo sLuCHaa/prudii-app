@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prudii.mail.data.AddResult
 import com.prudii.mail.data.DraftWithFiles
+import com.prudii.mail.data.QueueMail
+import com.prudii.mail.rules.mentionsAttachment
 import com.prudii.mail.data.db.DraftEntity
 import com.prudii.mail.rules.Recipient
 import kotlinx.coroutines.CancellationException
@@ -106,9 +108,11 @@ class ComposeViewModel(
     private fun edit(change: (ComposeForm) -> ComposeForm) {
         if (leaving) return
         val current = state.value as? ComposeUi.Editing ?: return
+        // While the mail is being queued, a late change would miss the outbox or be saved after it.
+        if (current.sending) return
         val form = change(current.form)
         if (form == current.form) return
-        state.value = current.copy(form = form)
+        state.value = current.copy(form = form, blocker = null)
         if (form.textsDiffer(current.form)) {
             dirty = true
             schedule()
@@ -178,6 +182,76 @@ class ComposeViewModel(
         }
     }
 
+    // Set at once on the main thread, before anything runs: a second tap or Ctrl+Enter finds it.
+    private var sendStarted = false
+
+    fun dismissAsk() = state.update { if (it is ComposeUi.Editing) it.copy(askAttachment = false) else it }
+
+    /**
+     * Saves what is typed, queues the mail and closes the screen with [ComposeClosed.SENT]. A second call while this runs does
+     * nothing. [withoutAttachment]: the user has answered "Anhang vergessen?" with "send".
+     */
+    fun send(withoutAttachment: Boolean = false) {
+        if (sendStarted || leaving) return
+        val current = state.value as? ComposeUi.Editing ?: return
+        val form = current.form
+        val account = current.accounts.firstOrNull { it.id == form.accountId }
+        val draft = base?.copy(
+            accountId = form.accountId, to = recipientsOf(form.to.text), cc = recipientsOf(form.cc.text),
+            bcc = recipientsOf(form.bcc.text), subject = form.subject.text, text = form.body.text,
+        )
+        if (account == null || draft == null) return
+        val blocker = current.pending.firstOrNull()?.let {
+            when (it.state) {
+                PendingState.LOADING -> SendBlocker.FileLoading
+                PendingState.FAILED -> SendBlocker.FileFailed
+                PendingState.TOO_LARGE -> SendBlocker.TooLarge
+            }
+        } ?: sendBlocker(DraftWithFiles(draft, current.files), account)
+        if (blocker != null) {
+            state.value = current.copy(blocker = blocker, askAttachment = false)
+            return
+        }
+        if (!withoutAttachment && current.files.isEmpty() && mentionsAttachment(ownText(form.body.text, form.accountId))) {
+            state.value = current.copy(askAttachment = true, blocker = null)
+            return
+        }
+        sendStarted = true
+        saveJob?.cancel()
+        state.value = current.copy(sending = true, blocker = null, askAttachment = false, notice = null)
+        viewModelScope.launch { queue() }
+    }
+
+    /** What the user wrote: the text without the signature (the quote is not part of it). */
+    private fun ownText(text: String, accountId: String): String {
+        val sig = signature(accountId).trim()
+        return if (sig.isEmpty()) text else text.replace(sig, "")
+    }
+
+    private fun unlock(notice: ComposeNotice) {
+        sendStarted = false
+        state.update { if (it is ComposeUi.Editing) it.copy(sending = false, notice = notice) else it }
+    }
+
+    private suspend fun queue() {
+        // The save that may still be running is waited for (the lock), then the last text is stored.
+        dirty = true
+        if (!flush()) return unlock(ComposeNotice.SAVE_FAILED)
+        if (leaving) return
+        val result = try {
+            withContext(NonCancellable) { host.send(draftId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return unlock(ComposeNotice.SEND_FAILED)
+        }
+        when (result) {
+            is QueueMail.Queued, QueueMail.AlreadyQueued -> finish(ComposeClosed.SENT)
+            QueueMail.DraftGone -> finish(ComposeClosed.GONE)
+            QueueMail.NoSpace -> unlock(ComposeNotice.NO_SPACE)
+        }
+    }
+
     /** The screen goes out of sight: nothing may wait for the 500 ms. */
     fun onStop() {
         viewModelScope.launch {
@@ -187,6 +261,8 @@ class ComposeViewModel(
     }
 
     fun close() {
+        // While the mail is queued, "close" must not decide for it: the queue ends the screen.
+        if (sendStarted) return
         viewModelScope.launch {
             saveJob?.cancel()
             val current = state.value as? ComposeUi.Editing ?: return@launch finish(ComposeClosed.GONE)
@@ -211,6 +287,7 @@ class ComposeViewModel(
     }
 
     fun discard() {
+        if (sendStarted) return
         viewModelScope.launch {
             saveJob?.cancel()
             leaving = true

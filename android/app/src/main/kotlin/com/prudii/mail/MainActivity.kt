@@ -45,6 +45,20 @@ import com.prudii.mail.reader.ReaderUi
 import com.prudii.mail.reader.ReaderViewModel
 import kotlinx.coroutines.flow.first
 import com.prudii.mail.inbox.MailLayout
+import com.prudii.mail.inbox.MessageBar
+import com.prudii.mail.sync.UNDO_MILLIS
+import com.prudii.mail.ui.PrudiiIcons
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.prudii.mail.inbox.SearchViewModel
 import com.prudii.mail.proto.diagnosticsFooter
 import com.prudii.mail.ui.DarkMode
@@ -159,7 +173,12 @@ class MainActivity : ComponentActivity() {
             val changes by settings.changes.collectAsState()
             val darkMode = remember(changes) { settings.darkMode }
             val palette = remember(changes) { settings.palette }
-            PrudiiTheme(darkMode, palette) { Screens() }
+            PrudiiTheme(darkMode, palette) {
+                Box(Modifier.fillMaxSize()) {
+                    Screens()
+                    SendBar(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(12.dp))
+                }
+            }
         }
         // Only a fresh start: after a turn of the screen the saved state already knows the screen.
         if (savedInstanceState == null) {
@@ -239,7 +258,8 @@ class MainActivity : ComponentActivity() {
             val factory = remember(screen.draftId) {
                 viewModelFactory { initializer { ComposeViewModel(composeHost, screen.draftId, createSavedStateHandle()) } }
             }
-            val model = ViewModelProvider(this, factory)["compose${screen.draftId}", ComposeViewModel::class.java]
+            // A new state for every opening: the draft that comes back after "Undo" must not meet the closed one.
+            val model = ViewModelProvider(this, factory)["compose${screen.draftId}-${screens.composeSession}", ComposeViewModel::class.java]
             ComposeScreen(
                 model,
                 onClosed = { why ->
@@ -251,7 +271,9 @@ class MainActivity : ComponentActivity() {
                     }
                     if (told != null) Toast.makeText(this@MainActivity, told, Toast.LENGTH_SHORT).show()
                     screens.closeCompose()
+                    if (why == ComposeClosed.SENT) screens.showSendNotice(SendNotice.Sending(screen.draftId, System.currentTimeMillis()))
                 },
+                onOpenAccount = screens::signInAgain,
             )
         } else if (shown is Screen.Settings) {
             val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
@@ -287,6 +309,45 @@ class MainActivity : ComponentActivity() {
         } else {
             // The list is at the same place when the user comes back.
             places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }, search = search, onCompose = ::startMail) }
+        }
+    }
+
+    @Composable
+    private fun SendBar(modifier: Modifier) {
+        val notice by screens.sendNotices.collectAsStateWithLifecycle()
+        val shown = notice ?: return
+        val millis = if (shown is SendNotice.Sending) UNDO_MILLIS else 8_000L
+        MessageBar(
+            text = stringResource(
+                when (shown) {
+                    is SendNotice.Sending -> com.prudii.mail.compose.R.string.compose_sending
+                    is SendNotice.TooLate -> com.prudii.mail.compose.R.string.compose_too_late
+                    is SendNotice.Offline -> com.prudii.mail.compose.R.string.compose_offline
+                },
+            ),
+            icon = PrudiiIcons.Sent, key = shown, millis = millis, shownFor = System.currentTimeMillis() - shown.at,
+            onTimeout = { endSendNotice(shown) }, modifier = modifier,
+            actionLabel = if (shown is SendNotice.Sending) stringResource(com.prudii.mail.compose.R.string.compose_undo) else null,
+            onAction = { if (shown is SendNotice.Sending) undoSend(shown) },
+        )
+    }
+
+    /** The five seconds are over. A mail that cannot go out now is said to wait. */
+    private fun endSendNotice(notice: SendNotice) {
+        screens.hideSendNotice(notice)
+        if (notice !is SendNotice.Sending) return
+        lifecycleScope.launch {
+            if (!onlineStates(applicationContext).first()) screens.showSendNotice(SendNotice.Offline(System.currentTimeMillis()))
+        }
+    }
+
+    private fun undoSend(notice: SendNotice.Sending) {
+        screens.hideSendNotice(notice)
+        lifecycleScope.launch {
+            when (composeHost.undoSend(notice.draftId)) {
+                Undone.BACK -> screens.openCompose { notice.draftId }
+                Undone.TOO_LATE -> screens.showSendNotice(SendNotice.TooLate(System.currentTimeMillis()))
+            }
         }
     }
 

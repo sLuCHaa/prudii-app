@@ -23,6 +23,14 @@ internal interface AccountTargets {
     fun fixPause()
 }
 
+/** The bar at the bottom after sending. [at] is when it appeared. Nothing here holds an address or a subject. */
+internal sealed class SendNotice(val at: Long) {
+    /** "Sending …" with "Undo" for the draft [draftId]. */
+    class Sending(val draftId: Long, at: Long) : SendNotice(at)
+    class TooLate(at: Long) : SendNotice(at)
+    class Offline(at: Long) : SendNotice(at)
+}
+
 /** Which screen is shown. The setup is the first one when there is no account yet. */
 internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup: Boolean = false) :
     ViewModel(), AccountTargets {
@@ -32,6 +40,21 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     private val setup = MutableStateFlow(false)
     private val signAgain = MutableStateFlow<String?>(null)
     private val top = MutableStateFlow<Screen>(Screen.Inbox)
+
+    private val sendNotice = MutableStateFlow<SendNotice?>(null)
+    val sendNotices: StateFlow<SendNotice?> = sendNotice.asStateFlow()
+
+    fun showSendNotice(notice: SendNotice) {
+        sendNotice.value = notice
+    }
+
+    /** Only if [notice] is still the one shown. */
+    fun hideSendNotice(notice: SendNotice) {
+        sendNotice.compareAndSet(notice, null)
+    }
+
+    /** Counts the writing screens: a screen of the same draft that opens again (after "Undo") gets a new state. */
+    val composeSession: Int get() = saved["composeSession"] ?: 0
 
     val accountsOpen: StateFlow<Boolean> = accounts.asStateFlow()
     val setupOpen: StateFlow<Boolean> = setup.asStateFlow()
@@ -130,6 +153,7 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
 
     /** The draft screen is over: back to what was below it, or to the list. */
     fun closeCompose() {
+        saved["composeSession"] = composeSession + 1
         if (navigation.top is Screen.Compose && !navigation.pop()) navigation.reset(Screen.Inbox)
         update()
     }

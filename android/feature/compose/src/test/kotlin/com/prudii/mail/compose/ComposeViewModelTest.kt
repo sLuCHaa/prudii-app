@@ -3,6 +3,7 @@ package com.prudii.mail.compose
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
+import com.prudii.mail.data.QueueMail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -299,5 +300,228 @@ class ComposeViewModelTest {
         val m = model()
         m.focused(ComposeField.SUBJECT)
         assertEquals(ComposeField.SUBJECT, m.editing().focus)
+    }
+
+    // ---- Task 14: send and undo ----
+
+    private fun ready(to: String = "an@example.test", body: String = "Hallo") =
+        FakeComposeHost(blankDraft().copy(to = com.prudii.mail.rules.parseAddresses(to), subject = "Betreff", text = body))
+
+    @Test fun sendQueuesOnceAndCloses() = runTest(dispatcher) {
+        val h = ready()
+        val m = model(h = h)
+        m.send()
+        assertTrue(m.editing().sending)
+        runCurrent()
+        assertEquals(1, h.sent.size)
+        assertEquals(listOf(ComposeClosed.SENT), closed)
+    }
+
+    @Test fun doubleTap() = runTest(dispatcher) {
+        val h = ready()
+        h.sendGate = kotlinx.coroutines.CompletableDeferred()
+        val m = model(h = h)
+        // two taps, or Ctrl+Enter and a tap, in the same moment: nothing runs between the calls
+        m.send()
+        m.send()
+        runCurrent()
+        m.send()
+        runCurrent()
+        h.sendGate!!.complete(Unit)
+        runCurrent()
+        assertEquals(1, h.sent.size)
+        assertEquals(listOf(ComposeClosed.SENT), closed)
+    }
+
+    @Test fun latestTextIsSent() = runTest(dispatcher) {
+        val h = ready(body = "")
+        val m = model(h = h)
+        m.setBody(text("Hallo Welt"))
+        // the 500 ms have not passed: the last character is only in the form
+        m.send()
+        runCurrent()
+        assertEquals("Hallo Welt", h.sent.single()!!.draft.text)
+    }
+
+    @Test fun sendWaitsForASaveThatIsRunning() = runTest(dispatcher) {
+        val h = ready(body = "")
+        val m = model(h = h)
+        m.setBody(text("alt"))
+        advanceTimeBy(501)
+        m.setBody(text("alt neu"))
+        m.send()
+        runCurrent()
+        assertEquals("alt neu", h.sent.single()!!.draft.text)
+    }
+
+    @Test fun fieldsAreLockedWhileSending() = runTest(dispatcher) {
+        val h = ready()
+        h.sendGate = kotlinx.coroutines.CompletableDeferred()
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        m.setBody(text("zu spaet"))
+        m.setTo(text("x@example.test"))
+        advanceTimeBy(2000)
+        h.sendGate!!.complete(Unit)
+        runCurrent()
+        assertEquals("Hallo", h.sent.single()!!.draft.text)
+        assertTrue(h.saves.none { it.text == "zu spaet" })
+    }
+
+    @Test fun blockers() = runTest(dispatcher) {
+        fun case(h: FakeComposeHost, expected: SendBlocker, account: SenderAccount? = null): ComposeViewModel {
+            val m = model(h = h)
+            m.send()
+            runCurrent()
+            assertEquals(expected, m.editing().blocker)
+            assertFalse(m.editing().sending)
+            assertEquals(0, h.sent.size)
+            assertTrue(closed.isEmpty())
+            return m
+        }
+        case(FakeComposeHost(blankDraft().copy(subject = "x", text = "x")), SendBlocker.NoRecipient)
+        case(ready("kaputt"), SendBlocker.BadRecipient("kaputt"))
+        case(ready("a@example.test, mueller@exämple"), SendBlocker.BadRecipient("mueller@exämple"))
+        val noServer = FakeComposeHost(blankDraft().copy(to = listOf(com.prudii.mail.rules.Recipient("an@example.test"))), listOf(ACCOUNT_A.copy(canSend = false)))
+        case(noServer, SendBlocker.NoServer)
+        val loading = ready().also { it.stored.value = it.stored.value!!.copy(files = listOf(file(1, "a.pdf", "application/pdf", 10).copy(state = com.prudii.mail.data.db.FileState.LOADING))) }
+        case(loading, SendBlocker.FileLoading)
+        val failed = ready().also { it.stored.value = it.stored.value!!.copy(files = listOf(file(1, "a.pdf", "application/pdf", 10).copy(state = com.prudii.mail.data.db.FileState.FAILED))) }
+        case(failed, SendBlocker.FileFailed)
+        val big = ready().also { it.stored.value = it.stored.value!!.copy(files = listOf(file(1, "a.pdf", "application/pdf", com.prudii.mail.data.MAX_FILES_BYTES + 1))) }
+        case(big, SendBlocker.TooLarge)
+    }
+
+    @Test fun blockerIsRedactedAndGoesAway() = runTest(dispatcher) {
+        assertFalse(SendBlocker.BadRecipient("geheim@example.test").toString().contains("geheim"))
+        val h = ready("kaputt")
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        m.setTo(text("an@example.test"))
+        assertNull(m.editing().blocker)
+    }
+
+    @Test fun aRowStillLoadingBlocksSending() = runTest(dispatcher) {
+        val h = ready()
+        h.gate = kotlinx.coroutines.CompletableDeferred()
+        val m = model(h = h)
+        m.addFile(android.net.Uri.parse("content://example.test/a"))
+        runCurrent()
+        m.send()
+        runCurrent()
+        assertEquals(SendBlocker.FileLoading, m.editing().blocker)
+        assertEquals(0, h.sent.size)
+    }
+
+    @Test fun noSpace() = runTest(dispatcher) {
+        val h = ready()
+        h.sendAnswer = QueueMail.NoSpace
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        assertEquals(ComposeNotice.NO_SPACE, m.editing().notice)
+        assertFalse(m.editing().sending)
+        assertTrue(closed.isEmpty())
+        h.sendAnswer = QueueMail.Queued(1)
+        m.send()
+        runCurrent()
+        assertEquals(listOf(ComposeClosed.SENT), closed)
+    }
+
+    @Test fun aFailingSendKeepsTheDraft() = runTest(dispatcher) {
+        val h = ready()
+        h.sendFails = true
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        assertEquals(ComposeNotice.SEND_FAILED, m.editing().notice)
+        assertFalse(m.editing().sending)
+        assertTrue(closed.isEmpty())
+    }
+
+    @Test fun aFailedSaveDoesNotSend() = runTest(dispatcher) {
+        val h = ready(body = "")
+        val m = model(h = h)
+        m.setBody(text("neu"))
+        h.failSaves = 1
+        m.send()
+        runCurrent()
+        assertEquals(0, h.sent.size)
+        assertEquals(ComposeNotice.SAVE_FAILED, m.editing().notice)
+        assertFalse(m.editing().sending)
+    }
+
+    @Test fun draftGoneWhileSending() = runTest(dispatcher) {
+        val h = ready()
+        h.sendAnswer = QueueMail.DraftGone
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        assertEquals(listOf(ComposeClosed.GONE), closed)
+    }
+
+    @Test fun alreadyQueuedIsDone() = runTest(dispatcher) {
+        val h = ready()
+        h.sendAnswer = QueueMail.AlreadyQueued
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        assertEquals(listOf(ComposeClosed.SENT), closed)
+    }
+
+    @Test fun asksAboutAMissingAttachment() = runTest(dispatcher) {
+        val h = ready(body = "Im Anhang findest du den Plan.")
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        assertTrue(m.editing().askAttachment)
+        assertFalse(m.editing().sending)
+        assertEquals(0, h.sent.size)
+        m.dismissAsk()
+        assertFalse(m.editing().askAttachment)
+        m.send(withoutAttachment = true)
+        runCurrent()
+        assertEquals(1, h.sent.size)
+    }
+
+    @Test fun noQuestionWithAFileOrWithoutTheWord() = runTest(dispatcher) {
+        val withFile = ready(body = "Anbei der Plan.").also { it.stored.value = it.stored.value!!.copy(files = listOf(file(1, "a.pdf", "application/pdf", 10))) }
+        val a = model(h = withFile)
+        a.send()
+        runCurrent()
+        assertEquals(1, withFile.sent.size)
+    }
+
+    @Test fun theSignatureDoesNotCount() = runTest(dispatcher) {
+        val h = ready(body = "Danke!\n\n-- \nDiese Mail und alle Anhänge sind vertraulich.")
+        val m = ComposeViewModel(h, 1, SavedStateHandle(), signature = { "-- \nDiese Mail und alle Anhänge sind vertraulich." }, clock = { 1 })
+        runCurrent()
+        m.send()
+        runCurrent()
+        assertFalse(m.editing().askAttachment)
+        assertEquals(1, h.sent.size)
+    }
+
+    @Test fun anEmptySubjectDoesNotStop() = runTest(dispatcher) {
+        val h = FakeComposeHost(blankDraft().copy(to = com.prudii.mail.rules.parseAddresses("an@example.test"), text = "Hallo"))
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        assertEquals(1, h.sent.size)
+    }
+
+    @Test fun afterSendingNothingIsSavedAgain() = runTest(dispatcher) {
+        val h = ready()
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        val saves = h.saves.size
+        m.onStop()
+        m.close()
+        runCurrent()
+        assertEquals(saves, h.saves.size)
+        assertEquals(listOf(ComposeClosed.SENT), closed)
     }
 }

@@ -51,4 +51,21 @@
     <string name="compose_video_hint">Puede contener el lugar de la grabación</string>
     <string name="compose_retry">Reintentar</string>
     <string name="compose_retry_file">Reintentar %1$s</string>
+    <string name="compose_blocker_no_recipient">Primero añade un destinatario.</string>
+    <string name="compose_blocker_bad_recipient">«%1$s» no es una dirección válida.</string>
+    <string name="compose_blocker_file_loading">Un archivo aún se está cargando. Espera un momento.</string>
+    <string name="compose_blocker_file_failed">No se pudo cargar un archivo. Inténtalo de nuevo o quítalo.</string>
+    <string name="compose_blocker_too_large">Los archivos juntos son demasiado grandes (máximo 25 MB).</string>
+    <string name="compose_blocker_no_server">Esta cuenta aún no tiene servidor de salida.</string>
+    <string name="compose_blocker_open_account">Abrir cuenta</string>
+    <string name="compose_notice_send">No se pudo enviar. El borrador se conserva.</string>
+    <string name="compose_ask_title">¿Olvidaste el adjunto?</string>
+    <string name="compose_ask_text">Tu mensaje menciona un adjunto, pero no hay ningún archivo adjunto.</string>
+    <string name="compose_ask_send">Enviar sin adjunto</string>
+    <string name="compose_ask_attach">Adjuntar archivo</string>
+    <string name="compose_sending">Enviando mensaje …</string>
+    <string name="compose_undo">Deshacer</string>
+    <string name="compose_too_late">Ya se está enviando</string>
+    <string name="compose_offline">1 correo en la bandeja de salida. Saldrá en cuanto tengas conexión.</string>
+    <string name="compose_sending_state">Enviando …</string>
 </resources>

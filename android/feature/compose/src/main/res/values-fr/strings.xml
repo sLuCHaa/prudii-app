@@ -51,4 +51,21 @@
     <string name="compose_video_hint">Peut contenir le lieu de la prise de vue</string>
     <string name="compose_retry">Réessayer</string>
     <string name="compose_retry_file">Réessayer %1$s</string>
+    <string name="compose_blocker_no_recipient">Ajoute d’abord un destinataire.</string>
+    <string name="compose_blocker_bad_recipient">« %1$s » n’est pas une adresse valide.</string>
+    <string name="compose_blocker_file_loading">Un fichier est encore en cours de chargement. Patiente un instant.</string>
+    <string name="compose_blocker_file_failed">Un fichier n’a pas pu être chargé. Réessaie ou retire-le.</string>
+    <string name="compose_blocker_too_large">Les fichiers sont trop volumineux ensemble (25 Mo au maximum).</string>
+    <string name="compose_blocker_no_server">Ce compte n’a pas encore de serveur d’envoi.</string>
+    <string name="compose_blocker_open_account">Ouvrir le compte</string>
+    <string name="compose_notice_send">L’envoi a échoué. Le brouillon est conservé.</string>
+    <string name="compose_ask_title">Pièce jointe oubliée ?</string>
+    <string name="compose_ask_text">Ton message mentionne une pièce jointe, mais aucun fichier n’est joint.</string>
+    <string name="compose_ask_send">Envoyer sans pièce jointe</string>
+    <string name="compose_ask_attach">Joindre un fichier</string>
+    <string name="compose_sending">Envoi du message …</string>
+    <string name="compose_undo">Annuler</string>
+    <string name="compose_too_late">Déjà en cours d’envoi</string>
+    <string name="compose_offline">1 mail dans la boîte d’envoi. Il partira dès que tu seras en ligne.</string>
+    <string name="compose_sending_state">Envoi …</string>
 </resources>

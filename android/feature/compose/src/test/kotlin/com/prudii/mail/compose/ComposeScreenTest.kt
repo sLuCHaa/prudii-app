@@ -15,6 +15,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.requestFocus
@@ -52,6 +55,7 @@ class ComposeScreenTest {
     private val host = FakeComposeHost()
     private val dispatcher = UnconfinedTestDispatcher()
     private val closed = mutableListOf<ComposeClosed>()
+    private val opened = mutableListOf<String>()
     private lateinit var model: ComposeViewModel
     private var font = 1f
 
@@ -64,7 +68,7 @@ class ComposeScreenTest {
             it.setContent {
                 val d = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(d.density, font)) {
-                    PrudiiTheme { ComposeScreen(shown, { reason -> closed += reason }) }
+                    PrudiiTheme { ComposeScreen(shown, { reason -> closed += reason }, onOpenAccount = { opened += it }) }
                 }
             }
         }
@@ -103,10 +107,108 @@ class ComposeScreenTest {
         assertTrue("$width", width <= 840.dp)
     }
 
-    @Test @Config(qualifiers = PHONE) fun sendStaysOffUntilTask14() {
+    private fun ready(body: String = "Hallo", to: String = "an@example.test", accounts: List<SenderAccount> = listOf(ACCOUNT_A, ACCOUNT_B)): FakeComposeHost =
+        FakeComposeHost(blankDraft().copy(to = com.prudii.mail.rules.parseAddresses(to), subject = "Betreff", text = body), accounts)
+
+    private fun showWith(h: FakeComposeHost, fontScale: Float = 1f) {
+        font = fontScale
+        model = ComposeViewModel(h, 1, SavedStateHandle(), saveDelayMillis = 500)
+        draw()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun sendButtonSends() {
+        val h = ready()
+        showWith(h)
+        compose.onNodeWithContentDescription("Send").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(1, h.sent.size)
+        assertEquals(listOf(ComposeClosed.SENT), closed)
+    }
+
+    @Test @OptIn(ExperimentalTestApi::class) @Config(qualifiers = PHONE) fun ctrlEnterSends() {
+        val h = ready()
+        showWith(h)
+        compose.onNodeWithTag("field-BODY").requestFocus()
+        compose.onRoot().performKeyInput {
+            keyDown(Key.CtrlLeft)
+            keyDown(Key.Enter)
+            keyUp(Key.Enter)
+            keyUp(Key.CtrlLeft)
+        }
+        compose.waitForIdle()
+        assertEquals(1, h.sent.size)
+        assertEquals("Hallo", h.sent.single()!!.draft.text)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun blockerNamesTheReasonAndTheDraftStaysOpen() {
         show()
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Add a recipient first.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Send").assertIsEnabled()
+        assertTrue(closed.isEmpty())
+    }
+
+    @Test @Config(qualifiers = PHONE) fun badAddressIsNamed() {
+        showWith(ready(to = "kaputt"))
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("“kaputt” is not a valid address.").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun noServerLeadsToTheAccount() {
+        showWith(ready(accounts = listOf(ACCOUNT_A.copy(canSend = false))))
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("This account has no outgoing mail server yet.").assertIsDisplayed()
+        compose.onNodeWithText("Open account").performClick()
+        assertEquals(listOf("a"), opened)
+    }
+
+    @Test @Config(qualifiers = DESKTOP) fun blockerOnTheDesktop() {
+        show()
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Add a recipient first.").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "$PHONE-night") fun blockerInTheDark() {
+        showWith(ready(accounts = listOf(ACCOUNT_A.copy(canSend = false))))
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Open account").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun blockerWithBigFont() {
+        showWith(ready(accounts = listOf(ACCOUNT_A.copy(canSend = false))), fontScale = 2f)
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Open account").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun forgottenAttachmentIsAsked() {
+        val h = ready(body = "Im Anhang findest du den Plan.")
+        showWith(h)
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Forgot the attachment?").assertIsDisplayed()
+        compose.onNodeWithText("Attach file").assertIsDisplayed()
+        assertEquals(0, h.sent.size)
+        compose.onNodeWithText("Send without attachment").performClick()
+        compose.waitForIdle()
+        assertEquals(1, h.sent.size)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun theButtonIsOffWhileSending() {
+        val h = ready()
+        h.sendGate = kotlinx.coroutines.CompletableDeferred()
+        showWith(h)
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Attach file").assertIsEnabled()
+        h.sendGate!!.complete(Unit)
+        compose.waitForIdle()
+        assertEquals(listOf(ComposeClosed.SENT), closed)
     }
 
     @Test @Config(qualifiers = PHONE) fun typingReachesTheDraft() {
