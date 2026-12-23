@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -46,9 +47,16 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
                 it.id, it.accountId, it.subject, it.fromName, it.fromAddress, it.recipients, it.receivedAt, it.read, it.starred, it.folder,
                 it.text, it.html, it.attachments, it.inlineParts,
                 runCatching { ScamLevel.valueOf((it.scamLevel ?: "none").uppercase()) }.getOrDefault(ScamLevel.NONE),
-                ScamStore.reasonsOf(it.scamReasons), it.complete, it.accountColor,
+                ScamStore.reasonsOf(it.scamReasons), it.complete, it.accountColor, canReplyAll(it.id),
             )
         }
+    }
+
+    /** Only when more than one other person is involved. */
+    private suspend fun canReplyAll(id: Long): Boolean {
+        val mail = sync.mail.db.mailDao().byId(id) ?: return false
+        val own = sync.states.first().accounts.flatMap { listOf(it.account.address, it.account.server.user) }.map { it.lowercase() }.toSet()
+        return com.prudii.mail.rules.canReplyAll(com.prudii.mail.rules.Recipient(mail.fromAddress, mail.fromName), mail.replyTo, listOf(mail.recipients), own)
     }
 
     override fun thread(id: Long): Flow<List<MailRow>> = sync.mail.repository.thread(id)

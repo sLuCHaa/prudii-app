@@ -60,6 +60,7 @@ class ComposeViewModel(
 
     init {
         saved[DRAFT_ID] = draftId
+        host.resume(draftId)
         viewModelScope.launch {
             combine(host.draft(draftId), host.accounts()) { draft, accounts -> draft to accounts }.collect { (draft, accounts) ->
                 apply(draft, accounts)
@@ -100,6 +101,7 @@ class ComposeViewModel(
                     showCopies = d.cc.isNotEmpty() || d.bcc.isNotEmpty(),
                 ),
                 files = draft.files, accounts = accounts, savedAt = null, notice = null, focus = null,
+                quote = d.quoteText, kind = d.kind, originalId = d.originalId,
             )
         }
     }
@@ -152,6 +154,10 @@ class ComposeViewModel(
             delay(saveDelayMillis)
             flush()
         }
+    }
+
+    fun retryDraftFile(fileId: Long) {
+        viewModelScope.launch { host.retryDraftFile(fileId) }
     }
 
     fun setTo(value: TextFieldValue) = edit { it.copy(to = value) }

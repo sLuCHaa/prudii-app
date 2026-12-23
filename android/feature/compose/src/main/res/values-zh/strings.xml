@@ -68,4 +68,8 @@
     <string name="compose_too_late">已在发送中</string>
     <string name="compose_offline">发件箱中有 1 封邮件，联网后会立即发出。</string>
     <string name="compose_sending_state">正在发送 …</string>
+    <string name="compose_title_reply">回复</string>
+    <string name="compose_title_forward">转发</string>
+    <string name="compose_quote_show">显示历史</string>
+    <string name="compose_quote_hide">隐藏历史</string>
 </resources>

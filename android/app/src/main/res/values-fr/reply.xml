@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quote_wrote_time">%1$s a écrit à %2$s :</string>
+    <string name="quote_wrote_date">%1$s a écrit le %2$s :</string>
+    <string name="forward_marker">---------- Message transféré ----------</string>
+    <string name="forward_from">De</string>
+    <string name="forward_date">Date</string>
+    <string name="forward_subject">Objet</string>
+    <string name="forward_to">À</string>
+    <string name="quote_truncated">[Raccourci]</string>
+</resources>

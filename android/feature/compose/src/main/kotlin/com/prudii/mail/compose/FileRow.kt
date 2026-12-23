@@ -53,6 +53,9 @@ internal fun FileRow(file: DraftFileEntity, model: ComposeViewModel) {
                     else -> sizeText(sentBytes(file))
                 }
                 Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (file.state == FileState.FAILED && file.source != null) {
+                    TextButton({ model.retryDraftFile(file.id) }) { Text(stringResource(R.string.compose_retry)) }
+                }
                 if (looksLikeVideo(file.mime, file.name) && file.state == FileState.READY) {
                     Text(stringResource(R.string.compose_video_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

@@ -68,4 +68,8 @@
     <string name="compose_too_late">Wird schon gesendet</string>
     <string name="compose_offline">1 Mail im Postausgang. Sie geht raus, sobald du online bist.</string>
     <string name="compose_sending_state">Wird gesendet …</string>
+    <string name="compose_title_reply">Antwort</string>
+    <string name="compose_title_forward">Weiterleitung</string>
+    <string name="compose_quote_show">Verlauf anzeigen</string>
+    <string name="compose_quote_hide">Verlauf ausblenden</string>
 </resources>

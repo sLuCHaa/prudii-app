@@ -68,4 +68,8 @@
     <string name="compose_too_late">Já está a ser enviada</string>
     <string name="compose_offline">1 mensagem na caixa de saída. Sai assim que estiver online.</string>
     <string name="compose_sending_state">A enviar …</string>
+    <string name="compose_title_reply">Resposta</string>
+    <string name="compose_title_forward">Encaminhamento</string>
+    <string name="compose_quote_show">Mostrar histórico</string>
+    <string name="compose_quote_hide">Ocultar histórico</string>
 </resources>

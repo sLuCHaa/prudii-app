@@ -68,4 +68,8 @@
     <string name="compose_too_late">Ya se está enviando</string>
     <string name="compose_offline">1 correo en la bandeja de salida. Saldrá en cuanto tengas conexión.</string>
     <string name="compose_sending_state">Enviando …</string>
+    <string name="compose_title_reply">Respuesta</string>
+    <string name="compose_title_forward">Reenvío</string>
+    <string name="compose_quote_show">Mostrar historial</string>
+    <string name="compose_quote_hide">Ocultar historial</string>
 </resources>

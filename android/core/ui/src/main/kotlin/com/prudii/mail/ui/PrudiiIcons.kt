@@ -35,4 +35,7 @@ object PrudiiIcons {
     @DrawableRes val Compose = R.drawable.ic_pencil_simple
     @DrawableRes val CaretDown = R.drawable.ic_caret_down
     @DrawableRes val Image = R.drawable.ic_image
+    @DrawableRes val Reply = R.drawable.ic_arrow_bend_up_left
+    @DrawableRes val ReplyAll = R.drawable.ic_arrow_bend_double_up_left
+    @DrawableRes val Forward = R.drawable.ic_arrow_bend_up_right
 }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quote_wrote_time">%1$s 于 %2$s 写道：</string>
+    <string name="quote_wrote_date">%1$s 于 %2$s 写道：</string>
+    <string name="forward_marker">---------- 转发的邮件 ----------</string>
+    <string name="forward_from">发件人</string>
+    <string name="forward_date">日期</string>
+    <string name="forward_subject">主题</string>
+    <string name="forward_to">收件人</string>
+    <string name="quote_truncated">[已截断]</string>
+</resources>

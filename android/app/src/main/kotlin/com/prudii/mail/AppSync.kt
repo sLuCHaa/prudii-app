@@ -297,6 +297,15 @@ class AppSync(
     private val draftsRoot = File(appContext.filesDir, "drafts")
     private val outboxRoot = File(appContext.filesDir, "outbox")
     internal val drafts = DraftStore(database, draftsRoot, clock)
+
+    /** Makes the drafts of replies and forwards and loads the files of a forward. */
+    internal val replies: ReplyFactory by lazy {
+        ReplyFactory(
+            appContext, database, drafts, parts, contentLoader,
+            own = { states.first().accounts.flatMap { listOf(it.account.address, it.account.server.user) }.map { it.lowercase() }.toSet() },
+            scope = scope,
+        )
+    }
     private val outboxStore = OutboxStore(database, outboxRoot, draftsRoot, clock, UUID.randomUUID().toString())
     private val outboxScheduler = OutboxScheduler(appContext)
     private val outboxMails = OutboxMails(database, { accounts.find(it) }, outboxRoot, draftsRoot, clock)

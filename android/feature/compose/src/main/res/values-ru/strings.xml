@@ -68,4 +68,8 @@
     <string name="compose_too_late">Уже отправляется</string>
     <string name="compose_offline">1 письмо в исходящих. Оно уйдёт, как только появится сеть.</string>
     <string name="compose_sending_state">Отправка …</string>
+    <string name="compose_title_reply">Ответ</string>
+    <string name="compose_title_forward">Пересылка</string>
+    <string name="compose_quote_show">Показать историю</string>
+    <string name="compose_quote_hide">Скрыть историю</string>
 </resources>

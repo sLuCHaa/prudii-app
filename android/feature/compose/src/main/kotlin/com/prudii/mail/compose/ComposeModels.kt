@@ -6,6 +6,7 @@ import com.prudii.mail.data.DraftWithFiles
 import com.prudii.mail.data.QueueMail
 import com.prudii.mail.data.db.DraftEntity
 import com.prudii.mail.data.db.DraftFileEntity
+import com.prudii.mail.data.db.DraftKind
 import com.prudii.mail.rules.Recipient
 import com.prudii.mail.rules.parseAddresses
 import androidx.compose.ui.text.input.TextFieldValue
@@ -35,6 +36,12 @@ interface ComposeHost {
 
     /** Whether the draft already sits in the outbox (after a send that ended in an error). */
     suspend fun isQueued(draftId: Long): Boolean = false
+
+    /** Goes on loading the files a forward takes from the original; called when the screen opens, also after a restart. */
+    fun resume(draftId: Long) {}
+
+    /** Loads a file again that could not be taken from the original. */
+    suspend fun retryDraftFile(fileId: Long) {}
 }
 
 enum class ComposeField { FROM, TO, CC, BCC, SUBJECT, BODY }
@@ -81,6 +88,11 @@ sealed interface ComposeUi {
         val blocker: SendBlocker? = null,
         /** The text speaks of an attachment and there is none: the screen asks. */
         val askAttachment: Boolean = false,
+        /** The quoted original as text (collapsed in the screen); null: none. */
+        val quote: String? = null,
+        val kind: DraftKind = DraftKind.NEW,
+        /** The mail this one answers or forwards; the tablet shows it beside the draft. */
+        val originalId: Long? = null,
     ) : ComposeUi {
         override fun toString() = "Editing(redacted)"
     }

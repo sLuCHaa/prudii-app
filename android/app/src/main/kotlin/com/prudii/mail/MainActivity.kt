@@ -51,7 +51,12 @@ import com.prudii.mail.ui.PrudiiIcons
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.LocalConfiguration
+import com.prudii.mail.compose.ComposeUi
+import com.prudii.mail.data.db.DraftKind
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -260,21 +265,38 @@ class MainActivity : ComponentActivity() {
             }
             // A new state for every opening: the draft that comes back after "Undo" must not meet the closed one.
             val model = ViewModelProvider(this, factory)[screens.composeKey(screen.draftId), ComposeViewModel::class.java]
-            ComposeScreen(
-                model,
-                onClosed = { why ->
-                    val told = when (why) {
-                        ComposeClosed.KEPT -> com.prudii.mail.compose.R.string.compose_draft_saved
-                        ComposeClosed.ACCOUNT_GONE -> com.prudii.mail.compose.R.string.compose_account_gone
-                        ComposeClosed.GONE -> com.prudii.mail.compose.R.string.compose_draft_gone
-                        else -> null
-                    }
-                    if (told != null) Toast.makeText(this@MainActivity, told, Toast.LENGTH_SHORT).show()
-                    screens.closeCompose()
-                    if (why == ComposeClosed.SENT) screens.showSendNotice(SendNotice.Sending(screen.draftId, System.currentTimeMillis()))
-                },
-                onOpenAccount = screens::signInAgain,
-            )
+            val ui by model.ui.collectAsStateWithLifecycle()
+            val original = (ui as? ComposeUi.Editing)?.originalId
+            val configuration = LocalConfiguration.current
+            val twoPanes = original != null && configuration.screenWidthDp >= TWO_PANES_DP &&
+                configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val compose: @Composable (Modifier) -> Unit = { modifier ->
+                ComposeScreen(
+                    model,
+                    onClosed = { why ->
+                        val told = when (why) {
+                            ComposeClosed.KEPT -> com.prudii.mail.compose.R.string.compose_draft_saved
+                            ComposeClosed.ACCOUNT_GONE -> com.prudii.mail.compose.R.string.compose_account_gone
+                            ComposeClosed.GONE -> com.prudii.mail.compose.R.string.compose_draft_gone
+                            else -> null
+                        }
+                        if (told != null) Toast.makeText(this@MainActivity, told, Toast.LENGTH_SHORT).show()
+                        screens.closeCompose()
+                        if (why == ComposeClosed.SENT) screens.showSendNotice(SendNotice.Sending(screen.draftId, System.currentTimeMillis()))
+                    },
+                    onOpenAccount = screens::signInAgain,
+                    modifier = modifier,
+                )
+            }
+            // A wide screen keeps the mail on the left and the draft on the right; else the draft has the whole width.
+            if (twoPanes && original != null) {
+                Row(Modifier.fillMaxSize()) {
+                    Reader(original, null, Modifier.weight(1f).fillMaxHeight())
+                    compose(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                compose(Modifier)
+            }
         } else if (shown is Screen.Settings) {
             val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
             BackHandler { screens.back() }
@@ -371,6 +393,9 @@ class MainActivity : ComponentActivity() {
                 onDelete = { inbox.remove(setOf(id), mailOf()?.folderRole == FolderRole.TRASH) },
                 onPrevious = { inbox.step(older = false) },
                 onNext = { inbox.step(older = true) },
+                onReply = { screens.openCompose { sync.replies.create(id, DraftKind.REPLY) } },
+                onReplyAll = { screens.openCompose { sync.replies.create(id, DraftKind.REPLY_ALL) } },
+                onForward = { screens.openCompose { sync.replies.create(id, DraftKind.FORWARD) } },
             )
         }
         ReaderScreen(model, actions, modifier)
@@ -391,3 +416,6 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 }
+
+/** From this width in landscape the mail stays beside its answer. */
+private const val TWO_PANES_DP = 1000

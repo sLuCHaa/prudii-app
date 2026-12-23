@@ -65,6 +65,10 @@ internal class ComposeBridge(private val context: Context, private val sync: App
         return saved
     }
 
+    override fun resume(draftId: Long) = sync.replies.resume(draftId)
+
+    override suspend fun retryDraftFile(fileId: Long) = sync.replies.retry(fileId)
+
     override suspend fun discard(draftId: Long): Boolean {
         return sync.drafts.discard(draftId)
     }

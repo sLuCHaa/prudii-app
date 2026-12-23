@@ -55,6 +55,11 @@ private const val DETAIL =
         "FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId LEFT JOIN mail_bodies b ON b.mailId = m.id " +
         "WHERE m.id = :id AND " + VISIBLE_M
 
+/** The part of a body a quote needs; a long body never passes whole through a cursor window. [html] is null above the limit. */
+data class QuoteBody(val text: String, val textLength: Int, val html: String?, val htmlLength: Int) {
+    override fun toString() = "QuoteBody(redacted)"
+}
+
 data class MailDetailRow(
     val id: Long, val accountId: String, val accountColor: Int, val fromName: String, val fromAddress: String, val subject: String,
     val preview: String, val receivedAt: Long, val read: Boolean, val starred: Boolean, val hasAttachments: Boolean, val folder: FolderRole,
@@ -188,6 +193,12 @@ interface MailDao {
 
     @Query("SELECT * FROM mail_bodies WHERE mailId = :id")
     suspend fun bodyOf(id: Long): MailBodyEntity?
+
+    @Query(
+        "SELECT substr(text, 1, :limit + 1) AS text, length(text) AS textLength, CASE WHEN length(html) <= :limit THEN html END AS html, " +
+            "COALESCE(length(html), 0) AS htmlLength FROM mail_bodies WHERE mailId = :id",
+    )
+    suspend fun quoteBody(id: Long, limit: Int): QuoteBody?
 
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NULL AND messageId = :messageId AND receivedAt = :receivedAt")
     suspend fun reloadCandidates(folderId: Long, messageId: String, receivedAt: Long): List<MailEntity>

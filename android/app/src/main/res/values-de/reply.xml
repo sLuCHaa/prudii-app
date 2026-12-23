@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quote_wrote_time">%1$s schrieb um %2$s:</string>
+    <string name="quote_wrote_date">%1$s schrieb am %2$s:</string>
+    <string name="forward_marker">---------- Weitergeleitete Nachricht ----------</string>
+    <string name="forward_from">Von</string>
+    <string name="forward_date">Datum</string>
+    <string name="forward_subject">Betreff</string>
+    <string name="forward_to">An</string>
+    <string name="quote_truncated">[Gekürzt]</string>
+</resources>

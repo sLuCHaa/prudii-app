@@ -130,7 +130,12 @@ private fun TopBar(model: ComposeViewModel, ui: ComposeUi.Editing?) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(model::close) { Icon(painterResource(PrudiiIcons.Close), stringResource(R.string.compose_close)) }
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-            Text(stringResource(R.string.compose_title), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val title = when (ui?.kind) {
+                com.prudii.mail.data.db.DraftKind.REPLY, com.prudii.mail.data.db.DraftKind.REPLY_ALL -> R.string.compose_title_reply
+                com.prudii.mail.data.db.DraftKind.FORWARD -> R.string.compose_title_forward
+                else -> R.string.compose_title
+            }
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val at = ui?.savedAt
             if (at != null) {
                 val time = DateFormat.getTimeFormat(LocalContext.current).format(Date(at))
@@ -227,6 +232,7 @@ private fun Form(model: ComposeViewModel, ui: ComposeUi.Editing, onOpenAccount: 
                 for (file in ui.files) FileRow(file, model)
                 for (file in ui.pending) PendingRow(file, model)
                 if (ui.files.isNotEmpty()) FilesTotal(ui.files)
+                ui.quote?.let { Quote(it) }
             }
         }
         val blocker = ui.blocker
@@ -378,5 +384,19 @@ private fun BlockerBar(blocker: SendBlocker, onAccount: () -> Unit, modifier: Mo
                 TextButton(onAccount) { Text(stringResource(R.string.compose_blocker_open_account), color = MaterialTheme.colorScheme.inversePrimary) }
             }
         }
+    }
+}
+
+/** The original under the new text: closed until the user asks for it. */
+@Composable
+private fun Quote(text: String) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val label = stringResource(if (open) R.string.compose_quote_hide else R.string.compose_quote_show)
+    TextButton({ open = !open }, Modifier.padding(horizontal = 8.dp).testTag("quote-toggle")) { Text(label) }
+    if (open) {
+        Text(
+            text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("quote"),
+        )
     }
 }

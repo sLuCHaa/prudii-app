@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -389,4 +390,53 @@ class ComposeScreenTest {
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertTextContainsInput(text: String) =
         assertTrue(fetchSemanticsNode().config.toString().contains(text))
+
+    private fun reply(kind: com.prudii.mail.data.db.DraftKind = com.prudii.mail.data.db.DraftKind.REPLY) =
+        FakeComposeHost(blankDraft().copy(kind = kind, originalId = 7, subject = "Re: Termin", quoteText = "Mara schrieb um 14:28:\n> Hallo"))
+
+    private fun quoteChecks() {
+        compose.onNodeWithText("Reply").assertIsDisplayed()
+        compose.onNodeWithText("Show history").assertIsDisplayed()
+        compose.onNodeWithTag("quote").assertDoesNotExist()
+        compose.onNodeWithTag("quote-toggle").performClick()
+        compose.onNodeWithTag("quote").assertIsDisplayed()
+        compose.onNodeWithText("Hide history").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun quotePhone() { showWith(reply()); quoteChecks() }
+    @Test @Config(qualifiers = SMALL_TABLET) fun quoteSmallTablet() { showWith(reply()); quoteChecks() }
+    @Test @Config(qualifiers = TABLET) fun quoteTablet() { showWith(reply()); quoteChecks() }
+    @Test @Config(qualifiers = DESKTOP) fun quoteDesktop() { showWith(reply()); quoteChecks() }
+    @Test @Config(qualifiers = "$PHONE-night") fun quoteDark() { showWith(reply()); quoteChecks() }
+    @Test @Config(qualifiers = PHONE) fun quoteBigFont() { showWith(reply(), fontScale = 2f); compose.onNodeWithTag("quote-toggle").performClick(); compose.onNodeWithTag("quote").assertIsDisplayed() }
+
+    @Test @Config(qualifiers = PHONE) fun forwardTitle() {
+        showWith(reply(com.prudii.mail.data.db.DraftKind.FORWARD))
+        compose.onNodeWithText("Forward").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun failedForwardFileCanBeTriedAgain() {
+        val h = reply(com.prudii.mail.data.db.DraftKind.FORWARD)
+        h.stored.value = h.stored.value!!.copy(
+            files = listOf(file(5, "a.pdf", "application/pdf", 0).copy(state = com.prudii.mail.data.db.FileState.FAILED, source = com.prudii.mail.data.db.AttachmentInfo("a.pdf", 10, "2"))),
+        )
+        showWith(h)
+        compose.onNodeWithText("Could not be loaded").assertIsDisplayed()
+        compose.onNodeWithText("Try again").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(5L), h.retried)
+        assertTrue(h.resumed.contains(1L))
+    }
+
+    @Test @Config(qualifiers = DESKTOP) fun turningKeepsTextAndCursor() {
+        val h = reply()
+        showWith(h)
+        compose.onNodeWithTag("field-BODY").performTextInput("Danke dir")
+        compose.onNodeWithTag("field-BODY").performTextInputSelection(TextRange(5))
+        RuntimeEnvironment.setQualifiers("+w800dp-h1280dp-port")
+        compose.activityRule.scenario.recreate()
+        draw()
+        compose.onNodeWithTag("field-BODY").assertTextContains("Danke dir")
+        assertEquals(TextRange(5), model.ui.value.let { (it as ComposeUi.Editing).form.body.selection })
+    }
 }

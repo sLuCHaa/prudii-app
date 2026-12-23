@@ -68,4 +68,8 @@
     <string name="compose_too_late">Déjà en cours d’envoi</string>
     <string name="compose_offline">1 mail dans la boîte d’envoi. Il partira dès que tu seras en ligne.</string>
     <string name="compose_sending_state">Envoi …</string>
+    <string name="compose_title_reply">Réponse</string>
+    <string name="compose_title_forward">Transfert</string>
+    <string name="compose_quote_show">Afficher l’historique</string>
+    <string name="compose_quote_hide">Masquer l’historique</string>
 </resources>

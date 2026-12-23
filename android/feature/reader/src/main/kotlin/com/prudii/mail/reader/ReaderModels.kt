@@ -17,6 +17,8 @@ data class ReaderMail(
     val text: String, val html: String?, val attachments: List<AttachmentInfo>, val inlineParts: List<AttachmentInfo>,
     val scamLevel: ScamLevel, val scamReasons: List<ScamReason>, val complete: Boolean,
     val accountColor: Int = 0,
+    /** More than one other person is involved: "Reply all" makes sense. */
+    val replyAll: Boolean = false,
 ) {
     override fun toString() = "ReaderMail(redacted)"
 }

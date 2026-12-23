@@ -69,6 +69,9 @@ class ReaderActions(
     val onDelete: () -> Unit,
     val onPrevious: (() -> Unit)?,
     val onNext: (() -> Unit)?,
+    val onReply: () -> Unit = {},
+    val onReplyAll: () -> Unit = {},
+    val onForward: () -> Unit = {},
 )
 
 @Composable
@@ -121,6 +124,8 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
     val focus = remember { FocusRequester() }
     // No text field in the reader yet; the search of a later task sets this while it has the focus.
     val typing = false
+    val canReplyAll = (ui as? ReaderUi.Shown)?.mail?.replyAll == true
+    val canReply = ui is ReaderUi.Shown
     LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Exception) {} }
 
     Surface(
@@ -133,6 +138,9 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
                     Key.DirectionDown -> actions.onNext?.also { it() } != null
                     Key.DirectionUp -> actions.onPrevious?.also { it() } != null
                     Key.Delete -> { actions.onDelete(); true }
+                    Key.R -> if (canReply) { actions.onReply(); true } else false
+                    Key.A -> if (canReplyAll) { actions.onReplyAll(); true } else false
+                    Key.F -> if (canReply) { actions.onForward(); true } else false
                     else -> false
                 }
             },
@@ -181,6 +189,9 @@ private fun Bar(actions: ReaderActions, mail: ReaderMail?, onMoveSheet: () -> Un
             androidx.compose.foundation.layout.Box {
                 IconButton({ more = true }, Modifier.semantics { contentDescription = moreText }.testTag("more")) { Icon(painterResource(PrudiiIcons.More), null) }
                 DropdownMenu(more, { more = false }) {
+                    DropdownMenuItem({ Text(stringResource(R.string.reader_reply)) }, { more = false; actions.onReply() }, Modifier.testTag("replyItem"))
+                    if (mail.replyAll) DropdownMenuItem({ Text(stringResource(R.string.reader_reply_all)) }, { more = false; actions.onReplyAll() }, Modifier.testTag("replyAllItem"))
+                    DropdownMenuItem({ Text(stringResource(R.string.reader_forward)) }, { more = false; actions.onForward() }, Modifier.testTag("forwardItem"))
                     DropdownMenuItem({ Text(stringResource(R.string.reader_mark_unread)) }, { more = false; actions.onUnread() }, Modifier.testTag("unread"))
                     DropdownMenuItem({ Text(stringResource(R.string.reader_move)) }, { more = false; onMoveSheet() }, Modifier.testTag("moveItem"))
                     if (mail.folderRole != FolderRole.SPAM) DropdownMenuItem({ Text(stringResource(R.string.reader_spam)) }, { more = false; actions.onSpam() }, Modifier.testTag("spamItem"))
@@ -234,10 +245,33 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
             }
             ThreadList(entries, shown, expanded, vm::textOf, vm::toggleEntry, vm::showMore)
         }
+        ReplyButtons(mail.replyAll, actions)
     }
 }
 
 private fun inlineBytes(vm: ReaderViewModel, mail: ReaderMail, body: Body.Html, nr: String): java.io.InputStream? {
     val part = nr.toIntOrNull()?.let { body.inline.getOrNull(it) } ?: return null
     return vm.inlineStream(mail.id, part)
+}
+
+/** Under the mail, as in the mockup: reply, reply all (only with more than one other person), forward. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ReplyButtons(replyAll: Boolean, actions: ReaderActions) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ReplyButton(PrudiiIcons.Reply, R.string.reader_reply, "reply", actions.onReply)
+        if (replyAll) ReplyButton(PrudiiIcons.ReplyAll, R.string.reader_reply_all, "replyAll", actions.onReplyAll)
+        ReplyButton(PrudiiIcons.Forward, R.string.reader_forward, "forward", actions.onForward)
+    }
+}
+
+@Composable
+private fun ReplyButton(icon: Int, label: Int, tag: String, onClick: () -> Unit) {
+    androidx.compose.material3.OutlinedButton(onClick, Modifier.heightIn(min = 48.dp).testTag(tag)) {
+        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp))
+        Text(stringResource(label))
+    }
 }

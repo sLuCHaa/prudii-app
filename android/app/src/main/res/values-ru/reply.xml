@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quote_wrote_time">%1$s писал(а) в %2$s:</string>
+    <string name="quote_wrote_date">%1$s писал(а) %2$s:</string>
+    <string name="forward_marker">---------- Пересланное сообщение ----------</string>
+    <string name="forward_from">От</string>
+    <string name="forward_date">Дата</string>
+    <string name="forward_subject">Тема</string>
+    <string name="forward_to">Кому</string>
+    <string name="quote_truncated">[Сокращено]</string>
+</resources>

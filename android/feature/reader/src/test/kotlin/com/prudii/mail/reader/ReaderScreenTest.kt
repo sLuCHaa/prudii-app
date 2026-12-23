@@ -57,6 +57,7 @@ class ReaderScreenTest {
         if (back) ({ log += "back" }) else null,
         { log += "star $it" }, { log += "unread" }, { log += "move $it" }, { log += "spam" }, { log += "delete" },
         { log += "previous" }, { log += "next" },
+        { log += "reply" }, { log += "replyAll" }, { log += "forward" },
     )
 
     private fun show(font: Float = 1f, back: Boolean = true) {
@@ -196,5 +197,62 @@ class ReaderScreenTest {
         text("Load external pictures").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("loadImages").assertDoesNotExist()
+    }
+
+    private fun replyButtons(all: Boolean) {
+        host.mails.value = mapOf(1L to mail().copy(replyAll = all))
+        show()
+        compose.onNodeWithTag("reply").assertIsDisplayed()
+        compose.onNodeWithTag("forward").assertIsDisplayed()
+        if (all) compose.onNodeWithTag("replyAll").assertIsDisplayed() else compose.onNodeWithTag("replyAll").assertDoesNotExist()
+        text("Reply").assertIsDisplayed()
+        text("Forward").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun replyButtonsPhone() = replyButtons(true)
+    @Test @Config(qualifiers = SMALL_TABLET) fun replyButtonsSmallTablet() = replyButtons(true)
+    @Test @Config(qualifiers = TABLET) fun replyButtonsTablet() = replyButtons(false)
+    @Test @Config(qualifiers = DESKTOP) fun replyButtonsDesktop() = replyButtons(true)
+    @Test @Config(qualifiers = "$PHONE-night") fun replyButtonsDark() = replyButtons(true)
+    @Test @Config(qualifiers = PHONE) fun replyButtonsBigFont() {
+        host.mails.value = mapOf(1L to mail().copy(replyAll = true))
+        show(font = 2f)
+        compose.onNodeWithTag("reply").assertIsDisplayed()
+        compose.onNodeWithTag("forward").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun replyButtonsAct() {
+        host.mails.value = mapOf(1L to mail().copy(replyAll = true))
+        show()
+        compose.onNodeWithTag("reply").performClick()
+        compose.onNodeWithTag("replyAll").performClick()
+        compose.onNodeWithTag("forward").performClick()
+        assertEquals(listOf("reply", "replyAll", "forward"), log)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun replyMenu() {
+        host.mails.value = mapOf(1L to mail().copy(replyAll = true))
+        show()
+        compose.onNodeWithTag("more").performClick()
+        compose.onNodeWithTag("replyItem").performClick()
+        compose.onNodeWithTag("more").performClick()
+        compose.onNodeWithTag("replyAllItem").performClick()
+        compose.onNodeWithTag("more").performClick()
+        compose.onNodeWithTag("forwardItem").performClick()
+        assertEquals(listOf("reply", "replyAll", "forward"), log)
+    }
+
+    @Test @Config(qualifiers = DESKTOP) fun replyKeys() {
+        host.mails.value = mapOf(1L to mail().copy(replyAll = true))
+        show()
+        compose.onNodeWithTag("subject").performKeyInput { pressKey(Key.R); pressKey(Key.A); pressKey(Key.F) }
+        assertEquals(listOf("reply", "replyAll", "forward"), log)
+    }
+
+    @Test @Config(qualifiers = DESKTOP) fun replyAllKeyNeedsOthers() {
+        host.mails.value = mapOf(1L to mail())
+        show()
+        compose.onNodeWithTag("subject").performKeyInput { pressKey(Key.A) }
+        assertTrue(log.isEmpty())
     }
 }

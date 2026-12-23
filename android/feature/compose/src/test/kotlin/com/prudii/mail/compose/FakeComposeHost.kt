@@ -61,6 +61,11 @@ class FakeComposeHost(draft: DraftEntity? = blankDraft(), accounts: List<SenderA
     var queuedDespiteFailure = false
     override suspend fun isQueued(draftId: Long) = queuedDespiteFailure
     val originals = mutableListOf<Pair<Long, Boolean>>()
+    val resumed = mutableListOf<Long>()
+    val retried = mutableListOf<Long>()
+    override fun resume(draftId: Long) { resumed += draftId }
+    override suspend fun retryDraftFile(fileId: Long) { retried += fileId }
+
     override suspend fun useOriginal(fileId: Long, on: Boolean) { originals += fileId to on }
     val sent = mutableListOf<DraftWithFiles?>()
     var sendAnswer: QueueMail = QueueMail.Queued(1)

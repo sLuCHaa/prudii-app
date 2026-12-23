@@ -174,6 +174,14 @@ class DraftStore(private val db: AppDatabase, private val root: File, private va
         return result
     }
 
+    /** A file that could not be loaded from the original goes back to LOADING. False: nothing to retry. */
+    suspend fun reload(fileId: Long): Boolean = db.withTransaction {
+        val row = dao.file(fileId) ?: return@withTransaction false
+        if (editable(row.draftId) == null || row.state != FileState.FAILED || row.source == null) return@withTransaction false
+        dao.updateFile(row.copy(state = FileState.LOADING))
+        true
+    }
+
     /** Only while the draft can still be changed. */
     private suspend fun markFailed(fileId: Long) {
         val row = dao.file(fileId) ?: return
