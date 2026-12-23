@@ -19,6 +19,9 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.requestFocus
 import com.prudii.mail.rules.Recipient
@@ -168,6 +171,27 @@ class RecipientFieldTest {
         entry.typed("x")
         assertEquals(false, entry.backspace())
         assertEquals(1, entry.chips.size)
+    }
+
+    @Test fun backspaceKeyMarksThenRemoves() {
+        show("a@example.test, b@example.test")
+        compose.onNodeWithTag("field-TO").requestFocus()
+        compose.onNodeWithTag("field-TO").performKeyInput { pressKey(Key.Backspace) }
+        compose.waitForIdle()
+        chips().assertCountEquals(2)
+        assertEquals(compose.activity.getString(R.string.compose_recipient_selected), chips()[1].fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        compose.onNodeWithTag("field-TO").performKeyInput { pressKey(Key.Backspace) }
+        compose.waitForIdle()
+        chips().assertCountEquals(1)
+        assertEquals("a@example.test", emitted.last())
+    }
+
+    @Test fun noSpuriousEmitOnFocusChange() {
+        show("\"Mara\" <mara@example.test>")
+        compose.onNodeWithTag("field-TO").requestFocus()
+        compose.onNodeWithTag("other").requestFocus()
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), emitted)
     }
 
     @Test fun typingClearsTheMark() {

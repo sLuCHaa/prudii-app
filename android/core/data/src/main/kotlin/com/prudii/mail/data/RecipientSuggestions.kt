@@ -7,8 +7,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** More than this many candidates whose name matched are looked up in sent mail; the rest count as not written to. */
-private const val NAME_LOOKUPS = 20
 
 /**
  * Suggestions for the recipient field, from the mails of all accounts: the recipients of sent mail and the senders outside spam,
@@ -38,10 +36,12 @@ class RecipientSuggestions(
             found[address] = Candidate(address, s.name.trim(), s.mails, 0, s.lastAt)
         }
         // Names are only known from received mail; their addresses may not contain what was typed, so sent mail is asked for them too.
-        val byName = found.values.filter { longest !in it.address }.sortedByDescending { it.received }.take(NAME_LOOKUPS).map { it.address }
-        val patterns = listOf(like) + byName.map { likeOf(it) }
+        val byName = found.values.filter { longest !in it.address }.map { it.address }
+        // Many such names: one pass over all sent mail is cheaper than as many patterns (and stays under the limit of bound values).
+        val patterns = if (byName.size > MAX_PATTERNS) emptyList() else listOf(like) + byName.map { likeOf(it) }
+        val filter = if (patterns.isEmpty()) "" else " AND (" + patterns.joinToString(" OR ") { "m.recipients LIKE ? ESCAPE '\\'" } + ")"
         val sql = "SELECT m.recipients AS recipients, m.receivedAt AS at FROM mails m JOIN folders f ON f.id = m.folderId WHERE f.role = 'SENT' AND " +
-            com.prudii.mail.data.db.VISIBLE_M + " AND (" + patterns.joinToString(" OR ") { "m.recipients LIKE ? ESCAPE '\\'" } + ")"
+            com.prudii.mail.data.db.VISIBLE_M + filter
         for (hit in dao.sentTo(SimpleSQLiteQuery(sql, patterns.toTypedArray()))) {
             for (part in hit.recipients.split(',')) {
                 val shown = part.trim()
@@ -65,6 +65,8 @@ class RecipientSuggestions(
             .map { Recipient(it.address, it.name) }
     }
 }
+
+private const val MAX_PATTERNS = 200
 
 private val WHITESPACE = Regex("\\s+")
 

@@ -224,7 +224,7 @@ internal fun RecipientField(
     val entry = remember { RecipientEntry(value) }
     var field by remember { mutableStateOf(TextFieldValue(entry.input)) }
     var focused by remember { mutableStateOf(false) }
-    var sent by remember { mutableStateOf(value) }
+    var sent by remember { mutableStateOf(entry.text()) }
     val requester = remember { FocusRequester() }
     var found by remember { mutableStateOf(emptyList<Recipient>()) }
 

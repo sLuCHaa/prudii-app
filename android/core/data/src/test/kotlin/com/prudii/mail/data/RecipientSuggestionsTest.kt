@@ -100,6 +100,13 @@ class RecipientSuggestionsTest {
         assertEquals(listOf("back\\slash@example.test"), typed("back\\"))
     }
 
+    @Test fun writtenToCountsForAnyNumberOfNameMatches() = runBlocking {
+        for (i in 1..30) repeat(40 - i) { put(FolderRole.INBOX, "p$i@example.test", "Klein $i", at = 10) }
+        put(FolderRole.INBOX, "p31@example.test", "Klein 31", at = 10)
+        put(FolderRole.SENT, from = "me@example.test", to = "p31@example.test", at = 5)
+        assertEquals("p31@example.test", typed("klein").first())
+    }
+
     @Test fun fast() = runBlocking {
         db.withTransaction {
             for (i in 0 until 40_000) put(FolderRole.INBOX, "p${i % 3000}@example.test", "Person ${i % 3000} Mueller", at = i.toLong())
