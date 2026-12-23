@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mail_group_name">E-mail</string>
+    <string name="mail_no_subject">(Sem assunto)</string>
+    <string name="mail_new_public">Novo e-mail</string>
+    <plurals name="mail_new_count">
+        <item quantity="one">%d novo e-mail</item>
+        <item quantity="other">%d novos e-mails</item>
+    </plurals>
+</resources>

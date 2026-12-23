@@ -225,6 +225,8 @@ class AppSync(
     /** The check for scams; the reader asks it to look again and to trust a sender. */
     val scamStore: ScamStore = ScamStore(database, context.getSharedPreferences("app-settings", Context.MODE_PRIVATE), clock)
         .also { store -> store.ownAddresses = { accounts.accounts.value.map { it.address } } }
+    val settings = AppSettings(context)
+    val notifier = MailNotifier(context, settings)
     private val syncer: AccountSyncer = AccountSyncer(
         accounts, logins, pauses, log, clock,
         bell, database, locks, mirrorGate, syncersOf,
@@ -234,6 +236,11 @@ class AppSync(
         pop3Actions = Pop3Actions(database, pop3Files),
         pop3Files = pop3Files,
         scam = scamStore,
+        notifier = notifier,
+        mayNotify = { id ->
+            !visible && settings.notify(id) &&
+                appContext.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+        },
     )
 
     /** What the screens read and do with mails. */
@@ -558,6 +565,9 @@ class AppSync(
     internal suspend fun deleteNow(id: String) {
         logins.delete(id)
         removeRest(id)
+        // The account is gone, so no fetch announces for it again.
+        notifier.forget(id)
+        settings.forget(id)
         logins.finished(id)
         syncer.report(id, null)
     }

@@ -80,6 +80,10 @@ class AccountSyncer(
     private val pop3Files: Pop3Files,
     /** Checks the new inbox mails for scam after a fetch. */
     private val scam: ScamStore? = null,
+    /** Shows the new mails; null in tests without notifications. */
+    private val notifier: MailNotifier? = null,
+    /** True if new mails of this account may be shown now: switched on, app not open, permission given. */
+    private val mayNotify: (accountId: String) -> Boolean = { false },
 ) : MailSyncer {
     private val state = MutableStateFlow<Map<String, FetchOutcome>>(emptyMap())
     private val marks = MailStore(db)
@@ -115,8 +119,6 @@ class AccountSyncer(
                 SyncResult.Failed -> FetchOutcome.Failed(trouble.last)
             }
             ok = result is SyncResult.Ok
-            // Until the notifications read the marks themselves (task 13), a finished fetch announces what it found.
-            if (result is SyncResult.Ok) withContext(NonCancellable) { marks.announced(marks.unannounced(accountId)) }
             if (result is SyncResult.Ok) checkScam(accountId, server.kind)
             return result ?: SyncResult.NeedsLogin
         } catch (_: CredentialsUnavailableException) {
@@ -127,6 +129,8 @@ class AccountSyncer(
             outcome = if (timeLimit) FetchOutcome.TimedOut else null
             throw e
         } finally {
+            // After every fetch, also a failed or cancelled one: what it stored before is announced once.
+            withContext(NonCancellable) { announceNew(accountId) }
             if (accounts.find(accountId)?.server?.sameMailboxAs(server) == true) {
                 // Otherwise it is about the login the account had before.
                 if (outcome != null && loginVersion == pauses.loginVersion(accountId)) {
@@ -139,6 +143,36 @@ class AccountSyncer(
                 // Changed or deleted meanwhile: the probe may have stored the old state again.
                 withContext(NonCancellable) { logins.forgetState(accountId) }
             }
+        }
+    }
+
+    /**
+     * Shows the marked mails (unless it is not wanted), clears the marks, then takes down the notes of mails that
+     * were read, moved or removed. A stop between show and clearing shows the same notes again, never new ones.
+     * Never throws.
+     */
+    private suspend fun announceNew(accountId: String) {
+        try {
+            val ids = marks.unannounced(accountId)
+            val account = accounts.find(accountId)
+            val shouldShow = ids.isNotEmpty() && account != null && notifier != null && mayNotify(accountId)
+            if (shouldShow) {
+                val dao = db.mailDao()
+                val notes = ids.chunked(900).flatMap { dao.byIds(it) }
+                    .sortedWith(compareByDescending<com.prudii.mail.data.db.MailEntity> { it.receivedAt }.thenByDescending { it.id })
+                    .map { NewMailNote(it.id, it.fromName, it.fromAddress, it.subject, it.preview, it.receivedAt) }
+                notifier!!.show(accountId, account!!.title, account.color ?: 0, notes)
+            }
+            marks.announced(ids)
+            val shown = notifier?.shown()?.get(accountId).orEmpty()
+            if (shown.isNotEmpty()) {
+                val unread = shown.chunked(900).flatMap { db.mailDao().unreadInboxAmong(it) }.toSet()
+                notifier!!.cancel(shown - unread)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A failing notification must not make a fetch look bad.
         }
     }
 

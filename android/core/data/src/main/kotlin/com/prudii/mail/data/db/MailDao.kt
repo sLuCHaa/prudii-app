@@ -128,6 +128,13 @@ interface MailDao {
     )
     suspend fun unannouncedIds(accountId: String): List<Long>
 
+    /** Of these mails the ones that are still unread and in an inbox (waiting actions count). */
+    @Query(
+        "SELECT m.id FROM mails m JOIN folders f ON f.id = m.folderId WHERE m.id IN (:ids) " +
+            "AND f.role = 'INBOX' AND " + READ_M + " = 0 AND " + VISIBLE_M,
+    )
+    suspend fun unreadInboxAmong(ids: List<Long>): List<Long>
+
     @Query("UPDATE mails SET unannounced = 0 WHERE id IN (:ids)")
     suspend fun clearUnannounced(ids: List<Long>)
 

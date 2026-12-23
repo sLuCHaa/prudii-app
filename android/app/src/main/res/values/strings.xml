@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="app_name" translatable="false">Prudii</string>
 
     <!-- Only the debug build has the log of the 24 h test, and only in German. -->
