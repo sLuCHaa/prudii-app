@@ -2411,12 +2411,12 @@ val inReplyTo: String?, val references: List<String>
 ```
 Spaltennamen, die in SQL reserviert sind (`to`, `references`), bekommen ein `@ColumnInfo`. `NO_ACTION` ist Absicht: Ein Entwurf mit einer Zeile im Postausgang lässt sich nicht löschen, beim Löschen des Kontos gehen beide im selben Vorgang.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `migrate4To5`: Schema 4 mit je einer Mail aller vier Arten, HTML, Anhang, wartender Aktion und `pop3_mails` → alles unverändert, `inReplyTo = null`, `references` leer, die drei Entwurfs- und Postausgangs-Tabellen und `outbox_cleanup` leer, Volltext findet die Mails noch. Auch der Weg 1 → 5 läuft.
   - `referencesStored`: Mail mit `In-Reply-To` und drei `References` über `putPage` → beide Felder gleich und in Reihenfolge. Ein `partial`-Eintrag von Outlook ändert sie nicht.
   - `queuedDraftStays`: Entwurf mit Zeile in `outbox` löschen → Fehler, beide noch da. Konto löschen → Entwurf, Dateien-Zeilen, Postausgang und `outbox_cleanup` weg.
   - `redacted`: `toString()` von Entwurf, Datei, Empfänger und Postausgang enthält keinen der Werte.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): store drafts and the outbox`
+- [x] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): store drafts and the outbox`
 
 #### Aufgabe 2: Entwürfe speichern
 
@@ -2454,7 +2454,7 @@ const val MAX_FILES_BYTES = 25L * 1024 * 1024
 ```
 `addFile` schreibt in `<uuid>.part`, benennt um und legt erst dann die Zeile an. Es bricht ab, sobald die Summe des Entwurfs über `MAX_FILES_BYTES` steigt. Dateinamen auf dem Gerät sind immer eine UUID, der Name der Datei steht nur in der Datenbank. `original` ist das unverkleinerte Bild, es wandert mit in den Ordner. Gezählt wird immer die Datei, die hinausgeht. `save` kürzt den Text nicht.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `survivesRestart`: speichern, Datenbank schließen und neu öffnen → Text, Empfänger mit Namen, Betreff und Datei gleich.
   - `limit`: 24 MB liegen an, 2 MB kommen dazu → `TooLarge`, keine Zeile, keine Datei. Eine Quelle ohne bekannte Größe, die nie endet → bricht nach der Grenze ab.
   - `diskFull`: `fill` wirft mitten drin `IOException` wegen vollem Speicher → `NoSpace`, keine `.part`-Datei bleibt, der Entwurf ist unverändert.
@@ -2462,7 +2462,7 @@ const val MAX_FILES_BYTES = 25L * 1024 * 1024
   - `discardCleans`: verwerfen → Zeilen und Ordner weg, die Dateien anderer Entwürfe bleiben.
   - `pendingFiles`: `addPending`, Datenbank neu öffnen → `LOADING` steht noch da. `fillFile` klappt → `READY`, wirft → `FAILED`, der Entwurf bleibt.
   - `strangeName`: Name `../../a/b.pdf` → Datei liegt im Ordner des Entwurfs.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): keep drafts on the device`
+- [x] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): keep drafts on the device`
 
 #### Aufgabe 3: Die fertige Mail bauen
 
@@ -2494,7 +2494,7 @@ Aufbau wie `src-tauri/src/smtp/mod.rs`: `mixed` → `alternative`(Text, `related
 
 `usableAddress` prüft mit `^[^\s@]+@[^\s@]+\.[^\s@]+$` wie der PC, wandelt die Domain mit `java.net.IDN` um und lehnt Zeichen außerhalb von ASCII vor dem `@` ab.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `sameBytesParsedBack`: Mail mit Umlauten, Emoji, chinesischem Betreff, zwei Anhängen (Name `Übersicht – März.pdf`) und Cc → `parseRawMail` liefert Betreff, Text, Namen und Größen gleich.
   - `noHiddenRecipients`: `withBcc = false` → die Adresse steht nirgends in den Bytes. `withBcc = true` → genau einmal in `Bcc`.
   - `headerInjection`: Betreff, Name des Empfängers und Dateiname mit `\r\nBcc: x@example.test` → keine neue Kopfzeile.
@@ -2503,7 +2503,7 @@ Aufbau wie `src-tauri/src/smtp/mod.rs`: `mixed` → `alternative`(Text, `related
   - `plainOnly`: ohne HTML und ohne Dateien → eine einzige Ebene `text/plain; charset=utf-8`.
   - `bigFile`: 20 MB Anhang bei 64 MB Heap → läuft durch.
   - `parse`: `"Klein, Mara" <mara@example.test>; b@example.test` + Zeilenumbruch + `c@example.test` → drei Adressen, erster Name `Klein, Mara`. `müller@example.test`, `a@b`, `a b@example.test` → `usableAddress` ist `null`. `a@münchen.example.test` → Domain in ASCII.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): build outgoing mails`
+- [x] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): build outgoing mails`
 
 #### Aufgabe 4: Zustände des Postausgangs
 
@@ -2561,7 +2561,7 @@ const val MAX_WAIT_MILLIS = 60 * 60 * 1000L
 ```
 `claimNext` nimmt die älteste fällige Zeile: `notBefore <= now` **oder** `notBefore > now + MAX_WAIT_MILLIS` (die Uhr wurde zurückgestellt). Jede Änderung prüft in ihrem `WHERE` den erwarteten Zustand und bei `SENDING` auch `owner`. `backToDraft` und `discard` legen eine vorhandene `remoteId` in `outbox_cleanup`. `sent`, `arrived` und `resend` setzen `attempts` auf 0. `nextWork` übergeht Mails, die nur noch auf den Nutzer warten.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `claimedOnce`: 20 gleichzeitige `claimNext` für eine Zeile, auch über zwei `OutboxStore` mit verschiedenem `owner` → genau einer bekommt sie.
   - `queuedOnce`: zweimal `queue` für denselben Entwurf zugleich → eine Zeile, eine Datei, einmal `AlreadyQueued`.
   - `undoOrSend`: `backToDraft` und `claimNext` zugleich, 200 Durchläufe → nie beides erfolgreich.
@@ -2572,7 +2572,7 @@ const val MAX_WAIT_MILLIS = 60 * 60 * 1000L
   - `halfFile`: `write` wirft wegen vollem Speicher → `NoSpace`, keine Zeile, keine Datei, der Entwurf lässt sich weiter bearbeiten.
   - `filedCleans`: → Zeile, `.eml`, Entwurf und Dateien weg.
   - `outlookDraftRemembered`: Zeile mit `remoteId`, `backToDraft` → Eintrag in `outbox_cleanup`.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7A, 9.7 ergänzen. Commit: `feat(android): outbox states`
+- [x] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7A, 9.7 ergänzen. Commit: `feat(android): outbox states`
 
 ---
 
@@ -3076,7 +3076,20 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ### 9.7 Stand Etappe 7
 
-**23.12.2026: geplant, nichts gebaut.** Grundlage ist `8d79368`. Der nächste Schritt ist Worker 7A, Aufgabe 1, auf dem neuen Branch `sLuCHaa/android-etappe7`.
+**23.12.2026: Worker 7A fertig (Aufgaben 1 bis 4), lokal auf `sLuCHaa/android-etappe7`, nicht gepusht.** Der nächste Schritt ist Worker 7B, Aufgabe 5.
+
+**Commits 7A:** `412cbcf` Schema 5 · `c96f78c` + `b721150` Entwürfe (Fix: `fillFile` prüft Grenze und Postausgang in der Transaktion) · `726a62d` + `dbbc354` fertige Mail (Fix: neutrale Grenze, Ende immer mit CRLF, Domain als Punycode) · `3511dde` + `eb05700` Postausgang (Fix: Abbruch von `queue` und `claimNext`, Wege aus `UNCERTAIN`).
+
+**Abweichungen und Hinweise für 7B bis 7E:**
+- `MimeBuilder` wirft `IllegalArgumentException("unusable address")` bei unbrauchbarer Adresse (auch Absender), ohne die Adresse zu nennen. Aufrufer filtern vorher mit `usableAddress` oder fangen und behandeln die Mail als nicht gesendet (Aufgabe 14).
+- Eine Mail mit einer Ebene endet immer mit CRLF; der SMTP-Teil hängt `.` + CRLF an.
+- Ungequotete Namen mit Komma (`Klein, Mara <a@x>`) teilt `parseAddresses` am Komma (so verlangt es der Plan); die Oberfläche in Aufgabe 12 muss das Bruchstück ohne `@` als unbrauchbar zeigen.
+- `loginRefused`: Die eigene gehaltene Zeile mit `handedOver = true` wird `UNCERTAIN`, nicht `FAILED(LOGIN)`, sonst käme sie mit `loginBack` zurück nach `QUEUED`.
+- Neu gegenüber der Vorgabe in `OutboxStore`: `sentFromUncertain(id, filed)`; `unclear(canLook = false)` wirkt auch auf `UNCERTAIN`; `claimNext` setzt bei Abbruch des Aufrufers die Zeile zurück (`release`, `handedOver` bleibt). `copyLater` zählt `attempts`, `retryCopy` setzt sie auf 0 (Aufgabe 8, Schritt 6: 10 Versuche).
+- `QueueMail.NoSpace` steht für jede `IOException` beim Schreiben der Datei. `queue` meldet `AlreadyQueued` bei jedem Constraint-Fehler. `unclear` setzt keinen Grund (`NO_ANSWER`/`TOO_SLOW` setzt 7C über `failed`).
+- `DraftStore.addFile`/`fillFile` auf einen eingereihten oder weggefallenen Entwurf liefern `Unreadable`; `setFile` gibt `false`, wenn „Original“ die 25 MB sprengt. Die Kopie von `original` wird beim Anlegen nicht gezählt, erst in `setFile`.
+- Flackernd, ohne Bezug zu 7A: `InboxBridgeTest.theNetworkIsFollowed` fiel in drei Läufen je einmal und bestand beim zweiten Lauf.
+- Prüfung: je Aufgabe ein Teil-Agent (Aufgabe 4 unabhängig mit Opus). Die kleinen Fix-Commits wurden nicht noch einmal geprüft, nur durch rote und grüne Tests belegt. Offen (Minor): Ein Entwurf, der während `queue` noch gespeichert wird, kommt mit altem Inhalt in den Postausgang (Vergleich von `updatedAt` fehlt; Aufgabe 14 sperrt das Feld beim Senden).
 
 **Schon ausgewertet, nicht noch einmal lesen:** Etappe 6 samt 8.7, die Mockups (Zeilen in 9 und in den Aufgaben), der Android-Code (9.3), die PC-Vorlagen zum Schreiben und Senden, die Microsoft-Doku zu Entwürfen, Senden und unveränderlichen IDs.
 
