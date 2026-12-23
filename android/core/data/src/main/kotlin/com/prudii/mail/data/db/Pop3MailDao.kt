@@ -3,6 +3,7 @@ package com.prudii.mail.data.db
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 
 @Dao
 interface Pop3MailDao {
@@ -16,4 +17,14 @@ interface Pop3MailDao {
 
     @Query("SELECT COUNT(*) FROM pop3_mails WHERE accountId = :accountId AND state = :state")
     suspend fun count(accountId: String, state: Pop3State): Int
+
+    @Update suspend fun update(mail: Pop3MailEntity)
+
+    /** The mails stay; the server's numbering is not known any more. */
+    @Query("UPDATE pop3_mails SET uidl = NULL WHERE accountId = :accountId")
+    suspend fun forgetUidls(accountId: String)
+
+    /** Entries that only wait for a fetch from the old server. */
+    @Query("DELETE FROM pop3_mails WHERE accountId = :accountId AND state IN ('OPEN', 'OLDER')")
+    suspend fun deleteUnfetched(accountId: String)
 }
