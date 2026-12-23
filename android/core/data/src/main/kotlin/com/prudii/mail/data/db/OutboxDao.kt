@@ -138,4 +138,27 @@ interface OutboxDao {
 
     @Query("UPDATE outbox SET state = 'QUEUED', owner = NULL, changedAt = :now WHERE state = 'SENDING' AND handedOver = 0 AND (owner IS NULL OR owner != :owner)")
     suspend fun recoverNotHandedOver(owner: String, now: Long): Int
+
+    /** UNCERTAIN rows still to look at: not asked yet, due. */
+    @Query(
+        "SELECT * FROM outbox WHERE accountId = :accountId AND state = 'UNCERTAIN' AND checks < :maxChecks AND changedAt > :askedBefore " +
+            "AND (notBefore <= :now OR notBefore > :now + :maxWait) ORDER BY queuedAt, id",
+    )
+    suspend fun dueChecks(accountId: String, now: Long, maxWait: Long, maxChecks: Int, askedBefore: Long): List<OutboxEntity>
+
+    /** SENT rows whose copy is still to be filed (not given up). */
+    @Query(
+        "SELECT * FROM outbox WHERE accountId = :accountId AND state = 'SENT' AND reason IS NULL " +
+            "AND (notBefore <= :now OR notBefore > :now + :maxWait) ORDER BY queuedAt, id",
+    )
+    suspend fun dueCopies(accountId: String, now: Long, maxWait: Long): List<OutboxEntity>
+
+    @Query("SELECT DISTINCT accountId FROM outbox WHERE state IN ('QUEUED', 'UNCERTAIN', 'SENT') UNION SELECT accountId FROM outbox_cleanup")
+    suspend fun accountsWithWork(): List<String>
+
+    @Query("SELECT * FROM outbox_cleanup")
+    suspend fun allCleanups(): List<OutboxCleanupEntity>
+
+    @Query("DELETE FROM outbox_cleanup WHERE accountId = :accountId AND remoteId = :remoteId")
+    suspend fun deleteCleanup(accountId: String, remoteId: String): Int
 }

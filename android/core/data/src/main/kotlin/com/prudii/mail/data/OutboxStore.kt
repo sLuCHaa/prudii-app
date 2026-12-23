@@ -280,6 +280,25 @@ class OutboxStore(
 
     suspend fun isSending(): Boolean = dao.sendingCount() > 0
 
+    /** UNCERTAIN rows of the account the runner still looks for. */
+    suspend fun dueChecks(accountId: String): List<OutboxEntity> {
+        val now = clock()
+        return dao.dueChecks(accountId, now, MAX_WAIT_MILLIS, MAX_CHECKS, now - ASK_AFTER_MILLIS)
+    }
+
+    /** SENT rows of the account whose copy is not filed yet and not given up. */
+    suspend fun dueCopies(accountId: String): List<OutboxEntity> = dao.dueCopies(accountId, clock(), MAX_WAIT_MILLIS)
+
+    /** Accounts with something for the runner to do. */
+    suspend fun accountsWithWork(): List<String> = dao.accountsWithWork()
+
+    /** Outlook drafts to delete at the server; [cleanupDone] when gone (404 counts). */
+    suspend fun cleanups(): List<OutboxCleanupEntity> = dao.allCleanups()
+
+    suspend fun cleanupDone(accountId: String, remoteId: String) {
+        dao.deleteCleanup(accountId, remoteId)
+    }
+
     /** Files without a row, older than one hour. */
     suspend fun sweep() {
         val limit = clock() - STRAY_MAIL_AGE_MILLIS
