@@ -53,7 +53,7 @@ internal fun hostState(state: AppState, online: Boolean) = HostState(
 
 private fun List<AccountState>.ids() = mapTo(mutableSetOf()) { it.account.id }
 
-private val FetchOutcome?.isTrouble
+internal val FetchOutcome?.isTrouble
     get() = when (this) {
         is FetchOutcome.Failed, FetchOutcome.TimedOut, FetchOutcome.PasswordMissing, FetchOutcome.PasswordUnavailable -> true
         is FetchOutcome.Ok, FetchOutcome.LoginRejected, FetchOutcome.Waiting, null -> false

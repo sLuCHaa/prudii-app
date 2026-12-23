@@ -66,6 +66,10 @@ import com.prudii.mail.mail.imap.ImapClient
 import com.prudii.mail.mail.imap.ImapActions
 import com.prudii.mail.mail.imap.ImapSyncer
 import com.prudii.mail.mail.pop3.Pop3Client
+import com.prudii.mail.mail.check.AccountCheck
+import com.prudii.mail.mail.check.MailboxCheck
+import com.prudii.mail.mail.smtp.SmtpClient
+import com.prudii.mail.mail.smtp.SocketSmtpClient
 import com.prudii.mail.mail.pop3.PrefsPop3StateStore
 import com.prudii.mail.mail.pop3.SocketPop3Client
 import com.prudii.mail.sync.InstantSync
@@ -141,6 +145,7 @@ class AppSync(
     syncers: ((AccountKind) -> MailboxSyncer?)? = null,
     /** For tests: the remote actions of an IMAP login in place of the real ones. */
     actions: ((ImapConfig) -> RemoteActions)? = null,
+    smtpClient: SmtpClient = SocketSmtpClient(),
 ) {
     private val appContext = context.applicationContext ?: context
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -260,6 +265,25 @@ class AppSync(
         log = log,
         pauses = pauses,
     )
+
+    /** Adds accounts: checks first, saves only on success, then starts the first fetch. */
+    internal val setup = run {
+        val check = AccountCheck(imapClient, pop3Client, smtpClient)
+        AccountSetup(
+            online = { appContext.getSystemService(ConnectivityManager::class.java).activeNetwork != null },
+            accounts = accounts, logins = logins, check = check, mailbox = MailboxCheck(graph, check),
+            microsoft = microsoft, scope = scope,
+            saved = { id ->
+                scope.launch {
+                    guarded("Added") {
+                        syncer.report(id, null)
+                        applyChanges()
+                        startFetch(id, replace = true)
+                    }
+                }
+            },
+        )
+    }
 
     /** The running fetches by hand and first fetches; also guards [fetching], [rest] and [tried]. */
     private val fetches = HashMap<String, Job>()
