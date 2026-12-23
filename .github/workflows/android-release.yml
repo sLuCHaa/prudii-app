@@ -107,7 +107,7 @@ jobs:
         env:
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
-          apk=$(ls android/app/build/outputs/apk/release/*.apk | head -n1)
+          apk=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n1)
           scripts/android-verify-apk.sh "$apk" signed "$ANDROID_CERT_SHA256"
 
       - name: Remove signing key
@@ -121,7 +121,7 @@ jobs:
           CODE: ${{ steps.version.outputs.code }}
         run: |
           apk="prudii-mail-$NAME.apk"
-          cp "$(ls android/app/build/outputs/apk/release/*.apk | head -n1)" "$apk"
+          cp "$(find android/app/build/outputs/apk/release -name "*.apk" | head -n1)" "$apk"
           sha=$(sha256sum "$apk" | cut -d' ' -f1)
           echo "$sha  $apk" > "$apk.sha256"
           notes=$(git tag -l --format='%(contents)' "$TAG" | head -c 2000)
@@ -130,8 +130,12 @@ jobs:
           jq -n --argjson code "$CODE" --arg name "$NAME" --arg url "$url" --arg sha "$sha" --arg notes "$notes" \
             '{versionCode:$code, versionName:$name, url:$url, sha256:$sha, notes:$notes}' > android-latest.json
           cat android-latest.json
-          echo "apk=$apk" >> "$GITHUB_OUTPUT"
-          echo "notes<<EOF" >> "$GITHUB_OUTPUT"; echo "$notes" >> "$GITHUB_OUTPUT"; echo "EOF" >> "$GITHUB_OUTPUT"
+          {
+            echo "apk=$apk"
+            echo "notes<<EOF"
+            echo "$notes"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload build as artifact
         if: env.PUBLISH != 'true'

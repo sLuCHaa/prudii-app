@@ -83,7 +83,8 @@ class InboxBridgeTest : ProtoTestBase() {
         assertTrue(state.localOnly.isEmpty() && state.serverDelete.isEmpty())
         assertNull(state.pause)
         online.value = false
-        assertEquals(state.copy(online = false), now())
+        // The shared flow may still replay the old state for a moment: wait for the new one.
+        assertEquals(state.copy(online = false), runBlocking { bridge.states.first { !it.online } })
     }
 
     @Test

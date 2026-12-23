@@ -32,16 +32,19 @@ class Pop3SentBox(
         try {
             if (pop3.hasSource(account, name)) return@withAccount Filed.DONE
             val stored = pop3.files.write(account, name) { writeCopy(mail, it) }
+            var saved = false
             try {
                 val parsed = parseRawMail(pop3.files.file(account, name), name.removeSuffix(".eml"), clock())
                 // Cancelled after the commit, the file would be deleted although a row refers to it.
                 withContext(NonCancellable) {
                     pop3.saveSent(account, stored, parsed.copy(flags = MailFlags(read = true, starred = false)))
+                    saved = true
                 }
                 Filed.DONE
             } catch (e: Throwable) {
                 // No row refers to the file: it must not stay behind, whatever went wrong.
-                pop3.files.delete(account, name)
+                // The cancellation can also surface when the committed save resumes: then the row keeps its file.
+                if (!saved) pop3.files.delete(account, name)
                 throw e
             }
         } catch (e: CancellationException) {
