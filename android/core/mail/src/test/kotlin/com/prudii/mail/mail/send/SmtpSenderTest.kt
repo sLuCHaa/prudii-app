@@ -39,8 +39,12 @@ class SmtpSenderTest {
     private fun config(server: ScriptedSmtpServer, auth: SmtpAuth = SmtpAuth.Password("secret")) =
         SmtpConfig("localhost", server.port, MailSecurity.TLS, "user", auth)
 
-    private fun sender(server: ScriptedSmtpServer, finalMillis: Int = 5_000, login: suspend (String) -> SmtpConfig? = { config(server) }) =
-        SmtpSender(login, TestTls.clientSockets, 5_000, 5_000, finalMillis)
+    private fun sender(
+        server: ScriptedSmtpServer,
+        finalMillis: Int = 5_000,
+        readMillis: Int = 5_000,
+        login: suspend (String) -> SmtpConfig? = { config(server) },
+    ) = SmtpSender(login, TestTls.clientSockets, 5_000, readMillis, finalMillis)
 
     private fun mail(
         text: String = "Subject: x\r\n\r\nhello\r\n",
@@ -183,7 +187,17 @@ class SmtpSenderTest {
         assertEquals(SendResult.Refused(OutboxReason.RECIPIENT), with(finalReply = "550 no").first)
         assertEquals(SendResult.Refused(OutboxReason.RECIPIENT), with(finalReply = "553 no").first)
         assertEquals(SendResult.Refused(OutboxReason.REJECTED), with(finalReply = "554 spam").first)
-        assertEquals(SendResult.NeedsLogin, with("AUTH" to "535 bad").first)
+        assertEquals(SendResult.Unclear, with(finalReply = "garbage").first)
+        assertEquals(SendResult.Unclear, with(finalReply = "150 odd").first)
+        assertEquals(SendResult.Unclear, with(finalReply = "354 odd").first)
+        val (needsLogin, loginServer) = with("AUTH" to "535 bad")
+        assertEquals(SendResult.NeedsLogin, needsLogin)
+        assertEquals(1, loginServer.commands.count { it.startsWith("AUTH") })
+        assertTrue(loginServer.commands.none { it.startsWith("MAIL") })
+        // Any 5xx for a recipient is "recipient", also 552 and 523; only the answer after the dot means "too large".
+        assertEquals(SendResult.Refused(OutboxReason.RECIPIENT), with("RCPT" to "552 full").first)
+        assertEquals(SendResult.Refused(OutboxReason.RECIPIENT), with("RCPT" to "523 big").first)
+        assertEquals(SendResult.Refused(OutboxReason.RECIPIENT), with("RCPT" to "554 no").first)
         assertEquals(SendResult.Later(false), with("AUTH" to "454 busy").first)
         assertEquals(SendResult.Later(false), with("MAIL" to "451 busy").first)
         assertEquals(SendResult.Refused(OutboxReason.REJECTED), with("MAIL" to "550 no").first)
@@ -209,6 +223,52 @@ class SmtpSenderTest {
     }
 
     @Test
+    fun noServerWinsOverBadAddresses() {
+        val smtp = server(ScriptedSmtpServer())
+        val bad = mail(recipients = listOf("bad address"))
+        assertEquals(SendResult.Refused(OutboxReason.NO_SERVER), send(sender(smtp, login = { null }), bad))
+        assertEquals(SendResult.Refused(OutboxReason.RECIPIENT), send(sender(smtp), bad))
+        assertTrue(smtp.commands.isEmpty())
+    }
+
+    @Test
+    fun theAnswerSurvivesQuit() {
+        for (server in listOf(ScriptedSmtpServer(cutOnQuit = true), ScriptedSmtpServer(stallOnQuit = true))) {
+            closeables += server
+            assertEquals(SendResult.Sent, send(sender(server, readMillis = 500), mail()))
+            assertEquals(1, server.mails.size)
+        }
+        // Cancelled while QUIT is waiting: the caller still gets the answer.
+        val stalled = server(ScriptedSmtpServer(stallOnQuit = true))
+        var returned: SendResult? = null
+        runBlocking {
+            val job = async { returned = sender(stalled, readMillis = 20_000).send(mail(), "<1@example.test>", Steps()) }
+            withTimeout(10_000) { while (stalled.commands.none { it == "QUIT" }) delay(5) }
+            job.cancelAndJoin()
+        }
+        assertEquals(SendResult.Sent, returned)
+    }
+
+    @Test
+    fun readingNeverQuotesTheServer() {
+        val secret = "leak@example.test"
+        for (line in listOf("garbage $secret", "2$secret", "250-${"x".repeat(5_000)} $secret")) {
+            java.net.ServerSocket(0).use { listener ->
+                val thread = kotlin.concurrent.thread {
+                    listener.accept().use { it.getOutputStream().apply { write("$line\r\n".toByteArray()); flush() }; Thread.sleep(300) }
+                }
+                java.net.Socket("localhost", listener.localPort).use { socket ->
+                    val e = runCatching { com.prudii.mail.mail.smtp.SmtpWire(socket).reply() }.exceptionOrNull()
+                    assertTrue(e is com.prudii.mail.mail.smtp.SmtpUnavailableException)
+                    assertFalse(e!!.toString().contains(secret))
+                    assertFalse(generateSequence(e) { it.cause }.any { it.message.orEmpty().contains(secret) })
+                }
+                thread.join()
+            }
+        }
+    }
+
+    @Test
     fun noConnectionIsOffline() {
         val smtp = ScriptedSmtpServer()
         val port = smtp.port
@@ -219,13 +279,7 @@ class SmtpSenderTest {
 
     @Test
     fun oauthIsRenewedOnce() {
-        val smtp = server(
-            ScriptedSmtpServer(
-                capabilities = listOf("AUTH XOAUTH2"),
-                answers = { if (it.startsWith("AUTH") && it.contains("old")) "535 expired" else null },
-            ),
-        )
-        // The reply to the AUTH line is the override for "old"; XOAUTH2 lines contain the base64 of the token.
+        // The XOAUTH2 line carries the base64 of the token.
         val old = java.util.Base64.getEncoder().encodeToString("user=user\u0001auth=Bearer old\u0001\u0001".toByteArray())
         val fresh = java.util.Base64.getEncoder().encodeToString("user=user\u0001auth=Bearer fresh\u0001\u0001".toByteArray())
         val server2 = server(
@@ -242,7 +296,6 @@ class SmtpSenderTest {
         assertEquals(SendResult.Sent, send(sender, mail()))
         assertEquals(2, server2.commands.count { it.startsWith("AUTH XOAUTH2") })
         assertTrue(server2.commands.contains("AUTH XOAUTH2 $fresh"))
-        assertTrue(smtp.commands.isEmpty())
     }
 
     @Test

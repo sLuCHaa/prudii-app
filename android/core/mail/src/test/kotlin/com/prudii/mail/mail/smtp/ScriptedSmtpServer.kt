@@ -39,6 +39,10 @@ internal class ScriptedSmtpServer(
     /** The server reads the final dot and then says nothing, until the client leaves. */
     private val silentAfterDot: Boolean = false,
     private val finalReply: String = "250 2.0.0 queued",
+    /** QUIT: the connection breaks without a reply. */
+    private val cutOnQuit: Boolean = false,
+    /** QUIT: no reply, until the client leaves. */
+    private val stallOnQuit: Boolean = false,
 ) : AutoCloseable {
     private val server =
         if (security == MailSecurity.TLS) TestTls.serverSocket() else ServerSocket(0)
@@ -148,6 +152,11 @@ internal class ScriptedSmtpServer(
                         connection.send(authReply)
                     }
                     line.startsWith("AUTH ") -> connection.send(authReply)
+                    line == "QUIT" && cutOnQuit -> break@loop
+                    line == "QUIT" && stallOnQuit -> {
+                        connection.reader.read()
+                        break@loop
+                    }
                     line == "QUIT" -> {
                         connection.send("221 bye")
                         break

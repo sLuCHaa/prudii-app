@@ -36,10 +36,10 @@ class SmtpSender(
     private val client = SocketSmtpClient(tls, connectMillis, readMillis)
 
     override suspend fun send(mail: OutgoingMail, messageId: String, steps: SendSteps): SendResult {
+        var config = login(mail.accountId) ?: return SendResult.Refused(OutboxReason.NO_SERVER)
         if (!clean(mail.from)) return SendResult.Refused(OutboxReason.REJECTED)
         val recipients = mail.recipients.distinctBy { it.lowercase() }
         if (recipients.isEmpty() || !recipients.all(::clean)) return SendResult.Refused(OutboxReason.RECIPIENT)
-        var config = login(mail.accountId) ?: return SendResult.Refused(OutboxReason.NO_SERVER)
         var renewed = false
         while (true) {
             val result = attempt(config, mail, recipients, steps)
@@ -85,11 +85,20 @@ class SmtpSender(
                 return SendResult.Later(offline = false)
             }
             // From here on a mail may be accepted, whatever happens to this coroutine.
-            return try {
+            val result = try {
                 socket.blocking { finish(wire) }
             } catch (e: Exception) {
-                SendResult.Unclear
+                return SendResult.Unclear
             }
+            // The answer is known; leaving politely never changes it.
+            try {
+                socket.blocking {
+                    wire.readTimeout(readMillis)
+                    wire.quit()
+                }
+            } catch (_: Exception) {
+            }
+            return result
         } finally {
             socket.close()
         }
@@ -153,10 +162,7 @@ class SmtpSender(
         wire.readTimeout(finalMillis)
         wire.send(".")
         val reply = wire.reply()
-        val result = afterDot(reply)
-        wire.readTimeout(readMillis)
-        wire.quit()
-        return result
+        return afterDot(reply)
     }
 
     private fun afterDot(reply: SmtpReply): SendResult = when (reply.code) {
@@ -168,10 +174,11 @@ class SmtpSender(
         else -> SendResult.Unclear
     }
 
-    private fun beforeText(code: Int, recipient: Boolean): SendResult = when (code) {
-        in 400..499 -> SendResult.Later(offline = false)
-        552, 523 -> SendResult.Refused(OutboxReason.TOO_LARGE)
-        in 500..599 -> SendResult.Refused(if (recipient) OutboxReason.RECIPIENT else OutboxReason.REJECTED)
+    private fun beforeText(code: Int, recipient: Boolean): SendResult = when {
+        code in 400..499 -> SendResult.Later(offline = false)
+        recipient && code in 500..599 -> SendResult.Refused(OutboxReason.RECIPIENT)
+        code == 552 || code == 523 -> SendResult.Refused(OutboxReason.TOO_LARGE)
+        code in 500..599 -> SendResult.Refused(OutboxReason.REJECTED)
         else -> SendResult.Later(offline = false)
     }
 

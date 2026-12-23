@@ -57,7 +57,7 @@ internal class SmtpUnavailableException(
 ) : IOException(reason)
 
 /** Ends the check with [result]. */
-internal class Stop(val result: CheckResult) : RuntimeException(null, null, false, false)
+private class Stop(val result: CheckResult) : RuntimeException(null, null, false, false)
 
 /** [lines] never go into a log or a message. */
 internal class SmtpReply(val code: Int, val lines: List<String>) {
