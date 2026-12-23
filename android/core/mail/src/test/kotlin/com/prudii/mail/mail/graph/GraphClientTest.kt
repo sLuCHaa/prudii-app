@@ -312,6 +312,71 @@ class GraphClientTest {
     }
 
     @Test
+    fun graphHeaders() = runBlocking {
+        val withHeaders = oneMail.replace(
+            "\"parentFolderId\":\"f1\"",
+            """"conversationId":"conv-1","replyTo":[{"emailAddress":{"address":"reply@example.test"}}],
+            "parentFolderId":"f1","internetMessageHeaders":[
+            {"name":"References","value":"<a@example.test>\r\n <b@example.test>"},
+            {"name":"In-Reply-To","value":"<b@example.test>"},
+            {"name":"Authentication-Results","value":"mx.example.test; spf=pass"},
+            {"name":"X-Other","value":"dropped"},{"name":"List-Id","value":"<l.example.test>"}]""",
+        )
+        val without = """{"id":"m2","subject":"S2","receivedDateTime":"2023-11-14T22:13:21Z","isRead":true,"flag":{"flagStatus":"notFlagged"},
+            "hasAttachments":false,"body":{"contentType":"text","content":"x"},"parentFolderId":"f1"}"""
+        server.enqueue(json("""{"value":[$withHeaders,$without],"@odata.deltaLink":"d"}"""))
+        val page = client.delta("t", "f1", null, 0)
+        val a = page.mails[0].mail
+        assertEquals("conv-1", a.serverThreadId)
+        assertEquals(listOf("reply@example.test"), a.replyTo)
+        assertEquals(listOf("<a@example.test>", "<b@example.test>"), a.references)
+        assertEquals("<b@example.test>", a.inReplyTo)
+        assertEquals(mapOf("authentication-results" to "mx.example.test; spf=pass", "list-id" to "<l.example.test>"), a.headers)
+        val b = page.mails[1].mail
+        assertEquals("S2", b.subject)
+        assertNull(b.serverThreadId)
+        assertTrue(b.references.isEmpty() && b.replyTo.isEmpty() && b.headers.isEmpty())
+        assertNull(b.inReplyTo)
+        val select = server.takeRequest().url.queryParameter("\$select")!!
+        assertTrue(select, listOf("conversationId", "replyTo", "internetMessageHeaders").all { it in select.split(',') })
+    }
+
+    @Test
+    fun graphInline() = runBlocking {
+        val html = oneMail.replace("<p>Hello</p>", "<img src=\\\"cid:logo1@example.test\\\">")
+        server.enqueue(json("""{"value":[$html],"@odata.deltaLink":"d"}"""))
+        server.enqueue(
+            json(
+                """{"responses":[{"id":"0","status":200,"body":{"value":[
+                {"id":"att-1","name":"logo.png","size":800,"isInline":true,"contentType":"image/png","contentId":"<logo1@example.test>"},
+                {"id":"att-2","name":"a.pdf","size":10,"isInline":false,"contentType":"application/pdf"}]}}]}""",
+            ),
+        )
+        val mail = client.delta("t", "f1", null, 0).mails[0].mail
+        assertEquals(listOf("att-1"), mail.inlineParts.map { it.part })
+        assertEquals("logo1@example.test", mail.inlineParts.single().contentId)
+        assertEquals("image/png", mail.inlineParts.single().mime)
+        assertEquals(listOf("a.pdf"), mail.attachments.map { it.name })
+        assertEquals("att-2", mail.attachments.single().part)
+        assertEquals("application/pdf", mail.attachments.single().mime)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun graphItemAttachment() = runBlocking {
+        server.enqueue(json("""{"value":[${oneMail.replace("\"hasAttachments\":false", "\"hasAttachments\":true")}],"@odata.deltaLink":"d"}"""))
+        server.enqueue(
+            json(
+                """{"responses":[{"id":"0","status":200,"body":{"value":[
+                {"@odata.type":"#microsoft.graph.itemAttachment","id":"att-9","name":"Forwarded","isInline":false}]}}]}""",
+            ),
+        )
+        val mail = client.delta("t", "f1", null, 0).mails[0].mail
+        assertEquals(listOf("Forwarded"), mail.attachments.map { it.name })
+        assertEquals("att-9", mail.attachments.single().part)
+    }
+
+    @Test
     fun attachmentNamesComeByBatch() = runBlocking {
         server.enqueue(json("""{"value":[${oneMail.replace("\"hasAttachments\":false", "\"hasAttachments\":true")}],"@odata.deltaLink":"d"}"""))
         server.enqueue(

@@ -12,6 +12,7 @@ import com.prudii.mail.data.MailFlags
 import com.prudii.mail.data.NewMail
 import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.mail.imap.htmlToText
+import com.prudii.mail.mail.imap.parseHeaderFields
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -71,7 +72,8 @@ private const val MAX_FOLDERS = 5000
 private const val GRAPH_BASE = "https://graph.microsoft.com"
 private const val IMMUTABLE = "IdType=\"ImmutableId\""
 private const val MAIL_SELECT =
-    "subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,flag,hasAttachments,internetMessageId,body,parentFolderId"
+    "subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,flag,hasAttachments,internetMessageId,body,parentFolderId," +
+        "conversationId,replyTo,internetMessageHeaders"
 private const val FOLDER_SELECT = "id,displayName,parentFolderId,totalItemCount,unreadItemCount,childFolderCount"
 private val JSON_TYPE = "application/json".toMediaType()
 
@@ -248,14 +250,18 @@ class OkHttpGraphClient internal constructor(
                     removed += item.getString("id")
                     continue
                 }
-                if (item.optBoolean("hasAttachments")) withFiles += mails.size
-                mails += parseMail(item)
+                val mail = parseMail(item)
+                // A picture shown by cid: can be there although hasAttachments says no.
+                if (item.optBoolean("hasAttachments") || mail.html?.contains("cid:", ignoreCase = true) == true) withFiles += mails.size
+                mails += mail
                 parents += item.text("parentFolderId").ifEmpty { folderId }
             }
         }
         if (withFiles.isNotEmpty()) {
-            val names = attachments(token, withFiles.map { mails[it].remoteId })
-            withFiles.forEachIndexed { n, at -> mails[at] = mails[at].copy(attachments = names[n]) }
+            val found = attachments(token, withFiles.map { mails[it].remoteId }, withFiles.map { mails[it].html })
+            withFiles.forEachIndexed { n, at ->
+                mails[at] = mails[at].copy(attachments = found[n].first, inlineParts = found[n].second)
+            }
         }
         return MailPage(
             mails = mails.indices.map { GraphMail(parents[it], mails[it]) },
@@ -280,6 +286,10 @@ class OkHttpGraphClient internal constructor(
                 }
             }
         }
+        val fields = parseHeaderFields(headerBlock(item.optJSONArray("internetMessageHeaders")))
+        val replyTo = item.optJSONArray("replyTo")?.let { list ->
+            (0 until list.length()).mapNotNull { list.optJSONObject(it)?.optJSONObject("emailAddress")?.text("address")?.takeIf(String::isNotEmpty) }
+        }.orEmpty()
         val partial = listOf("subject", "body", "from", "receivedDateTime").none { item.has(it) }
         return NewMail(
             remoteId = item.getString("id"),
@@ -301,6 +311,11 @@ class OkHttpGraphClient internal constructor(
             partial = partial,
             hasRead = !partial || item.has("isRead"),
             hasStar = !partial || item.has("flag"),
+            inReplyTo = fields.inReplyTo,
+            references = fields.references,
+            serverThreadId = item.text("conversationId").ifBlank { null },
+            replyTo = replyTo.ifEmpty { fields.replyTo },
+            headers = fields.headers,
         )
     }
 
@@ -309,15 +324,35 @@ class OkHttpGraphClient internal constructor(
         starred = item.optJSONObject("flag")?.text("flagStatus") == "flagged",
     )
 
-    /** File names without embedded images, one list per id. */
-    private suspend fun attachments(token: String, ids: List<String>): List<List<AttachmentInfo>> = guard {
-        val parts = batch(token, ids.map { "/me/messages/${segment(it)}/attachments?\$select=name,size,isInline" })
-        return parts.map { part ->
-            failure(part.status, part.retryAfter, part.body)?.let { if (it is GraphGoneException) return@map emptyList() else throw it }
-            val list = part.body?.optJSONArray("value") ?: return@map emptyList()
-            (0 until list.length()).map { list.getJSONObject(it) }
-                .filter { !it.optBoolean("isInline") }
-                .map { AttachmentInfo(it.text("name"), it.optLong("size")) }
+    /**
+     * Attachments and inline pictures, one pair per id. A picture is inline only if it is marked so and the HTML ([htmls], same
+     * order) points to it by cid:; a marked one nobody shows is no attachment either.
+     */
+    private suspend fun attachments(
+        token: String, ids: List<String>, htmls: List<String?>,
+    ): List<Pair<List<AttachmentInfo>, List<AttachmentInfo>>> = guard {
+        val select = "id,name,size,isInline,contentType,contentId"
+        val parts = batch(token, ids.map { "/me/messages/${segment(it)}/attachments?\$select=$select" })
+        return parts.mapIndexed { n, part ->
+            val none = emptyList<AttachmentInfo>() to emptyList<AttachmentInfo>()
+            failure(part.status, part.retryAfter, part.body)?.let { if (it is GraphGoneException) return@mapIndexed none else throw it }
+            val list = part.body?.optJSONArray("value") ?: return@mapIndexed none
+            val files = mutableListOf<AttachmentInfo>()
+            val inline = mutableListOf<AttachmentInfo>()
+            for (item in (0 until list.length()).map { list.getJSONObject(it) }) {
+                val contentId = item.text("contentId").trim().removePrefix("<").removeSuffix(">").ifEmpty { null }
+                val info = AttachmentInfo(
+                    item.text("name"), item.optLong("size"), part = item.text("id").ifEmpty { null },
+                    mime = item.text("contentType").ifBlank { "application/octet-stream" }, contentId = contentId,
+                )
+                if (item.optBoolean("isInline")) {
+                    val shown = contentId != null && htmls[n]?.contains("cid:$contentId", ignoreCase = true) == true
+                    if (shown) inline += info
+                } else {
+                    files += info
+                }
+            }
+            files to inline
         }
     }
 
@@ -506,3 +541,16 @@ class PrefsGraphStateStore(context: Context) : GraphStateStore {
 
 /** A text field; JSON null is no text (optString would give "null"). */
 private fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key)
+
+/** The header list of Graph as the text block of a mail; line breaks inside a value cannot make a new field. */
+private fun headerBlock(list: JSONArray?): ByteArray? {
+    if (list == null) return null
+    val text = StringBuilder()
+    for (i in 0 until list.length()) {
+        val item = list.optJSONObject(i) ?: continue
+        val name = item.text("name").trim()
+        if (name.isEmpty() || ':' in name) continue
+        text.append(name).append(": ").append(item.text("value").replace("\r", " ").replace("\n", " ")).append("\r\n")
+    }
+    return text.toString().toByteArray(Charsets.ISO_8859_1)
+}
