@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun shareLog(): Boolean = applicationContext.shareCsv(sync.exportLog())
+    private suspend fun shareLog(): Boolean = shareCsv(sync.exportLog())
 
     // Not onStart: the battery dialog only pauses the activity.
     override fun onResume() {
