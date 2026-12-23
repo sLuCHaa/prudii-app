@@ -146,18 +146,21 @@ internal fun htmlToText(html: String): String {
     val withoutHidden = html.replace(COMMENTS, "").replace(DROPPED_BLOCKS, "")
     val withBreaks = withoutHidden.replace(LINE_BREAKS, "\n")
     val withoutTags = withBreaks.replace(TAGS, "")
-    val decoded = withoutTags.replace(ENTITY) { m ->
-        val key = m.groupValues[1]
-        when {
-            key.startsWith("#x") || key.startsWith("#X") -> codePoint(key.drop(2), 16) ?: m.value
-            key.startsWith("#") -> codePoint(key.drop(1), 10) ?: m.value
-            else -> NAMED_ENTITIES[key.lowercase(Locale.ROOT)] ?: m.value
-        }
-    }
+    val decoded = decodeHtmlEntities(withoutTags)
     return decoded.replace("\r", "").replace(SPACES, " ")
         .lines().joinToString("\n") { it.trim() }
         .replace(BLANK_LINES, "\n\n")
         .trim()
+}
+
+/** Named (amp, lt, gt, quot, apos, nbsp) and numeric (`&#10;`, `&#x41;`) entities; anything else stays as written. */
+fun decodeHtmlEntities(text: String): String = text.replace(ENTITY) { m ->
+    val key = m.groupValues[1]
+    when {
+        key.startsWith("#x") || key.startsWith("#X") -> codePoint(key.drop(2), 16) ?: m.value
+        key.startsWith("#") -> codePoint(key.drop(1), 10) ?: m.value
+        else -> NAMED_ENTITIES[key.lowercase(Locale.ROOT)] ?: m.value
+    }
 }
 
 private fun codePoint(digits: String, radix: Int): String? {

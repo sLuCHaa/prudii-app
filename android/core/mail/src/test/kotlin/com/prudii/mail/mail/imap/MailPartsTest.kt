@@ -16,6 +16,13 @@ class MailPartsTest {
     }
 
     @Test
+    fun numericEntitiesAreDecodedEverywhere() {
+        assertEquals("a\nb \u00fc&#zz; &unknown;", decodeHtmlEntities("a&#10;b &#xFC;&#zz; &unknown;"))
+        // One pass: an escaped entity stays an entity.
+        assertEquals("&#10;", decodeHtmlEntities("&amp;#10;"))
+    }
+
+    @Test
     fun quotedPrintableAndCharset() {
         val part = TextPart("1", "QUOTED-PRINTABLE", "ISO-8859-1")
         assertEquals("Gr\u00fc\u00dfe", decodeText("Gr=FC=DFe".toByteArray(), part, cut = false))

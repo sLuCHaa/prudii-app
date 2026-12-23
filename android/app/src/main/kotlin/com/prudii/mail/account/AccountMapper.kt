@@ -1,5 +1,6 @@
 package com.prudii.mail.account
 
+import com.prudii.mail.mail.imap.decodeHtmlEntities
 import com.prudii.mail.SIGNATURE_MAX
 import com.prudii.mail.SenderSettings
 import com.prudii.mail.SENDER_NAME_MAX
@@ -140,8 +141,7 @@ private val TAGS = Regex("(?s)<[^>]*>")
 internal fun plain(html: String): String {
     if (html.isBlank()) return ""
     val text = html.replace(DROPPED, "").replace(BREAKS, "\n").replace(TAGS, "")
-        .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
-    return text.lines().joinToString("\n") { it.trim() }.replace(Regex("\n{3,}"), "\n\n").trim()
+    return decodeHtmlEntities(text).lines().joinToString("\n") { it.trim() }.replace(Regex("\n{3,}"), "\n\n").trim()
 }
 
 /** `#rrggbb` as an opaque ARGB colour; null for anything else. */

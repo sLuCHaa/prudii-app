@@ -74,6 +74,11 @@ class AccountMapperTest {
         assertEquals("Hi\nthere\nbold", r.sender.signature)
     }
 
+    @Test fun signatureEntitiesAreDecoded() {
+        val r = map(account("1") { put("signature_html", "<p>Anna&#10;Beispiel &#x26; Co &#39;x&#39;</p>") }).single()
+        assertEquals("Anna\nBeispiel & Co 'x'", r.sender.signature)
+    }
+
     @Test fun oldBackupWithoutNewFieldsIsPlainImap() {
         val r = map(JSONObject().put("id", "1").put("email", "a@b.c").put("imap_host", "h").put("imap_port", 993)).single()
         assertEquals(AccountKind.IMAP, r.account.server.kind)
