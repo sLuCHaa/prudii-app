@@ -35,20 +35,24 @@ class ScamStore internal constructor(
 ) {
     constructor(db: AppDatabase, settings: SharedPreferences, clock: () -> Long) : this(db, settings, clock, {})
 
+    /** The addresses of the user's accounts; set by the app. Mails in Sent add their senders. */
+    var ownAddresses: () -> List<String> = { emptyList() }
+
     private fun allowed(): Set<String> = settings.getStringSet(ALLOWED_KEY, emptySet()).orEmpty().toSet()
 
     internal suspend fun context(): ScamContext {
         val dao = db.mailDao()
         val sent = dao.sentMails()
-        val own = sent.mapNotNull { domainOf(it.sender) }.map(::registrableDomain).toSet()
+        val ownAddresses = (ownAddresses() + sent.map { it.sender }).map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val own = ownAddresses.mapNotNull { domainOf(it) }.map(::registrableDomain).toSet()
         val correspondents = sent.flatMap { row -> ADDRESS.findAll(row.recipients).map { it.value.lowercase() }.toList() }.toSet()
         val counts = dao.senderCounts(clock() - SETTLE_MILLIS)
         val addresses = counts.filter { it.mails >= MIN_ADDRESS_MAILS }.map { it.address }.toSet()
         val byDomain = HashMap<String, Int>()
         for (c in counts) domainOf(c.address)?.let { byDomain.merge(registrableDomain(it), c.mails, Int::plus) }
         val domains = byDomain.filterValues { it >= MIN_DOMAIN_MAILS }.keys
-        val known = correspondents + addresses
-        return ScamContext(own, domains + correspondents.mapNotNull { domainOf(it) }.map(::registrableDomain), known, allowed())
+        val known = correspondents + addresses + ownAddresses
+        return ScamContext(own, domains + own + correspondents.mapNotNull { domainOf(it) }.map(::registrableDomain), known, allowed())
     }
 
     /** Checks up to [limit] inbox mails not yet checked, newest first. Returns how many were checked. A mail that fails stays unchecked. */

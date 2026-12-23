@@ -221,7 +221,8 @@ class AppSync(
         graphActions = GraphActions(graphCalls, clock) {},
         pop3Actions = Pop3Actions(database, pop3Files),
         pop3Files = pop3Files,
-        scam = ScamStore(database, context.getSharedPreferences("app-settings", Context.MODE_PRIVATE), clock),
+        scam = ScamStore(database, context.getSharedPreferences("app-settings", Context.MODE_PRIVATE), clock)
+            .also { store -> store.ownAddresses = { accounts.accounts.value.map { it.address } } },
     )
 
     /** What the screens read and do with mails. */

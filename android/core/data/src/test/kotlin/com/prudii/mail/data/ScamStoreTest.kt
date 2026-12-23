@@ -74,6 +74,14 @@ class ScamStoreTest {
         assertTrue("studio-halde.example" in c.ownDomains)
     }
 
+    @Test fun ownAddressesCountWithoutSentMails() = runBlocking {
+        store.ownAddresses = { listOf("Me@Studio-Halde.example") }
+        val c = store.context()
+        assertTrue("studio-halde.example" in c.ownDomains)
+        assertTrue("studio-halde.example" in c.knownDomains)
+        assertTrue("me@studio-halde.example" in c.knownAddresses)
+    }
+
     @Test fun flaggedMailsDoNotMakeKnown() = runBlocking {
         val inboxId = inbox.getValue("a")
         repeat(3) { put(inboxId, "n$it@halde-shop.example", level = "warning") }

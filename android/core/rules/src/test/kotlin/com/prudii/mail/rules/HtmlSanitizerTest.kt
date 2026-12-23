@@ -12,6 +12,15 @@ class HtmlSanitizerTest {
     private fun text(html: String) = Jsoup.parseBodyFragment(html).body().text()
 
     @Test
+    fun styleEscapeCannotCloseTheElement() {
+        val out = clean("<style>p { color: red } \\3c /style><img src=//a.example.test/x.png></style><p>hi</p>")
+        val doc = Jsoup.parseBodyFragment(out)
+        assertTrue(doc.select("img").isEmpty())
+        val again = Jsoup.parse("<html><head>" + out + "</head><body></body></html>")
+        assertTrue(again.select("img").isEmpty())
+    }
+
+    @Test
     fun noCode() {
         val inputs = listOf(
             "<script>alert(1)</script>",

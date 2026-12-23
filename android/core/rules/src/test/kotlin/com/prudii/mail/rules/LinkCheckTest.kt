@@ -118,6 +118,10 @@ class LinkCheckTest {
         assertEquals(1, mismatch("""<a href="https://safelinks.protection.outlook.com.evil.example/x">www.shop.example</a>""").size)
     }
 
+    @Test fun prefixHostIsNotATrackerForLinks() {
+        assertEquals(1, mismatch("""<a href="https://click.evil.example/x">www.shop.example</a>""").size)
+    }
+
     @Test fun fileNamesAreNoAddresses() {
         assertTrue(mismatch("""<a href="https://evil.example/x">readme.md</a><a href="https://evil.example/y">build.sh</a>""").isEmpty())
         assertEquals(1, mismatch("""<a href="https://evil.example/x">https://shop.md/a</a>""").size)

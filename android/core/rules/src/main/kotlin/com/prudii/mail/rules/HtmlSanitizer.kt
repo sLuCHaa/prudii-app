@@ -251,7 +251,8 @@ object HtmlSanitizer {
 
     private fun styleElement(el: Element, state: State) {
         val css = el.data().ifEmpty { el.text() }
-        val cleaned = lightSchemeOnly(css(css, state))
+        // A decoded escape must not turn into the end of the element.
+        val cleaned = lightSchemeOnly(css(css, state)).replace("<", "\\3c ")
         el.empty()
         el.appendChild(org.jsoup.nodes.DataNode(cleaned))
     }

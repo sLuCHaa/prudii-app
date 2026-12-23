@@ -47,5 +47,8 @@ object TrackerFilter {
     internal fun isTrackerHost(host: String): Boolean =
         host.isNotEmpty() && (knownDomain(host) != null || PREFIXES.any { host.startsWith(it) })
 
+    /** Only the list of tracking companies: a link to a host with a prefix like `click.` is not thereby a tracker link. */
+    internal fun isListedHost(host: String): Boolean = host.isNotEmpty() && knownDomain(host) != null
+
     fun isTracker(url: String): Boolean = isTrackerHost(hostOf(url))
 }

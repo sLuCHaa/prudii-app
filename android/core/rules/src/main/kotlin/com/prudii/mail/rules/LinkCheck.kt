@@ -159,7 +159,7 @@ object LinkCheck {
                 if (++seen > 500) break
                 val url = parse(a.attr("href")) ?: continue
                 val host = url.host
-                if (TrackerFilter.isTrackerHost(host) || protectedHost(host)) continue
+                if (TrackerFilter.isListedHost(host) || protectedHost(host)) continue
                 val shown = shownHost(normalize(a.text()))
                 val realIsIp = isIp(host)
                 if (shown == null && !realIsIp) continue
