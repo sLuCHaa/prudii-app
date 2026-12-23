@@ -27,6 +27,9 @@ private const val MAX_MAIL_BYTES = 100L * 1024 * 1024
 /** From this many mails on both sides, no known UIDL left means a renumbered mailbox. */
 private const val UIDL_RESET_MIN_MESSAGES = 5
 private const val HEAD_BYTES = 256 * 1024
+
+/** A UIDL that left the server: the row keeps its mail but the number no longer counts as known (the server may reuse it). */
+private const val GONE_PREFIX = "\u0001gone:"
 private val HELD = setOf(RowState.STORED, RowState.DELETED, RowState.TOO_LARGE)
 
 /**
@@ -50,7 +53,7 @@ class Pop3Syncer(
     private val intervalMinutes: (String) -> Int = { 5 },
 ) : MailboxSyncer {
     /** [loaded]: how many OLDER mails this run took in. [deleted]: how many mails the server was told to delete. */
-    private class Outcome(val result: SyncResult, val loaded: Int = 0, val deleted: Int = 0)
+    private class Outcome(val result: SyncResult, val loaded: Int = 0, val deleted: List<String> = emptyList())
 
     override suspend fun sync(accountId: String): SyncResult = run(accountId, false).result
 
@@ -82,9 +85,14 @@ class Pop3Syncer(
         val job = Job(accountId, older, state, clock())
         return try {
             when (val done = client.session(config, job::work)) {
-                is Pop3Outcome.Done -> done.value.also {
+                is Pop3Outcome.Done -> done.value.let {
                     // Only now the server has QUIT: before, every DELE could still have been dropped.
-                    if (it.deleted > 0) events.record(AccountKind.POP3, "server-delete")
+                    if (it.deleted.isNotEmpty()) {
+                        events.record(AccountKind.POP3, "server-delete")
+                        forgetDeleted(accountId, it.deleted)
+                    }
+                    // "Load older" leaves the count for the next normal run.
+                    if (it.result is SyncResult.Ok && !older) Outcome(SyncResult.Ok(pop3.takeUnannounced(accountId)), it.loaded, it.deleted) else it
                 }
                 is Pop3Outcome.Stopped -> when (done.why) {
                     Pop3Listing.NeedsLogin -> Outcome(SyncResult.NeedsLogin)
@@ -104,6 +112,16 @@ class Pop3Syncer(
         } catch (_: SQLiteException) {
             // A full disk: the rows that wait stay OPEN, the next run fetches them.
             Outcome(SyncResult.Failed)
+        }
+    }
+
+    /** The server dropped these mails: a UIDL it sends later is a new mail, whatever the number. */
+    private suspend fun forgetDeleted(accountId: String, uidls: List<String>) {
+        db.withTransaction {
+            for (uidl in uidls) {
+                val row = db.pop3MailDao().byUidl(accountId, uidl) ?: continue
+                db.pop3MailDao().update(row.copy(uidl = GONE_PREFIX + row.id))
+            }
         }
     }
 
@@ -127,6 +145,9 @@ class Pop3Syncer(
         private val dao = db.pop3MailDao()
         private var over = false
 
+        /** Rows saved in this session: their number is the one just fetched. */
+        private val fetched = HashSet<Long>()
+
         suspend fun work(session: Pop3Session): Outcome {
             saveWait(session.loginDelaySeconds)
             val folders = pop3.folders(accountId)
@@ -146,8 +167,10 @@ class Pop3Syncer(
             // Nothing known is left on the server: it was renumbered, or the user changed server. Few mails on a side
             // are no proof of that, as in the probe: they were removed elsewhere and new ones arrived.
             val candidates = rows.filter { it.state in HELD && (it.uidl == null || it.uidl !in numbers) }
+            // A row without UIDL is the mark of a server or user change: that needs no minimum of mails.
+            val explicitReset = rows.any { it.state in HELD && it.uidl == null }
             val resetPossible = known.isEmpty() && fresh.isNotEmpty() && candidates.isNotEmpty() &&
-                minOf(rows.size, items.size) >= UIDL_RESET_MIN_MESSAGES
+                (explicitReset || minOf(rows.size, items.size) >= UIDL_RESET_MIN_MESSAGES)
             val matched = if (resetPossible) rematch(session, fresh, candidates) else emptyMap()
             if (over) return Outcome(SyncResult.Failed)
             // Not one stored mail found again: the server was emptied (delete rules) and these are plain new mails.
@@ -162,8 +185,18 @@ class Pop3Syncer(
                 }
                 register(
                     fresh.filter { it.number !in matched },
-                    matched.keys.maxOrNull(), first, reset, capped = resetPossible && !reset,
+                    matched.keys.maxOrNull(), first || (explicitReset && !reset), reset, capped = resetPossible && !reset,
                 )
+                // What the server does not list any more stops counting as known; what was not matched is no mark any more.
+                if (items.isNotEmpty()) {
+                    val matchedIds = matched.values.mapTo(HashSet()) { it.second }
+                    for (row in rows) {
+                        val uidl = row.uidl
+                        if (row.id in matchedIds || row.state !in HELD) continue
+                        if (uidl != null && (uidl in numbers || uidl.startsWith(GONE_PREFIX))) continue
+                        dao.update(row.copy(uidl = GONE_PREFIX + row.id))
+                    }
+                }
             }
             var loaded = 0
             if (older) {
@@ -175,27 +208,24 @@ class Pop3Syncer(
 
             val failed = fetchOpen(session, numbers, inbox.id)
             if (failed) return Outcome(SyncResult.Failed)
-            val counted = lastCounted
             finish(folders.values.map { it.id }, inbox.id)
-            val deleted = if (over) 0 else deleteOnServer(session)
-            return Outcome(SyncResult.Ok(counted), loaded, deleted)
+            val deleted = if (over) emptyList() else deleteOnServer(session)
+            return Outcome(SyncResult.Ok(0), loaded, deleted)
         }
-
-        private var lastCounted = 0
 
         /**
          * The last step of a run, after every mail of the run is saved. Sends DELE only for what [deletable] lists, and
          * for mails matched again after new UIDLs only if the server still sends the very same bytes. Any error leaves
          * this function by exception: the session ends without QUIT and the server drops all DELE. Returns how many.
          */
-        private suspend fun deleteOnServer(session: Pop3Session): Int {
+        private suspend fun deleteOnServer(session: Pop3Session): List<String> {
             val rule = rules.rule(accountId)
-            if (rule.keep == Pop3Keep.KEEP && !rule.withLocal) return 0
+            if (rule.keep == Pop3Keep.KEEP && !rule.withLocal) return emptyList()
             val now = clock()
             val rows = dao.forAccount(accountId)
             val items = session.items
             val first = deletable(rule, items, rows, now) { true }
-            if (first.isEmpty()) return 0
+            if (first.isEmpty()) return emptyList()
             val byUidl = rows.filter { it.uidl != null }.associateBy { it.uidl!! }
             // Source file whole and mail row there: only for what could go, a hash of every file would be too much.
             val intact = HashSet<Long>()
@@ -213,13 +243,15 @@ class Pop3Syncer(
             val go = ArrayList<Pop3Item>()
             for (item in second) {
                 val row = byUidl.getValue(item.uidl)
-                if (!row.matched || sameBytes(session, item.number, row.sha256!!)) go += item
+                // Only a mail fetched just now from this very number is known to be the stored one; every other is compared.
+                val proven = row.id in fetched && !row.matched
+                if (proven || sameBytes(session, item.number, row.sha256!!)) go += item
                 // The server cut the session at the limit: nothing of this run's DELE may count.
-                if (over) return 0
+                if (over) return emptyList()
             }
             if (go.size < first.size) events.record(AccountKind.POP3, "delete-skipped")
             for (item in go) session.delete(item.number)
-            return go.size
+            return go.map { it.uidl }
         }
 
         /** True if mail [number] on the server hashes to [sha256]. */
@@ -330,15 +362,16 @@ class Pop3Syncer(
         private suspend fun fetchOpen(session: Pop3Session, numbers: Map<String, Int>, inboxId: Long): Boolean {
             val open = dao.forAccount(accountId).filter { it.state == RowState.OPEN && it.uidl in numbers }
                 .sortedByDescending { numbers.getValue(it.uidl!!) }
-            lastCounted = 0
             if (open.isEmpty()) return false
             val sizes = session.sizes()
             for (row in open) {
                 val number = numbers.getValue(row.uidl!!)
                 val saved = if ((sizes[number] ?: 0) > MAX_MAIL_BYTES) saveTooLarge(session, row, number) else saveMail(session, row, number)
                 if (saved == Saved.FAILED) return true
-                if (saved == Saved.YES && !row.quiet) lastCounted++
-                if (saved == Saved.YES) markProgress(inboxId)
+                if (saved == Saved.YES) {
+                    fetched += row.id
+                    markProgress(inboxId)
+                }
                 // The server cut the session at the limit; the mails below wait for the next run.
                 if (over) break
             }
@@ -367,7 +400,7 @@ class Pop3Syncer(
                 return Saved.SKIPPED
             }
             val mail = parseRawMail(pop3.files.file(accountId, stored.name), stored.name.removeSuffix(".eml"), clock())
-            pop3.save(current, stored, mail)
+            pop3.save(current, stored, mail, announce = !row.quiet)
             return Saved.YES
         }
 
@@ -389,7 +422,7 @@ class Pop3Syncer(
                 pop3.files.delete(accountId, stored.name)
                 return Saved.SKIPPED
             }
-            pop3.save(current, stored, parseRawMail(pop3.files.file(accountId, stored.name), uuid, clock()), RowState.TOO_LARGE)
+            pop3.save(current, stored, parseRawMail(pop3.files.file(accountId, stored.name), uuid, clock()), RowState.TOO_LARGE, announce = !row.quiet)
             events.record(AccountKind.POP3, "too-large")
             return Saved.YES
         }

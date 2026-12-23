@@ -89,6 +89,9 @@ interface MailDao {
     suspend fun countReceivedAt(folderId: Long, receivedAt: Long): Int
 
     /** Outlook inbox: new, unread mails not yet handed over. */
+    @Query("UPDATE mails SET unannounced = 1 WHERE id = :id")
+    suspend fun markUnannounced(id: Long)
+
     @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND unannounced = 1 AND `read` = 0")
     suspend fun countUnannounced(folderId: Long): Int
 

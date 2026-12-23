@@ -366,6 +366,32 @@ class Pop3CleanupTest {
         assertEquals(listOf("server-delete"), logged)
     }
 
+    @Test fun reusedUidlIsANewMail() {
+        rule = Pop3Rule(Pop3Keep.AFTER_FETCH)
+        add(1)
+        assertEquals(SyncResult.Ok(0), sync())
+        assertTrue(server.isEmpty())
+        // The server hands out the same UIDL again for another mail.
+        server += CMsg("u1", raw("other"))
+        dele.clear()
+        assertEquals(SyncResult.Ok(1), sync())
+        assertEquals(2, rows().count { it.state == RowState.STORED })
+        assertTrue(rows().any { it.messageId == "<other@example.test>" })
+        assertEquals(listOf(1), dele)
+    }
+
+    @Test fun nothingIsDeletedUnfetched() {
+        add(1)
+        sync()
+        // Another mail now sits under the stored UIDL; the stored one was not fetched in this session.
+        server[0] = CMsg("u1", raw("other"))
+        rule = Pop3Rule(Pop3Keep.AFTER_FETCH)
+        sync()
+        assertTrue(dele.isEmpty())
+        assertEquals(1, server.size)
+        assertTrue("delete-skipped" in logged)
+    }
+
     @Test fun deletablePure() {
         val items = listOf(Pop3Item(1, "a"), Pop3Item(2, "b"))
         fun r(uidl: String, state: RowState, fetched: Long? = START, matched: Boolean = false) = Pop3MailEntity(

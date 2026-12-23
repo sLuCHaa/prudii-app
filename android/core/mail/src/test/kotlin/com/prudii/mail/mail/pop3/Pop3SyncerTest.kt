@@ -439,6 +439,52 @@ class Pop3SyncerTest {
         assertEquals(emptyList<String>(), events)
     }
 
+    @Test fun forgottenServerIsQuietAndCapped() {
+        add(3)
+        sync()
+        runBlocking { pop3.forgetServer("a") }
+        server.clear()
+        add(300, 100)
+        // Another mailbox: below five stored mails still a reset; first-fetch rules apply.
+        assertEquals(SyncResult.Ok(0), sync())
+        assertEquals(203, count(RowState.STORED))
+        assertEquals(100, count(RowState.OLDER))
+        assertTrue(rows().filter { it.uidl != null && it.uidl!!.startsWith("u") && it.messageId != null }.all { it.quiet })
+        // The mark is spent: a later mail is a normal new mail.
+        add(1, 1000)
+        assertEquals(SyncResult.Ok(1), sync())
+    }
+
+    @Test fun forgottenServerSameMailboxNoDuplicates() {
+        add(3)
+        sync()
+        runBlocking { pop3.forgetServer("a") }
+        newUidls("n")
+        add(10, 100)
+        sync()
+        assertEquals(13, mailCount())
+        assertEquals(13, ids().toSet().size)
+    }
+
+    @Test fun countSurvivesAFailedRun() {
+        add(2)
+        assertEquals(SyncResult.Ok(0), sync())
+        add(3)
+        failAfter = retrieved.size + 2
+        assertEquals(SyncResult.Failed, sync())
+        failAfter = Int.MAX_VALUE
+        assertEquals(SyncResult.Ok(3), sync())
+        assertEquals(SyncResult.Ok(0), sync())
+    }
+
+    @Test fun loadOlderKeepsTheCount() {
+        add(250)
+        assertEquals(SyncResult.Ok(0), sync())
+        add(1)
+        assertEquals(OlderResult.LOADED, older())
+        assertEquals(SyncResult.Ok(1), sync())
+    }
+
     @Test fun backoffFollowsTheInterval() {
         val slow = Pop3Syncer(client, { config }, MemoryStates(), pop3, { Pop3Rule() }, db, { _, _ -> }, { now }, { }, { 15 })
         stopped = Pop3Listing.InUse
