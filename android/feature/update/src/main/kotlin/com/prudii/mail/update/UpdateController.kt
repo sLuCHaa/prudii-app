@@ -1,0 +1,74 @@
+package com.prudii.mail.update
+
+import android.content.Intent
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Where the manual check and update stand. */
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val info: UpdateInfo) : UpdateState
+    data class Downloading(val done: Long, val total: Long) : UpdateState
+    data object Installing : UpdateState
+    data class Action(val intent: Intent) : UpdateState
+    data class Blocked(val autoBlocker: Boolean) : UpdateState
+    data class Failed(val kind: UpdateException.Kind?) : UpdateState
+}
+
+/**
+ * The steps the user taps through: check, then (only after a tap) download and install. Nothing happens on its own
+ * beyond the check.
+ */
+class UpdateController internal constructor(
+    private val checker: () -> UpdateChecker,
+    private val downloader: UpdateDownloader,
+    private val installer: ApkInstaller,
+) {
+    companion object {
+        fun create(context: android.content.Context, outbox: OutboxGate): UpdateController = UpdateController(
+            { UpdateChecker(sharedClient, UPDATE_MANIFEST_URL, currentVersionCode(context)) },
+            UpdateDownloader(sharedClient, File(context.cacheDir, "updates")),
+            ApkInstaller(context, outbox),
+        )
+    }
+
+    private val mutable = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val state: StateFlow<UpdateState> = mutable
+
+    suspend fun check() {
+        if (mutable.value is UpdateState.Checking || mutable.value is UpdateState.Downloading || mutable.value is UpdateState.Installing) return
+        mutable.value = UpdateState.Checking
+        mutable.value = checker().check()?.let(UpdateState::Available) ?: UpdateState.UpToDate
+    }
+
+    /** The user tapped "Update". Only valid after [check] found something. */
+    suspend fun update() {
+        val info = (mutable.value as? UpdateState.Available)?.info ?: return
+        var file: File? = null
+        try {
+            mutable.value = UpdateState.Downloading(0, -1)
+            file = downloader.download(info) { done, total -> mutable.value = UpdateState.Downloading(done, total) }
+            mutable.value = UpdateState.Installing
+            mutable.value = when (val result = installer.install(file, info)) {
+                InstallResult.Done -> UpdateState.Idle
+                is InstallResult.NeedsUserAction -> UpdateState.Action(result.intent)
+                is InstallResult.Blocked -> UpdateState.Blocked(result.autoBlocker)
+                InstallResult.Invalid -> UpdateState.Failed(null)
+            }
+        } catch (e: CancellationException) {
+            mutable.value = UpdateState.Available(info)
+            throw e
+        } catch (e: UpdateException) {
+            mutable.value = UpdateState.Failed(e.kind)
+        }
+    }
+
+    /** The user got back from the system dialog: the file may be tried again, so go back to the offer. */
+    fun reset() {
+        mutable.value = UpdateState.Idle
+    }
+}

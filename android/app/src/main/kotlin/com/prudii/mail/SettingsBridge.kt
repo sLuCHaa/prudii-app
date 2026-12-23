@@ -36,6 +36,7 @@ internal class SettingsBridge(
     openSignIn: (String) -> Unit = {},
 ) : SettingsHost {
     override val importer: com.prudii.mail.settings.ImportHost = sync.importBridge(openSignIn)
+    override val updater: com.prudii.mail.settings.UpdateHost? = updateHost(context, sync)
 
     /** The settings are a file and Android's channels cannot be watched: every change here counts up. */
     private val changes = MutableStateFlow(0)

@@ -124,4 +124,26 @@
         <item quantity="many">%d contas não puderam ser importadas</item>
         <item quantity="other">%d contas não puderam ser importadas</item>
     </plurals>
+    <string name="settings_updates_text">Procurar versões novas e instalá-las</string>
+    <string name="update_title">Atualizações</string>
+    <string name="update_daily_title">Procurar atualizações</string>
+    <string name="update_daily_text">Uma vez por dia, só com conexão. Nada é instalado sem o seu toque. Só se consulta o número da versão; nenhum dado sobre você é enviado.</string>
+    <string name="update_version">Versão instalada: %1$s</string>
+    <string name="update_check_now">Procurar agora</string>
+    <string name="update_checking">Procurando…</string>
+    <string name="update_up_to_date">Nenhuma versão mais nova encontrada.</string>
+    <string name="update_available">A versão %1$s está disponível.</string>
+    <string name="update_button">Atualizar</string>
+    <string name="update_downloading">Baixando… %1$d %%</string>
+    <string name="update_downloading_unknown">Baixando…</string>
+    <string name="update_installing">Instalando…</string>
+    <string name="update_action_text">O Android precisa da sua permissão para continuar.</string>
+    <string name="update_action_button">Continuar</string>
+    <string name="update_blocked">A atualização não foi instalada. O Android ou o telefone a interrompeu.</string>
+    <string name="update_failed_network">O download falhou. Verifique a conexão e tente de novo.</string>
+    <string name="update_failed_space">Não há espaço livre suficiente para a atualização.</string>
+    <string name="update_failed_invalid">O arquivo baixado não é a atualização esperada e foi apagado.</string>
+    <string name="update_autoblocker_title">Se um telefone Samsung bloquear a atualização</string>
+    <string name="update_autoblocker_steps">Abra Configurações → Segurança e privacidade → Auto Blocker e desative-o; depois atualize de novo. Depois você pode ativá-lo outra vez.</string>
+    <string name="update_autoblocker_downside">Enquanto estiver desativado, o telefone não bloqueia instalações de fora da Play Store e da Galaxy Store. Ative-o de novo depois da atualização.</string>
 </resources>

@@ -129,4 +129,26 @@
         <item quantity="many">Не удалось перенести %d учётных записей</item>
         <item quantity="other">Не удалось перенести %d учётной записи</item>
     </plurals>
+    <string name="settings_updates_text">Искать новые версии и устанавливать их</string>
+    <string name="update_title">Обновления</string>
+    <string name="update_daily_title">Проверять обновления</string>
+    <string name="update_daily_text">Раз в день и только при наличии соединения. Без вашего нажатия ничего не устанавливается. Запрашивается только номер версии; данные о вас не отправляются.</string>
+    <string name="update_version">Установленная версия: %1$s</string>
+    <string name="update_check_now">Проверить сейчас</string>
+    <string name="update_checking">Проверка…</string>
+    <string name="update_up_to_date">Более новой версии не найдено.</string>
+    <string name="update_available">Доступна версия %1$s.</string>
+    <string name="update_button">Обновить</string>
+    <string name="update_downloading">Загрузка… %1$d %%</string>
+    <string name="update_downloading_unknown">Загрузка…</string>
+    <string name="update_installing">Установка…</string>
+    <string name="update_action_text">Android нужно ваше разрешение, чтобы продолжить.</string>
+    <string name="update_action_button">Продолжить</string>
+    <string name="update_blocked">Обновление не установлено. Его остановил Android или телефон.</string>
+    <string name="update_failed_network">Не удалось загрузить. Проверьте соединение и повторите попытку.</string>
+    <string name="update_failed_space">Для обновления не хватает свободной памяти.</string>
+    <string name="update_failed_invalid">Загруженный файл не является ожидаемым обновлением и был удалён.</string>
+    <string name="update_autoblocker_title">Если телефон Samsung блокирует обновление</string>
+    <string name="update_autoblocker_steps">Откройте Настройки → Безопасность и конфиденциальность → Auto Blocker и отключите его, затем обновите снова. Потом его можно включить обратно.</string>
+    <string name="update_autoblocker_downside">Пока он отключён, телефон не блокирует установку приложений не из Play Store и Galaxy Store. После обновления включите его снова.</string>
 </resources>

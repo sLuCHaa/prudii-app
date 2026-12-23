@@ -82,6 +82,11 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
     fun openChannel(accountId: String) = host.openChannel(accountId)
     fun askForNotifications() = host.askForNotifications()
 
+    // --- Updates of the app. ---
+
+    val updatesAvailable: Boolean get() = host.updater != null
+    val updater: UpdateHost? get() = host.updater
+
     // --- Take over from PC. The copy of the backup lives in the cache only as long as the import runs. ---
 
     /** Whether this build offers the import. */

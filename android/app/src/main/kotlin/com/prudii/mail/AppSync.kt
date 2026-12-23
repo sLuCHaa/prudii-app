@@ -395,6 +395,9 @@ class AppSync(
     private suspend fun tellAboutOutboxNow() = guarded("Outbox note") { tellAboutOutbox(outboxStore.all().first()) }
 
     /** What the screens do with the outbox. */
+    /** Whether a mail is being sent right now: an update waits for that. */
+    suspend fun isSendingNow(): Boolean = outboxStore.isSending()
+
     val outbox = OutboxBridge(database, outboxStore, outboxMails, { accounts.find(it) }, dispatcher) { outboxScheduler.now(it) }
 
     /** The outbox page, the drafts page and their numbers. */

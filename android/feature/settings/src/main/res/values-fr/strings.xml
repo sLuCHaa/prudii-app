@@ -124,4 +124,26 @@
         <item quantity="many">%d comptes n\'ont pas pu être repris</item>
         <item quantity="other">%d comptes n\'ont pas pu être repris</item>
     </plurals>
+    <string name="settings_updates_text">Chercher de nouvelles versions et les installer</string>
+    <string name="update_title">Mises à jour</string>
+    <string name="update_daily_title">Rechercher des mises à jour</string>
+    <string name="update_daily_text">Une fois par jour, seulement avec une connexion. Rien n’est installé sans votre appui. Seul le numéro de version est demandé ; aucune donnée sur vous n’est envoyée.</string>
+    <string name="update_version">Version installée : %1$s</string>
+    <string name="update_check_now">Rechercher maintenant</string>
+    <string name="update_checking">Recherche en cours…</string>
+    <string name="update_up_to_date">Aucune version plus récente trouvée.</string>
+    <string name="update_available">La version %1$s est disponible.</string>
+    <string name="update_button">Mettre à jour</string>
+    <string name="update_downloading">Téléchargement… %1$d %%</string>
+    <string name="update_downloading_unknown">Téléchargement…</string>
+    <string name="update_installing">Installation…</string>
+    <string name="update_action_text">Android a besoin de votre accord pour continuer.</string>
+    <string name="update_action_button">Continuer</string>
+    <string name="update_blocked">La mise à jour n’a pas été installée. Android ou le téléphone l’a arrêtée.</string>
+    <string name="update_failed_network">Le téléchargement a échoué. Vérifiez votre connexion et réessayez.</string>
+    <string name="update_failed_space">Il n’y a pas assez d’espace libre pour la mise à jour.</string>
+    <string name="update_failed_invalid">Le fichier téléchargé n’est pas la mise à jour attendue et a été supprimé.</string>
+    <string name="update_autoblocker_title">Si un téléphone Samsung bloque la mise à jour</string>
+    <string name="update_autoblocker_steps">Ouvrez Paramètres → Sécurité et confidentialité → Auto Blocker et désactivez-le, puis relancez la mise à jour. Vous pourrez le réactiver ensuite.</string>
+    <string name="update_autoblocker_downside">Tant qu’il est désactivé, le téléphone ne bloque pas les installations hors Play Store et Galaxy Store. Réactivez-le après la mise à jour.</string>
 </resources>

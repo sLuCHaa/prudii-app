@@ -119,4 +119,26 @@
         <item quantity="one">%d account could not be taken over</item>
         <item quantity="other">%d accounts could not be taken over</item>
     </plurals>
+    <string name="settings_updates_text">Check for new versions, install them</string>
+    <string name="update_title">Updates</string>
+    <string name="update_daily_title">Check for updates</string>
+    <string name="update_daily_text">Once a day, only with a connection. Nothing is installed without your tap. Only the version number is asked for; no data about you is sent.</string>
+    <string name="update_version">Installed version: %1$s</string>
+    <string name="update_check_now">Check now</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">No newer version found.</string>
+    <string name="update_available">Version %1$s is available.</string>
+    <string name="update_button">Update</string>
+    <string name="update_downloading">Downloading… %1$d %%</string>
+    <string name="update_downloading_unknown">Downloading…</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_action_text">Android needs your OK to go on.</string>
+    <string name="update_action_button">Continue</string>
+    <string name="update_blocked">The update was not installed. Android or the phone stopped it.</string>
+    <string name="update_failed_network">The download failed. Check your connection and try again.</string>
+    <string name="update_failed_space">There is not enough free storage for the update.</string>
+    <string name="update_failed_invalid">The downloaded file is not the expected update and was deleted.</string>
+    <string name="update_autoblocker_title">If a Samsung phone blocks the update</string>
+    <string name="update_autoblocker_steps">Open Settings → Security and privacy → Auto Blocker and switch it off, then update again. You can switch it back on afterwards.</string>
+    <string name="update_autoblocker_downside">While it is off, your phone does not block installs from outside the Play Store and Galaxy Store. Switch it back on after the update.</string>
 </resources>

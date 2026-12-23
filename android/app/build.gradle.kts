@@ -34,6 +34,8 @@ if (lokalGraph != null) {
         throw GradleException("-PprudiiLokalGraph must be an https url on localhost.")
     }
 }
+// -PwithoutUpdates leaves the update module out (a Play Store build must not update itself).
+val updates = !providers.gradleProperty("withoutUpdates").isPresent
 val lokalRes = layout.buildDirectory.dir("generated/lokal/res").get().asFile
 
 android {
@@ -47,6 +49,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("boolean", "UPDATES", updates.toString())
     }
 
     if (lokal) {
@@ -120,6 +123,7 @@ android {
     }
 
     sourceSets.getByName("main").kotlin.srcDir(if (lokal) "src/lokal/kotlin" else "src/standard/kotlin")
+    sourceSets.getByName("main").kotlin.srcDir(if (updates) "src/updates/kotlin" else "src/noupdates/kotlin")
 
     packaging {
         // Angus Mail and Jakarta Mail ship the same notice files; keep them in the APK.
@@ -144,6 +148,7 @@ dependencies {
     implementation(project(":feature:reader"))
     implementation(project(":feature:compose"))
     implementation(project(":feature:settings"))
+    if (updates) implementation(project(":feature:update"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)

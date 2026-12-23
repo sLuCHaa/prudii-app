@@ -119,4 +119,26 @@
         <item quantity="one">%d Konto konnte nicht übernommen werden</item>
         <item quantity="other">%d Konten konnten nicht übernommen werden</item>
     </plurals>
+    <string name="settings_updates_text">Nach neuen Versionen suchen, sie installieren</string>
+    <string name="update_title">Updates</string>
+    <string name="update_daily_title">Nach Updates suchen</string>
+    <string name="update_daily_text">Einmal am Tag, nur mit Verbindung. Ohne dein Tippen wird nichts installiert. Gefragt wird nur nach der Versionsnummer; es werden keine Daten über dich gesendet.</string>
+    <string name="update_version">Installierte Version: %1$s</string>
+    <string name="update_check_now">Jetzt suchen</string>
+    <string name="update_checking">Suche läuft …</string>
+    <string name="update_up_to_date">Keine neuere Version gefunden.</string>
+    <string name="update_available">Version %1$s ist verfügbar.</string>
+    <string name="update_button">Aktualisieren</string>
+    <string name="update_downloading">Wird geladen … %1$d %%</string>
+    <string name="update_downloading_unknown">Wird geladen …</string>
+    <string name="update_installing">Wird installiert …</string>
+    <string name="update_action_text">Android braucht dein OK, um weiterzumachen.</string>
+    <string name="update_action_button">Weiter</string>
+    <string name="update_blocked">Das Update wurde nicht installiert. Android oder das Handy hat es gestoppt.</string>
+    <string name="update_failed_network">Das Laden ist fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.</string>
+    <string name="update_failed_space">Für das Update ist nicht genug freier Speicher da.</string>
+    <string name="update_failed_invalid">Die geladene Datei ist nicht das erwartete Update und wurde gelöscht.</string>
+    <string name="update_autoblocker_title">Wenn ein Samsung-Handy das Update blockiert</string>
+    <string name="update_autoblocker_steps">Öffne Einstellungen → Sicherheit und Datenschutz → Auto Blocker und schalte ihn aus, dann aktualisiere noch einmal. Danach kannst du ihn wieder einschalten.</string>
+    <string name="update_autoblocker_downside">Solange er aus ist, blockt das Handy keine Installationen von außerhalb von Play Store und Galaxy Store. Schalte ihn nach dem Update wieder ein.</string>
 </resources>
