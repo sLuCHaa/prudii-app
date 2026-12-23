@@ -193,9 +193,9 @@ class AccountLogins(
         val sameMailbox = old != null && old.server.sameMailboxAs(wanted)
         pauses.loginChanged(id)
         try {
-            // The old app password is of no use for a sign-in: it must not stay behind.
-            if (old != null && old.server.appPassword && !wanted.appPassword) secrets.delete(id)
             accounts.putServer(id, wanted)
+            // The old app password is of no use for a sign-in: it must not stay behind (but not before the write).
+            if (old != null && old.server.appPassword && !wanted.appPassword) secrets.delete(id)
             if (!sameMailbox) forgetState(id)
         } catch (_: IOException) {
             server.loginId?.let { release(it) }

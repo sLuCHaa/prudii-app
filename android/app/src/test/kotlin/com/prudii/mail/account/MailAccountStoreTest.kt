@@ -40,6 +40,16 @@ class MailAccountStoreTest : ProtoTestBase() {
     }
 
     @Test
+    fun damagedMarkersStayOnDiskWhenAccountsAreWritten() {
+        prefs.edit().putString("unfinished", "{broken").commit()
+        val damaged = MailAccountStore(context)
+
+        damaged.putServer("a", IMAP)
+
+        assertEquals("{broken", prefs.getString("unfinished", null))
+    }
+
+    @Test
     fun accountsSurviveAProcessEnd() = runTest {
         store.putServer("a", IMAP)
         store.putServer("b", POP3)

@@ -74,6 +74,7 @@ data class MailAccount(
 class MailAccountStore(context: Context) : AccountStore {
     private val prefs = context.getSharedPreferences("proto-accounts", Context.MODE_PRIVATE)
     private var listReadable = true
+    private var pendingReadable = true
     private val state = MutableStateFlow(read())
     private val pending = MutableStateFlow(readPending())
 
@@ -165,6 +166,7 @@ class MailAccountStore(context: Context) : AccountStore {
     private fun commit(accounts: List<MailAccount>, open: Map<String, String?>) {
         if (!write(accounts, open)) throw IOException("accounts not written")
         state.value = accounts
+        if (open != pending.value) pendingReadable = true
         pending.value = open
     }
 
@@ -196,7 +198,10 @@ class MailAccountStore(context: Context) : AccountStore {
     private fun write(accounts: List<MailAccount>, open: Map<String, String?> = pending.value): Boolean {
         val json = JSONArray(accounts.map { it.toJson() })
         val begun = JSONArray(open.map { (id, login) -> JSONObject().put("id", id).put("loginId", login) })
-        return prefs.edit().putString("accounts", json.toString()).putString("unfinished", begun.toString()).commit()
+        val editor = prefs.edit().putString("accounts", json.toString())
+        // Damaged markers stay as they are until a change of the markers has to replace them.
+        if (pendingReadable || open != pending.value) editor.putString("unfinished", begun.toString())
+        return editor.commit()
     }
 
     private fun readPending(): Map<String, String?> = try {
@@ -207,6 +212,7 @@ class MailAccountStore(context: Context) : AccountStore {
         }
     } catch (e: JSONException) {
         Log.w(TAG, "Unfinished not readable: ${e.javaClass.simpleName}")
+        pendingReadable = false
         emptyMap()
     }
 

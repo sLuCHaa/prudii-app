@@ -61,7 +61,34 @@ class AccountLoginsTest : ProtoTestBase() {
         assertEquals(1, tokenAsks)
     }
 
-    private val anna = MailAccount("n", IMAP, "anna@example.test")
+    @Test
+    fun failedSignInKeepsTheAppPassword() = runTest {
+        assertEquals(SaveResult.SAVED, logins.save("g", GMAIL.copy(appPassword = true), PASSWORD))
+        val failing = object : android.content.ContextWrapper(context) {
+            override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+                val real = super.getSharedPreferences(name, mode)
+                return object : android.content.SharedPreferences by real {
+                    override fun edit(): android.content.SharedPreferences.Editor {
+                        val editor = real.edit()
+                        return object : android.content.SharedPreferences.Editor by editor {
+                            override fun putString(key: String, value: String?) = apply { editor.putString(key, value) }
+                            override fun commit() = false
+                        }
+                    }
+                }
+            }
+        }
+        val broken = AccountLogins(
+            MailAccountStore(failing), secrets, SyncPauseStore(context), PrefsPop3StateStore(context),
+            PrefsGraphStateStore(context), BellState(context), tokens, MicrosoftAuth(FakeMicrosoft()),
+        )
+
+        assertEquals(SaveResult.FAILED, broken.saveSignIn("g", GMAIL))
+
+        assertEquals(PASSWORD, secrets.load("g"))
+    }
+
+    private val anna =MailAccount("n", IMAP, "anna@example.test")
 
     @Test
     fun addTwice() = runTest {
