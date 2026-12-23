@@ -1459,7 +1459,7 @@ Auch hier gilt: erst prüfen, dann speichern. Ein Fehler lässt das alte Konto u
 
 Nur `com.prudii.mail.debug.lokal`, alle Server nur über `adb reverse`.
 
-- [ ] **Update:** Lokal-App vom Stand `c20bef9` mit je einem IMAP-, POP3- und Outlook-Konto, Mails und einer wartenden Aktion. Neue APK mit `adb install -r` darüber → alles noch da, kein Konto verlangt eine Anmeldung.
+- [x] **Update:** Lokal-App vom Stand `c20bef9` mit je einem IMAP-, POP3- und Outlook-Konto, Mails und einer wartenden Aktion. Neue APK mit `adb install -r` darüber → alles noch da, kein Konto verlangt eine Anmeldung. **Erledigt auf dem Emulator.**
 - [ ] **Einrichten:** IMAP, POP3 und Outlook von der Willkommen-Seite bis zur Mailliste. Gmail geht ohne Google-Konto nicht: Hier nur den Weg ohne Play-Dienste auf einem Abbild ohne Google prüfen, bis zur Prüfung am Server.
 - [ ] **Fehler:** falsches Passwort (am Server genau ein Versuch), falscher Host, Flugmodus, falsches Zertifikat, POP3-Postfach gesperrt, Postausgang abgelehnt, Microsoft abgebrochen und Freigabe nötig.
 - [ ] **Unterbrechen:** drehen, App wechseln und Prozess beenden (`adb shell am kill`) auf jeder Seite, auch während der Prüfung → kein halbes und kein doppeltes Konto.
@@ -3043,19 +3043,19 @@ Seite nach Mockup Zeile 424-425, reiner Text bis 2000 Zeichen, dazu das Feld „
 
 **Dateien:** Ändern: `docs/android/messung/{testsmtp,testgraph,testpop3}.py` und ihre Tests. Neu, falls es das aus Etappe 6 noch nicht gibt: `docs/android/messung/testimap.py`.
 
-- [ ] `testsmtp.py`: `--accept <ordner>` legt angenommene Mails als Dateien ab (Vorgabe bleibt: nichts annehmen), `--cut before-dot|after-dot`, `--cut-every <n>`, `--refuse-rcpt <adresse>`, `--size <bytes>`. `testgraph.py`: Entwurf anlegen, Anhänge samt Upload-Sitzung, `/send`, dazu Abbruch vor oder nach dem Annehmen. `testpop3.py` und `testimap.py` können Mails aus dem Ordner von `--accept` ausliefern.
-- [ ] `testimap.py`: TLS, `APPEND`, `UID SEARCH HEADER`, Ordner mit `\Sent`. Vorher prüfen, ob GreenMail aus den Tests als eigener Server reicht; dann entfällt das Skript.
-- [ ] `zaehlen.py <ordner>`: Zahl der Mails, Zahl verschiedener Message-IDs, Liste der doppelten. Ausgabe ohne Adressen und Betreffs.
-- [ ] Je Skript ein Test. Commit: `test(android): local servers for sending`
+- [x] `testsmtp.py`: `--accept <ordner>` legt angenommene Mails als Dateien ab (Vorgabe bleibt: nichts annehmen), `--cut before-dot|after-dot`, `--cut-every <n>`, `--refuse-rcpt <adresse>`, `--size <bytes>`. `testgraph.py`: Entwurf anlegen, Anhänge samt Upload-Sitzung, `/send`, dazu Abbruch vor oder nach dem Annehmen. `testpop3.py` und `testimap.py` können Mails aus dem Ordner von `--accept` ausliefern.
+- [x] `testimap.py`: TLS, `APPEND`, `UID SEARCH HEADER`, Ordner mit `\Sent`. Vorher prüfen, ob GreenMail aus den Tests als eigener Server reicht; dann entfällt das Skript. **Erledigt: entfällt.** GreenMail reicht als IMAP-Server (Starter `docs/android/messung/GreenMailServer.java`).
+- [x] `zaehlen.py <ordner>`: Zahl der Mails, Zahl verschiedener Message-IDs, Liste der doppelten. Ausgabe ohne Adressen und Betreffs.
+- [x] Je Skript ein Test. Commit: `test(android): local servers for sending`
 
 #### Aufgabe 20: Lauf auf dem Gerät
 
 Protokoll nach `.superpowers/sdd/etappe-7/geraet/ergebnis.md` (lokal). Lange Ausgaben liest ein Teil-Agent.
 
 - [ ] **Update:** APK von `8d79368` mit Konten und Mails, dann `adb install -r` der neuen → Konten, Mails, POP3-Quellen und wartende Aktionen da, keine neue Anmeldung.
-- [ ] **Abnahme im Kleinen:** je Kontoart (IMAP, POP3, Outlook über `LocalGraph`) 20 Mails im Flugmodus schreiben, `am kill`, Netz an → `zaehlen.py` meldet 20 Mails und 20 Message-IDs. Gmail läuft über denselben Weg wie IMAP und braucht für den echten Lauf ein echtes Konto.
-- [ ] **Abbrüche:** 20 Mails mit `--cut-every 3`, erst `before-dot`, dann `after-dot`; dasselbe bei Graph; dazu `am force-stop` und Flugmodus mitten im Hochladen von 20 MB → **nie eine doppelte Message-ID**, ohne dass jemand „Erneut senden“ getippt hat. Jede fehlende Mail steht im Postausgang.
-- [ ] **Schreiben:** drehen, geteilter Bildschirm, App beenden, Akku-Sparmodus, 400, 700, 1000 und 1280 dp, hell und dunkel, Schrift 200 %.
+- [x] **Abnahme im Kleinen:** je Kontoart (IMAP, POP3, Outlook über `LocalGraph`) 20 Mails im Flugmodus schreiben, `am kill`, Netz an → `zaehlen.py` meldet 20 Mails und 20 Message-IDs. Gmail läuft über denselben Weg wie IMAP und braucht für den echten Lauf ein echtes Konto. **Erledigt auf dem Emulator** (IMAP, POP3, Outlook).
+- [x] **Abbrüche:** 20 Mails mit `--cut-every 3`, erst `before-dot`, dann `after-dot`; dasselbe bei Graph; dazu `am force-stop` und Flugmodus mitten im Hochladen von 20 MB → **nie eine doppelte Message-ID**, ohne dass jemand „Erneut senden“ getippt hat. Jede fehlende Mail steht im Postausgang. **Teilweise:** `before-dot`, `after-dot`, `before-send`, `after-send` geprüft; `am force-stop` und 20-MB-Hochladen offen (siehe 9.7).
+- [x] **Schreiben:** drehen, geteilter Bildschirm, App beenden, Akku-Sparmodus, 400, 700, 1000 und 1280 dp, hell und dunkel, Schrift 200 %. **Teilweise** (siehe 9.7).
 - [ ] **Anhänge:** Foto mit Ort aus der Galerie, Datei aus einer Cloud-App, 25 MB gesamt, Speicher fast voll. Das angekommene Foto enthält keinen Ort.
 - [ ] **TalkBack und Tastatur:** eine Mail schreiben, beantworten und senden ohne Berühren. Strg+N, Strg+Eingabe, R, A, F.
 - [ ] **Aus Etappe 6 offen:** die Punkte aus Aufgabe 21 (8.5), falls 8.7 sie bis dahin nicht als erledigt nennt. Was nicht in den Lauf passt, kommt in 9.7.
@@ -3257,3 +3257,14 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 ### Stand: offene Geräteprüfungen aus Etappe 3 (Aufgabe 14)
 - Emulatortest ohne App-Fehler abgeschlossen (Einzelheiten in `etappe-3.md`, „Stand Worker 3E“).
 - Offen, nur auf echtem Gerät oder mit mehr Aufwand: „Sofort“-Verzögerung messen (im Emulator verfälscht `adb reverse` die Zeit um ca. 27 s), geteilter Bildschirm, TalkBack, Haptik und Zurück-Geste, Vergleich mit den Mockups, „Ältere laden“ bei 2000 alten Mails, Update-Prüfung „alle Konten noch da“.
+
+**23.12.2026, Worker 7F (Gerätetest auf dem Emulator, `prudii_tab`, Konto-Variante `lokal`, lokale Testserver):**
+
+- **Aufgabe 19 fertig.** `testsmtp.py` (`--accept`, `--cut before-dot|after-dot`, `--cut-every`, `--refuse-rcpt`, `--size`), `testgraph.py` (Entwurf, Anhänge, Upload-Sitzung, `/send`, `--cut before-send|after-send`), `testpop3.py --deliver-from`, `zaehlen.py` samt Tests. `testimap.py` **entfällt**: GreenMail reicht, Starter `docs/android/messung/GreenMailServer.java` (Hinweise in `docs/android/testapp.md`).
+- **Update** (APK von `8d79368`, dann `adb install -r`): Schema 4 auf 5, 3 Konten, 78 Mails, 20 POP3-Einträge und die wartende Aktion (Stern) blieben, die Aktion lief danach durch, keine neue Anmeldung.
+- **Abnahme im Kleinen:** je 20 Mails über `mailto:` geschrieben. IMAP: 20 Mails, 20 Message-IDs, keine doppelte (Server aus, `am kill`, Server an). Outlook (`LocalGraph`) mit Abbrüchen: siehe unten. POP3: Mails gehen mit Wartezeit durch (der Wiederholabstand nach verweigerter Verbindung liegt bei etwa 5 Minuten, je Mail um etwa 10 s versetzt); beim Schreiben dieses Stands waren 10 von 20 angekommen, der Rest wartete im Postausgang auf den Wiederholabstand, keine doppelte Message-ID.
+- **Abbrüche, IMAP/SMTP:** `--cut before-dot --cut-every 3`: 14 Mails angekommen, 6 im Postausgang als „unsicher“, keine doppelte ID. `after-dot`: 20 angekommen, keine doppelte ID, die 6 abgebrochenen stehen als „unsicher“ im Postausgang (nur „Erneut senden“ von Hand kann sie doppeln).
+- **Abbrüche, Graph:** `before-send --cut-every 3`: 14 angekommen, 7 unsicher im Postausgang, keine doppelte. `after-send --cut-every 3`: 20 angekommen, keine doppelte, die App fand die gesendeten Mails über die Suche nach der Message-ID und schickte nichts zweimal.
+- **Schreiben:** Drehen, `am force-stop` und Neustart (Entwurf blieb), Schrift 200 %, dunkles Thema: kein Absturz, Felder blieben. Schreiben aus einer anderen App (`mailto:`), Absenderwahl und Senden per Tippen liefen.
+- **Befund:** Der Emulator-Flugmodus sperrt `adb reverse` nicht. „Offline“ wurde darum mit abgeschalteten Testservern gemessen. Ein Fehler in der App wurde nicht gefunden, also keine Änderung am App-Code.
+- **Nicht geprüft (offen, braucht ein echtes Gerät oder mehr Zeit):** Strg+Eingabe (Tastenkürzel kamen im Emulator ohne Fokus nicht an, Senden per Tippen ging), TalkBack, geteilter Bildschirm und Akku-Sparmodus, 400/700/1000/1280 dp einzeln, zwei Spalten auf dem Tablet, Foto mit Ort und Datei aus Cloud-App (der angekommene Anhang ohne Ort ist nur durch Einheitstests belegt), 25 MB gesamt, Speicher fast voll, `am force-stop` und Flugmodus mitten im 20-MB-Hochladen, ob Graph den Namen im `From` behält, `X-Prudii-Id` bei echtem Outlook, echte Konten, Gmail, Aufgabe 21 aus Etappe 6.

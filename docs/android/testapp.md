@@ -61,6 +61,15 @@ Installiere das Zertifikat **nicht** als CA auf dem Gerät: Ihm würde auch die 
 
 Hinweis zu GreenMail: Es ignoriert das `INTERNALDATE` beim Anhängen (es nimmt die Ankunftszeit) und antwortet bei einigen tausend Mails auf jeden einzelnen `UID FETCH` erst nach etwa einer Sekunde. Der erste Abruf von 3.000 Mails bricht dort immer wieder mit „timeout“ ab. Für Mengentests ist Dovecot der bessere Server.
 
+### Senden prüfen (Etappe 7)
+
+- **IMAP-Server:** `java -cp <GreenMail-Klassenpfad> docs/android/messung/GreenMailServer.java <port> <keystore.p12> <passwort> <benutzer> <kennwort>` startet GreenMail (IMAPS auf 127.0.0.1). Der Anmeldename ist der Benutzer ohne `@example.test`. `testimap.py` gibt es nicht.
+- **SMTP:** `testsmtp.py --accept <ordner> --user U --password P` nimmt Mails an und legt sie als `.eml` ab. Mit `--cut before-dot|after-dot --cut-every 3` bricht jede dritte ab, mit `--refuse-rcpt` und `--size` lehnt er ab. In der App die Sicherheit des Ausgangsservers auf SSL/TLS stellen.
+- **Graph:** `testgraph.py --accept <ordner>` nimmt Entwürfe, Anhänge und `/send` an; `--cut before-send|after-send --cut-every 3` bricht ab.
+- **POP3:** `testpop3.py --deliver-from <ordner>` liefert abgelegte Mails beim nächsten Abruf aus.
+- **Zählen:** `python docs/android/messung/zaehlen.py <ordner>` meldet Mails, Message-IDs und doppelte, ohne Adressen.
+- Der Flugmodus des Emulators sperrt `adb reverse` nicht. Für „ohne Netz“ den Testserver anhalten.
+
 ### Outlook und POP3 in der Lokal-Variante
 
 Outlook läuft ohne echtes Konto gegen einen Test-Graph-Server, POP3 gegen einen lokalen POP3-Server (zum Beispiel Dovecot). Beide nur über `adb reverse`; erfundene Inhalte, nie ein echtes Konto.
