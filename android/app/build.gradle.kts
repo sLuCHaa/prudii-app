@@ -1,3 +1,6 @@
+import java.net.URI
+import java.net.URISyntaxException
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -20,6 +23,16 @@ val lokal = providers.gradleProperty("prudiiLokal").isPresent
 val lokalCa = providers.gradleProperty("prudiiLokalCa").orNull
 if (lokalCa != null && !lokal) {
     throw GradleException("-PprudiiLokalCa needs -PprudiiLokal.")
+}
+// -PprudiiLokalGraph=<https-url> points the local variant's Outlook accounts at a test Graph server
+// (docs/android/messung/testgraph.py) and swaps Microsoft sign-in for an invented test account.
+val lokalGraph = providers.gradleProperty("prudiiLokalGraph").orNull
+if (lokalGraph != null) {
+    if (!lokal) throw GradleException("-PprudiiLokalGraph needs -PprudiiLokal.")
+    val uri: URI? = try { URI(lokalGraph) } catch (e: URISyntaxException) { null }
+    if (uri == null || uri.scheme != "https" || uri.host != "localhost") {
+        throw GradleException("-PprudiiLokalGraph must be an https url on localhost.")
+    }
 }
 val lokalRes = layout.buildDirectory.dir("generated/lokal/res").get().asFile
 
@@ -80,11 +93,15 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = if (lokal) ".debug.lokal" else ".debug"
+            buildConfigField("String", "LOKAL_GRAPH", "\"${lokalGraph ?: ""}\"")
             if (lokal) {
                 manifestPlaceholders["networkConfig"] =
                     if (lokalCa != null) "@xml/network_security_config_lokal" else "@xml/network_security_config"
             }
             signingConfigs.findByName("prudiiTest")?.let { signingConfig = it }
+        }
+        release {
+            buildConfigField("String", "LOKAL_GRAPH", "\"\"")
         }
         // No signingConfig for release: an unsigned APK beats one signed with a debug key.
     }
@@ -96,7 +113,10 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
+
+    sourceSets.getByName("main").kotlin.srcDir(if (lokal) "src/lokal/kotlin" else "src/standard/kotlin")
 
     packaging {
         // Angus Mail and Jakarta Mail ship the same notice files; keep them in the APK.
@@ -106,6 +126,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+}
+
+// The local variant is for a device test only: no release build next to it.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { it.enable = !lokal }
 }
 
 dependencies {

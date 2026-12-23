@@ -1,6 +1,6 @@
 # Testapp auf Handy und Tablet
 
-Die Testapp ruft Mails aus IMAP- und Gmail-Konten ab, speichert sie auf dem Gerät und zeigt sie in einer Mailliste. Sie ändert auf dem Server **Gelesen, Stern und Ordner**: Wer eine Mail liest, mit Stern markiert, archiviert oder löscht (Papierkorb), ändert das auch auf dem Server; das geht auch offline und wird später nachgeholt. Senden kann sie nichts. Outlook und POP3 zählen weiter nur neue Mails und zeigen sie nicht an.
+Die Testapp ruft Mails aus IMAP- und Gmail-Konten ab, speichert sie auf dem Gerät und zeigt sie in einer Mailliste. Sie ändert auf dem Server **Gelesen, Stern und Ordner**: Wer eine Mail liest, mit Stern markiert, archiviert oder löscht (Papierkorb), ändert das auch auf dem Server; das geht auch offline und wird später nachgeholt. Senden kann sie nichts. Outlook (Microsoft Graph) und POP3 zeigen ihre Mails ebenfalls und gleichen sie ab; POP3 kennt keine Ordner, Gelesen und Sterne, die App führt sie nur auf dem Gerät.
 
 APK: `android/app/build/outputs/apk/debug/app-debug.apk`
 
@@ -60,6 +60,16 @@ Du kannst die Testapp gegen einen Mailserver auf deinem Rechner prüfen, ohne ei
 Installiere das Zertifikat **nicht** als CA auf dem Gerät: Ihm würde auch die vorhandene Debug-App bei echten Konten vertrauen.
 
 Hinweis zu GreenMail: Es ignoriert das `INTERNALDATE` beim Anhängen (es nimmt die Ankunftszeit) und antwortet bei einigen tausend Mails auf jeden einzelnen `UID FETCH` erst nach etwa einer Sekunde. Der erste Abruf von 3.000 Mails bricht dort immer wieder mit „timeout“ ab. Für Mengentests ist Dovecot der bessere Server.
+
+### Outlook und POP3 in der Lokal-Variante
+
+Outlook läuft ohne echtes Konto gegen einen Test-Graph-Server, POP3 gegen einen lokalen POP3-Server (zum Beispiel Dovecot). Beide nur über `adb reverse`; erfundene Inhalte, nie ein echtes Konto.
+
+1. **Outlook:** Starte `python docs/android/messung/testgraph.py --port <Port> --certfile <zertifikat.pem> --keyfile <schluessel.pem> --count 3000 --days 90`. Das Skript lauscht nur auf `127.0.0.1` und verweigert jede andere Adresse. Das Zertifikat gilt für `localhost` und dient auch als `-PprudiiLokalCa`.
+2. Baue: `./gradlew assembleDebug -PprudiiLokal -PprudiiLokalCa=<zertifikat.pem> -PprudiiLokalGraph=https://localhost:<Port>` in `android/`. `-PprudiiLokalGraph` gibt es nur mit `-PprudiiLokal`, die Adresse muss `https` und `localhost` sein; mit `-PprudiiLokal` gibt es keine Release-Variante. In dieser Variante liefert **Mit Microsoft anmelden** ohne Microsoft-Seite ein erfundenes Testkonto. In der normalen App ist davon nichts enthalten.
+3. Installiere mit `adb install -r` und leite den Port weiter: `adb reverse tcp:<Port> tcp:<Port>`.
+4. Lege ein Outlook-Konto an. Der Server hat die Steuerbefehle `/_control/…` (zustellen, verschieben, gelesen, löschen, nächste Antwort 410, 429 mit `Retry-After`, Verbindung trennen, Stand), zu erreichen nur vom Rechner (`curl -k -X POST https://127.0.0.1:<Port>/_control/gone`).
+5. **POP3:** Dovecot mit TLS auf einem freien Port, `adb reverse tcp:<Port> tcp:<Port>`, Konto in der App mit Server `localhost`, POP3 und erfundenen Zugangsdaten. Füllen mit `docs/android/messung/testpostfach.py` über IMAP in dasselbe Postfach. „Alle UIDL neu“ prüfst du mit `pop3_uidl_format` in Dovecot.
 
 ## Passwörter
 

@@ -85,6 +85,9 @@ class OkHttpGraphClient internal constructor(
 ) : GraphClient, GraphMailClient {
     constructor(clock: () -> Long) : this(clock, GRAPH_BASE, {})
 
+    /** Another host; for the local test variant only. */
+    constructor(clock: () -> Long, baseUrl: String) : this(clock, baseUrl, {})
+
     private val base: HttpUrl = baseUrl.toHttpUrl()
     private val http = OkHttpClient.Builder()
         .followRedirects(false)
