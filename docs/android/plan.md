@@ -2627,7 +2627,7 @@ class SmtpSender(login: suspend (accountId: String) -> SmtpConfig?, …) : MailS
 
 Zeilen, die mit einem Punkt beginnen, bekommen einen zweiten. Auf die Antwort nach dem Punkt wartet die App 5 Minuten, sonst gelten die Zeiten von `SocketSmtpClient`. Ein Fehler bei `QUIT` ändert nichts.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `cutEverywhere`: Der Server bricht nacheinander nach jedem Befehl, mitten in `DATA` und nach dem Punkt ab → bis vor den Punkt `Later` und der Server hat nichts angenommen, danach `Unclear`.
   - `markBeforeDot`: In dem Moment, in dem `handOver` läuft, hat der Server den abschließenden Punkt noch nicht gesehen. Wirft `handOver`, sieht er ihn nie.
   - `cancelled`: Coroutine vor dem Punkt abgebrochen → `CancellationException`, nichts angenommen. Nach dem Punkt → `Unclear` kommt trotz Abbruch beim Aufrufer an.
@@ -2636,7 +2636,7 @@ Zeilen, die mit einem Punkt beginnen, bekommen einen zweiten. Auf die Antwort na
   - `dots`: Text mit Zeilen `.` und `..x` → kommt gleich an.
   - `envelope`: Bcc steht in `RCPT TO`, nicht in den Daten. Dieselbe Adresse in An und Cc → ein `RCPT`.
   - `noSecretsInErrors`: Serverantwort mit einer Adresse → steht in keinem Ergebnis und keiner Ausnahme.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send over smtp`
+- [x] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send over smtp`
 
 #### Aufgabe 6: Outlook über Graph
 
@@ -2666,7 +2666,7 @@ Alles vor Schritt 4 ergibt bei Netzfehlern und 5xx `Later`, bei 400 `Refused(REJ
 
 Die Adresse der Upload-Sitzung bekommt kein `Authorization`, muss HTTPS sein und steht nie in Logs. `Later` und `Refused` nach gesetztem `handOver` heben die Marke im `OutboxStore` wieder auf (`later`, `failed`), weil der Server die Mail ausdrücklich nicht genommen hat.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `lostAnswer`: MockWebServer nimmt `/send` an und trennt → `Unclear`, genau **eine** Anfrage. Dasselbe mit Trennen vor dem Lesen der Anfrage.
   - `idBeforeSend`: Reihenfolge `createDraft`, `remote(id, true)`, `handOver`, `/send`.
   - `smallAndLarge`: 2 MB → eine MIME-Anfrage in Base64. 10 MB in drei Dateien, eine davon 6 MB → MIME ohne Dateien, zwei direkte Anhänge, eine Upload-Sitzung mit richtigen Bereichen. Bcc ist in beiden Fällen dabei.
@@ -2675,7 +2675,7 @@ Die Adresse der Upload-Sitzung bekommt kein `Authorization`, muss HTTPS sein und
   - `lostDraftAnswer`: Antwort auf `createDraft` verloren, zweiter Versuch → der erste Entwurf wird gefunden und gelöscht.
   - `answers`: jede Antwort aus dem Absatz oben.
   - `uploadWithoutToken`: Anfrage an die Sitzungs-Adresse ohne `Authorization`; Adresse mit `http://` → `Refused(REJECTED)`.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send outlook mails`
+- [x] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send outlook mails`
 
 #### Aufgabe 7: „Gesendet“: suchen und ablegen
 
@@ -2704,7 +2704,7 @@ suspend fun append(path: String, flags: Set<String>, receivedAt: Long, bytes: Lo
 
 `LOCAL_FOLDERS` bekommt `SENT`, vorhandene POP3-Konten erhalten den Ordner beim nächsten Abruf oder Ablegen. `Pop3SentBox.file` läuft unter `AccountLocks`, IMAP und Graph brauchen das nicht. Die abgelegte Kopie beginnt mit einer Zeile `Bcc`, wenn es verdeckte Empfänger gab: Der Absender soll sie später noch sehen. Die gesendete Datei bleibt dabei unverändert.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `oneCopy`: IMAP zweimal `file` → eine Mail in „Gesendet“, gelesen. Verbindung bricht nach `APPEND` vor der Antwort ab, danach wieder `file` → eine.
   - `serverWasFaster`: Server hat die Mail schon abgelegt → kein `APPEND`.
   - `gmailAndOutlookNoCopy`: keine schreibende Anfrage.
@@ -2713,7 +2713,7 @@ suspend fun append(path: String, flags: Set<String>, receivedAt: Long, bytes: Lo
   - `outlookFound`: gleiche ID, `isDraft = false` → `FOUND`. Message-ID geändert und ID weg, eigenes Kopfzeilenfeld da → `FOUND`. Noch Entwurf → `MISSING`.
   - `pop3Copy`: Kopie im Ordner „Gesendet“, überlebt `Pop3Files.sweep` und drei Abrufe, Anhänge lassen sich öffnen.
   - `pop3ToMyself`: Mail an die eigene Adresse → eine im Posteingang, eine in „Gesendet“. Auch wenn der Server danach neue UIDLs vergibt, verbindet die App die beiden nicht.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7B, 9.7 ergänzen. Commit: `feat(android): find and file sent mails`
+- [x] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7B, 9.7 ergänzen. Commit: `feat(android): find and file sent mails`
 
 ---
 
@@ -3076,9 +3076,19 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ### 9.7 Stand Etappe 7
 
-**23.12.2026: Worker 7A fertig (Aufgaben 1 bis 4), lokal auf `sLuCHaa/android-etappe7`, nicht gepusht.** Der nächste Schritt ist Worker 7B, Aufgabe 5.
+**23.12.2026: Worker 7A (Aufgaben 1 bis 4) und 7B (Aufgaben 5 bis 7) fertig, lokal auf `sLuCHaa/android-etappe7`, nicht gepusht.** Der nächste Schritt ist Worker 7C, Aufgabe 8.
 
 **Commits 7A:** `412cbcf` Schema 5 · `c96f78c` + `b721150` Entwürfe (Fix: `fillFile` prüft Grenze und Postausgang in der Transaktion) · `726a62d` + `dbbc354` fertige Mail (Fix: neutrale Grenze, Ende immer mit CRLF, Domain als Punycode) · `3511dde` + `eb05700` Postausgang (Fix: Abbruch von `queue` und `claimNext`, Wege aus `UNCERTAIN`).
+
+**Commits 7B:** `cd2ee48` + `831fed8` SMTP (Fix: `QUIT` ändert das Ergebnis nach dem Punkt nie, `RCPT` 5xx immer `RECIPIENT`, `NO_SERVER` vor Adressprüfung) · `d3a2678` + `c862cc6` Graph (Fix: `/send` wirklich nur eine Anfrage, auch bei 503 mit `Retry-After: 0`, 408, 307/308; `isDraft` wird streng gelesen, fehlt es, gibt es `Later`) · `8545428` Gesendet suchen und ablegen.
+
+**Hinweise für 7C bis 7E (aus 7B):**
+- Nichts in `SmtpSender`/`GraphSender` hebt die Marke `handedOver` bei `Later`/`Refused` nach `handOver` auf (`SendSteps` hat keine solche Methode): Der `OutboxWorker` (Aufgabe 8) muss bei `Later`/`Refused` `OutboxStore.later`/`failed` aufrufen, diese heben die Marke auf. `OutgoingMail.files`, `writeSlim`, `bcc` und `steps.remote` nutzt SMTP nicht (nur Graph).
+- `GraphSender` sucht beim Senden immer zuerst über die Message-ID nach liegen gebliebenen Entwürfen. Findet es eine Mail, die kein Entwurf mehr ist, gibt es `Sent` ohne `/send` (Abweichung, sicher: geht nur Richtung „nicht doppelt“). Ein 401 nach dem erneuerten Token beim `/send` ergibt `Unclear`, davor `NeedsLogin`. Chunks der Upload-Sitzung: 12 × 320 KiB, Antworten 200/201.
+- `Filed` kennt keine endgültige Ablehnung (zum Beispiel Speicher voll): wird `LATER`. Bei Gmail braucht `ImapSentBox.file` Verbindung und Ordner, kann also `LATER`/`NO_FOLDER` liefern, statt immer `DONE`. Das Datum der IMAP-Kopie ist die Uhr beim Ablegen.
+- POP3-Kopien erkennt der Syncer am Dateinamen `sent-…` und blendet sie aus; `Pop3Actions.delete` entfernt sie ohne `DELETED`-Marker. `idsByOwnHeader` vergleicht nur den Wert (Teil der Message-ID vor `@`). Ob Graph `X-Prudii-Id` zurückgibt, ist weiter ungeprüft.
+- `ScriptedImapServer` liest jetzt Latin-1 und hat `readLiteral`; `FakeGraphMailbox.Msg` hat `ownId`.
+- Prüfung: je Aufgabe ein Teil-Agent (Sonnet). Die Fix-Commits wurden nur durch rote und grüne Tests belegt, nicht erneut geprüft. Die unabhängige Prüfung von 7B (Opus, `genau-einmal-Versand`) hat der Koordinator noch zu veranlassen. Offen (Minor): Bcc-Zeile der Kopie entfernt Nicht-ASCII-Zeichen und faltet nicht; ein spätes `file` kann eine vom Nutzer gelöschte POP3-Kopie zurückbringen; `InboxBridgeTest.theNetworkIsFollowed` fiel im Gesamtlauf bei Aufgabe 7 dreimal, allein läuft er grün (auch auf unverändertem HEAD).
 
 **Abweichungen und Hinweise für 7B bis 7E:**
 - `MimeBuilder` wirft `IllegalArgumentException("unusable address")` bei unbrauchbarer Adresse (auch Absender), ohne die Adresse zu nennen. Aufrufer filtern vorher mit `usableAddress` oder fangen und behandeln die Mail als nicht gesendet (Aufgabe 14).
@@ -3136,6 +3146,8 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 ---
 
 ## Stand
+
+**23.12.2026, Etappe 7, Worker 7B fertig:** Aufgaben 5 bis 7 (SMTP, Graph, Gesendet) lokal committet bis `8545428`, nicht gepusht. Details in 9.7. Als Nächstes Worker 7C.
 
 **23.12.2026, Etappe 7 geplant:** Der Bauplan steht in Abschnitt 9, sein Stand in 9.7. Etappe 6 ist auf `main` (PR #62), ihr Gerätetest 6F steht noch aus.
 
