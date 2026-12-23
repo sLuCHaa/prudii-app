@@ -26,6 +26,25 @@ private const val ORDER = " ORDER BY m.receivedAt DESC, m.id DESC"
 /** Kept apart so the plan of the folder list can be checked. */
 internal const val FOLDER_LIST_SQL = SELECT_ROW + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + ORDER
 
+/** Where the search looks: not spam or trash, unless asked for; Gmail copies count once; the filters of the search. */
+private const val SEARCH_WHERE =
+    " AND " + VISIBLE_M + " AND (f.role NOT IN ('TRASH', 'SPAM') OR f.role = :from) AND (:accountId IS NULL OR m.accountId = :accountId) " +
+        "AND (:since IS NULL OR m.receivedAt >= :since) AND (:unread = 0 OR " + READ_M + " = 0) AND (:files = 0 OR m.attachments <> '[]') " +
+        "AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
+        "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND " + VISIBLE_X +
+        " AND (fx.role NOT IN ('TRASH', 'SPAM') OR fx.role = :from))) "
+/** Kept apart so the plan of the search can be checked. */
+internal const val SEARCH_FTS_SQL =
+    SELECT_ROW + "WHERE m.id IN (SELECT docid FROM mail_fts WHERE mail_fts MATCH :match)" + SEARCH_WHERE + ORDER
+
+private const val LIKE_FIELDS = "(m.subject LIKE %s ESCAPE '\\' OR m.fromName LIKE %s ESCAPE '\\' OR m.fromAddress LIKE %s ESCAPE '\\' OR m.preview LIKE %s ESCAPE '\\')"
+private fun likeFor(p: String) = LIKE_FIELDS.replace("%s", p)
+private const val SEARCH_LIKE_SQL =
+    SELECT_ROW + "WHERE " + "(m.subject LIKE :l1 ESCAPE '\\' OR m.fromName LIKE :l1 ESCAPE '\\' OR m.fromAddress LIKE :l1 ESCAPE '\\' OR m.preview LIKE :l1 ESCAPE '\\') AND " +
+        "(m.subject LIKE :l2 ESCAPE '\\' OR m.fromName LIKE :l2 ESCAPE '\\' OR m.fromAddress LIKE :l2 ESCAPE '\\' OR m.preview LIKE :l2 ESCAPE '\\') AND " +
+        "(m.subject LIKE :l3 ESCAPE '\\' OR m.fromName LIKE :l3 ESCAPE '\\' OR m.fromAddress LIKE :l3 ESCAPE '\\' OR m.preview LIKE :l3 ESCAPE '\\')" +
+        SEARCH_WHERE + ORDER
+
 private const val DETAIL =
     "SELECT m.id AS id, m.accountId AS accountId, a.color AS accountColor, m.fromName AS fromName, m.fromAddress AS fromAddress, " +
         "m.subject AS subject, m.preview AS preview, m.receivedAt AS receivedAt, " + READ_M + " AS read, " + STAR_M + " AS starred, " +
@@ -62,6 +81,12 @@ interface MailDao {
             FILTER + ORDER,
     )
     fun starredList(accountId: String?, filter: Int): PagingSource<Int, MailRow>
+
+    @Query(SEARCH_FTS_SQL)
+    fun searchFts(match: String, from: FolderRole?, accountId: String?, since: Long?, unread: Int, files: Int): PagingSource<Int, MailRow>
+
+    @Query(SEARCH_LIKE_SQL)
+    fun searchLike(l1: String, l2: String, l3: String, from: FolderRole?, accountId: String?, since: Long?, unread: Int, files: Int): PagingSource<Int, MailRow>
 
     @Query(SELECT_ROW + "WHERE m.id IN (:ids) AND " + VISIBLE_M)
     fun rows(ids: List<Long>): Flow<List<MailRow>>

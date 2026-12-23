@@ -39,6 +39,7 @@ import com.prudii.mail.reader.ReaderUi
 import com.prudii.mail.reader.ReaderViewModel
 import kotlinx.coroutines.flow.first
 import com.prudii.mail.inbox.MailLayout
+import com.prudii.mail.inbox.SearchViewModel
 import com.prudii.mail.proto.diagnosticsFooter
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.CoroutineScope
@@ -111,6 +112,9 @@ class MainActivity : ComponentActivity() {
     }
     private val settingsFactory by lazy {
         viewModelFactory { initializer { SettingsViewModel(SettingsBridge(applicationContext, sync)) } }
+    }
+    private val search by viewModels<SearchViewModel> {
+        viewModelFactory { initializer { SearchViewModel(sync.mail.repository, SearchBridge(sync.settings), createSavedStateHandle()) } }
     }
     private val inbox by viewModels<InboxViewModel> {
         viewModelFactory {
@@ -218,7 +222,7 @@ class MainActivity : ComponentActivity() {
             )
         } else {
             // The list is at the same place when the user comes back.
-            places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }) }
+            places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }, search = search) }
         }
     }
 

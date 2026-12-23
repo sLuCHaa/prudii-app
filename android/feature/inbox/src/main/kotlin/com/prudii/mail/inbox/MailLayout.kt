@@ -43,6 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,7 +64,8 @@ fun MailLayout(
     modifier: Modifier = Modifier,
     actions: (@Composable RowScope.(MailText) -> Unit)? = null,
     detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)? = null,
-) = MailLayout(viewModel, currentWindowAdaptiveInfoV2().windowPosture, modifier, actions, detail)
+    search: SearchViewModel? = null,
+) = MailLayout(viewModel, currentWindowAdaptiveInfoV2().windowPosture, modifier, actions, detail, search)
 
 @Composable
 internal fun MailLayout(
@@ -67,7 +74,16 @@ internal fun MailLayout(
     modifier: Modifier = Modifier,
     actions: (@Composable RowScope.(MailText) -> Unit)? = null,
     detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)? = null,
-) = BoxWithConstraints(modifier.fillMaxSize()) {
+    search: SearchViewModel? = null,
+) = BoxWithConstraints(
+    modifier.fillMaxSize().onPreviewKeyEvent { event ->
+        // Ctrl+F opens the search.
+        val open = search != null && event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.F
+        if (open) search?.open()
+        open
+    },
+) {
+    val searching = search?.active?.collectAsStateWithLifecycle()?.value == true
     val state by viewModel.state.collectAsStateWithLifecycle()
     val mail by viewModel.openMail.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
@@ -100,6 +116,7 @@ internal fun MailLayout(
     BackHandler(drawer.isClosed && !twoPanes && mail != null, viewModel::closeMail)
     val selecting = state?.selection?.isNotEmpty() == true && (twoPanes || mail == null)
     BackHandler(drawer.isClosed && selecting, viewModel::clearSelection)
+    BackHandler(searching && (twoPanes || mail == null)) { search?.close() }
 
     // The branches keep the list at the same place in the tree; it would lose its scroll place otherwise.
     ModalNavigationDrawer(
@@ -126,7 +143,7 @@ internal fun MailLayout(
                 }
                 val beside = if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
                 Box(Modifier.weight(1f).then(beside)) {
-                    Panes(viewModel, mail, time, twoPanes, if (rail) 384.dp else 336.dp, hinges, actions, detail) {
+                    Panes(viewModel, mail, time, twoPanes, if (rail) 384.dp else 336.dp, hinges, actions, detail, search.takeIf { searching }, search?.let { { it.open() } }) {
                         if (rail) Spacer(Modifier.width(6.dp)) else MenuButton { scope.launch { drawer.open() } }
                     }
                     notice?.let { NoticeBar(it, viewModel, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)) }
@@ -153,6 +170,8 @@ private fun Panes(
     hinges: List<Rect>,
     actions: (@Composable RowScope.(MailText) -> Unit)?,
     detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)?,
+    search: SearchViewModel?,
+    onSearch: (() -> Unit)?,
     navigation: @Composable () -> Unit,
 ) {
     // A list that makes way for a mail comes back at the same place.
@@ -178,11 +197,14 @@ private fun Panes(
         listPane = {
             AnimatedPane {
                 places.SaveableStateProvider("list") {
-                    InboxScreen(
+                    val beside = if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)) else Modifier
+                    if (search != null) SearchScreen(search, viewModel::openMail, beside, openMail = if (twoPanes) mail?.id else null)
+                    else InboxScreen(
                         viewModel,
                         viewModel::openMail,
                         if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)) else Modifier,
                         openMail = if (twoPanes) mail?.id else null,
+                        onSearch = onSearch,
                         navigation = navigation,
                     )
                 }

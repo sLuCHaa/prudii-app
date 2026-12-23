@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search">Поиск</string>
+    <string name="search_hint">Поиск по почте</string>
+    <string name="search_close">Закрыть поиск</string>
+    <string name="search_clear">Очистить</string>
+    <string name="search_recent">Недавние запросы</string>
+    <string name="search_forget">Удалить «%1$s» из списка</string>
+    <string name="search_forget_all">Очистить список</string>
+    <string name="search_none">Письма не найдены</string>
+    <string name="search_none_filter">С этими фильтрами писем нет</string>
+    <string name="search_remove_filters">Сбросить фильтры</string>
+    <string name="search_device">Поиск идёт только по письмам на этом устройстве.</string>
+    <string name="search_since">Последние 30 дней</string>
+    <string name="search_empty_recent">Здесь появятся ваши запросы.</string>
+    <string name="search_loading">Идёт поиск…</string>
+</resources>

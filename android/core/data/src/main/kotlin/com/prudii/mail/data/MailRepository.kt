@@ -56,6 +56,15 @@ class MailRepository(private val db: AppDatabase) {
         is MailScope.AllOf -> db.mailDao().roleList(scope.role, filter.ordinal)
         is MailScope.Starred -> db.mailDao().starredList(scope.accountId, filter.ordinal)
     }
+    internal fun searchSource(input: String, filter: SearchFilter): PagingSource<Int, MailRow> {
+        val dao = db.mailDao()
+        val unread = if (filter.unread) 1 else 0
+        val files = if (filter.withFiles) 1 else 0
+        val match = ftsQuery(input)
+        return if (match == null) dao.searchLike("\u0000", "%", "%", filter.from, filter.accountId, filter.since, unread, files)
+        else if (needsLike(input)) likePatterns(input).let { dao.searchLike(it[0], it[1], it[2], filter.from, filter.accountId, filter.since, unread, files) }
+        else dao.searchFts(match, filter.from, filter.accountId, filter.since, unread, files)
+    }
     fun folders(): Flow<List<FolderRow>> = db.folderDao().rows()
     fun accounts(): Flow<List<AccountEntity>> = db.accountDao().accountsFlow()
     fun mail(id: Long): Flow<MailText?> = db.mailDao().detail(id).map { d ->

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search">搜索</string>
+    <string name="search_hint">搜索邮件</string>
+    <string name="search_close">关闭搜索</string>
+    <string name="search_clear">清除</string>
+    <string name="search_recent">最近搜索</string>
+    <string name="search_forget">从列表中移除“%1$s”</string>
+    <string name="search_forget_all">清空列表</string>
+    <string name="search_none">未找到邮件</string>
+    <string name="search_none_filter">这些筛选条件下没有邮件</string>
+    <string name="search_remove_filters">移除筛选</string>
+    <string name="search_device">仅搜索此设备上的邮件。</string>
+    <string name="search_since">最近 30 天</string>
+    <string name="search_empty_recent">您的搜索会显示在这里。</string>
+    <string name="search_loading">正在搜索…</string>
+</resources>

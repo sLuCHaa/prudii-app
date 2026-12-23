@@ -17,6 +17,15 @@ class AppSettings(context: Context) {
         get() = bool(LOCK_DETAILS, false)
         set(value) = prefs.edit().putBoolean(LOCK_DETAILS, value).apply()
 
+    /** The last searches, newest first. Not a secret, but never written to the log. */
+    var recentSearches: List<String>
+        get() = try {
+            prefs.getString(RECENT, "").orEmpty().split('\n').filter { it.isNotBlank() }.take(MAX_SEARCHES)
+        } catch (_: ClassCastException) {
+            emptyList()
+        }
+        set(value) = prefs.edit().putString(RECENT, value.take(MAX_SEARCHES).joinToString("\n")).apply()
+
     /** The account is gone: so are its settings. */
     fun forget(accountId: String) = prefs.edit().remove(notifyKey(accountId)).apply()
 
@@ -32,5 +41,7 @@ class AppSettings(context: Context) {
     private companion object {
         const val FILE = "app-settings"
         const val LOCK_DETAILS = "lock_screen_details"
+        const val RECENT = "recent_searches"
+        const val MAX_SEARCHES = 10
     }
 }

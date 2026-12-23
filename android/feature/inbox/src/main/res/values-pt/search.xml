@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search">Pesquisar</string>
+    <string name="search_hint">Pesquisar e-mails</string>
+    <string name="search_close">Fechar a pesquisa</string>
+    <string name="search_clear">Limpar</string>
+    <string name="search_recent">Pesquisas recentes</string>
+    <string name="search_forget">Remover “%1$s” da lista</string>
+    <string name="search_forget_all">Limpar a lista</string>
+    <string name="search_none">Nenhum e-mail encontrado</string>
+    <string name="search_none_filter">Nenhum e-mail encontrado com estes filtros</string>
+    <string name="search_remove_filters">Remover filtros</string>
+    <string name="search_device">Só são pesquisados os e-mails neste dispositivo.</string>
+    <string name="search_since">Últimos 30 dias</string>
+    <string name="search_empty_recent">As suas pesquisas aparecem aqui.</string>
+    <string name="search_loading">A pesquisar…</string>
+</resources>
