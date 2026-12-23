@@ -68,6 +68,21 @@ class AppSettingsTest {
     }
 
     @Test
+    fun nameIsCutAt100() {
+        val settings = AppSettings(context)
+        settings.setSender("a", SenderSettings(name = "n".repeat(300)))
+        assertEquals(100, settings.sender("a").name.length)
+    }
+
+    @Test
+    fun signatureKeepsItsLines() {
+        val settings = AppSettings(context)
+        settings.setSender("a", SenderSettings(signature = " Gruß\nAlex "))
+        assertEquals(" Gruß\nAlex ", settings.sender("a").signature)
+        assertEquals("Gruß\nAlex", settings.sender("a").signatureFor(com.prudii.mail.data.db.DraftKind.NEW))
+    }
+
+    @Test
     fun signatureIsCutAt2000() {
         prefs.edit().clear().commit()
         val settings = AppSettings(context)

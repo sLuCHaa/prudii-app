@@ -151,6 +151,25 @@ class ComposeViewModelTest {
         assertEquals("\n\nBeste Grüße\nAnna", m.editing().form.body.text)
     }
 
+    @Test fun signatureIsInsertedWhenTheOldSenderHadNone() = runTest(dispatcher) {
+        val h = FakeComposeHost(blankDraft().copy(text = "", accountId = "a"))
+        val n = ComposeViewModel(h, 1, SavedStateHandle(), signature = { id, _ -> if (id == "a") "" else "Beste Grüße\nAnna" })
+        runCurrent()
+        n.setAccount("b")
+        assertEquals("\n\nBeste Grüße\nAnna", n.editing().form.body.text)
+        assertEquals(0, n.editing().form.body.selection.start)
+        n.setAccount("a")
+        assertEquals("", n.editing().form.body.text)
+    }
+
+    @Test fun signatureIsNotInsertedIntoOwnText() = runTest(dispatcher) {
+        val h = FakeComposeHost(blankDraft().copy(text = "Hallo", accountId = "a"))
+        val n = ComposeViewModel(h, 1, SavedStateHandle(), signature = { id, _ -> if (id == "a") "" else "Beste Grüße\nAnna" })
+        runCurrent()
+        n.setAccount("b")
+        assertEquals("Hallo", n.editing().form.body.text)
+    }
+
     @Test fun closedIsKept() = runTest(dispatcher) {
         val m = model()
         m.setSubject(text("Betreff"))

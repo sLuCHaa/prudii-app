@@ -2,6 +2,7 @@ package com.prudii.mail.proto
 
 import com.prudii.mail.MAX_QUOTE_CHARS
 import com.prudii.mail.PartCache
+import com.prudii.mail.SENDER_NAME_MAX
 import com.prudii.mail.SenderSettings
 import com.prudii.mail.ReplyFactory
 import com.prudii.mail.data.db.AttachmentInfo
@@ -285,6 +286,37 @@ class ReplyFactoryTest : ProtoTestBase() {
         val word = Regex("^=\\?utf-8\\?B\\?([^?]+)\\?= <anna@example.test>$").find(from)
         assertNotNull(from, word)
         assertEquals("Übung, Alex", String(java.util.Base64.getDecoder().decode(word!!.groupValues[1]), Charsets.UTF_8))
+    }
+
+    @Test fun newMailPlacement() {
+        mail()
+        sync.settings.setSender("a", SenderSettings(signature = "Gruß\nAlex"))
+        val id = runBlocking { ComposeBridge(app, sync).newDraft("a")!! }
+        assertEquals("\n\nGruß\nAlex", draftOf(id).draft.text)
+        sync.settings.setSender("a", SenderSettings(signature = "Gruß\nAlex", onNew = false))
+        val off = runBlocking { ComposeBridge(app, sync).newDraft("a")!! }
+        assertEquals("", draftOf(off).draft.text)
+    }
+
+    @Test fun signatureEdgeSpaces() {
+        mail()
+        sync.settings.setSender("a", SenderSettings(signature = "  \n Gruß\nAlex \n\n "))
+        val id = runBlocking { ComposeBridge(app, sync).newDraft("a")!! }
+        assertEquals("\n\nGruß\nAlex", draftOf(id).draft.text)
+    }
+
+    @Test fun longSenderNameIsFolded() {
+        val name = "Übung ÄÖÜ ".repeat(10).trim()
+        sync.settings.setSender("a", SenderSettings(name = name))
+        val id = mail()
+        val raw = send(runBlocking { sync.replies.create(id, DraftKind.REPLY)!! })
+        val head = raw.substringBefore("\r\n\r\n")
+        val block = Regex("(?im)^From:(.*(?:\\r?\\n[ \\t].*)*)").find(head)!!.value
+        assertTrue(block.lines().all { it.length <= 78 })
+        val text = Regex("=\\?utf-8\\?B\\?([^?]+)\\?=").findAll(block)
+            .joinToString("") { String(java.util.Base64.getDecoder().decode(it.groupValues[1]), Charsets.UTF_8) }
+        assertEquals(name.take(SENDER_NAME_MAX), text)
+        assertTrue(block.contains("<anna@example.test>"))
     }
 
     @Test fun senderNameEmpty() {

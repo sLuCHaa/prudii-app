@@ -25,6 +25,9 @@ data class SenderSettings(
 /** Longest signature, in characters. */
 const val SIGNATURE_MAX = 2000
 
+/** The longest name for sending, in characters. */
+const val SENDER_NAME_MAX = 100
+
 /** The signature that goes into a draft of this kind; empty if there is none or the switch is off. */
 fun SenderSettings.signatureFor(kind: com.prudii.mail.data.db.DraftKind): String {
     val on = if (kind == com.prudii.mail.data.db.DraftKind.NEW) onNew else onReply
@@ -123,7 +126,7 @@ class AppSettings(context: Context) {
 
     fun setSender(accountId: String, settings: SenderSettings) {
         val edit = prefs.edit()
-        val name = settings.name.filterNot { it == '\n' || it == '\r' }.trim()
+        val name = settings.name.filterNot { it == '\n' || it == '\r' }.take(SENDER_NAME_MAX).trim()
         if (name.isEmpty()) edit.remove(NAME + accountId) else edit.putString(NAME + accountId, name)
         val signature = settings.signature.take(SIGNATURE_MAX)
         if (signature.isBlank()) edit.remove(SIGNATURE + accountId) else edit.putString(SIGNATURE + accountId, signature)

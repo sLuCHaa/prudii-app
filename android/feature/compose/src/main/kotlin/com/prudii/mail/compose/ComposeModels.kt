@@ -105,8 +105,15 @@ sealed interface ComposeUi {
 internal fun swapSignature(body: TextFieldValue, old: String, new: String): TextFieldValue {
     val o = old.trim()
     val n = new.trim()
-    if (o.isEmpty() || o == n) return body
+    if (o == n) return body
     val text = body.text.trimEnd()
+    // The old sender had no signature: an untouched (blank) text gets the new one, text the user wrote does not.
+    if (o.isEmpty()) {
+        if (n.isEmpty() || text.isNotEmpty()) return body
+        val block = "\n\n" + n
+        val at = body.selection
+        return TextFieldValue(block, androidx.compose.ui.text.TextRange(at.start.coerceAtMost(block.length), at.end.coerceAtMost(block.length)))
+    }
     if (!text.endsWith(o)) return body
     val before = text.dropLast(o.length)
     if (before.isNotEmpty() && !before.endsWith("\n")) return body
