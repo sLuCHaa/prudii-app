@@ -2160,7 +2160,16 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ### 8.7 Stand Etappe 6
 
-**23.12.2026, geplant.** Grundlage ist `bd857db` (Etappen 1 bis 5 auf `main`, PR #61). Gebaut ist nichts, für diesen Plan liefen keine Tests. Der nächste Schritt ist Worker 6A, Aufgabe 1.
+**23.12.2026, Worker 6A fertig (Aufgaben 1 bis 4), nur lokal.** Grundlage ist `bd857db`. Commits: `e262ac9` (Schema 4), `08ba1cf` (IMAP/Gmail), `c609478` (Outlook/POP3), `0fab9e3` (Marken, `moveTo`), dazu ein Nachbesserungs-Commit nach der Prüfung. `./gradlew testDebugUnitTest lintDebug` war nach jeder Aufgabe grün. Nicht gepusht. Der nächste Schritt ist Worker 6B, Aufgabe 5.
+
+**Abweichungen und Hinweise von 6A:**
+- `MailEntity` und `NewMail` haben für alle neuen Felder Vorgaben (sonst kompilieren Aufrufer nicht). `complete` wird nur beim Neuanlegen `true`; für alte Zeilen setzt es Aufgabe 8 (`MailContentLoader.complete`). `scamLevel` und `scamReasons` füllt erst Aufgabe 7.
+- `ImapMailboxTest` läuft ohne Robolectric (GreenMail scheitert mit der Annotation am TLS); `SameMailFourWaysTest` ist eine eigene Robolectric-Klasse.
+- POP3 `part` zählt die Blätter ab 0 (nicht die IMAP-Abschnitte). Graph `isInline`-Bilder, auf die das HTML nicht zeigt, erscheinen weder als Anhang noch als `inlineParts` (altes Verhalten).
+- Delta-Links aus älteren Runden tragen das alte `$select`: die neuen Graph-Felder bleiben dort leer, die Mail wird gespeichert. `internetMessageHeaders` im Delta-`$select` nur mit MockWebServer geprüft, nicht gegen einen echten Server.
+- `ImapSyncer.syncFolder(accountId, folderId)` meldet `Ok(0)` und lässt Marken stehen. `moveTo` mit unbekanntem Ziel gibt `NoFolder(CUSTOM)`, mit dem jetzigen Ordner `Queued` ohne Aktion.
+- Randfall für Aufgabe 13: Eine Marke bleibt, bis `announced` sie löscht; wird eine markierte, später gelesene Mail wieder ungelesen, würde sie gemeldet.
+- Unabhängige Prüfung von 6A: keine wichtigen Funde. Behoben: `putAccountPage` markiert gelesene Mails nicht mehr. Offen, klein: Nicht-Text-Teile nur mit `Content-ID` und ohne Namen werden Anhänge mit leerem Namen (IMAP und POP3).
 
 **Schon ausgewertet, nicht noch einmal lesen:** Etappe 5 samt 7.7, die Mockups (Zeilen in 8 und in den Aufgaben), der Android-Code (8.3), die PC-Vorlagen für Betrug und Links.
 

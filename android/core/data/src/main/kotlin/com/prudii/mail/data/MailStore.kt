@@ -118,7 +118,7 @@ open class MailStore(private val db: AppDatabase) {
                         accountId = folder.accountId, folderId = folder.id, remoteId = mail.remoteId, messageId = mail.messageId, gmailId = mail.gmailId,
                         subject = mail.subject, fromName = mail.fromName, fromAddress = mail.fromAddress, recipients = mail.recipients,
                         receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
-                        attachments = mail.attachments, seenAt = seenAt, unannounced = announce, threadKey = keyOf(folder.accountId, mail),
+                        attachments = mail.attachments, seenAt = seenAt, unannounced = announce && !mail.flags.read, threadKey = keyOf(folder.accountId, mail),
                         replyTo = mail.replyTo, headers = limitHeaders(mail.headers), inlineParts = mail.inlineParts,
                     ),
                 )
@@ -225,8 +225,6 @@ open class MailStore(private val db: AppDatabase) {
             db.folderDao().updateCursors(folderId, uidValidity, null, null, null, null, null, folder.syncedAt)
         }
     }
-
-    /** How many of the rows with these ids are unread (stored value, as the server gave it). */
 
     /**
      * The account now points to another mailbox: its folders, mails and cursors are the old server's and go. The
