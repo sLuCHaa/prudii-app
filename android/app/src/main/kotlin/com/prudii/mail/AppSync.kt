@@ -273,6 +273,7 @@ class AppSync(
             online = { appContext.getSystemService(ConnectivityManager::class.java).activeNetwork != null },
             accounts = accounts, logins = logins, check = check, mailbox = MailboxCheck(graph, check),
             microsoft = microsoft, scope = scope,
+            savePassword = ::saveAndReset, saveSignIn = ::saveSignInAndReset,
             saved = { id ->
                 scope.launch {
                     guarded("Added") {

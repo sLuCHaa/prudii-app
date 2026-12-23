@@ -32,7 +32,7 @@ internal fun ServersPage(state: SetupState, model: SetupViewModel, onBack: () ->
 }
 
 @Composable
-private fun SecurityChooser(selected: MailSecurity, onPick: (MailSecurity) -> Unit) {
+internal fun SecurityChooser(selected: MailSecurity, onPick: (MailSecurity) -> Unit) {
     Text(stringResource(R.string.field_security), style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected == MailSecurity.TLS, { onPick(MailSecurity.TLS) }, { Text(stringResource(R.string.security_tls)) })

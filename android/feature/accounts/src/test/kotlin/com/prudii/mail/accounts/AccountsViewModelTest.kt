@@ -27,12 +27,15 @@ internal fun accountUi(
     appPassword: Boolean = false,
     mode: SyncMode = SyncMode.INSTANT,
     rule: Pop3Rule = Pop3Rule(),
+    smtp: ServerDraft? = null,
+    needsLogin: Boolean = false,
+    failing: Boolean = false,
 ) = AccountUi(
     id = id, title = title, address = "$id@example.test", kind = kind, presetId = "custom",
     color = ACCOUNT_COLORS.first(), user = "$id@example.test",
-    incoming = ServerDraft("imap.example.test", 993, MailSecurity.TLS), smtp = null, pop3Rule = rule,
-    appPassword = appPassword, mode = mode, minutesNow = null, slower = null, needsLogin = false,
-    loginSince = null, fetching = false, failing = false,
+    incoming = ServerDraft("imap.example.test", 993, MailSecurity.TLS), smtp = smtp, pop3Rule = rule,
+    appPassword = appPassword, mode = mode, minutesNow = null, slower = null, needsLogin = needsLogin,
+    loginSince = null, fetching = false, failing = failing,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)

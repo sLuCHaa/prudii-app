@@ -61,7 +61,8 @@ class AccountSetupTest : ProtoTestBase() {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val accounts = MailAccountStore(context)
     private val secrets = CredentialStore(context)
-    private val pauses = SyncPauseStore(context)
+    private val notices = mutableListOf<Pair<String, Boolean>>()
+    private val pauses = SyncPauseStore(context, onLogin = { id, needed -> notices += id to needed })
     private val microsoftApi = FakeMicrosoft()
     private val microsoft = MicrosoftAuth(microsoftApi)
     private val tokens = object : TokenProvider {
@@ -80,9 +81,11 @@ class AccountSetupTest : ProtoTestBase() {
     private var online = true
     private val fetches = mutableListOf<String>()
     private val check = AccountCheck(imap, pop3, smtp)
+    private val moved = mutableListOf<ServerSettings>()
     private fun setup() = AccountSetup(
         { online }, accounts, logins, check, MailboxCheck(graph, check), microsoft,
         CoroutineScope(Dispatchers.Unconfined), { fetches += it },
+        savePassword = { id, server, password -> moved += server; logins.save(id, server, password) },
     )
 
     private val tls = MailSecurity.TLS
@@ -338,5 +341,170 @@ class AccountSetupTest : ProtoTestBase() {
         assertEquals(SetupResult.Done, add(imapDraft("a")))
         assertEquals(PASSWORD, secrets.load("a"))
         assertEquals(listOf("a"), fetches)
+    }
+
+    private fun needLogin(id: String) {
+        pauses.loginRejected(id, pauses.loginVersion(id))
+        assertTrue(pauses.needsLogin(id))
+        notices.clear()
+        fetches.clear()
+        imap.configs.clear()
+        smtp.configs.clear()
+    }
+
+    private val smtpDraft = ServerDraft("smtp.example.test", 465, tls)
+
+    @Test
+    fun again() = runTest {
+        assertEquals(SetupResult.Done, add(imapDraft("a")))
+        needLogin("a")
+        notices += "a" to true
+
+        imap.answer = { throw ImapLoginException(null) }
+        assertEquals(SetupResult.Refused(ServerPart.INCOMING, null), setup().signInAgain("a", "wrong"))
+        assertEquals(1, imap.configs.size)
+        assertTrue(pauses.needsLogin("a"))
+        assertEquals(PASSWORD, secrets.load("a"))
+        assertEquals(listOf("a" to true), notices)
+        assertTrue(fetches.isEmpty())
+
+        imap.answer = { com.prudii.mail.mail.imap.FolderState(uidValidity = 1, uidNext = 5, messages = 4) }
+        assertEquals(SetupResult.Done, setup().signInAgain("a", "new-secret"))
+        assertFalse(pauses.needsLogin("a"))
+        assertEquals("a" to false, notices.last())
+        assertEquals("new-secret", secrets.load("a"))
+        assertEquals(listOf("a"), fetches)
+    }
+
+    @Test
+    fun againOtherAccount() = runTest {
+        assertEquals(SetupResult.Done, setup().addGoogle(gmailDraft("g"), FAKE_TOKEN, ::step))
+        assertEquals(SetupResult.Done, setup().addMicrosoft(outlookDraft("o"), login, ::step))
+        needLogin("g")
+        needLogin("o")
+
+        assertEquals(SetupResult.OtherAccount, setup().googleAgain("g", "other@example.test", FAKE_TOKEN))
+        assertTrue(pauses.needsLogin("g"))
+        assertTrue(fetches.isEmpty())
+
+        val foreign = MicrosoftLogin("login-2", "other@example.test")
+        assertEquals(SetupResult.OtherAccount, setup().microsoftAgain("o", foreign))
+        assertEquals(listOf("login-2"), microsoftApi.removed)
+        assertEquals("login-1", accounts.find("o")!!.server.loginId)
+        assertTrue(pauses.needsLogin("o"))
+        assertTrue(fetches.isEmpty())
+
+        assertEquals(SetupResult.Done, setup().googleAgain("g", "Gerda@Example.test", FAKE_TOKEN))
+        assertEquals(SetupResult.Done, setup().microsoftAgain("o", login))
+        assertFalse(pauses.needsLogin("g") || pauses.needsLogin("o"))
+        assertEquals(listOf("g", "o"), fetches)
+    }
+
+    @Test
+    fun againWhileFetching() = runTest {
+        assertEquals(SetupResult.Done, add(imapDraft("a")))
+        val before = pauses.loginVersion("a")
+        assertEquals(SetupResult.Done, setup().signInAgain("a", "new-secret"))
+        // The fetch that began with the old password is refused late: that no longer counts.
+        assertFalse(pauses.loginRejected("a", before))
+        assertFalse(pauses.needsLogin("a"))
+    }
+
+    @Test
+    fun hostNeedsPassword() = runTest {
+        assertEquals(SetupResult.Done, add(imapDraft("a")))
+        needLogin("a")
+        val user = "anna@example.test"
+
+        val otherHost = ServerDraft("imap2.example.test", 993, tls)
+        assertEquals(SetupResult.PasswordNeeded, setup().changeServers("a", user, otherHost, smtpDraft, "", false))
+        val otherSmtp = ServerDraft("smtp2.example.test", 465, tls)
+        assertEquals(
+            SetupResult.PasswordNeeded,
+            setup().changeServers("a", user, ServerDraft("imap.example.test", 993, tls), otherSmtp, "", false),
+        )
+        assertTrue(imap.configs.isEmpty() && smtp.configs.isEmpty())
+        assertEquals("imap.example.test", accounts.find("a")!!.server.host)
+        assertEquals(PASSWORD, secrets.load("a"))
+
+        // Only port and security: the stored password is enough.
+        assertEquals(
+            SetupResult.Done,
+            setup().changeServers(
+                "a", user, ServerDraft("imap.example.test", 143, MailSecurity.STARTTLS),
+                ServerDraft("smtp.example.test", 587, MailSecurity.STARTTLS), "", false,
+            ),
+        )
+        assertEquals(143, accounts.find("a")!!.server.port)
+        assertEquals(587, accounts.find("a")!!.smtp!!.port)
+        assertEquals(PASSWORD, secrets.load("a"))
+        assertEquals(1, imap.configs.size)
+        assertEquals(1, smtp.configs.size)
+    }
+
+    @Test
+    fun newMailbox() = runTest {
+        assertEquals(SetupResult.Done, add(imapDraft("a")))
+        moved.clear()
+        val other = ServerDraft("imap2.example.test", 993, tls)
+        assertEquals(SetupResult.Done, setup().changeServers("a", "anna@example.test", other, smtpDraft, "new-secret", false))
+        // The change of the mailbox goes through the hook that resets what the old server left.
+        assertEquals("imap2.example.test", moved.single().host)
+        assertEquals("new-secret", secrets.load("a"))
+        assertEquals(listOf("a", "a"), fetches)
+
+        // A refused check changes nothing.
+        imap.answer = { throw ImapLoginException(null) }
+        moved.clear()
+        val refused = setup().changeServers("a", "anna@example.test", ServerDraft("imap3.example.test", 993, tls), smtpDraft, "x", false)
+        assertEquals(SetupResult.Refused(ServerPart.INCOMING, null), refused)
+        assertTrue(moved.isEmpty())
+        assertEquals("imap2.example.test", accounts.find("a")!!.server.host)
+    }
+
+    @Test
+    fun onlySmtp() = runTest {
+        assertEquals(SetupResult.Done, add(imapDraft("a")))
+        accounts.markRun("a", 1234L)
+        needLogin("a")
+        moved.clear()
+
+        val other = ServerDraft("smtp2.example.test", 587, MailSecurity.STARTTLS)
+        assertEquals(SetupResult.Done, setup().changeServers("a", "anna@example.test", imapDraft("a").incoming, other, PASSWORD, false))
+        assertEquals("smtp2.example.test", accounts.find("a")!!.smtp!!.host)
+        assertTrue(fetches.isEmpty())
+        assertTrue(moved.isEmpty())
+        assertTrue(imap.configs.isEmpty())
+        assertEquals(1, smtp.configs.size)
+        assertEquals(1234L, accounts.find("a")!!.lastRunAt)
+
+        // The outgoing check fails: nothing changes, unless the user saves anyway.
+        smtp.answer = CheckResult.LoginRefused(null)
+        val again = ServerDraft("smtp3.example.test", 587, MailSecurity.STARTTLS)
+        assertEquals(
+            SetupResult.Refused(ServerPart.OUTGOING, null),
+            setup().changeServers("a", "anna@example.test", imapDraft("a").incoming, again, PASSWORD, false),
+        )
+        assertEquals("smtp2.example.test", accounts.find("a")!!.smtp!!.host)
+        assertEquals(
+            SetupResult.Done,
+            setup().changeServers("a", "anna@example.test", imapDraft("a").incoming, again, PASSWORD, true),
+        )
+        assertEquals("smtp3.example.test", accounts.find("a")!!.smtp!!.host)
+    }
+
+    @Test
+    fun oldAccountWithoutSmtp() = runTest {
+        assertEquals(SetupResult.Done, add(imapDraft("a").copy(smtp = null)))
+        assertNull(accounts.find("a")!!.smtp)
+        fetches.clear()
+
+        // Filled in later.
+        assertEquals(
+            SetupResult.Done,
+            setup().changeServers("a", "anna@example.test", imapDraft("a").incoming, smtpDraft, PASSWORD, false),
+        )
+        assertEquals(SmtpSettings("smtp.example.test", 465, tls), accounts.find("a")!!.smtp)
+        assertTrue(fetches.isEmpty())
     }
 }

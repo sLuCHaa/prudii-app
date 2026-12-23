@@ -72,6 +72,51 @@ class FakeAccountsHost : AccountsHost {
         return result
     }
 
+    val agains = mutableListOf<Pair<String, String>>()
+    val googleAgains = mutableListOf<Triple<String, String, String>>()
+    val microsoftAgains = mutableListOf<Pair<String, MicrosoftLogin>>()
+    val changes = mutableListOf<Changes>()
+
+    data class Changes(
+        val id: String,
+        val user: String,
+        val incoming: ServerDraft,
+        val smtp: ServerDraft?,
+        val password: String,
+        val smtpAnyway: Boolean,
+    )
+
+    override suspend fun signInAgain(id: String, password: String): SetupResult {
+        agains += id to password
+        gate?.await()
+        return result
+    }
+
+    override suspend fun googleAgain(id: String, email: String, token: String): SetupResult {
+        googleAgains += Triple(id, email, token)
+        gate?.await()
+        return result
+    }
+
+    override suspend fun microsoftAgain(id: String, login: MicrosoftLogin): SetupResult {
+        microsoftAgains += id to login
+        gate?.await()
+        return result
+    }
+
+    override suspend fun changeServers(
+        id: String,
+        user: String,
+        incoming: ServerDraft,
+        smtp: ServerDraft?,
+        password: String,
+        smtpAnyway: Boolean,
+    ): SetupResult {
+        changes += Changes(id, user, incoming, smtp, password, smtpAnyway)
+        gate?.await()
+        return result
+    }
+
     override fun googleChooser() = Intent()
 
     override suspend fun googleAuthorize(email: String) = authorizeGrant

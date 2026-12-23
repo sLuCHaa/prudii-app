@@ -57,6 +57,9 @@ sealed interface SetupResult {
     data object OtherAccount : SetupResult
 
     data object NotSaved : SetupResult
+
+    /** A server changed, so the password must be entered again: it goes only to the server it was entered for. */
+    data object PasswordNeeded : SetupResult
 }
 
 /** What the account screen shows of one account. */
@@ -107,6 +110,26 @@ interface AccountsHost {
     suspend fun addGoogle(draft: AccountDraft, token: String, onStep: (SetupStep) -> Unit): SetupResult
 
     suspend fun addMicrosoft(draft: AccountDraft, login: MicrosoftLogin, onStep: (SetupStep) -> Unit): SetupResult
+
+    /** The account asks for a new login: one attempt with the password; only on success is anything saved. */
+    suspend fun signInAgain(id: String, password: String): SetupResult
+
+    suspend fun googleAgain(id: String, email: String, token: String): SetupResult
+
+    suspend fun microsoftAgain(id: String, login: MicrosoftLogin): SetupResult
+
+    /**
+     * Checks, then saves. An empty [password] keeps the stored one; it is refused with [SetupResult.PasswordNeeded] if
+     * a host or the user changed. Only the outgoing server changed: no new fetch.
+     */
+    suspend fun changeServers(
+        id: String,
+        user: String,
+        incoming: ServerDraft,
+        smtp: ServerDraft?,
+        password: String,
+        smtpAnyway: Boolean,
+    ): SetupResult
 
     fun googleChooser(): Intent
 

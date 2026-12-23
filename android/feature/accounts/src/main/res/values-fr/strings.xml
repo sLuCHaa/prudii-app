@@ -245,4 +245,32 @@
         <item quantity="many">Toutes les %d minutes</item>
         <item quantity="other">Toutes les %d minutes</item>
     </plurals>
+    <string name="problem_password_needed_title">Saisis à nouveau le mot de passe</string>
+    <string name="problem_password_needed">Tu as changé un serveur ou l’identifiant. Le mot de passe enregistré n’est envoyé qu’au serveur pour lequel il a été saisi.</string>
+    <string name="sign_again_title">Se reconnecter</string>
+    <string name="sign_again_text">Le fournisseur demande une nouvelle connexion. Tes e-mails enregistrés sont conservés.</string>
+    <string name="sign_again_button">Se reconnecter</string>
+    <string name="sign_again_name">Compte : %1$s</string>
+    <string name="account_try_now">Réessayer maintenant</string>
+    <string name="server_settings_title">Réglages du serveur</string>
+    <string name="servers_warning">Ne modifie ceci que si tu sais ce que tu fais.</string>
+    <string name="servers_incoming_imap">Réception, IMAP</string>
+    <string name="servers_incoming_pop3">Réception, POP3</string>
+    <string name="servers_imap_hint">IMAP est toujours chiffré avec SSL/TLS.</string>
+    <string name="servers_outgoing">Envoi, SMTP</string>
+    <string name="servers_password">Nouveau mot de passe</string>
+    <string name="servers_password_hint">Nécessaire si un serveur ou l’identifiant change. Laisse vide pour garder l’actuel.</string>
+    <string name="servers_save">Vérifier et enregistrer</string>
+    <string name="servers_save_anyway">Enregistrer quand même</string>
+    <string name="servers_no_smtp">Serveur d’envoi manquant</string>
+    <string name="servers_no_smtp_hint">Tu peux l’ajouter plus tard. La récupération fonctionne sans.</string>
+    <string name="servers_reload_hint">Les e-mails de ce compte sont rechargés depuis le nouveau serveur.</string>
+    <string name="servers_pop3_hint">Tes e-mails chargés sont conservés. Ceux qui restent sur le nouveau serveur peuvent apparaître en double.</string>
+    <string name="servers_confirm_title">Changer de boîte ?</string>
+    <string name="servers_confirm_go">Changer</string>
+    <plurals name="servers_confirm_waiting">
+        <item quantity="one">%d action n’a pas encore atteint le serveur et sera perdue.</item>
+        <item quantity="many">%d actions n’ont pas encore atteint le serveur et seront perdues.</item>
+        <item quantity="other">%d actions n’ont pas encore atteint le serveur et seront perdues.</item>
+    </plurals>
 </resources>

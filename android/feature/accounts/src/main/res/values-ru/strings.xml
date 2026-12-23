@@ -251,4 +251,33 @@
         <item quantity="many">Каждые %d минут</item>
         <item quantity="other">Каждые %d минуты</item>
     </plurals>
+    <string name="problem_password_needed_title">Введите пароль снова</string>
+    <string name="problem_password_needed">Вы изменили сервер или имя пользователя. Сохранённый пароль отправляется только на тот сервер, для которого он был введён.</string>
+    <string name="sign_again_title">Войти снова</string>
+    <string name="sign_again_text">Провайдер требует войти заново. Сохранённые письма остаются.</string>
+    <string name="sign_again_button">Войти снова</string>
+    <string name="sign_again_name">Учётная запись: %1$s</string>
+    <string name="account_try_now">Попробовать сейчас</string>
+    <string name="server_settings_title">Настройки сервера</string>
+    <string name="servers_warning">Меняйте только если знаете, что делаете.</string>
+    <string name="servers_incoming_imap">Входящие, IMAP</string>
+    <string name="servers_incoming_pop3">Входящие, POP3</string>
+    <string name="servers_imap_hint">IMAP всегда работает с шифрованием SSL/TLS.</string>
+    <string name="servers_outgoing">Исходящие, SMTP</string>
+    <string name="servers_password">Новый пароль</string>
+    <string name="servers_password_hint">Нужен, если меняется сервер или имя пользователя. Оставьте пустым, чтобы сохранить прежний.</string>
+    <string name="servers_save">Проверить и сохранить</string>
+    <string name="servers_save_anyway">Всё равно сохранить</string>
+    <string name="servers_no_smtp">Нет сервера исходящей почты</string>
+    <string name="servers_no_smtp_hint">Можно заполнить позже. Получение почты работает и без него.</string>
+    <string name="servers_reload_hint">Письма этой учётной записи загрузятся заново с нового сервера.</string>
+    <string name="servers_pop3_hint">Загруженные письма останутся. Письма, что ещё лежат на новом сервере, могут появиться дважды.</string>
+    <string name="servers_confirm_title">Сменить почтовый ящик?</string>
+    <string name="servers_confirm_go">Сменить</string>
+    <plurals name="servers_confirm_waiting">
+        <item quantity="one">%d действие ещё не дошло до сервера и будет потеряно.</item>
+        <item quantity="few">%d действия ещё не дошли до сервера и будут потеряны.</item>
+        <item quantity="many">%d действий ещё не дошли до сервера и будут потеряны.</item>
+        <item quantity="other">%d действия ещё не дошли до сервера и будут потеряны.</item>
+    </plurals>
 </resources>

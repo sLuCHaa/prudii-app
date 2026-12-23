@@ -233,4 +233,30 @@
     <plurals name="account_every">
         <item quantity="other">每 %d 分钟</item>
     </plurals>
+    <string name="problem_password_needed_title">请重新输入密码</string>
+    <string name="problem_password_needed">你更改了服务器或用户名。已保存的密码只会发送给输入它时所用的服务器。</string>
+    <string name="sign_again_title">重新登录</string>
+    <string name="sign_again_text">服务商要求重新登录。已保存的邮件会保留。</string>
+    <string name="sign_again_button">重新登录</string>
+    <string name="sign_again_name">账户：%1$s</string>
+    <string name="account_try_now">立即重试</string>
+    <string name="server_settings_title">服务器设置</string>
+    <string name="servers_warning">仅在你清楚自己在做什么时才更改。</string>
+    <string name="servers_incoming_imap">收件，IMAP</string>
+    <string name="servers_incoming_pop3">收件，POP3</string>
+    <string name="servers_imap_hint">IMAP 始终通过 SSL/TLS 加密。</string>
+    <string name="servers_outgoing">发件，SMTP</string>
+    <string name="servers_password">新密码</string>
+    <string name="servers_password_hint">更改服务器或用户名时需要。留空则保留已保存的密码。</string>
+    <string name="servers_save">检查并保存</string>
+    <string name="servers_save_anyway">仍然保存</string>
+    <string name="servers_no_smtp">缺少发件服务器</string>
+    <string name="servers_no_smtp_hint">可以稍后补上。没有它也能收信。</string>
+    <string name="servers_reload_hint">此账户的邮件会从新服务器重新加载。</string>
+    <string name="servers_pop3_hint">已加载的邮件会保留。仍在新服务器上的邮件可能会重复出现。</string>
+    <string name="servers_confirm_title">更换邮箱？</string>
+    <string name="servers_confirm_go">更换</string>
+    <plurals name="servers_confirm_waiting">
+        <item quantity="other">有 %d 项操作尚未到达服务器，将会丢失。</item>
+    </plurals>
 </resources>

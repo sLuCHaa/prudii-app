@@ -80,6 +80,29 @@ data class SetupState(
     override fun toString() = "SetupState(redacted)"
 }
 
+internal fun SetupResult.fieldMarks(): Set<SetupField> {
+    val result = this
+    fun hostOf(part: ServerPart) = if (part == ServerPart.INCOMING) SetupField.HOST else SetupField.SMTP_HOST
+    fun portOf(part: ServerPart) = if (part == ServerPart.INCOMING) SetupField.PORT else SetupField.SMTP_PORT
+    val login = setOf(SetupField.ADDRESS, SetupField.PASSWORD)
+    return when (result) {
+        is SetupResult.Refused -> login
+        is SetupResult.Trouble -> when (val r = result.result) {
+            is CheckResult.LoginRefused -> login
+            is CheckResult.Failed -> when (r.trouble) {
+                ConnectionTrouble.HOST_NOT_FOUND -> setOf(hostOf(result.part))
+                ConnectionTrouble.UNREACHABLE, ConnectionTrouble.INSECURE, ConnectionTrouble.NO_ENCRYPTION ->
+                    setOf(hostOf(result.part), portOf(result.part))
+                ConnectionTrouble.SERVER -> emptySet()
+            }
+            else -> emptySet()
+        }
+        is SetupResult.AlreadyThere -> setOf(SetupField.ADDRESS)
+        SetupResult.PasswordNeeded -> setOf(SetupField.PASSWORD)
+        else -> emptySet()
+    }
+}
+
 private const val PAGE = "page"
 private const val FORM = "form"
 private const val ID = "id"
@@ -368,26 +391,7 @@ class SetupViewModel(
         }
     }
 
-    private fun marks(result: SetupResult): Set<SetupField> {
-        fun hostOf(part: ServerPart) = if (part == ServerPart.INCOMING) SetupField.HOST else SetupField.SMTP_HOST
-        fun portOf(part: ServerPart) = if (part == ServerPart.INCOMING) SetupField.PORT else SetupField.SMTP_PORT
-        val login = setOf(SetupField.ADDRESS, SetupField.PASSWORD)
-        return when (result) {
-            is SetupResult.Refused -> login
-            is SetupResult.Trouble -> when (val r = result.result) {
-                is CheckResult.LoginRefused -> login
-                is CheckResult.Failed -> when (r.trouble) {
-                    ConnectionTrouble.HOST_NOT_FOUND -> setOf(hostOf(result.part))
-                    ConnectionTrouble.UNREACHABLE, ConnectionTrouble.INSECURE, ConnectionTrouble.NO_ENCRYPTION ->
-                        setOf(hostOf(result.part), portOf(result.part))
-                    ConnectionTrouble.SERVER -> emptySet()
-                }
-                else -> emptySet()
-            }
-            is SetupResult.AlreadyThere -> setOf(SetupField.ADDRESS)
-            else -> emptySet()
-        }
-    }
+    private fun marks(result: SetupResult): Set<SetupField> = result.fieldMarks()
 
     /** Stops the check or the sign-in; a check leads back to the fields. */
     fun cancel() {

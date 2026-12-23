@@ -239,4 +239,31 @@
         <item quantity="one">Jede %d Minute</item>
         <item quantity="other">Alle %d Minuten</item>
     </plurals>
+    <string name="problem_password_needed_title">Passwort neu eingeben</string>
+    <string name="problem_password_needed">Du hast einen Server oder den Benutzernamen geändert. Das gespeicherte Passwort geht nur an den Server, für den es eingegeben wurde.</string>
+    <string name="sign_again_title">Neu anmelden</string>
+    <string name="sign_again_text">Der Anbieter verlangt eine neue Anmeldung. Deine gespeicherten Mails bleiben erhalten.</string>
+    <string name="sign_again_button">Neu anmelden</string>
+    <string name="sign_again_name">Konto: %1$s</string>
+    <string name="account_try_now">Jetzt versuchen</string>
+    <string name="server_settings_title">Server-Einstellungen</string>
+    <string name="servers_warning">Nur ändern, wenn du weißt, was du tust.</string>
+    <string name="servers_incoming_imap">Eingang, IMAP</string>
+    <string name="servers_incoming_pop3">Eingang, POP3</string>
+    <string name="servers_imap_hint">IMAP läuft immer verschlüsselt über SSL/TLS.</string>
+    <string name="servers_outgoing">Ausgang, SMTP</string>
+    <string name="servers_password">Neues Passwort</string>
+    <string name="servers_password_hint">Nötig, wenn sich ein Server oder der Benutzername ändert. Leer lassen, dann bleibt das gespeicherte.</string>
+    <string name="servers_save">Prüfen und speichern</string>
+    <string name="servers_save_anyway">Trotzdem speichern</string>
+    <string name="servers_no_smtp">Postausgang fehlt</string>
+    <string name="servers_no_smtp_hint">Du kannst ihn später nachtragen. Das Abrufen geht auch ohne.</string>
+    <string name="servers_reload_hint">Die Mails dieses Kontos werden vom neuen Server neu geladen.</string>
+    <string name="servers_pop3_hint">Deine geladenen Mails bleiben. Mails, die noch auf dem neuen Server liegen, können doppelt erscheinen.</string>
+    <string name="servers_confirm_title">Postfach wechseln?</string>
+    <string name="servers_confirm_go">Wechseln</string>
+    <plurals name="servers_confirm_waiting">
+        <item quantity="one">%d Aktion hat den Server noch nicht erreicht und geht verloren.</item>
+        <item quantity="other">%d Aktionen haben den Server noch nicht erreicht und gehen verloren.</item>
+    </plurals>
 </resources>

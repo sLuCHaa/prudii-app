@@ -6,6 +6,7 @@ import com.prudii.mail.accounts.ServerPart
 import com.prudii.mail.accounts.SetupResult
 import com.prudii.mail.accounts.SetupStep
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.CredentialsUnavailableException
 import com.prudii.mail.data.MailSecurity
 import com.prudii.mail.data.SmtpSettings
 import com.prudii.mail.data.SyncMode
@@ -25,6 +26,7 @@ import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.smtp.SmtpAuth
 import com.prudii.mail.mail.smtp.SmtpConfig
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -48,6 +50,9 @@ class AccountSetup(
     private val scope: CoroutineScope,
     /** The account is saved: starts its first fetch. Called once per saved account. */
     private val saved: (String) -> Unit,
+    /** Saves server and password; a change of the mailbox also resets what the old server left (the app wires that in). */
+    private val savePassword: suspend (String, ServerSettings, String) -> SaveResult = logins::save,
+    private val saveSignIn: suspend (String, ServerSettings) -> SaveResult = logins::saveSignIn,
 ) {
     fun nextColor(): Int {
         val used = accounts.accounts.value.mapNotNull { it.color }.toSet()
@@ -132,6 +137,156 @@ class AccountSetup(
         )
         return save(whole, null, onStep)
     }
+
+    /**
+     * The account asks for a new login: one attempt with this password at the account's own server. Only on success is
+     * anything saved (and the pause ended); an error leaves the account as it was.
+     */
+    suspend fun signInAgain(id: String, password: String): SetupResult {
+        val server = accounts.find(id)?.server ?: return SetupResult.NotSaved
+        if (!usesPassword(server)) return SetupResult.NotSaved
+        if (!online()) return SetupResult.Offline
+        verdict(ServerPart.INCOMING, checkIncoming(server, password))?.let { return it }
+        return finish(id) { savePassword(id, server, password) }
+    }
+
+    suspend fun googleAgain(id: String, email: String, token: String): SetupResult {
+        val server = accounts.find(id)?.server ?: return SetupResult.NotSaved
+        if (server.kind != AccountKind.GMAIL || server.appPassword) return SetupResult.NotSaved
+        if (!server.user.equals(email.trim(), ignoreCase = true)) return SetupResult.OtherAccount
+        if (!online()) return SetupResult.Offline
+        when (val result = mailbox.gmail(server.user, token)) {
+            MailboxResult.Ok -> Unit
+            MailboxResult.NoMailbox -> return SetupResult.NoMailbox
+            is MailboxResult.Failed -> verdict(ServerPart.INCOMING, result.result)?.let { return it }
+        }
+        return finish(id) { saveSignIn(id, server) }
+    }
+
+    /** As [addMicrosoft]: a login that is not used in the end is forgotten again. */
+    suspend fun microsoftAgain(id: String, login: MicrosoftLogin): SetupResult {
+        var result: SetupResult? = null
+        var saving = false
+        try {
+            result = microsoftAgainFlow(id, login) { saving = true }
+        } finally {
+            val keep = result == SetupResult.Done || (saving && result == null)
+            if (!keep) withContext(NonCancellable) { logins.forgetLogin(login.loginId) }
+        }
+        return result
+    }
+
+    private suspend fun microsoftAgainFlow(id: String, login: MicrosoftLogin, onSave: () -> Unit): SetupResult {
+        val server = accounts.find(id)?.server ?: return SetupResult.NotSaved
+        if (server.kind != AccountKind.OUTLOOK) return SetupResult.NotSaved
+        if (!server.user.equals(login.user.trim(), ignoreCase = true)) return SetupResult.OtherAccount
+        if (!online()) return SetupResult.Offline
+        val token = when (val asked = microsoft.token(login.loginId, TokenUse.GRAPH)) {
+            is TokenResult.Ok -> asked.token
+            TokenResult.NeedsLogin -> return SetupResult.Trouble(ServerPart.INCOMING, CheckResult.LoginRefused(null))
+            TokenResult.Offline -> return SetupResult.Offline
+        }
+        when (val result = mailbox.outlook(token)) {
+            MailboxResult.Ok -> Unit
+            MailboxResult.NoMailbox -> return SetupResult.NoMailbox
+            is MailboxResult.Failed -> verdict(ServerPart.INCOMING, result.result)?.let { return it }
+        }
+        onSave()
+        return finish(id) { saveSignIn(id, server.copy(loginId = login.loginId)) }
+    }
+
+    /**
+     * Servers of an account with a password. Check first, then save; an error leaves the old account unchanged. An
+     * empty [password] keeps the stored one, but only while no host and no user changed. Only the outgoing server
+     * changed: no new fetch.
+     */
+    suspend fun changeServers(
+        id: String,
+        user: String,
+        incoming: ServerDraft,
+        smtp: ServerDraft?,
+        password: String,
+        smtpAnyway: Boolean,
+    ): SetupResult {
+        val account = accounts.find(id) ?: return SetupResult.NotSaved
+        val old = account.server
+        if (!usesPassword(old)) return SetupResult.NotSaved
+        val gmail = old.kind == AccountKind.GMAIL
+        val server = old.copy(
+            host = if (gmail) old.host else incoming.host.trim(),
+            port = if (gmail) old.port else incoming.port,
+            security = if (gmail) old.security else incoming.security,
+            user = user.trim().ifEmpty { old.user },
+        )
+        val newSmtp = smtp?.let { SmtpSettings(it.host.trim(), it.port, it.security) }
+        val incomingChanged = server != old
+        val smtpChanged = newSmtp != account.smtp
+        val hostChanged = !server.host.equals(old.host, ignoreCase = true) || server.user != old.user
+        val smtpHostChanged = newSmtp != null && !newSmtp.host.equals(account.smtp?.host, ignoreCase = true)
+        if (password.isEmpty() && (hostChanged || smtpHostChanged)) return SetupResult.PasswordNeeded
+        val stored = try {
+            logins.password(id)
+        } catch (_: CredentialsUnavailableException) {
+            return SetupResult.NotSaved
+        }
+        val used = password.ifEmpty { stored ?: return SetupResult.PasswordNeeded }
+        val passwordChanged = password.isNotEmpty() && password != stored
+        if (!incomingChanged && !smtpChanged && !passwordChanged) return SetupResult.Done
+        if (!online()) return SetupResult.Offline
+        val mailboxChanged = incomingChanged || passwordChanged
+        if (mailboxChanged) verdict(ServerPart.INCOMING, checkIncoming(server, used))?.let { return it }
+        if (newSmtp != null && !smtpAnyway && (smtpChanged || mailboxChanged)) {
+            val config = SmtpConfig(newSmtp.host, newSmtp.port, newSmtp.security, server.user, SmtpAuth.Password(used))
+            verdict(ServerPart.OUTGOING, check.outgoing(config))?.let { return it }
+        }
+        return scope.async {
+            try {
+                if (smtpChanged) accounts.setSmtp(id, newSmtp)
+            } catch (_: IOException) {
+                return@async SetupResult.NotSaved
+            }
+            if (!mailboxChanged) return@async SetupResult.Done
+            when (savePassword(id, server, password)) {
+                SaveResult.SAVED -> {
+                    saved(id)
+                    SetupResult.Done
+                }
+                else -> {
+                    // Nothing of the new state stays behind.
+                    try {
+                        if (smtpChanged) accounts.setSmtp(id, account.smtp)
+                    } catch (_: IOException) {
+                    }
+                    SetupResult.NotSaved
+                }
+            }
+        }.await()
+    }
+
+    private fun usesPassword(server: ServerSettings) =
+        server.kind == AccountKind.IMAP || server.kind == AccountKind.POP3 ||
+            (server.kind == AccountKind.GMAIL && server.appPassword)
+
+    private suspend fun checkIncoming(server: ServerSettings, password: String): CheckResult =
+        if (server.kind == AccountKind.POP3) {
+            check.incoming(Pop3Config(server.host, server.port, server.security, server.user, password))
+        } else {
+            val host = if (server.kind == AccountKind.GMAIL) GMAIL_HOST else server.host
+            val port = if (server.kind == AccountKind.GMAIL) 993 else server.port
+            check.incoming(ImapConfig(host, port, server.user, ImapAuth.Password(password)))
+        }
+
+    /** The save goes on if the caller is cancelled. */
+    private suspend fun finish(id: String, save: suspend () -> SaveResult): SetupResult = scope.async {
+        when (save()) {
+            SaveResult.SAVED -> {
+                saved(id)
+                SetupResult.Done
+            }
+            SaveResult.OTHER_ACCOUNT -> SetupResult.OtherAccount
+            else -> SetupResult.NotSaved
+        }
+    }.await()
 
     /** The same address, or the same ID after a retry: nothing to do or nothing to try. */
     private fun known(draft: AccountDraft, vararg addresses: String): SetupResult? {

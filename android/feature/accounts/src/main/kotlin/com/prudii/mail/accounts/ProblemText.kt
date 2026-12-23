@@ -66,6 +66,7 @@ fun SetupResult.problem(preset: ProviderPreset?, kind: AccountKind): Problem? = 
     SetupResult.NoMailbox -> Problem(R.string.problem_nomailbox_title, R.string.problem_nomailbox)
     SetupResult.OtherAccount -> Problem(R.string.problem_otheraccount_title, R.string.problem_otheraccount)
     SetupResult.NotSaved -> Problem(R.string.problem_notsaved_title, R.string.problem_notsaved)
+    SetupResult.PasswordNeeded -> Problem(R.string.problem_password_needed_title, R.string.problem_password_needed)
 }
 
 /** Always a problem: the sign-in in the browser failed, or the setup did. */

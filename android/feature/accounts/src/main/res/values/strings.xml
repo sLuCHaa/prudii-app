@@ -239,4 +239,31 @@
         <item quantity="one">Every %d minute</item>
         <item quantity="other">Every %d minutes</item>
     </plurals>
+    <string name="problem_password_needed_title">Enter the password again</string>
+    <string name="problem_password_needed">You changed a server or the user name. The saved password is only sent to the server it was entered for.</string>
+    <string name="sign_again_title">Sign in again</string>
+    <string name="sign_again_text">The provider asks for a new sign-in. Your saved mail stays.</string>
+    <string name="sign_again_button">Sign in again</string>
+    <string name="sign_again_name">Account: %1$s</string>
+    <string name="account_try_now">Try now</string>
+    <string name="server_settings_title">Server settings</string>
+    <string name="servers_warning">Only change this if you know what you are doing.</string>
+    <string name="servers_incoming_imap">Incoming, IMAP</string>
+    <string name="servers_incoming_pop3">Incoming, POP3</string>
+    <string name="servers_imap_hint">IMAP is always encrypted with SSL/TLS.</string>
+    <string name="servers_outgoing">Outgoing, SMTP</string>
+    <string name="servers_password">New password</string>
+    <string name="servers_password_hint">Needed when a server or the user name changes. Leave empty to keep the saved one.</string>
+    <string name="servers_save">Check and save</string>
+    <string name="servers_save_anyway">Save anyway</string>
+    <string name="servers_no_smtp">Outgoing mail is missing</string>
+    <string name="servers_no_smtp_hint">You can fill it in later. Fetching works without it.</string>
+    <string name="servers_reload_hint">The mail of this account is loaded again from the new server.</string>
+    <string name="servers_pop3_hint">Your loaded mail stays. Mail still on the new server may show up twice.</string>
+    <string name="servers_confirm_title">Change the mailbox?</string>
+    <string name="servers_confirm_go">Change</string>
+    <plurals name="servers_confirm_waiting">
+        <item quantity="one">%d action has not reached the server yet and will be lost.</item>
+        <item quantity="other">%d actions have not reached the server yet and will be lost.</item>
+    </plurals>
 </resources>

@@ -57,6 +57,23 @@ internal class AccountsBridge(
     override suspend fun addMicrosoft(draft: AccountDraft, login: MicrosoftLogin, onStep: (SetupStep) -> Unit): SetupResult =
         sync.setup.addMicrosoft(draft, login, onStep)
 
+    override suspend fun signInAgain(id: String, password: String): SetupResult = sync.setup.signInAgain(id, password)
+
+    override suspend fun googleAgain(id: String, email: String, token: String): SetupResult =
+        sync.setup.googleAgain(id, email, token)
+
+    override suspend fun microsoftAgain(id: String, login: MicrosoftLogin): SetupResult =
+        sync.setup.microsoftAgain(id, login)
+
+    override suspend fun changeServers(
+        id: String,
+        user: String,
+        incoming: ServerDraft,
+        smtp: ServerDraft?,
+        password: String,
+        smtpAnyway: Boolean,
+    ): SetupResult = sync.setup.changeServers(id, user, incoming, smtp, password, smtpAnyway)
+
     override fun googleChooser(): Intent = sync.googleChooser()
 
     override suspend fun googleAuthorize(email: String): GoogleGrant = sync.googleAuthorize(email)

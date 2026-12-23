@@ -217,7 +217,7 @@ data class SetupForm(
             null
         }
 
-        private fun cleanPort(text: String) = text.trim().toIntOrNull()?.takeIf { it in 1..65535 }
+        internal fun cleanPort(text: String) = text.trim().toIntOrNull()?.takeIf { it in 1..65535 }
 
         private fun daysOf(text: String) = text.trim().toIntOrNull()?.takeIf { it in 1..365 }
 

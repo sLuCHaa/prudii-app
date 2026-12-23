@@ -42,7 +42,6 @@ internal fun AccountDetail(
     state: AccountsState,
     account: AccountUi?,
     model: AccountsViewModel,
-    onServers: (String) -> Unit,
     wide: Boolean,
     modifier: Modifier,
 ) {
@@ -51,7 +50,9 @@ internal fun AccountDetail(
     when (state.page) {
         AccountsPage.FETCH -> FetchSubPage(account, model, modifier, onBack = model::back)
         AccountsPage.POP3_RULE -> RulePage(account, state, model, modifier)
-        else -> AccountPage(account, state, model, onServers, wide, modifier)
+        AccountsPage.SIGN_AGAIN -> SignInAgainPage(account, state, model, modifier)
+        AccountsPage.SERVERS -> ServerSettingsPage(account, state, model, modifier)
+        else -> AccountPage(account, state, model, wide, modifier)
     }
 }
 
@@ -86,7 +87,6 @@ private fun AccountPage(
     account: AccountUi,
     state: AccountsState,
     model: AccountsViewModel,
-    onServers: (String) -> Unit,
     wide: Boolean,
     modifier: Modifier,
 ) {
@@ -104,8 +104,17 @@ private fun AccountPage(
                 )
             }
         }
-        if (account.needsLogin) Problem(stringResource(R.string.account_needs_login))
-        else if (account.failing) Problem(stringResource(R.string.account_failing))
+        if (account.needsLogin) {
+            Problem(stringResource(R.string.account_needs_login))
+            Button({ model.openSignAgain() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.sign_again_button))
+            }
+        } else if (account.failing) {
+            Problem(stringResource(R.string.account_failing))
+            Button({ model.fetchNow() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !account.fetching) {
+                Text(stringResource(R.string.account_try_now))
+            }
+        }
         if (wide) {
             // The fetch is the most common change: it stands open.
             Text(
@@ -132,7 +141,7 @@ private fun AccountPage(
             NavRow(stringResource(R.string.pop3_rule_title), null) { model.openRule() }
         }
         if (account.hasServerSettings()) {
-            NavRow(stringResource(R.string.account_servers), account.incoming.host) { onServers(account.id) }
+            NavRow(stringResource(R.string.account_servers), serversRowText(account)) { model.openServers() }
         }
         OutlinedButton(
             { model.askRemove() }, Modifier.fillMaxWidth().heightIn(min = 48.dp),

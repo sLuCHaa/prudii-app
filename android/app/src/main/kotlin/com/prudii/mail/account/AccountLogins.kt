@@ -75,6 +75,9 @@ class AccountLogins(
         }
     }
 
+    /** The stored password, only to compare it with an entry; null if there is none. Throws [CredentialsUnavailableException]. */
+    suspend fun password(accountId: String): String? = lock.withLock { secrets.load(accountId) }
+
     /** See [imap]. */
     suspend fun pop3(accountId: String): Pop3Config? = login(accountId) { server, password ->
         Pop3Config(server.host, server.port, server.security, server.user, password)

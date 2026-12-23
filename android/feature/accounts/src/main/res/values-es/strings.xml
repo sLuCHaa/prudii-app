@@ -242,4 +242,32 @@
         <item quantity="many">Cada %d minutos</item>
         <item quantity="other">Cada %d minutos</item>
     </plurals>
+    <string name="problem_password_needed_title">Introduce la contraseña de nuevo</string>
+    <string name="problem_password_needed">Has cambiado un servidor o el usuario. La contraseña guardada solo se envía al servidor para el que se introdujo.</string>
+    <string name="sign_again_title">Iniciar sesión de nuevo</string>
+    <string name="sign_again_text">El proveedor pide un nuevo inicio de sesión. Tu correo guardado se conserva.</string>
+    <string name="sign_again_button">Iniciar sesión de nuevo</string>
+    <string name="sign_again_name">Cuenta: %1$s</string>
+    <string name="account_try_now">Intentar ahora</string>
+    <string name="server_settings_title">Ajustes del servidor</string>
+    <string name="servers_warning">Cámbialo solo si sabes lo que haces.</string>
+    <string name="servers_incoming_imap">Entrada, IMAP</string>
+    <string name="servers_incoming_pop3">Entrada, POP3</string>
+    <string name="servers_imap_hint">IMAP siempre va cifrado con SSL/TLS.</string>
+    <string name="servers_outgoing">Salida, SMTP</string>
+    <string name="servers_password">Contraseña nueva</string>
+    <string name="servers_password_hint">Necesaria si cambia un servidor o el usuario. Déjala vacía para conservar la guardada.</string>
+    <string name="servers_save">Comprobar y guardar</string>
+    <string name="servers_save_anyway">Guardar de todos modos</string>
+    <string name="servers_no_smtp">Falta el servidor de salida</string>
+    <string name="servers_no_smtp_hint">Puedes añadirlo más tarde. La descarga funciona sin él.</string>
+    <string name="servers_reload_hint">El correo de esta cuenta se vuelve a cargar desde el servidor nuevo.</string>
+    <string name="servers_pop3_hint">El correo cargado se conserva. El correo que siga en el servidor nuevo puede aparecer dos veces.</string>
+    <string name="servers_confirm_title">¿Cambiar el buzón?</string>
+    <string name="servers_confirm_go">Cambiar</string>
+    <plurals name="servers_confirm_waiting">
+        <item quantity="one">%d acción aún no ha llegado al servidor y se perderá.</item>
+        <item quantity="many">%d acciones aún no han llegado al servidor y se perderán.</item>
+        <item quantity="other">%d acciones aún no han llegado al servidor y se perderán.</item>
+    </plurals>
 </resources>

@@ -1,6 +1,11 @@
 package com.prudii.mail.accounts
 
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -48,7 +54,7 @@ private val LIST_WIDTH = 380.dp
 
 /**
  * The accounts: one page after the other below 840 dp; from there the list is on the left and the open account on
- * the right. [onWelcome] is called when the last account is gone, [onServers] when the user wants an account's servers.
+ * the right. [onWelcome] is called when the last account is gone.
  */
 @Composable
 fun AccountsRoute(
@@ -58,13 +64,29 @@ fun AccountsRoute(
     onClose: () -> Unit,
     onWelcome: () -> Unit,
     modifier: Modifier = Modifier,
-    onServers: (String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val device by viewModel.device.collectAsStateWithLifecycle()
     val current by viewModel.current.collectAsStateWithLifecycle()
     BackHandler { if (!viewModel.back()) onClose() }
+    val consent = rememberLauncherForActivityResult(StartIntentSenderForResult()) { result ->
+        viewModel.onGoogleConsent(result.data)
+    }
+    // Pages with a password stay out of screenshots and the recent-apps view.
+    val secure = state.page == AccountsPage.SIGN_AGAIN || state.page == AccountsPage.SERVERS
+    val window = LocalActivity.current?.window
+    DisposableEffect(window, secure) {
+        if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (secure) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+    // Google wants its consent screen opened, once.
+    state.consent?.let { pending ->
+        LaunchedEffect(pending) {
+            consent.launch(IntentSenderRequest.Builder(pending).build())
+            viewModel.consentLaunched()
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDevice() }
     LaunchedEffect(state.noAccounts) {
         if (state.noAccounts) {
@@ -77,7 +99,7 @@ fun AccountsRoute(
         AccountsList(list, device, state.id, settings, viewModel, onAdd, onClose = onClose, modifier = it)
     }
     val detail: @Composable (Modifier) -> Unit = {
-        AccountDetail(state, current, viewModel, onServers, wide = isWide(), modifier = it)
+        AccountDetail(state, current, viewModel, wide = isWide(), modifier = it)
     }
     if (isWide()) {
         Row(modifier.fillMaxSize()) {

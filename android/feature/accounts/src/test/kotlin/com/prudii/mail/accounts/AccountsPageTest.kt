@@ -57,7 +57,6 @@ class AccountsPageTest {
     private var welcome = 0
     private var added = 0
     private var closed = 0
-    private val servers = mutableListOf<String>()
 
     @Before
     fun setUp() {
@@ -84,7 +83,6 @@ class AccountsPageTest {
                 PrudiiTheme {
                     AccountsRoute(
                         shown, settings, onAdd = { added++ }, onClose = { closed++ }, onWelcome = { welcome++ },
-                        onServers = { servers += it },
                     )
                 }
             }
@@ -141,7 +139,8 @@ class AccountsPageTest {
     fun serversRowOpensServers() {
         open("imap")
         button("Server-Einstellungen").performScrollTo().performClick()
-        assertEquals(listOf("imap"), servers)
+        assertEquals(AccountsPage.SERVERS, model.state.value.page)
+        text("Prüfen und speichern").assertExists()
     }
 
     @Test
