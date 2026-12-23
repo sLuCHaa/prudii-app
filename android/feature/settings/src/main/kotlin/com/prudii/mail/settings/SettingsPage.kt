@@ -49,6 +49,10 @@ fun SettingsRoute(
     when (page) {
         SettingsPages.NOTIFICATIONS -> NotificationsRoute(model, onBack, modifier)
         SettingsPages.SYNC -> SyncRoute(model, onBack, modifier)
+        SettingsPages.DISPLAY -> DisplayRoute(model, onBack, modifier)
+        SettingsPages.SWIPE -> SwipeRoute(model, onBack, modifier)
+        SettingsPages.PRIVACY -> PrivacyRoute(model, onBack, modifier)
+        SettingsPages.STORAGE -> StorageRoute(model, onBack, modifier)
         else -> SettingsPage(onOpen, onBack, modifier)
     }
 }

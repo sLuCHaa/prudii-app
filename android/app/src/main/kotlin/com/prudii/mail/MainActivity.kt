@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -43,6 +44,8 @@ import kotlinx.coroutines.flow.first
 import com.prudii.mail.inbox.MailLayout
 import com.prudii.mail.inbox.SearchViewModel
 import com.prudii.mail.proto.diagnosticsFooter
+import com.prudii.mail.ui.DarkMode
+import com.prudii.mail.ui.Palette
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -133,7 +136,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PrudiiTheme { Screens() } }
+        setContent {
+            // A change in the settings reaches the theme at once; the open mail and the screen stay as they are.
+            val settings = sync.settings
+            val changes by settings.changes.collectAsState()
+            val darkMode = remember(changes) { settings.darkMode }
+            val palette = remember(changes) { settings.palette }
+            PrudiiTheme(darkMode, palette) { Screens() }
+        }
         // Only a fresh start: after a turn of the screen the saved state already knows the screen.
         if (savedInstanceState == null) {
             showAccountsIfAsked(intent)

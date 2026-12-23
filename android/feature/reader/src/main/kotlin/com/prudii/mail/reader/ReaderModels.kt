@@ -34,6 +34,9 @@ interface ReaderHost {
     fun thread(id: Long): Flow<List<MailRow>>
     fun remoteImagesAllowed(accountId: String): Flow<Boolean>
 
+    /** Whether tracking parameters are cut from a link before it is opened (Settings > Privacy). */
+    fun stripTracking(): Boolean = true
+
     /** Fetches what a row from before schema 4 lacks. False: not possible now (offline or gone). */
     suspend fun complete(mailId: Long): Boolean
 

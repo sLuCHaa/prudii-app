@@ -1,7 +1,10 @@
 package com.prudii.mail.settings
 
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.data.SyncMode
+import com.prudii.mail.ui.DarkMode
+import com.prudii.mail.ui.Palette
 import kotlinx.coroutines.flow.Flow
 
 data class SettingsAccount(
@@ -32,12 +35,38 @@ data class SyncAccount(
     val wifiOnly: Boolean,
 )
 
+/** Look, swipe and links. [dynamicAvailable]: the palette from the wallpaper exists (Android 12 and up). */
+data class Preferences(
+    val darkMode: DarkMode = DarkMode.SYSTEM,
+    val palette: Palette = Palette.TERRACOTTA,
+    val dynamicAvailable: Boolean = false,
+    val swipeRight: SwipeAction = SwipeAction.ARCHIVE,
+    val swipeLeft: SwipeAction = SwipeAction.DELETE,
+    val stripTracking: Boolean = true,
+)
+
+/** Bytes the app holds on the device. Only [attachments] can be removed without losing a mail. */
+data class StorageUse(val database: Long, val sources: Long, val attachments: Long)
+
 /** What the settings pages need from the app. Extended in tasks 17 to 19. */
 interface SettingsHost {
     val accounts: Flow<List<SettingsAccount>>
     val notificationsAllowed: Flow<Boolean>
     val lockScreenDetails: Flow<Boolean>
     val syncAccounts: Flow<List<SyncAccount>>
+    val preferences: Flow<Preferences>
+
+    fun setDarkMode(mode: DarkMode)
+    fun setPalette(palette: Palette)
+    fun setSwipe(right: Boolean, action: SwipeAction)
+    fun setStripTracking(on: Boolean)
+    fun setRemoteImages(accountId: String, on: Boolean)
+
+    /** Measures the storage; may take a moment. */
+    suspend fun storageUse(): StorageUse
+
+    /** Removes the loaded attachments only: no mail, no POP3 source. */
+    suspend fun clearAttachments()
 
     fun setNotify(accountId: String, on: Boolean)
     fun setLockScreenDetails(on: Boolean)

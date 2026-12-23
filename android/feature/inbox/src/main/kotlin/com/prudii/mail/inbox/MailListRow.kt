@@ -2,6 +2,9 @@ package com.prudii.mail.inbox
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prudii.mail.data.SwipeAction
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import com.prudii.mail.data.MailRow
@@ -16,22 +19,20 @@ internal val MailRow.inTrash get() = folder == FolderRole.TRASH
 @Composable
 internal fun MailListRow(row: MailRow, time: String, state: InboxState, model: InboxViewModel, open: Boolean, onOpen: () -> Unit) {
     val selecting = state.selection.isNotEmpty()
-    val scheme = MaterialTheme.colorScheme
-    val archive = if (selecting || !row.canArchive) null else Swipe(
-        PrudiiIcons.Archive, stringResource(R.string.archive), scheme.primaryContainer, scheme.onPrimaryContainer,
-    ) { model.archive(setOf(row.id)) }
-    val remove = if (selecting) null else Swipe(
-        PrudiiIcons.Trash, stringResource(removeWord(row.inTrash)), scheme.errorContainer, scheme.error, asks = row.inTrash,
-    ) { model.remove(setOf(row.id), row.inTrash) }
+    val sides by model.swipes.collectAsStateWithLifecycle()
+    val toEnd = swipeOf(sides.right, row, selecting, model)
+    val toStart = swipeOf(sides.left, row, selecting, model)
     val star = stringResource(starWord(row.starred))
     val read = stringResource(readWord(row.read))
+    // What TalkBack offers matches what the swipes do.
+    val readBySwipe = sides.right == SwipeAction.MARK_READ || sides.left == SwipeAction.MARK_READ
     val spoken = if (selecting) emptyList() else listOfNotNull(
-        archive?.spoken(),
-        remove?.spoken(),
+        toEnd?.spoken(),
+        toStart?.spoken(),
         CustomAccessibilityAction(star) { model.star(listOf(row), !row.starred); true },
-        CustomAccessibilityAction(read) { model.markRead(listOf(row), !row.read); true },
+        if (readBySwipe) null else CustomAccessibilityAction(read) { model.markRead(listOf(row), !row.read); true },
     )
-    SwipeRow(archive, remove, model.undone) {
+    SwipeRow(toEnd, toStart, model.undone) {
         MailRowItem(
             row,
             time,
@@ -42,6 +43,26 @@ internal fun MailListRow(row: MailRow, time: String, state: InboxState, model: I
             chosen = if (selecting) row.id in state.selection else null,
             actions = spoken,
         )
+    }
+}
+
+/** The swipe for [action]; null where there is nothing to swipe (nothing chosen, nothing to archive, selecting). */
+@Composable
+internal fun swipeOf(action: SwipeAction, row: MailRow, selecting: Boolean, model: InboxViewModel): Swipe? {
+    if (selecting) return null
+    val scheme = MaterialTheme.colorScheme
+    return when (action) {
+        SwipeAction.ARCHIVE -> if (!row.canArchive) null else Swipe(
+            PrudiiIcons.Archive, stringResource(R.string.archive), scheme.primaryContainer, scheme.onPrimaryContainer,
+        ) { model.archive(setOf(row.id)) }
+        SwipeAction.DELETE -> Swipe(
+            PrudiiIcons.Trash, stringResource(removeWord(row.inTrash)), scheme.errorContainer, scheme.error, asks = row.inTrash,
+        ) { model.remove(setOf(row.id), row.inTrash) }
+        // The row stays: it only changes its look, so it comes straight back.
+        SwipeAction.MARK_READ -> Swipe(
+            PrudiiIcons.Mail, stringResource(readWord(row.read)), scheme.secondaryContainer, scheme.onSecondaryContainer, asks = true,
+        ) { model.markRead(listOf(row), !row.read); null }
+        SwipeAction.NOTHING -> null
     }
 }
 

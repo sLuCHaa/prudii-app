@@ -14,6 +14,7 @@ import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.sync.MailActions
@@ -115,6 +116,10 @@ class InboxViewModel(
     /** The POP3 accounts: nothing about them is said to be on a server. */
     val localOnly: StateFlow<Set<String>> =
         host.states.map { it.localOnly }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** What swiping a row does on each side. */
+    val swipes: StateFlow<SwipeSides> =
+        host.states.map { it.swipe }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SwipeSides())
 
     /** Each time mails were taken back. */
     internal val undone = MutableSharedFlow<Unit>(extraBufferCapacity = 1)

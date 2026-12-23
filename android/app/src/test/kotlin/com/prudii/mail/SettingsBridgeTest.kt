@@ -60,4 +60,31 @@ class SettingsBridgeTest : ProtoTestBase() {
         )
         assertTrue(bridge.accounts.first().single().channelBlocked)
     }
+
+    @Test
+    fun removingAttachmentsLeavesMailsAndSources() = runBlocking {
+        fetched("a")
+        val source = java.io.File(app.filesDir, "pop3/a/x.eml").apply { parentFile!!.mkdirs(); writeText("Subject: x") }
+        val part = java.io.File(app.cacheDir, "parts/1/0").apply { parentFile!!.mkdirs(); writeText("attachment") }
+        val before = bridge.storageUse()
+        assertTrue(before.attachments > 0 && before.sources > 0 && before.database > 0)
+        bridge.clearAttachments()
+        assertFalse(part.exists())
+        assertTrue(source.exists())
+        val after = bridge.storageUse()
+        assertEquals(0L, after.attachments)
+        assertEquals(before.sources, after.sources)
+        assertEquals(1, bridge.accounts.first().size)
+    }
+
+    @Test
+    fun imagesAndSwipeFollowTheSettings() = runBlocking {
+        fetched("a")
+        val host = bridge
+        assertFalse(host.accounts.first().single().remoteImages)
+        host.setRemoteImages("a", true)
+        assertTrue(host.accounts.first().single().remoteImages)
+        host.setSwipe(right = true, com.prudii.mail.data.SwipeAction.NOTHING)
+        assertEquals(com.prudii.mail.data.SwipeAction.NOTHING, host.preferences.first().swipeRight)
+    }
 }

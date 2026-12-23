@@ -4,6 +4,7 @@ import androidx.paging.PagingData
 import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
 import java.time.LocalDate
@@ -43,6 +44,8 @@ data class HostState(
     val localOnly: Set<String> = emptySet(),
     /** The POP3 accounts among them whose rule deletes on the server too when a mail is deleted for good. */
     val serverDelete: Set<String> = emptySet(),
+    /** What swiping a row does; the settings decide. */
+    val swipe: SwipeSides = SwipeSides(),
 )
 
 /** Only one is shown at a time. */

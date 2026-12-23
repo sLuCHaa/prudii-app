@@ -23,7 +23,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -53,8 +53,11 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
 
     override fun thread(id: Long): Flow<List<MailRow>> = sync.mail.repository.thread(id)
 
-    // No setting yet: pictures from outside load only when the user asks for one mail.
-    override fun remoteImagesAllowed(accountId: String): Flow<Boolean> = flowOf(false)
+    // Off until the user allows them for the account (Settings > Privacy); a single mail can be asked for besides.
+    override fun remoteImagesAllowed(accountId: String): Flow<Boolean> =
+        sync.settings.changes.map { sync.settings.remoteImages(accountId) }.distinctUntilChanged()
+
+    override fun stripTracking(): Boolean = sync.settings.stripTracking
 
     override suspend fun complete(mailId: Long): Boolean = sync.contentLoader.complete(mailId)
     override suspend fun recheck(mailId: Long) = sync.scamStore.recheck(mailId)

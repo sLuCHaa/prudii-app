@@ -202,7 +202,7 @@ class ReaderViewModel(
         if (scheme != "http" && scheme != "https") return
         val shownText = text ?: (ui.value as? ReaderUi.Shown)?.linkTexts?.get(href)
         val result = LinkCheck.check(href, shownText)
-        if (result.safe) openOutside(LinkCheck.stripTracking(href))
+        if (result.safe) openOutside(if (host.stripTracking()) LinkCheck.stripTracking(href) else href)
         else asked.value = LinkAsk(href, result.host, result.warnings)
     }
 

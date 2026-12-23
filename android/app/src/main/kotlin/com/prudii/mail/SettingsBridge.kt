@@ -7,6 +7,15 @@ import android.content.Intent
 import android.provider.Settings
 import com.prudii.mail.data.db.ACCOUNT_COLORS
 import com.prudii.mail.data.SyncMode
+import com.prudii.mail.data.SwipeAction
+import com.prudii.mail.settings.Preferences
+import com.prudii.mail.settings.StorageUse
+import com.prudii.mail.ui.DarkMode
+import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.dynamicPaletteAvailable
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.prudii.mail.settings.SettingsAccount
 import com.prudii.mail.settings.SyncAccount
 import com.prudii.mail.settings.SyncStatus
@@ -34,7 +43,7 @@ internal class SettingsBridge(private val context: Context, private val sync: Ap
                 color = account.color ?: ACCOUNT_COLORS.first(), kind = account.server.kind,
                 notify = sync.settings.notify(account.id),
                 channelBlocked = manager.getNotificationChannel("mail:${account.id}")?.importance == NotificationManager.IMPORTANCE_NONE,
-                remoteImages = false, wifiOnly = account.wifiOnly,
+                remoteImages = sync.settings.remoteImages(account.id), wifiOnly = account.wifiOnly,
             )
         }
     }.distinctUntilChanged()
@@ -67,6 +76,41 @@ internal class SettingsBridge(private val context: Context, private val sync: Ap
             )
         }
     }.distinctUntilChanged()
+
+    override val preferences: Flow<Preferences> = sync.settings.changes.map {
+        Preferences(
+            darkMode = sync.settings.darkMode, palette = sync.settings.palette, dynamicAvailable = dynamicPaletteAvailable(),
+            swipeRight = sync.settings.swipeRight, swipeLeft = sync.settings.swipeLeft, stripTracking = sync.settings.stripTracking,
+        )
+    }.distinctUntilChanged()
+
+    override fun setDarkMode(mode: DarkMode) { sync.settings.darkMode = mode }
+
+    override fun setPalette(palette: Palette) { sync.settings.palette = palette }
+
+    override fun setSwipe(right: Boolean, action: SwipeAction) {
+        if (right) sync.settings.swipeRight = action else sync.settings.swipeLeft = action
+    }
+
+    override fun setStripTracking(on: Boolean) { sync.settings.stripTracking = on }
+
+    override fun setRemoteImages(accountId: String, on: Boolean) {
+        sync.settings.setRemoteImages(accountId, on)
+        changes.update { it + 1 }
+    }
+
+    override suspend fun storageUse(): StorageUse = withContext(Dispatchers.IO) {
+        fun sizeOf(vararg files: File) = files.sumOf { root -> root.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+        val names = listOf("prudii.db", "prudii.db-wal", "prudii.db-shm")
+        StorageUse(
+            database = sizeOf(*names.map { context.getDatabasePath(it) }.toTypedArray()),
+            sources = sizeOf(File(context.filesDir, "pop3")),
+            attachments = sync.parts.size(),
+        )
+    }
+
+    // Only the part cache: mails and POP3 sources are not touched.
+    override suspend fun clearAttachments() = withContext(Dispatchers.IO) { sync.parts.clear() }
 
     override fun fetchAll() = sync.currentState().accounts.forEach { sync.fetch(it.account.id) }
 
