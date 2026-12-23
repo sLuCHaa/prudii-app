@@ -215,23 +215,43 @@ class SetupViewModel(
         else -> emptySet()
     }
 
-    /** To the next page; the last page of the form starts the check. */
-    fun next() {
+    /**
+     * To the next page; the last page of the form starts the check.
+     * [wide]: the manual way shows access and servers on one page, so the page of the servers is skipped.
+     */
+    fun next(wide: Boolean = false) {
         val s = _state.value
         if (job?.isActive == true) return
-        val path = s.form.path(welcome)
+        val joined = wide && s.form.manual && s.page == SetupPage.SIGN_IN
+        val path = s.form.path(welcome).let { if (joined) it - SetupPage.SERVERS else it }
         val target = path.getOrNull(path.indexOf(s.page) + 1) ?: return
         if (s.page == SetupPage.BROWSER || s.page == SetupPage.CHECK || s.page == SetupPage.FETCH) return
+        val fields = fieldsOf(s.page) + passwordField(s.page) +
+            if (wide && s.form.manual && s.page == SetupPage.SERVERS) fieldsOf(SetupPage.SIGN_IN) + SetupField.PASSWORD else emptySet()
+        val checked = if (joined) fieldsOf(SetupPage.SERVERS) + fields else fields
         if (target == SetupPage.CHECK) {
             connect()
             return
         }
-        val wrong = (s.form.errors() + passwordMissing(s)).intersect(fieldsOf(s.page) + passwordField(s.page))
+        val wrong = (s.form.errors() + passwordMissing(s)).intersect(checked)
         if (wrong.isNotEmpty()) {
             update { it.copy(errors = wrong) }
             return
         }
         update { it.copy(page = target, errors = emptySet(), problem = null) }
+    }
+
+    /** Gmail: the password page instead of the browser, or back. Only the form changes for other providers. */
+    fun switchToAppPassword(on: Boolean) {
+        useAppPassword(on)
+        update { s ->
+            val page = when {
+                on && s.page == SetupPage.BROWSER -> SetupPage.SIGN_IN
+                !on && s.page == SetupPage.SIGN_IN && s.form.browser -> SetupPage.BROWSER
+                else -> s.page
+            }
+            s.copy(page = page, problem = null, errors = emptySet())
+        }
     }
 
     private fun passwordField(page: SetupPage) = if (page == SetupPage.SIGN_IN) setOf(SetupField.PASSWORD) else emptySet()

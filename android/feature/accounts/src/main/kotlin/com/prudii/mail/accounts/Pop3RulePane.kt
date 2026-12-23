@@ -1,7 +1,5 @@
-package com.prudii.mail.proto
+package com.prudii.mail.accounts
 
-import com.prudii.mail.account.*
-import com.prudii.mail.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.prudii.mail.R
 import com.prudii.mail.mail.pop3.Pop3Keep
 import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.ui.PrudiiIcons
@@ -131,3 +128,4 @@ private fun Pop3Keep.rank() = when (this) {
 /** True if mails already fetched may be due now that were not under [saved]. */
 internal fun Pop3Rule.soonerThan(saved: Pop3Rule): Boolean =
     keep.rank() > saved.keep.rank() || (keep == Pop3Keep.AFTER_DAYS && saved.keep == Pop3Keep.AFTER_DAYS && days < saved.days)
+

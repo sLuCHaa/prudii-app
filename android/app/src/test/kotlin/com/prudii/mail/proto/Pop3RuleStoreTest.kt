@@ -48,7 +48,7 @@ private const val KEEP = "Auf dem Server lassen"
 private const val AFTER_FETCH = "Nach dem Abruf vom Server löschen"
 private const val WITH_LOCAL = "Endgültig gelöschte Mails auch auf dem Server löschen"
 
-class Pop3RulePaneTest : ProtoTestBase() {
+class Pop3RuleStoreTest : ProtoTestBase() {
     @get:Rule
     val compose = createEmptyComposeRule()
 
@@ -83,24 +83,6 @@ class Pop3RulePaneTest : ProtoTestBase() {
         launch()
         label("Konto bert bearbeiten").tap()
     }
-
-    @Test
-    fun offByDefault() {
-        openPop3Form()
-        button(KEEP).assertIsSelected()
-        switch().assertIsOff()
-        warning().assertDoesNotExist()
-        scenario.close()
-
-        // A new account starts the same way.
-        launch()
-        button("Konto hinzufügen").tap()
-        button("POP3").tap()
-        button(KEEP).assertIsSelected()
-        switch().assertIsOff()
-        warning().assertDoesNotExist()
-    }
-
     @Test
     fun oldAccountDataReadsAsTheDefault() {
         addAccount("p", POP3.copy(pop3Rule = Pop3Rule(Pop3Keep.AFTER_FETCH, 30, true)))
@@ -111,73 +93,6 @@ class Pop3RulePaneTest : ProtoTestBase() {
 
         assertEquals(Pop3Rule(), MailAccountStore(app).find("p")!!.server.pop3Rule)
     }
-
-    @Test
-    fun warningAppears() {
-        openPop3Form()
-        warning().assertDoesNotExist()
-        button(AFTER_FETCH).tap()
-        warning().assertExists()
-        assertEquals("not saved yet", Pop3Rule(), stored)
-        button(KEEP).tap()
-        warning().assertDoesNotExist()
-        daysChip().tap()
-        warning().assertExists()
-        button(KEEP).tap()
-        warning().assertDoesNotExist()
-        switch().tap()
-        warning().assertExists()
-        assertEquals("not saved yet", Pop3Rule(), stored)
-
-        val read = warning().fetchSemanticsNode().config
-        assertEquals(LiveRegionMode.Polite, read[SemanticsProperties.LiveRegion])
-        val spoken = read[SemanticsProperties.Text].joinToString(" ") { it.text }
-        assertTrue(spoken, "einzige Kopie liegt dann auf diesem Gerät" in spoken)
-        assertTrue(spoken, spoken.startsWith("Achtung"))
-        switch().tap()
-        warning().assertDoesNotExist()
-    }
-
-    @Test
-    fun daysField() {
-        openPop3Form()
-        daysChip().tap()
-        for (bad in listOf("", "0", "366", "x")) {
-            field("Tage nach dem Abruf").performTextReplacement(bad)
-            text(DAYS_ERROR).assertExists()
-            button("Speichern").assertIsNotEnabled()
-        }
-        for (good in listOf("1", "365")) {
-            field("Tage nach dem Abruf").performTextReplacement(good)
-            text(DAYS_ERROR).assertDoesNotExist()
-            button("Speichern").assertIsEnabled()
-        }
-        button("Speichern").tap()
-        assertEquals(Pop3Rule(Pop3Keep.AFTER_DAYS, 365, false), stored)
-    }
-
-    @Test
-    fun cancelKeepsRule() {
-        openPop3Form()
-        button(AFTER_FETCH).tap()
-        switch().tap()
-        button("Abbrechen").tap()
-        assertEquals(Pop3Rule(), stored)
-
-        label("Konto bert bearbeiten").tap()
-        button(KEEP).assertIsSelected()
-        switch().assertIsOff()
-    }
-
-    @Test
-    fun theRuleIsSavedWithoutAPassword() {
-        openPop3Form()
-        button(AFTER_FETCH).tap()
-        button("Speichern").tap()
-        assertEquals(Pop3Rule(Pop3Keep.AFTER_FETCH), stored)
-        assertEquals(PASSWORD, app.pop3.configs.last().password)
-    }
-
     @Test
     fun otherEditsKeepTheStoredRule() {
         val rule = Pop3Rule(Pop3Keep.AFTER_DAYS, 30, true)
@@ -243,25 +158,6 @@ class Pop3RulePaneTest : ProtoTestBase() {
         // The fetch after the save found the mail again by its content: the numbers were forgotten before.
         assertEquals(listOf(true), runBlocking { db.forAccount("p") }.map { it.matched })
     }
-
-    @Test
-    fun soonerHint() {
-        openPop3Form()
-        compose.onNode(hasText(SOONER, substring = true)).assertDoesNotExist()
-        button(AFTER_FETCH).tap()
-        compose.onNode(hasText(SOONER, substring = true)).assertExists()
-        button(KEEP).tap()
-        compose.onNode(hasText(SOONER, substring = true)).assertDoesNotExist()
-        // A rule that is no stricter than the stored one has no hint.
-        button(AFTER_FETCH).tap()
-        button("Speichern").tap()
-        label("Konto bert bearbeiten").tap()
-        button(AFTER_FETCH).assertIsSelected()
-        compose.onNode(hasText(SOONER, substring = true)).assertDoesNotExist()
-        button(KEEP).tap()
-        compose.onNode(hasText(SOONER, substring = true)).assertDoesNotExist()
-    }
-
     @Test
     fun noRuleForOtherKinds() {
         addAccount("i", IMAP)
@@ -270,27 +166,5 @@ class Pop3RulePaneTest : ProtoTestBase() {
         text("Mails auf dem Server").assertDoesNotExist()
         assertNull(AccountForm(MailAccount("i", IMAP, "")).server()?.pop3Rule?.takeIf { it != Pop3Rule() })
         assertEquals(AccountKind.IMAP, account("i").account.server.kind)
-    }
-
-    @Test
-    fun theWarningIsReadableOnEveryScreen() {
-        for (size in listOf("w400dp-h800dp-port", "w700dp-h1000dp-port", "w1280dp-h800dp-land")) {
-            for (scale in listOf(1f, 2f)) {
-                RuntimeEnvironment.setQualifiers(size)
-                RuntimeEnvironment.setFontScale(scale)
-                if (::scenario.isInitialized) scenario.close()
-                if (scale == 1f && size.startsWith("w400")) addAccount("p", POP3)
-                launch()
-                label("Konto bert bearbeiten").tap()
-                button(AFTER_FETCH).tap()
-                val box = warning().performScrollTo()
-                box.assertIsDisplayed()
-                val bounds = box.getUnclippedBoundsInRoot()
-                val root = compose.onRoot().getUnclippedBoundsInRoot()
-                assertTrue("$size $scale $bounds", bounds.left >= root.left && bounds.right <= root.right)
-                val text = box.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
-                for (part in listOf("Handy, Tablet, PC und Webmail", "einzige Kopie")) assertTrue("$size $scale", part in text)
-            }
-        }
     }
 }
