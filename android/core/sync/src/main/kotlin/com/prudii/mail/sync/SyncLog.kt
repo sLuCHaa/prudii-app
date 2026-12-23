@@ -78,12 +78,15 @@ object SyncWord {
     /** A POP3 run left mails on the server that the rule would have deleted: the source or the bytes did not match. */
     const val DELETE_SKIPPED = "delete-skipped"
 
+    /** The scam check after a fetch threw; the fetch itself counts as done. */
+    const val SCAM_FAILED = "scam-failed"
+
     internal const val OTHER = "other"
     internal val all =
         setOf(
             OK, RETRY_LATER, NEEDS_LOGIN, FAILED, TIMEOUT, CANCELLED, REFUSED, UIDL_RESET, IDLE_LOST, BELL_OFF, BELL_RETRY,
             IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, OP_FAILED, OP_MOOT, TOO_LARGE,
-            SERVER_DELETE, DELETE_SKIPPED, OTHER,
+            SERVER_DELETE, DELETE_SKIPPED, SCAM_FAILED, OTHER,
         )
 }
 

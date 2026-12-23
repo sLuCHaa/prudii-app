@@ -15,6 +15,7 @@ import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.MailboxSyncer
+import com.prudii.mail.data.ScamStore
 import com.prudii.mail.data.SyncEvents
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.mail.graph.BellState
@@ -77,6 +78,8 @@ class AccountSyncer(
     private val pop3Actions: RemoteActions,
     /** The source files of the POP3 accounts; swept after every fetch. */
     private val pop3Files: Pop3Files,
+    /** Checks the new inbox mails for scam after a fetch. */
+    private val scam: ScamStore? = null,
 ) : MailSyncer {
     private val state = MutableStateFlow<Map<String, FetchOutcome>>(emptyMap())
     private val marks = MailStore(db)
@@ -114,6 +117,7 @@ class AccountSyncer(
             ok = result is SyncResult.Ok
             // Until the notifications read the marks themselves (task 13), a finished fetch announces what it found.
             if (result is SyncResult.Ok) withContext(NonCancellable) { marks.announced(marks.unannounced(accountId)) }
+            if (result is SyncResult.Ok) checkScam(accountId, server.kind)
             return result ?: SyncResult.NeedsLogin
         } catch (_: CredentialsUnavailableException) {
             outcome = FetchOutcome.PasswordUnavailable
@@ -135,6 +139,18 @@ class AccountSyncer(
                 // Changed or deleted meanwhile: the probe may have stored the old state again.
                 withContext(NonCancellable) { logins.forgetState(accountId) }
             }
+        }
+    }
+
+    /** Never throws: a failing check must not make a good fetch look bad. */
+    private suspend fun checkScam(accountId: String, kind: AccountKind) {
+        val store = scam ?: return
+        try {
+            store.checkPending(accountId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            events.record(kind, SyncWord.SCAM_FAILED)
         }
     }
 

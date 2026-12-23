@@ -20,6 +20,7 @@ import com.prudii.mail.R
 import com.prudii.mail.data.AccountLocks
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.ScamStore
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AccountInfo
@@ -220,6 +221,7 @@ class AppSync(
         graphActions = GraphActions(graphCalls, clock) {},
         pop3Actions = Pop3Actions(database, pop3Files),
         pop3Files = pop3Files,
+        scam = ScamStore(database, context.getSharedPreferences("app-settings", Context.MODE_PRIVATE), clock),
     )
 
     /** What the screens read and do with mails. */

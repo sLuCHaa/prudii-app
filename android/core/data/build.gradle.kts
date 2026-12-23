@@ -30,6 +30,7 @@ android {
 }
 
 dependencies {
+    api(project(":core:rules"))
     api(libs.coroutines.android)
     api(libs.room.runtime)
     api(libs.room.ktx)

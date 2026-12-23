@@ -163,4 +163,40 @@ interface MailDao {
 
     @Query("DELETE FROM mails WHERE id = :id")
     suspend fun delete(id: Long)
+
+    /** Inbox mails nobody has checked yet, newest first; mails waiting for a move or delete are left out. */
+    @Query(
+        "SELECT m.* FROM mails m JOIN folders f ON f.id = m.folderId WHERE m.accountId = :accountId AND f.role = 'INBOX' " +
+            "AND m.scamLevel IS NULL AND " + VISIBLE_M + " ORDER BY m.receivedAt DESC, m.id DESC LIMIT :limit",
+    )
+    suspend fun unchecked(accountId: String, limit: Int): List<MailEntity>
+
+    @Query("UPDATE mails SET scamLevel = :level, scamReasons = :reasons WHERE id = :id")
+    suspend fun setScam(id: Long, level: String?, reasons: String)
+
+    /** The senders (lower case, trimmed) of the mails outside spam, trash, sent and drafts that were not flagged, with their counts. */
+    @Query(
+        "SELECT lower(trim(m.fromAddress)) AS address, COUNT(*) AS mails FROM mails m JOIN folders f ON f.id = m.folderId " +
+            "WHERE f.role NOT IN ('SPAM', 'TRASH', 'SENT', 'DRAFTS') AND trim(m.fromAddress) <> '' AND m.receivedAt < :before " +
+            "AND (m.scamLevel IS NULL OR m.scamLevel NOT IN ('caution', 'warning')) AND " + VISIBLE_M + " GROUP BY address",
+    )
+    suspend fun senderCounts(before: Long): List<SenderCount>
+
+    /** The mails the user sent: their recipients, and the sender (one of the user's own addresses). */
+    @Query("SELECT m.recipients AS recipients, m.fromAddress AS sender FROM mails m JOIN folders f ON f.id = m.folderId WHERE f.role = 'SENT'")
+    suspend fun sentMails(): List<SentRow>
+
+    @Query("SELECT m.id FROM mails m JOIN folders f ON f.id = m.folderId WHERE f.role = 'INBOX' AND lower(trim(m.fromAddress)) = :address AND " + VISIBLE_M)
+    suspend fun inboxIdsOf(address: String): List<Long>
+
+    @Query("UPDATE mails SET scamLevel = NULL, scamReasons = '[]' WHERE lower(trim(fromAddress)) = :address")
+    suspend fun resetScam(address: String)
+}
+
+data class SenderCount(val address: String, val mails: Int) {
+    override fun toString() = "SenderCount(redacted)"
+}
+
+data class SentRow(val recipients: String, val sender: String) {
+    override fun toString() = "SentRow(redacted)"
 }
