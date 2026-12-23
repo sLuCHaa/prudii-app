@@ -137,8 +137,7 @@ class MimeBuilderTest {
         assertNull(message(bytes).getHeader("Bcc"))
         val mime = message(bytes).content as jakarta.mail.Multipart
         for (i in 0 until mime.count) assertNull(mime.getBodyPart(i).getHeader("Bcc"))
-        val evilAddress = String(build(mail(to = listOf(Recipient("a@example.test$evil", "")))), Charsets.ISO_8859_1)
-        assertFalse(Regex("(?m)^Bcc:").containsMatchIn(evilAddress))
+        assertTrue(runCatching { build(mail(to = listOf(Recipient("a@example.test$evil")))) }.exceptionOrNull() is IllegalArgumentException)
         val evilMime = String(build(mail(files = listOf(ComposedFile(file(5), "a.txt", "text/plain$evil", "id$evil")))), Charsets.ISO_8859_1)
         assertFalse(Regex("(?m)^Bcc:").containsMatchIn(evilMime))
     }
@@ -167,6 +166,9 @@ class MimeBuilderTest {
         val id = newMessageId("me@Example.test")
         assertTrue(id, Regex("<[0-9a-f-]{36}@Example\\.test>").matches(id))
         assertTrue(newMessageId("broken").endsWith("@localhost>"))
+        val full = String(build(mail(html = "<p>x</p>", files = listOf(ComposedFile(file(5), "a.bin", "application/octet-stream", null)))), Charsets.ISO_8859_1)
+        assertFalse(full.lowercase().contains("prudii"))
+        assertTrue(String(build(mail(), withBcc = true), Charsets.ISO_8859_1).contains("X-Prudii-Id: "))
         val text = String(bytes, Charsets.ISO_8859_1)
         assertTrue(text.contains("Date: Fri, 15 Jan 2027 08:00:00 +0000\r\n"))
     }
@@ -194,5 +196,38 @@ class MimeBuilderTest {
         val output = process.inputStream.bufferedReader().readText()
         assertEquals(output, 0, process.waitFor())
         assertTrue(output, output.trim().toLong() > 20L * 1024 * 1024 * 4 / 3)
+    }
+
+    @Test
+    fun singleLayerEndsWithLineBreak() {
+        val qp = String(build(mail(text = "no newline at end")), Charsets.ISO_8859_1)
+        assertTrue(qp.endsWith("end\r\n"))
+        assertFalse(qp.endsWith("\r\n\r\n"))
+        val base64 = String(build(mail(text = "日本語のテキスト、改行なし")), Charsets.ISO_8859_1)
+        assertTrue(base64.contains("Content-Transfer-Encoding: base64"))
+        assertTrue(base64.endsWith("\r\n"))
+        val withBreak = String(build(mail(text = "line\r\n")), Charsets.ISO_8859_1)
+        assertTrue(withBreak.endsWith("line\r\n"))
+    }
+
+    @Test
+    fun unusableAddressStopsTheMail() {
+        for (bad in listOf("no-at", "a b@example.test", "müller@example.test")) {
+            val error = try {
+                build(mail(to = listOf(Recipient(bad))))
+                null
+            } catch (e: IllegalArgumentException) {
+                e
+            }
+            assertTrue(error != null)
+            assertFalse(error!!.message.orEmpty().contains(bad))
+        }
+        val text = String(build(mail(to = listOf(Recipient("a@münchen.example.test")))), Charsets.ISO_8859_1)
+        assertTrue(text.contains("a@xn--mnchen-3ya.example.test"))
+    }
+
+    @Test
+    fun messageIdPunycode() {
+        assertTrue(newMessageId("a@münchen.example.test").endsWith("@xn--mnchen-3ya.example.test>"))
     }
 }

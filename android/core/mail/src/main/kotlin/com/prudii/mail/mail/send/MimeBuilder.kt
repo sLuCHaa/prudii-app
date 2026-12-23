@@ -29,9 +29,13 @@ data class ComposedFile(val file: File, val name: String, val mime: String, val 
 
 /** "<uuid@domain>", the domain is the sender's (never the name of this device). */
 fun newMessageId(fromAddress: String): String {
-    val domain = fromAddress.substringAfterLast('@', "").trim()
-        .takeIf { it.isNotEmpty() && it.none { c -> c.isWhitespace() || c == '<' || c == '>' } && it.all { c -> c.code in 0x21..0x7e } }
-        ?: "localhost"
+    val domain = fromAddress.substringAfterLast('@', "").trim().let { d ->
+        try {
+            java.net.IDN.toASCII(d, java.net.IDN.ALLOW_UNASSIGNED)
+        } catch (_: IllegalArgumentException) {
+            ""
+        }
+    }.takeIf { it.isNotEmpty() && it.all { c -> c.code in 0x21..0x7e && c != '<' && c != '>' } } ?: "localhost"
     return "<${UUID.randomUUID()}@$domain>"
 }
 
@@ -77,7 +81,13 @@ object MimeBuilder {
                 if (regular.isEmpty()) main else multipart("mixed", listOf(main) + regular.map { filePart(it, false) })
             }
         }
-        body.write(out)
+        var last = 0
+        val tracked = object : FilterOutputStream(out) {
+            override fun write(b: Int) { last = b; out.write(b) }
+            override fun write(b: ByteArray, off: Int, len: Int) { if (len > 0) last = b[off + len - 1].toInt(); out.write(b, off, len) }
+        }
+        body.write(tracked)
+        if (last != '\n'.code) out.write(CRLF.toByteArray(Charsets.ISO_8859_1))
         out.flush()
     }
 
@@ -97,7 +107,7 @@ object MimeBuilder {
     }
 
     private fun multipart(subtype: String, parts: List<Part>): Part {
-        val boundary = "=_prudii_" + UUID.randomUUID().toString().replace("-", "")
+        val boundary = "=_" + UUID.randomUUID().toString().replace("-", "")
         return Part(listOf("Content-Type: multipart/$subtype;", " boundary=\"$boundary\"")) { out ->
             for (part in parts) {
                 out.write("--$boundary$CRLF".toByteArray(Charsets.ISO_8859_1))
@@ -239,7 +249,7 @@ object MimeBuilder {
 
     private fun one(recipient: Recipient): String {
         val raw = clean(recipient.address)
-        val address = usableAddress(raw) ?: raw.filter { it.code in 0x21..0x7e && it != '<' && it != '>' && it != ',' && it != '"' }
+        val address = usableAddress(raw) ?: throw IllegalArgumentException("unusable address")
         val name = clean(recipient.name)
         if (name.isEmpty()) return address
         val phrase = if (name.all { it.code in 0x20..0x7e }) "\"" + name.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" else words(name)
