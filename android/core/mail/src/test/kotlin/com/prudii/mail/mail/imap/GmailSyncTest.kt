@@ -31,6 +31,7 @@ class GmailSyncTest {
     private lateinit var db: AppDatabase
     private lateinit var script: GmailScript
     private lateinit var server: ScriptedImapServer
+    private lateinit var store: MailStore
     private lateinit var syncer: ImapSyncer
 
     @After fun tearDown() {
@@ -53,10 +54,11 @@ class GmailSyncTest {
         closeables += server
         val config = ImapConfig("localhost", server.port, "user", ImapAuth.Password("secret"))
         val client = AngusImapClient(TestTls.clientSockets, ImapTimeouts()) { System.nanoTime() / 1_000_000 }
-        syncer = ImapSyncer(client, ImapConfigLookup { config }, MailStore(db), db, { System.currentTimeMillis() }, {})
+        store = MailStore(db)
+        syncer = ImapSyncer(client, ImapConfigLookup { config }, store, db, { System.currentTimeMillis() }, {})
     }
 
-    private fun sync() = runBlocking { syncer.sync("a") }
+    private fun sync() = runBlocking { syncer.sync("a").also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }
     private fun folderId(path: String) = runBlocking { db.folderDao().folders("a").first { it.path == path }.id }
     private fun syncFolder(path: String) = runBlocking { syncer.syncFolder("a", folderId(path)) }
     private fun row(path: String, uid: Long) = runBlocking { db.mailDao().byRemote(folderId(path), uid.toString())!! }

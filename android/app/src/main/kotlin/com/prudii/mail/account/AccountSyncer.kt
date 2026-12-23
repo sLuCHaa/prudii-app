@@ -12,6 +12,7 @@ import com.prudii.mail.sync.PendingResult
 import kotlinx.coroutines.withTimeoutOrNull
 import com.prudii.mail.data.CredentialsUnavailableException
 import com.prudii.mail.data.IdleSupport
+import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.SyncEvents
@@ -78,6 +79,7 @@ class AccountSyncer(
     private val pop3Files: Pop3Files,
 ) : MailSyncer {
     private val state = MutableStateFlow<Map<String, FetchOutcome>>(emptyMap())
+    private val marks = MailStore(db)
 
     /** Of this process only. */
     val outcomes: StateFlow<Map<String, FetchOutcome>> = state.asStateFlow()
@@ -110,6 +112,8 @@ class AccountSyncer(
                 SyncResult.Failed -> FetchOutcome.Failed(trouble.last)
             }
             ok = result is SyncResult.Ok
+            // Until the notifications read the marks themselves (task 13), a finished fetch announces what it found.
+            if (result is SyncResult.Ok) withContext(NonCancellable) { marks.announced(marks.unannounced(accountId)) }
             return result ?: SyncResult.NeedsLogin
         } catch (_: CredentialsUnavailableException) {
             outcome = FetchOutcome.PasswordUnavailable

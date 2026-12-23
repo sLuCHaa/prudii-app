@@ -52,8 +52,11 @@ open class MailStore(private val db: AppDatabase) {
             }
         }
     }
-    /** Returns the ids of rows that did not exist before. Also writes the cursors of [folder]. */
-    open suspend fun putPage(folder: FolderEntity, mails: List<NewMail>): List<Long> = db.withTransaction {
+    /**
+     * Returns the ids of rows that did not exist before. Also writes the cursors of [folder]. With [announce], the new
+     * unread mails are marked as not yet announced, in the same write that creates them.
+     */
+    open suspend fun putPage(folder: FolderEntity, mails: List<NewMail>, announce: Boolean = false): List<Long> = db.withTransaction {
         val dao = db.mailDao()
         // The folder or its account may be gone by now.
         if (db.folderDao().folder(folder.id) == null) return@withTransaction emptyList()
@@ -76,6 +79,7 @@ open class MailStore(private val db: AppDatabase) {
                         receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
                         attachments = mail.attachments, threadKey = keyOf(folder.accountId, mail), replyTo = mail.replyTo,
                         headers = limitHeaders(mail.headers), inlineParts = mail.inlineParts,
+                        unannounced = announce && !mail.flags.read,
                     ),
                 )
                 dao.insertBody(MailBodyEntity(id, mail.subject, "${mail.fromName} ${mail.fromAddress}".trim(), mail.text, mail.html))
@@ -126,11 +130,13 @@ open class MailStore(private val db: AppDatabase) {
         created
     }
 
-    /** The unread mails of [folderId] created and not yet announced; they count as announced from now on. */
-    open suspend fun takeUnannounced(folderId: Long): Int = db.withTransaction {
-        val count = db.mailDao().countUnannounced(folderId)
-        db.mailDao().clearUnannounced(folderId)
-        count
+    /** Marked, still unread and still in an inbox (waiting actions count), newest first. */
+    open suspend fun unannounced(accountId: String): List<Long> = db.mailDao().unannouncedIds(accountId)
+
+    /** The marks of these mails go; nothing else changes. */
+    open suspend fun announced(mailIds: List<Long>) {
+        // In parts: SQLite takes a limited number of values in one query.
+        db.withTransaction { mailIds.chunked(900).forEach { db.mailDao().clearUnannounced(it) } }
     }
 
     /** The conversation of [mail]: looks up the key of the mails it answers among the stored ones of the same account. */
@@ -221,7 +227,6 @@ open class MailStore(private val db: AppDatabase) {
     }
 
     /** How many of the rows with these ids are unread (stored value, as the server gave it). */
-    suspend fun unreadAmong(ids: List<Long>): Int = if (ids.isEmpty()) 0 else db.mailDao().unreadAmong(ids)
 
     /**
      * The account now points to another mailbox: its folders, mails and cursors are the old server's and go. The

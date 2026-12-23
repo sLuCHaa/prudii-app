@@ -92,15 +92,15 @@ interface MailDao {
     @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND receivedAt = :receivedAt")
     suspend fun countReceivedAt(folderId: Long, receivedAt: Long): Int
 
-    /** Outlook inbox: new, unread mails not yet handed over. */
-    @Query("UPDATE mails SET unannounced = 1 WHERE id = :id")
-    suspend fun markUnannounced(id: Long)
+    /** Marked, still unread and still in an inbox, waiting actions counted; newest first. */
+    @Query(
+        "SELECT m.id FROM mails m JOIN folders f ON f.id = m.folderId WHERE m.accountId = :accountId AND m.unannounced = 1 " +
+            "AND f.role = 'INBOX' AND " + READ_M + " = 0 AND " + VISIBLE_M + " ORDER BY m.receivedAt DESC, m.id DESC",
+    )
+    suspend fun unannouncedIds(accountId: String): List<Long>
 
-    @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND unannounced = 1 AND `read` = 0")
-    suspend fun countUnannounced(folderId: Long): Int
-
-    @Query("UPDATE mails SET unannounced = 0 WHERE folderId = :folderId AND unannounced = 1")
-    suspend fun clearUnannounced(folderId: Long)
+    @Query("UPDATE mails SET unannounced = 0 WHERE id IN (:ids)")
+    suspend fun clearUnannounced(ids: List<Long>)
 
     /** A fetched mail changed on the server: its shown fields follow; flags are not touched. */
     @Query(
@@ -151,9 +151,6 @@ interface MailDao {
 
     @Query("UPDATE mails SET remoteId = NULL WHERE folderId = :folderId")
     suspend fun detachAll(folderId: Long)
-
-    @Query("SELECT COUNT(*) FROM mails WHERE id IN (:ids) AND read = 0")
-    suspend fun unreadAmong(ids: List<Long>): Int
 
     @Query("SELECT MIN(CAST(remoteId AS INTEGER)) FROM mails WHERE folderId = :folderId AND remoteId IS NOT NULL AND CAST(remoteId AS INTEGER) > 0")
     suspend fun lowestUid(folderId: Long): Long?

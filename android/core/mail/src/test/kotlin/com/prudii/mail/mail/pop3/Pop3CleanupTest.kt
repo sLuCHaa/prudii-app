@@ -36,9 +36,9 @@ private const val MIB = 1024L * 1024
 
 private class CleanupDiskStore(db: AppDatabase) : MailStore(db) {
     var full = false
-    override suspend fun putPage(folder: FolderEntity, mails: List<NewMail>): List<Long> {
+    override suspend fun putPage(folder: FolderEntity, mails: List<NewMail>, announce: Boolean): List<Long> {
         if (full) throw SQLiteFullException("full")
-        return super.putPage(folder, mails)
+        return super.putPage(folder, mails, announce)
     }
 }
 
@@ -132,7 +132,8 @@ class Pop3CleanupTest {
         for (i in from until from + count) server += CMsg("u$i", raw("m$i"))
     }
 
-    private fun sync() = runBlocking { syncer.sync("a") }
+    /** A fetch as the account syncer ends it: what was reported is announced. */
+    private fun sync() = runBlocking { syncer.sync("a").also { if (it is SyncResult.Ok) mails.announced(mails.unannounced("a")) } }
     private fun rows() = runBlocking { db.pop3MailDao().forAccount("a") }
     private fun row(uidl: String) = rows().single { it.uidl == uidl }
 

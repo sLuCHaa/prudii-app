@@ -148,7 +148,7 @@ class GraphSyncer(
             } catch (e: GraphException) {
                 // A login or a pause concerns the whole account; anything else only this folder. Once the inbox is
                 // done and has news, the count is handed over now rather than with a retry that may be far off.
-                if ((e is GraphLoginException || e is GraphBusyException) && !(folder.role != FolderRole.INBOX && hasNews(inbox))) throw e
+                if ((e is GraphLoginException || e is GraphBusyException) && !(folder.role != FolderRole.INBOX && hasNews(accountId))) throw e
                 if (e is GraphLoginException || e is GraphBusyException) break
                 if (e is GraphUnavailableException) {
                     reportTrouble(e.trouble)
@@ -156,15 +156,15 @@ class GraphSyncer(
                 }
                 if (folder.role == FolderRole.INBOX) inboxFailed = true
             } catch (e: SQLiteException) {
-                if (folder.role == FolderRole.INBOX || !hasNews(inbox)) throw e
+                if (folder.role == FolderRole.INBOX || !hasNews(accountId)) throw e
                 break
             }
         }
         // The marks stay on the rows until here: a run that is cancelled or fails leaves them for the next one.
-        return if (inboxFailed) SyncResult.Failed else SyncResult.Ok(if (inbox != null) store.takeUnannounced(inbox.id) else 0)
+        return if (inboxFailed) SyncResult.Failed else SyncResult.Ok(store.unannounced(accountId).size)
     }
 
-    private suspend fun hasNews(inbox: FolderEntity?): Boolean = inbox != null && db.mailDao().countUnannounced(inbox.id) > 0
+    private suspend fun hasNews(accountId: String): Boolean = store.unannounced(accountId).isNotEmpty()
 
     /** Other folders only when their numbers changed, a round is open or the last check is over an hour old. */
     private fun isDue(folder: FolderEntity, counted: GraphFolder?): Boolean {
@@ -207,7 +207,7 @@ class GraphSyncer(
 
     /**
      * Runs one folder through its round. New mails of the inbox are marked as not yet announced, except in the first
-     * round and in a round after a lost link; the caller reports them and clears the mark.
+     * round and in a round after a lost link; the caller reports them and clears the mark with `announced`.
      */
     private suspend fun syncOne(accountId: String, start: FolderEntity, counted: GraphFolder?, known: suspend () -> Known) {
         var folder = start

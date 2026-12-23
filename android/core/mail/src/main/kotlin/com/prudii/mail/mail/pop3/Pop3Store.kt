@@ -38,10 +38,9 @@ class Pop3Store(
         announce: Boolean = false,
     ): Long = db.withTransaction {
         val inbox = folders(item.accountId).getValue(FolderRole.INBOX)
-        val created = store.putPage(inbox, listOf(mail))
+        // The mark is set by the write that creates the row, so a run that ends later still finds the count.
+        val created = store.putPage(inbox, listOf(mail), announce)
         val mailId = created.firstOrNull() ?: checkNotNull(db.mailDao().byRemote(inbox.id, mail.remoteId)).id
-        // The mark lives in the row, so a run that ends later still finds the count.
-        if (announce && created.isNotEmpty()) db.mailDao().markUnannounced(mailId)
         val dao = db.pop3MailDao()
         // A row of the same UIDL is the one that waited for this fetch.
         val id = item.id.takeIf { it != 0L } ?: item.uidl?.let { dao.byUidl(item.accountId, it)?.id } ?: 0L
@@ -53,9 +52,8 @@ class Pop3Store(
         mailId
     }
 
-    /** The unread mails saved with a notification asked for and not yet announced; they count as announced from now on. */
-    suspend fun takeUnannounced(accountId: String): Int =
-        folders(accountId)[FolderRole.INBOX]?.let { store.takeUnannounced(it.id) } ?: 0
+    /** How many unread mails of the inbox wait to be announced. They stay marked until [MailStore.announced]. */
+    suspend fun unannouncedCount(accountId: String): Int = store.unannounced(accountId).size
 
     /** Server or user changed: mails stay, UIDLs are forgotten. */
     suspend fun forgetServer(accountId: String) {
