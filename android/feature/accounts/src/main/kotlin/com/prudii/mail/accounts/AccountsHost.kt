@@ -134,4 +134,19 @@ interface AccountsHost {
 
     /** Asks an Outlook account for the IMAP right; false if it was not given. */
     suspend fun askForImap(id: String, activity: Activity): Boolean
+
+    /** Name and colour of the account; an empty name means the address. The mail list shows both at once. */
+    fun setLook(id: String, displayName: String, color: Int)
+
+    /** Only the rule for mails on the server of a POP3 account. */
+    fun setPop3Rule(id: String, rule: Pop3Rule)
+
+    /** Fetches now, due or not. */
+    fun fetch(id: String)
+
+    /** Removes the account with everything of it on this device; a running fetch ends first. */
+    fun remove(id: String)
+
+    /** How many actions (moves, deletions, ...) of the account have not reached the server yet. */
+    suspend fun waitingActions(id: String): Int
 }

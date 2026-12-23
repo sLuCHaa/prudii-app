@@ -20,7 +20,9 @@ import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapLoginException
 import com.prudii.mail.mail.imap.ImapUnavailableException
 import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.pop3.Pop3Keep
 import com.prudii.mail.mail.pop3.Pop3Listing
+import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.data.MailSecurity
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.sync.SlowReason
@@ -353,6 +355,34 @@ class AppSyncTest : ProtoTestBase() {
         app.imap.answer = { FolderState(1, 95, 94) }
         addAccount("a")
         assertEquals(FetchOutcome.Ok(0), account("a").outcome)
+    }
+
+    @Test
+    fun removingWhileFetchingEndsTheFetchAndKeepsTheOthers() {
+        addAccount("a")
+        addAccount("b")
+        app.imap.answer = { awaitCancellation() }
+        sync.fetch("a")
+        assertTrue(account("a").fetching)
+        sync.delete("a")
+
+        assertEquals(listOf("b"), sync.currentState().accounts.map { it.account.id })
+        assertEquals(0, storedMails("a"))
+        assertFalse(sync.currentState().accounts.any { it.fetching })
+    }
+
+    @Test
+    fun lookRuleAndWaitingActionsOfAnAccount() {
+        val action = withWaitingAction("a")
+        assertTrue(action > 0)
+        assertEquals(1, runBlocking { sync.waitingActions("a") })
+        sync.setLook("a", "Zuhause", 0xFFEC4899.toInt())
+        sync.setPop3Rule("a", Pop3Rule(Pop3Keep.AFTER_FETCH))
+
+        val stored = account("a").account
+        assertEquals("Zuhause", stored.title)
+        assertEquals(0xFFEC4899.toInt(), stored.color)
+        assertEquals(Pop3Rule(Pop3Keep.AFTER_FETCH), stored.server.pop3Rule)
     }
 
     @Test

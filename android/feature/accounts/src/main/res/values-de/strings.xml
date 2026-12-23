@@ -209,4 +209,34 @@
         <item quantity="one">Vorschlag für dieses Konto: %d Minute.</item>
         <item quantity="other">Vorschlag für dieses Konto: %d Minuten.</item>
     </plurals>
+    <string name="accounts_title">Konten</string>
+    <string name="device_title">Dieses Gerät</string>
+    <string name="device_notifications">Benachrichtigungen</string>
+    <string name="device_battery">Akku</string>
+    <string name="device_samsung">Samsung-Standby-Liste</string>
+    <string name="device_keep_alive">Dauer-Anzeige</string>
+    <string name="device_keep_alive_text">Hält Prudii wach. Eine leise Benachrichtigung bleibt.</string>
+    <string name="device_ok">Eingerichtet</string>
+    <string name="device_missing">Noch nicht eingerichtet</string>
+    <string name="account_pick">Wähle ein Konto.</string>
+    <string name="account_fetch">Abruf</string>
+    <string name="account_fetch_now">Jetzt abrufen</string>
+    <string name="account_servers">Server-Einstellungen</string>
+    <string name="account_remove">Konto entfernen</string>
+    <string name="account_save">Speichern</string>
+    <string name="account_needs_login">Anmeldung nötig</string>
+    <string name="account_failing">Letzter Abruf fehlgeschlagen</string>
+    <string name="account_fetching">Wird abgerufen …</string>
+    <string name="remove_title">Konto löschen?</string>
+    <string name="remove_confirm">Konto löschen</string>
+    <string name="remove_text">Das Konto wird aus Prudii entfernt. Die Mails bleiben auf dem Server.</string>
+    <string name="remove_text_pop3">Die Mails dieses POP3-Kontos liegen möglicherweise nur auf diesem Gerät und gehen mit dem Konto unwiderruflich verloren.</string>
+    <plurals name="remove_waiting">
+        <item quantity="one">%d Aktion hat den Server noch nicht erreicht und geht verloren.</item>
+        <item quantity="other">%d Aktionen haben den Server noch nicht erreicht und gehen verloren.</item>
+    </plurals>
+    <plurals name="account_every">
+        <item quantity="one">Jede %d Minute</item>
+        <item quantity="other">Alle %d Minuten</item>
+    </plurals>
 </resources>

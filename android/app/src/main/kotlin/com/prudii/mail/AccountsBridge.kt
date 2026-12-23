@@ -13,6 +13,7 @@ import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.db.ACCOUNT_COLORS
 import com.prudii.mail.mail.auth.GoogleGrant
 import com.prudii.mail.mail.auth.MicrosoftLogin
+import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.sync.SamsungBattery
 import com.prudii.mail.sync.currentMinutes
 import kotlinx.coroutines.flow.Flow
@@ -74,6 +75,16 @@ internal class AccountsBridge(
     override fun samsungStepDone() = sync.samsungStepDone()
 
     override fun refreshDevice() = sync.refresh()
+
+    override fun setLook(id: String, displayName: String, color: Int) = sync.setLook(id, displayName, color)
+
+    override fun setPop3Rule(id: String, rule: Pop3Rule) = sync.setPop3Rule(id, rule)
+
+    override fun fetch(id: String) = sync.fetch(id)
+
+    override fun remove(id: String) = sync.delete(id)
+
+    override suspend fun waitingActions(id: String): Int = sync.waitingActions(id)
 
     override suspend fun askForImap(id: String, activity: Activity): Boolean = sync.askForImap(id, activity)
 }

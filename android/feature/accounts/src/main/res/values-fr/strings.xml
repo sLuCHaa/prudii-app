@@ -213,4 +213,36 @@
         <item quantity="many">Suggestion pour ce compte : %d minutes.</item>
         <item quantity="other">Suggestion pour ce compte : %d minutes.</item>
     </plurals>
+    <string name="accounts_title">Comptes</string>
+    <string name="device_title">Cet appareil</string>
+    <string name="device_notifications">Notifications</string>
+    <string name="device_battery">Batterie</string>
+    <string name="device_samsung">Liste de veille Samsung</string>
+    <string name="device_keep_alive">Notification permanente</string>
+    <string name="device_keep_alive_text">Garde Prudii actif. Une notification discrète reste affichée.</string>
+    <string name="device_ok">Configuré</string>
+    <string name="device_missing">Pas encore configuré</string>
+    <string name="account_pick">Choisissez un compte.</string>
+    <string name="account_fetch">Relevé</string>
+    <string name="account_fetch_now">Relever maintenant</string>
+    <string name="account_servers">Paramètres du serveur</string>
+    <string name="account_remove">Supprimer le compte</string>
+    <string name="account_save">Enregistrer</string>
+    <string name="account_needs_login">Connexion nécessaire</string>
+    <string name="account_failing">Le dernier relevé a échoué</string>
+    <string name="account_fetching">Relevé en cours …</string>
+    <string name="remove_title">Supprimer le compte ?</string>
+    <string name="remove_confirm">Supprimer le compte</string>
+    <string name="remove_text">Le compte est retiré de Prudii. Les mails restent sur le serveur.</string>
+    <string name="remove_text_pop3">Les mails de ce compte POP3 n’existent peut-être que sur cet appareil et sont perdus définitivement avec le compte.</string>
+    <plurals name="remove_waiting">
+        <item quantity="one">%d action n’a pas encore atteint le serveur et sera perdue.</item>
+        <item quantity="many">%d actions n’ont pas encore atteint le serveur et seront perdues.</item>
+        <item quantity="other">%d actions n’ont pas encore atteint le serveur et seront perdues.</item>
+    </plurals>
+    <plurals name="account_every">
+        <item quantity="one">Toutes les %d minute</item>
+        <item quantity="many">Toutes les %d minutes</item>
+        <item quantity="other">Toutes les %d minutes</item>
+    </plurals>
 </resources>

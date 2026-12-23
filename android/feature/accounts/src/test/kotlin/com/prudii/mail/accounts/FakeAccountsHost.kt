@@ -5,6 +5,7 @@ import android.content.Intent
 import com.prudii.mail.data.db.ACCOUNT_COLORS
 import com.prudii.mail.mail.auth.GoogleGrant
 import com.prudii.mail.mail.auth.MicrosoftLogin
+import com.prudii.mail.mail.pop3.Pop3Rule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,4 +110,33 @@ class FakeAccountsHost : AccountsHost {
         imapAsks += id
         return imapGranted
     }
+
+    val looks = mutableListOf<Triple<String, String, Int>>()
+    val rules = mutableListOf<Pair<String, Pop3Rule>>()
+    val fetches = mutableListOf<String>()
+    val removed = mutableListOf<String>()
+    val waiting = mutableMapOf<String, Int>()
+
+    override fun setLook(id: String, displayName: String, color: Int) {
+        looks += Triple(id, displayName, color)
+        list.value = list.value.map {
+            if (it.id == id) it.copy(title = displayName.ifBlank { it.address }, color = color) else it
+        }
+    }
+
+    override fun setPop3Rule(id: String, rule: Pop3Rule) {
+        rules += id to rule
+        list.value = list.value.map { if (it.id == id) it.copy(pop3Rule = rule) else it }
+    }
+
+    override fun fetch(id: String) {
+        fetches += id
+    }
+
+    override fun remove(id: String) {
+        removed += id
+        list.value = list.value.filterNot { it.id == id }
+    }
+
+    override suspend fun waitingActions(id: String) = waiting[id] ?: 0
 }

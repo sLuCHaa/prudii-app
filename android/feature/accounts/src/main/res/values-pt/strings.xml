@@ -210,4 +210,36 @@
         <item quantity="one">Sugestão para esta conta: %d minuto.</item>
         <item quantity="other">Sugestão para esta conta: %d minutos.</item>
     </plurals>
+    <string name="accounts_title">Contas</string>
+    <string name="device_title">Este dispositivo</string>
+    <string name="device_notifications">Notificações</string>
+    <string name="device_battery">Bateria</string>
+    <string name="device_samsung">Lista de suspensão da Samsung</string>
+    <string name="device_keep_alive">Notificação permanente</string>
+    <string name="device_keep_alive_text">Mantém o Prudii ativo. Uma notificação discreta permanece.</string>
+    <string name="device_ok">Configurado</string>
+    <string name="device_missing">Ainda não configurado</string>
+    <string name="account_pick">Escolha uma conta.</string>
+    <string name="account_fetch">Obtenção</string>
+    <string name="account_fetch_now">Obter agora</string>
+    <string name="account_servers">Definições do servidor</string>
+    <string name="account_remove">Remover conta</string>
+    <string name="account_save">Guardar</string>
+    <string name="account_needs_login">Início de sessão necessário</string>
+    <string name="account_failing">A última obtenção falhou</string>
+    <string name="account_fetching">A obter …</string>
+    <string name="remove_title">Eliminar a conta?</string>
+    <string name="remove_confirm">Eliminar conta</string>
+    <string name="remove_text">A conta é removida do Prudii. Os e-mails ficam no servidor.</string>
+    <string name="remove_text_pop3">Os e-mails desta conta POP3 podem existir apenas neste dispositivo e perdem-se para sempre com a conta.</string>
+    <plurals name="remove_waiting">
+        <item quantity="one">%d ação ainda não chegou ao servidor e será perdida.</item>
+        <item quantity="many">%d ações ainda não chegaram ao servidor e serão perdidas.</item>
+        <item quantity="other">%d ações ainda não chegaram ao servidor e serão perdidas.</item>
+    </plurals>
+    <plurals name="account_every">
+        <item quantity="one">A cada %d minuto</item>
+        <item quantity="many">A cada %d minutos</item>
+        <item quantity="other">A cada %d minutos</item>
+    </plurals>
 </resources>

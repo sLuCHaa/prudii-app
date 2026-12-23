@@ -217,4 +217,38 @@
         <item quantity="many">Предложение для этого аккаунта: %d минут.</item>
         <item quantity="other">Предложение для этого аккаунта: %d минуты.</item>
     </plurals>
+    <string name="accounts_title">Аккаунты</string>
+    <string name="device_title">Это устройство</string>
+    <string name="device_notifications">Уведомления</string>
+    <string name="device_battery">Батарея</string>
+    <string name="device_samsung">Список Samsung без спящего режима</string>
+    <string name="device_keep_alive">Постоянное уведомление</string>
+    <string name="device_keep_alive_text">Не даёт Prudii уснуть. Остаётся тихое уведомление.</string>
+    <string name="device_ok">Настроено</string>
+    <string name="device_missing">Ещё не настроено</string>
+    <string name="account_pick">Выберите аккаунт.</string>
+    <string name="account_fetch">Проверка почты</string>
+    <string name="account_fetch_now">Проверить сейчас</string>
+    <string name="account_servers">Настройки сервера</string>
+    <string name="account_remove">Удалить аккаунт</string>
+    <string name="account_save">Сохранить</string>
+    <string name="account_needs_login">Нужен вход</string>
+    <string name="account_failing">Последняя проверка не удалась</string>
+    <string name="account_fetching">Проверка …</string>
+    <string name="remove_title">Удалить аккаунт?</string>
+    <string name="remove_confirm">Удалить аккаунт</string>
+    <string name="remove_text">Аккаунт будет удалён из Prudii. Письма останутся на сервере.</string>
+    <string name="remove_text_pop3">Письма этого POP3-аккаунта могут храниться только на этом устройстве и будут безвозвратно потеряны вместе с аккаунтом.</string>
+    <plurals name="remove_waiting">
+        <item quantity="one">%d действие ещё не дошло до сервера и будет потеряно.</item>
+        <item quantity="few">%d действия ещё не дошли до сервера и будут потеряны.</item>
+        <item quantity="many">%d действий ещё не дошли до сервера и будут потеряны.</item>
+        <item quantity="other">%d действия ещё не дошли до сервера и будут потеряны.</item>
+    </plurals>
+    <plurals name="account_every">
+        <item quantity="one">Каждую %d минуту</item>
+        <item quantity="few">Каждые %d минуты</item>
+        <item quantity="many">Каждые %d минут</item>
+        <item quantity="other">Каждые %d минуты</item>
+    </plurals>
 </resources>

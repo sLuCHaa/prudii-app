@@ -209,4 +209,34 @@
         <item quantity="one">Suggestion for this account: %d minute.</item>
         <item quantity="other">Suggestion for this account: %d minutes.</item>
     </plurals>
+    <string name="accounts_title">Accounts</string>
+    <string name="device_title">This device</string>
+    <string name="device_notifications">Notifications</string>
+    <string name="device_battery">Battery</string>
+    <string name="device_samsung">Samsung sleeping list</string>
+    <string name="device_keep_alive">Persistent notification</string>
+    <string name="device_keep_alive_text">Keeps Prudii awake. A quiet notification stays.</string>
+    <string name="device_ok">Set up</string>
+    <string name="device_missing">Not set up yet</string>
+    <string name="account_pick">Choose an account.</string>
+    <string name="account_fetch">Fetch</string>
+    <string name="account_fetch_now">Fetch now</string>
+    <string name="account_servers">Server settings</string>
+    <string name="account_remove">Remove account</string>
+    <string name="account_save">Save</string>
+    <string name="account_needs_login">Sign-in needed</string>
+    <string name="account_failing">Last fetch failed</string>
+    <string name="account_fetching">Fetching …</string>
+    <string name="remove_title">Delete account?</string>
+    <string name="remove_confirm">Delete account</string>
+    <string name="remove_text">The account is removed from Prudii. Its mails stay on the server.</string>
+    <string name="remove_text_pop3">The mails of this POP3 account may only exist on this device and are lost for good with the account.</string>
+    <plurals name="remove_waiting">
+        <item quantity="one">%d action has not reached the server yet and will be lost.</item>
+        <item quantity="other">%d actions have not reached the server yet and will be lost.</item>
+    </plurals>
+    <plurals name="account_every">
+        <item quantity="one">Every %d minute</item>
+        <item quantity="other">Every %d minutes</item>
+    </plurals>
 </resources>

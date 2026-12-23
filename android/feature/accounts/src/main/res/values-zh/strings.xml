@@ -205,4 +205,32 @@
     <plurals name="fetch_suggested_minutes">
         <item quantity="other">为此账户推荐:%d 分钟。</item>
     </plurals>
+    <string name="accounts_title">账户</string>
+    <string name="device_title">此设备</string>
+    <string name="device_notifications">通知</string>
+    <string name="device_battery">电池</string>
+    <string name="device_samsung">三星休眠名单</string>
+    <string name="device_keep_alive">常驻通知</string>
+    <string name="device_keep_alive_text">让 Prudii 保持唤醒，会保留一条静默通知。</string>
+    <string name="device_ok">已设置</string>
+    <string name="device_missing">尚未设置</string>
+    <string name="account_pick">请选择一个账户。</string>
+    <string name="account_fetch">收信</string>
+    <string name="account_fetch_now">立即收信</string>
+    <string name="account_servers">服务器设置</string>
+    <string name="account_remove">移除账户</string>
+    <string name="account_save">保存</string>
+    <string name="account_needs_login">需要登录</string>
+    <string name="account_failing">上次收信失败</string>
+    <string name="account_fetching">正在收信 …</string>
+    <string name="remove_title">删除账户？</string>
+    <string name="remove_confirm">删除账户</string>
+    <string name="remove_text">账户将从 Prudii 中移除，邮件仍保留在服务器上。</string>
+    <string name="remove_text_pop3">此 POP3 账户的邮件可能只存在于本设备，随账户一起永久丢失。</string>
+    <plurals name="remove_waiting">
+        <item quantity="other">有 %d 项操作尚未到达服务器，将会丢失。</item>
+    </plurals>
+    <plurals name="account_every">
+        <item quantity="other">每 %d 分钟</item>
+    </plurals>
 </resources>

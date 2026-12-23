@@ -526,7 +526,18 @@ class AppSync(
         askForImap(id, activity)
     }
 
-    fun delete(id: String) = change { deleteNow(id) }
+    /** The user removes the account: a fetch that is still on ends first, so that no mail comes back. */
+    fun delete(id: String) {
+        synchronized(fetches) { fetches[id] }?.cancel()
+        change { deleteNow(id) }
+    }
+
+    /** Name and colour of an account; the mirror hands both to the mail list. */
+    fun setLook(id: String, displayName: String, color: Int) = change { accounts.setLook(id, displayName, color) }
+
+    fun setPop3Rule(id: String, rule: Pop3Rule) = change { accounts.setPop3Rule(id, rule) }
+
+    suspend fun waitingActions(id: String): Int = mail.db.pendingOpDao().waitingCount(id)
 
     /** The account and its ID go in one write; what is left is finished at the next start if this stops. */
     internal suspend fun deleteNow(id: String) {
