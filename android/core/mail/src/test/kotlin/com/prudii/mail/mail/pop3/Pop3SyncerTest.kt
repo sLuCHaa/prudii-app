@@ -116,7 +116,7 @@ class Pop3SyncerTest {
         db = Room.databaseBuilder(context, AppDatabase::class.java, "pop3-syncer.db").allowMainThreadQueries().build()
         mails = SyncerDiskStore(db)
         pop3 = Pop3Store(db, mails, Pop3Files(tmp.newFolder("pop3")), { now })
-        syncer = Pop3Syncer(client, { if (it == "a") config else null }, MemoryStates(), pop3, db, { _, e -> events += e }, { now }, { troubles += it })
+        syncer = Pop3Syncer(client, { if (it == "a") config else null }, MemoryStates(), pop3, { Pop3Rule() }, db, { _, e -> events += e }, { now }, { troubles += it })
         runBlocking { db.accountDao().insertAccount(AccountEntity("a", AccountKind.POP3, "a", 0, 0)) }
     }
 
@@ -440,7 +440,7 @@ class Pop3SyncerTest {
     }
 
     @Test fun backoffFollowsTheInterval() {
-        val slow = Pop3Syncer(client, { config }, MemoryStates(), pop3, db, { _, _ -> }, { now }, { }, { 15 })
+        val slow = Pop3Syncer(client, { config }, MemoryStates(), pop3, { Pop3Rule() }, db, { _, _ -> }, { now }, { }, { 15 })
         stopped = Pop3Listing.InUse
         assertEquals(SyncResult.RetryLater(now + 30 * MINUTE), runBlocking { slow.sync("a") })
     }

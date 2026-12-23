@@ -72,11 +72,17 @@ object SyncWord {
     /** A POP3 mail over the size limit was listed by its headers and stays on the server. */
     const val TOO_LARGE = "too-large"
 
+    /** A POP3 run deleted mails on the server and said QUIT. */
+    const val SERVER_DELETE = "server-delete"
+
+    /** A POP3 run left mails on the server that the rule would have deleted: the source or the bytes did not match. */
+    const val DELETE_SKIPPED = "delete-skipped"
+
     internal const val OTHER = "other"
     internal val all =
         setOf(
             OK, RETRY_LATER, NEEDS_LOGIN, FAILED, TIMEOUT, CANCELLED, REFUSED, UIDL_RESET, IDLE_LOST, BELL_OFF, BELL_RETRY,
-            IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, OP_FAILED, OP_MOOT, TOO_LARGE, OTHER,
+            IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, OP_FAILED, OP_MOOT, TOO_LARGE, SERVER_DELETE, DELETE_SKIPPED, OTHER,
         )
 }
 

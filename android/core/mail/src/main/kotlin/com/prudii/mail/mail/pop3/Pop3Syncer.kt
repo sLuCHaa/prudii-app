@@ -16,7 +16,10 @@ import com.prudii.mail.mail.net.reportTrouble
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.security.MessageDigest
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The first fetch and every "load older" take this many mails. */
 private const val BATCH = 200
@@ -28,8 +31,8 @@ private const val HEAD_BYTES = 256 * 1024
 private val HELD = setOf(RowState.STORED, RowState.DELETED, RowState.TOO_LARGE)
 
 /**
- * Fetches a POP3 account into the three folders on the device. Never holds a lock itself. Nothing here deletes on the
- * server. Errors carry no server text and no mail data.
+ * Fetches a POP3 account into the three folders on the device. Never holds a lock itself. The server is changed only at the
+ * end of a run, in [Job.deleteOnServer]. Errors carry no server text and no mail data.
  *
  * Every mail the server lists has a row in `pop3_mails`: OPEN (to fetch), OLDER (known, not asked for yet), then STORED
  * or TOO_LARGE. A run that ends early finds the OPEN rows again.
@@ -39,6 +42,7 @@ class Pop3Syncer(
     private val configs: Pop3ConfigLookup,
     private val states: Pop3StateStore,
     private val pop3: Pop3Store,
+    private val rules: Pop3RuleLookup,
     private val db: AppDatabase,
     private val events: SyncEvents,
     private val clock: () -> Long,
@@ -46,8 +50,8 @@ class Pop3Syncer(
     /** The sync interval of the account in minutes; a failed login backs off from it. */
     private val intervalMinutes: (String) -> Int = { 5 },
 ) : MailboxSyncer {
-    /** [loaded]: how many OLDER mails this run took in. */
-    private class Outcome(val result: SyncResult, val loaded: Int = 0)
+    /** [loaded]: how many OLDER mails this run took in. [deleted]: how many mails the server was told to delete. */
+    private class Outcome(val result: SyncResult, val loaded: Int = 0, val deleted: Int = 0)
 
     override suspend fun sync(accountId: String): SyncResult = run(accountId, false).result
 
@@ -79,7 +83,10 @@ class Pop3Syncer(
         val job = Job(accountId, older, state, clock())
         return try {
             when (val done = client.session(config, job::work)) {
-                is Pop3Outcome.Done -> done.value
+                is Pop3Outcome.Done -> done.value.also {
+                    // Only now the server has QUIT: before, every DELE could still have been dropped.
+                    if (it.deleted > 0) events.record(AccountKind.POP3, "server-delete")
+                }
                 is Pop3Outcome.Stopped -> when (done.why) {
                     Pop3Listing.NeedsLogin -> Outcome(SyncResult.NeedsLogin)
                     else -> Outcome(backOff(accountId, state))
@@ -169,10 +176,64 @@ class Pop3Syncer(
             if (failed) return Outcome(SyncResult.Failed)
             val counted = lastCounted
             finish(folders.values.map { it.id }, inbox.id)
-            return Outcome(SyncResult.Ok(counted), loaded)
+            val deleted = if (over) 0 else deleteOnServer(session)
+            return Outcome(SyncResult.Ok(counted), loaded, deleted)
         }
 
         private var lastCounted = 0
+
+        /**
+         * The last step of a run, after every mail of the run is saved. Sends DELE only for what [deletable] lists, and
+         * for mails matched again after new UIDLs only if the server still sends the very same bytes. Any error leaves
+         * this function by exception: the session ends without QUIT and the server drops all DELE. Returns how many.
+         */
+        private suspend fun deleteOnServer(session: Pop3Session): Int {
+            val rule = rules.rule(accountId)
+            if (rule.keep == Pop3Keep.KEEP && !rule.withLocal) return 0
+            val now = clock()
+            val rows = dao.forAccount(accountId)
+            val items = session.items
+            val first = deletable(rule, items, rows, now) { true }
+            if (first.isEmpty()) return 0
+            val byUidl = rows.filter { it.uidl != null }.associateBy { it.uidl!! }
+            // Source file whole and mail row there: only for what could go, a hash of every file would be too much.
+            val intact = HashSet<Long>()
+            for (item in first) {
+                val row = byUidl.getValue(item.uidl)
+                if (row.state == RowState.DELETED) {
+                    intact += row.id
+                } else if (db.mailDao().byId(row.mailId!!) != null &&
+                    withContext(Dispatchers.IO) { pop3.files.complete(accountId, row.source!!, row.sha256!!) }
+                ) {
+                    intact += row.id
+                }
+            }
+            val second = deletable(rule, items, rows, now) { it.id in intact }
+            val go = ArrayList<Pop3Item>()
+            for (item in second) {
+                val row = byUidl.getValue(item.uidl)
+                if (!row.matched || sameBytes(session, item.number, row.sha256!!)) go += item
+                // The server cut the session at the limit: nothing of this run's DELE may count.
+                if (over) return 0
+            }
+            if (go.size < first.size) events.record(AccountKind.POP3, "delete-skipped")
+            for (item in go) session.delete(item.number)
+            return go.size
+        }
+
+        /** True if mail [number] on the server hashes to [sha256]. */
+        private suspend fun sameBytes(session: Pop3Session, number: Int, sha256: String): Boolean {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val sink = object : OutputStream() {
+                override fun write(b: Int) = digest.update(b.toByte())
+                override fun write(b: ByteArray, off: Int, len: Int) = digest.update(b, off, len)
+            }
+            if (!session.retrieve(number, sink, MAX_MAIL_BYTES)) {
+                over = true
+                return false
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) } == sha256
+        }
 
         private suspend fun saveWait(delaySeconds: Int?) {
             val delayMillis = ((delaySeconds ?: 0) * 1_000L).coerceIn(0, MAX_WAIT_MILLIS)
