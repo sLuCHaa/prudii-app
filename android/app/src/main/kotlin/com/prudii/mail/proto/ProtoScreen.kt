@@ -398,7 +398,7 @@ private fun outcomeText(outcome: FetchOutcome) = when (outcome) {
         when (outcome.trouble) {
             ConnectionTrouble.NO_ENCRYPTION -> R.string.outcome_no_encryption
             ConnectionTrouble.INSECURE -> R.string.outcome_insecure
-            ConnectionTrouble.UNREACHABLE -> R.string.outcome_unreachable
+            ConnectionTrouble.HOST_NOT_FOUND, ConnectionTrouble.UNREACHABLE -> R.string.outcome_unreachable
             ConnectionTrouble.SERVER -> R.string.outcome_server
         },
     )

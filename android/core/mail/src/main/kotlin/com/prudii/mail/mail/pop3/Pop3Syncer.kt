@@ -12,6 +12,7 @@ import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.Pop3MailEntity
 import com.prudii.mail.data.db.Pop3State as RowState
 import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.net.forFetch
 import com.prudii.mail.mail.net.reportTrouble
 import java.io.File
 import java.io.IOException
@@ -97,15 +98,15 @@ class Pop3Syncer(
                     if (it.result is SyncResult.Ok && !older) Outcome(SyncResult.Ok(pop3.takeUnannounced(accountId)), it.loaded, it.deleted) else it
                 }
                 is Pop3Outcome.Stopped -> when (done.why) {
-                    Pop3Listing.NeedsLogin -> Outcome(SyncResult.NeedsLogin)
+                    is Pop3Listing.NeedsLogin -> Outcome(SyncResult.NeedsLogin)
                     else -> Outcome(backOff(accountId, state))
                 }
             }
         } catch (e: Pop3UnavailableException) {
             // A full disk or a broken file reaches here as the failure of the call that was writing.
             if (!job.local) {
-                reportTrouble(e.trouble)
-                onTrouble(e.trouble)
+                reportTrouble(e.trouble.forFetch())
+                onTrouble(e.trouble.forFetch())
             }
             Outcome(SyncResult.Failed)
         } catch (_: IOException) {

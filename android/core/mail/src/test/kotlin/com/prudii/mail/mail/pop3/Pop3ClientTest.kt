@@ -70,7 +70,7 @@ class Pop3ClientTest {
         val listing = list(config) as Pop3Listing.Uidls
         assertEquals(2, listing.values.toSet().size)
         assertEquals(listing, list(config))
-        assertEquals(Pop3Listing.NeedsLogin, list(config.copy(password = "wrong")))
+        assertEquals(Pop3Listing.NeedsLogin(), list(config.copy(password = "wrong")))
     }
 
     @Test
@@ -98,8 +98,8 @@ class Pop3ClientTest {
         val expected = mapOf(
             "-ERR [IN-USE] locked" to Pop3Listing.InUse,
             "-ERR [LOGIN-DELAY] wait" to Pop3Listing.TooSoon,
-            "-ERR [AUTH] no" to Pop3Listing.NeedsLogin,
-            "-ERR no" to Pop3Listing.NeedsLogin,
+            "-ERR [AUTH] no" to Pop3Listing.NeedsLogin(),
+            "-ERR no" to Pop3Listing.NeedsLogin(),
         )
         for ((reply, listing) in expected) {
             for (server in listOf(ScriptedPop3Server(passReply = reply), ScriptedPop3Server(userReply = reply))) {
@@ -165,7 +165,7 @@ class Pop3ClientTest {
 
     @Test
     fun wrongLoginWinsOverEverythingElseInTheText() = assertRefused(
-        Pop3Listing.NeedsLogin,
+        Pop3Listing.NeedsLogin(),
         "Account locked",
         "Your account has been temporarily disabled, try again later",
         "[AUTH] mailbox locked, try again later",
@@ -213,8 +213,8 @@ class Pop3ClientTest {
     fun lineBreaksInCredentialsAreNeverSent() {
         val server = scripted(ScriptedPop3Server())
         val config = server.config()
-        assertEquals(Pop3Listing.NeedsLogin, list(config.copy(user = "a\r\nDELE 1")))
-        assertEquals(Pop3Listing.NeedsLogin, list(config.copy(password = "a\nDELE 1")))
+        assertEquals(Pop3Listing.NeedsLogin(), list(config.copy(user = "a\r\nDELE 1")))
+        assertEquals(Pop3Listing.NeedsLogin(), list(config.copy(password = "a\nDELE 1")))
         assertEquals(0, server.connections)
     }
 

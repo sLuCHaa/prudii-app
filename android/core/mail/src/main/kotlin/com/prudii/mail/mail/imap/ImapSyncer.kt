@@ -10,6 +10,7 @@ import com.prudii.mail.data.db.AppDatabase
 import com.prudii.mail.data.db.FolderEntity
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.net.forFetch
 import com.prudii.mail.mail.net.reportTrouble
 import java.time.Instant
 import java.time.LocalDate
@@ -82,8 +83,8 @@ class ImapSyncer(
         } catch (e: ImapLoginException) {
             return onLogin(e)
         } catch (e: ImapUnavailableException) {
-            reportTrouble(e.trouble)
-            onTrouble(e.trouble)
+            reportTrouble(e.trouble.forFetch())
+            onTrouble(e.trouble.forFetch())
             return onFailed
         } catch (e: ImapException) {
             return onFailed

@@ -2,6 +2,7 @@ package com.prudii.mail.mail.pop3
 
 import com.prudii.mail.data.MailSecurity
 
+import com.prudii.mail.mail.check.ServerReply
 import com.prudii.mail.mail.net.CancellableSocket
 import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.net.trouble
@@ -73,13 +74,20 @@ sealed interface Pop3Listing {
     /** The last login was too short ago. */
     data object TooSoon : Pop3Listing
 
-    data object NeedsLogin : Pop3Listing
+    /** [reply] is what the server said; only for the screen. All of these are equal. */
+    class NeedsLogin(val reply: ServerReply? = null) : Pop3Listing {
+        override fun equals(other: Any?) = other is NeedsLogin
+        override fun hashCode() = 1
+        override fun toString() = "NeedsLogin"
+    }
 }
 
 /** Network, certificate or server trouble. Messages never contain server replies. */
 class Pop3UnavailableException(
     reason: String,
     val trouble: ConnectionTrouble = ConnectionTrouble.SERVER,
+    /** The server does not know UIDL. */
+    val noUidl: Boolean = false,
 ) : IOException(reason)
 
 /** [uidl] never goes into a log or a message. */
@@ -205,7 +213,7 @@ class SocketPop3Client internal constructor(
     override suspend fun list(config: Pop3Config): Pop3Listing {
         // A line break would smuggle in further commands.
         if (hasLineBreak(config)) {
-            return Pop3Listing.NeedsLogin
+            return Pop3Listing.NeedsLogin()
         }
         val socket = CancellableSocket(tls, connectMillis, readMillis)
         try {
@@ -221,7 +229,7 @@ class SocketPop3Client internal constructor(
     }
 
     override suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T): Pop3Outcome<T> {
-        if (hasLineBreak(config)) return Pop3Outcome.Stopped(Pop3Listing.NeedsLogin)
+        if (hasLineBreak(config)) return Pop3Outcome.Stopped(Pop3Listing.NeedsLogin())
         val socket = CancellableSocket(tls, connectMillis, readMillis)
         try {
             val ready = when (val opened = guarded { socket.blocking { open(socket, config) } }) {
@@ -250,7 +258,7 @@ class SocketPop3Client internal constructor(
                 return Opened.Refused(why)
             }
             val delay = if (wire.command("CAPA").ok) loginDelay(wire.lines(MAX_CAPA_LINES)) else null
-            if (!wire.command("UIDL").ok) throw Pop3UnavailableException("no UIDL")
+            if (!wire.command("UIDL").ok) throw Pop3UnavailableException("no UIDL", noUidl = true)
             val items = wire.lines(MAX_UIDL_LINES).map {
                 val words = it.split(' ')
                 val number = words.getOrNull(0)?.toIntOrNull()
@@ -296,7 +304,7 @@ class SocketPop3Client internal constructor(
         if (!reply.ok) return refusedLogin(reply)
 
         val delay = if (wire.command("CAPA").ok) loginDelay(wire.lines(MAX_CAPA_LINES)) else null
-        if (!wire.command("UIDL").ok) throw Pop3UnavailableException("no UIDL")
+        if (!wire.command("UIDL").ok) throw Pop3UnavailableException("no UIDL", noUidl = true)
         val uidls = wire.lines(MAX_UIDL_LINES).map {
             it.split(' ').getOrNull(1)?.takeIf(String::isNotEmpty)
                 ?: throw Pop3UnavailableException("bad reply")
@@ -304,19 +312,22 @@ class SocketPop3Client internal constructor(
         return Pop3Listing.Uidls(uidls, delay)
     }
 
+    private fun login(reply: Pop3Reply) =
+        Pop3Listing.NeedsLogin(ServerReply.of(reply.text.replace(Regex("^\\[[^\\]]*\\]\\s*"), "")))
+
     /** Response codes of RFC 2449 and RFC 3206; many servers only use words. */
     private fun refusedLogin(reply: Pop3Reply): Pop3Listing = when {
         reply.code == "IN-USE" -> Pop3Listing.InUse
         reply.code == "LOGIN-DELAY" -> Pop3Listing.TooSoon
         reply.code?.startsWith("SYS/") == true -> throw Pop3UnavailableException("login unavailable")
-        reply.code == "AUTH" -> Pop3Listing.NeedsLogin
+        reply.code == "AUTH" -> login(reply)
         SERVER_FAULT in reply.text -> throw Pop3UnavailableException("login unavailable")
         // Before the temporary wordings: "wrong password, try again" does not pass by itself.
-        WRONG_LOGIN in reply.text || ACCOUNT_CLOSED in reply.text -> Pop3Listing.NeedsLogin
+        WRONG_LOGIN in reply.text || ACCOUNT_CLOSED in reply.text -> login(reply)
         MAILBOX_IN_USE in reply.text -> Pop3Listing.InUse
         LOGIN_TOO_SOON in reply.text -> Pop3Listing.TooSoon
         TEMPORARY in reply.text -> throw Pop3UnavailableException("login unavailable")
-        else -> Pop3Listing.NeedsLogin
+        else -> login(reply)
     }
 
     private fun loginDelay(capabilities: List<String>): Int? = capabilities

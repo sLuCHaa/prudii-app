@@ -429,7 +429,7 @@ class Pop3SyncerTest {
     @Test fun badPassword() {
         add(250)
         sync()
-        stopped = Pop3Listing.NeedsLogin
+        stopped = Pop3Listing.NeedsLogin()
         assertEquals(SyncResult.NeedsLogin, sync())
         assertEquals(OlderResult.NEEDS_LOGIN, older())
     }
