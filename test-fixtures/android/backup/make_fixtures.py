@@ -71,4 +71,11 @@ ct = AESGCM(key).encrypt(nonce, json.dumps(secrets).encode(), aad)
 env = {"v": 1, "kdf": "pbkdf2-sha256", "iterations": ITER, "salt": salt_b64,
        "nonce": base64.b64encode(nonce).decode(), "ciphertext": base64.b64encode(ct).decode()}
 open(os.path.join(HERE, "credentials-sample.enc"), "w").write(json.dumps(env))
-open(os.path.join(HERE, "credentials-sample.expected.json"), "w").write(json.dumps({"passphrase": PASS, "secrets": secrets}, indent=1, ensure_ascii=False))
+open(os.path.join(HERE, "credentials-sample.expected.json"), "w", encoding="utf-8").write(json.dumps({"passphrase": PASS, "secrets": secrets}, indent=1, ensure_ascii=False))
+
+# Same, with a non-ASCII passphrase: the desktop feeds the UTF-8 bytes into PBKDF2.
+PASS2 = "pässwört-123"
+key2 = hashlib.pbkdf2_hmac("sha256", PASS2.encode("utf-8"), salt, ITER, 32)
+ct2 = AESGCM(key2).encrypt(nonce, json.dumps(secrets[:1]).encode(), aad)
+env2 = dict(env, ciphertext=base64.b64encode(ct2).decode())
+open(os.path.join(HERE, "credentials-umlaut.enc"), "w").write(json.dumps(env2))
