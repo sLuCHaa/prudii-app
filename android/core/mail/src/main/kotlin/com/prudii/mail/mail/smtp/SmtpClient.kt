@@ -57,7 +57,7 @@ internal class SmtpUnavailableException(
 ) : IOException(reason)
 
 /** Ends the check with [result]. */
-private class Stop(val result: CheckResult) : RuntimeException(null, null, false, false)
+private class Stop(val result: CheckResult, val loginRefused: Boolean = false) : RuntimeException(null, null, false, false)
 
 /** [lines] never go into a log or a message. */
 internal class SmtpReply(val code: Int, val lines: List<String>) {
@@ -155,7 +155,11 @@ internal sealed interface SmtpOpening {
     class Open(val open: SmtpOpen) : SmtpOpening
 
     /** The server said no; the connection has been left with QUIT. */
-    class Closed(val result: CheckResult) : SmtpOpening
+    class Closed(
+        val result: CheckResult,
+        /** The answer to AUTH was a final no, whatever its number. */
+        val loginRefused: Boolean = false,
+    ) : SmtpOpening
 }
 
 class SocketSmtpClient internal constructor(
@@ -215,7 +219,7 @@ class SocketSmtpClient internal constructor(
             // Any other failure cuts the connection without QUIT.
         } catch (e: Stop) {
             wire.quit()
-            return SmtpOpening.Closed(e.result)
+            return SmtpOpening.Closed(e.result, e.loginRefused)
         }
     }
 
@@ -254,9 +258,9 @@ class SocketSmtpClient internal constructor(
                 "PLAIN" in offered -> wire.command("AUTH PLAIN ${base64("\u0000${config.user}\u0000${auth.value}")}")
                 "LOGIN" in offered -> {
                     val first = wire.command("AUTH LOGIN")
-                    if (first.code != 334) return verdict(first)
+                    if (first.code != 334) throw refusal(first)
                     val second = wire.command(base64(config.user))
-                    if (second.code != 334) return verdict(second)
+                    if (second.code != 334) throw refusal(second)
                     wire.command(base64(auth.value))
                 }
                 else -> return CheckResult.Failed(ConnectionTrouble.SERVER)
@@ -268,8 +272,11 @@ class SocketSmtpClient internal constructor(
                 if (first.code == 334) wire.command("") else first
             }
         }
-        return if (reply.code == 235) CheckResult.Ok else verdict(reply)
+        if (reply.code != 235) throw refusal(reply)
+        return CheckResult.Ok
     }
+
+    private fun refusal(reply: SmtpReply) = Stop(verdict(reply), loginRefused = reply.code in 500..599)
 
     private fun verdict(reply: SmtpReply): CheckResult = when (reply.code) {
         in 400..499 -> CheckResult.TryLater

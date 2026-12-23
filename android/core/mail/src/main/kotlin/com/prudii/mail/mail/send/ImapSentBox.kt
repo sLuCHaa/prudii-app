@@ -20,7 +20,7 @@ class ImapSentBox(
     override val canLook = true
 
     override suspend fun find(mail: OutgoingMail): Lookup {
-        val config = configs.config(mail.accountId) ?: return Lookup.UNKNOWN
+        val config = config(mail) ?: return Lookup.UNKNOWN
         return try {
             client.mailbox(config) {
                 val path = sentPath() ?: return@mailbox Lookup.MISSING
@@ -34,12 +34,13 @@ class ImapSentBox(
     }
 
     override suspend fun file(mail: OutgoingMail): Filed {
-        val config = configs.config(mail.accountId) ?: return Filed.LATER
+        val config = config(mail) ?: return Filed.LATER
         return try {
             client.mailbox(config) {
+                // Gmail files the mail itself, and a second copy would show twice. Its folder may be hidden from IMAP.
+                if (isGmail) return@mailbox Filed.DONE
                 val path = sentPath() ?: return@mailbox Filed.NO_FOLDER
-                // Gmail files the mail itself, and a second copy would show twice.
-                if (isGmail || isThere(path, mail)) return@mailbox Filed.DONE
+                if (isThere(path, mail)) return@mailbox Filed.DONE
                 append(path, setOf(MailFlag.SEEN.atom), clock(), copyLength(mail)) { writeCopy(mail, it) }
                 Filed.DONE
             }
@@ -48,6 +49,15 @@ class ImapSentBox(
         } catch (_: ImapException) {
             Filed.LATER
         }
+    }
+
+    /** Null also when the stored login cannot be read right now. */
+    private suspend fun config(mail: OutgoingMail) = try {
+        configs.config(mail.accountId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     private suspend fun ImapMailbox.sentPath(): String? =

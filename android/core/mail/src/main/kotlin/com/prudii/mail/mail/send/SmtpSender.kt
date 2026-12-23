@@ -2,7 +2,10 @@ package com.prudii.mail.mail.send
 
 import com.prudii.mail.data.db.OutboxReason
 import com.prudii.mail.mail.check.CheckResult
+import com.prudii.mail.mail.imap.ImapLoginException
+import com.prudii.mail.mail.imap.ImapUnavailableException
 import com.prudii.mail.mail.net.CancellableSocket
+import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.smtp.SmtpAuth
 import com.prudii.mail.mail.smtp.SmtpConfig
 import com.prudii.mail.mail.smtp.SmtpOpening
@@ -12,6 +15,7 @@ import com.prudii.mail.mail.smtp.SocketSmtpClient
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
+import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.UnknownHostException
@@ -19,6 +23,13 @@ import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeout
+
+/** Added to the wait for the final answer, as a limit for the whole of it. */
+private const val FINAL_SLACK_MILLIS = 1_000L
+
+/** The result is known by then and not stored yet: the shorter the better. */
+private const val QUIT_MILLIS = 3_000
 
 /**
  * Sends one mail over SMTP. The order is fixed: everything up to the text is written first, then [SendSteps.handOver] runs,
@@ -32,11 +43,19 @@ class SmtpSender(
     private val readMillis: Int = 30_000,
     /** The wait for the answer to the final dot. */
     private val finalMillis: Int = 5 * 60_000,
+    /** The server rejected the OAuth token of the last [login]: the next one must be fresh. */
+    private val refused: suspend (accountId: String) -> Unit = {},
 ) : MailSender {
     private val client = SocketSmtpClient(tls, connectMillis, readMillis)
 
     override suspend fun send(mail: OutgoingMail, messageId: String, steps: SendSteps): SendResult {
-        var config = login(mail.accountId) ?: return SendResult.Refused(OutboxReason.NO_SERVER)
+        var config = try {
+            login(mail.accountId) ?: return SendResult.Refused(OutboxReason.NO_SERVER)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return withoutLogin(e)
+        }
         if (!clean(mail.from)) return SendResult.Refused(OutboxReason.REJECTED)
         val recipients = mail.recipients.distinctBy { it.lowercase() }
         if (recipients.isEmpty() || !recipients.all(::clean)) return SendResult.Refused(OutboxReason.RECIPIENT)
@@ -48,10 +67,25 @@ class SmtpSender(
             val old = (config.auth as? SmtpAuth.OAuth)?.token
             if (old == null || renewed) return result
             renewed = true
-            val next = login(mail.accountId) ?: return result
+            val next = try {
+                refused(mail.accountId)
+                login(mail.accountId) ?: return result
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return withoutLogin(e)
+            }
             if ((next.auth as? SmtpAuth.OAuth)?.token.let { it == null || it == old }) return result
             config = next
         }
+    }
+
+    /** No settings or no token right now; nothing has been sent. */
+    private fun withoutLogin(e: Exception): SendResult = when (e) {
+        is ImapLoginException -> SendResult.NeedsLogin
+        is ImapUnavailableException ->
+            SendResult.Later(offline = e.trouble == ConnectionTrouble.UNREACHABLE || e.trouble == ConnectionTrouble.HOST_NOT_FOUND)
+        else -> SendResult.Later(offline = false)
     }
 
     private fun clean(address: String) = address.isNotBlank() && address.none { it == '\r' || it == '\n' || it == '<' || it == '>' || it == ' ' }
@@ -86,14 +120,15 @@ class SmtpSender(
             }
             // From here on a mail may be accepted, whatever happens to this coroutine.
             val result = try {
-                socket.blocking { finish(wire) }
+                // The limit of the socket starts again with every byte, and a write has none at all.
+                withTimeout(finalMillis + FINAL_SLACK_MILLIS) { socket.blocking { finish(wire) } }
             } catch (e: Exception) {
                 return SendResult.Unclear
             }
             // The answer is known; leaving politely never changes it.
             try {
                 socket.blocking {
-                    wire.readTimeout(readMillis)
+                    wire.readTimeout(minOf(readMillis, QUIT_MILLIS))
                     wire.quit()
                 }
             } catch (_: Exception) {
@@ -106,7 +141,9 @@ class SmtpSender(
 
     private fun prepare(socket: CancellableSocket, config: SmtpConfig, mail: OutgoingMail, recipients: List<String>): Prepared {
         val open = when (val opening = client.open(socket, config)) {
-            is SmtpOpening.Closed -> return Prepared.Done(opening.result.asSendResult())
+            is SmtpOpening.Closed -> return Prepared.Done(
+                if (opening.loginRefused) SendResult.NeedsLogin else opening.result.asSendResult(),
+            )
             is SmtpOpening.Open -> opening.open
         }
         val wire = open.wire
@@ -120,17 +157,25 @@ class SmtpSender(
         for (address in recipients) {
             val reply = wire.command("RCPT TO:<$address>")
             if (reply.code != 250 && reply.code != 251) {
-                wire.command("RSET")
+                reset(wire)
                 return done(beforeText(reply.code, recipient = true))
             }
         }
         val data = wire.command("DATA")
         if (data.code != 354) {
-            wire.command("RSET")
+            reset(wire)
             return done(beforeText(data.code, recipient = false))
         }
         writeText(wire, mail)
         return Prepared.Ready(wire)
+    }
+
+    /** The server has already answered; one that hangs up now does not change that. */
+    private fun reset(wire: SmtpWire) {
+        try {
+            wire.command("RSET")
+        } catch (_: IOException) {
+        }
     }
 
     /** The text with doubled leading dots and a line break at the end. Not flushed with the dot. */

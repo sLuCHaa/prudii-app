@@ -119,9 +119,11 @@ class GraphSender(
         is GraphLoginException -> SendResult.NeedsLogin
         is GraphBusyException -> later(e.retryAfterSeconds)
         is GraphUnavailableException ->
-            SendResult.Later(offline = e.trouble == ConnectionTrouble.UNREACHABLE || e.trouble == ConnectionTrouble.HOST_NOT_FOUND)
+            SendResult.Later(offline = !e.reached && (e.trouble == ConnectionTrouble.UNREACHABLE || e.trouble == ConnectionTrouble.HOST_NOT_FOUND))
         is GraphRefusedException -> when (e.code) {
             413 -> SendResult.Refused(OutboxReason.TOO_LARGE)
+            // Timeout, conflict, range, locked, too early: they say nothing about the mail itself.
+            408, 409, 412, 416, 423, 425 -> SendResult.Later(offline = false)
             else -> SendResult.Refused(OutboxReason.REJECTED)
         }
         else -> SendResult.Later(offline = false)

@@ -1,9 +1,11 @@
 package com.prudii.mail.mail.net
 
 import java.io.IOException
+import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.CancellationException
@@ -33,7 +35,12 @@ internal class CancellableSocket(
             if (closed) throw SocketException("closed")
             tcpSocket = socket
         }
-        socket.connect(InetSocketAddress(host, port), connectMillis)
+        try {
+            socket.connect(InetSocketAddress(host, port), connectMillis)
+        } catch (_: SocketTimeoutException) {
+            // Not to be mistaken for a server that was reached and then fell silent.
+            throw ConnectException("connect timed out")
+        }
         socket.soTimeout = readMillis
         return socket
     }

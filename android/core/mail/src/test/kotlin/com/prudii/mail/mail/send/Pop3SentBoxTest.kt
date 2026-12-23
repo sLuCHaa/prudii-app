@@ -28,6 +28,9 @@ import com.prudii.mail.mail.pop3.parseRawMail
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.util.Base64
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -62,6 +65,7 @@ class Pop3SentBoxTest {
     private lateinit var box: Pop3SentBox
     private val server = mutableListOf<ServerMail>()
     private val now = System.currentTimeMillis()
+    @Volatile private var onSql: (String) -> Unit = {}
 
     private val client = object : Pop3Client {
         override suspend fun list(config: Pop3Config): Pop3Listing = throw UnsupportedOperationException()
@@ -85,7 +89,8 @@ class Pop3SentBoxTest {
     @Before fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.deleteDatabase("pop3-sent.db")
-        db = Room.databaseBuilder(context, AppDatabase::class.java, "pop3-sent.db").allowMainThreadQueries().build()
+        db = Room.databaseBuilder(context, AppDatabase::class.java, "pop3-sent.db").allowMainThreadQueries()
+            .setQueryCallback({ sql, _ -> onSql(sql) }, { it.run() }).build()
         pop3 = Pop3Store(db, MailStore(db), Pop3Files(tmp.newFolder("pop3")), { now })
         val config = Pop3Config("localhost", 995, MailSecurity.TLS, "user", "secret")
         syncer = Pop3Syncer(client, { config }, SentStates(), pop3, { Pop3Rule() }, db, { _, _ -> }, { now }, {})
@@ -138,6 +143,23 @@ class Pop3SentBoxTest {
         // The copy starts with the hidden recipients, the sent file does not.
         assertTrue(String(file.readBytes(), Charsets.ISO_8859_1).startsWith("Bcc: hidden@example.test\r\nMessage-ID: "))
         assertTrue(!String(mail.source.readBytes(), Charsets.ISO_8859_1).contains("Bcc"))
+    }
+
+    @Test fun cancelledWhileSavingKeepsRowAndFileTogether() {
+        val mail = mail(raw("one"))
+        runBlocking { pop3.folders("a") }
+        var cancelled = false
+        runBlocking {
+            val job = launch(Dispatchers.IO, CoroutineStart.LAZY) { box.file(mail) }
+            onSql = { if (it.startsWith("END TRANSACTION")) { cancelled = true; job.cancel() } }
+            job.join()
+        }
+        onSql = {}
+        assertTrue(cancelled)
+        for (row in rows()) assertTrue(pop3.files.file("a", row.source!!).exists())
+        assertEquals(Filed.DONE, runBlocking { box.file(mail) })
+        assertEquals(1, inFolder(FolderRole.SENT).size)
+        assertTrue(pop3.files.file("a", rows().single().source!!).exists())
     }
 
     @Test fun pop3ToMyself() {

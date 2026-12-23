@@ -43,6 +43,10 @@ internal class ScriptedSmtpServer(
     private val cutOnQuit: Boolean = false,
     /** QUIT: no reply, until the client leaves. */
     private val stallOnQuit: Boolean = false,
+    /** RSET: the connection breaks without a reply. */
+    private val cutOnReset: Boolean = false,
+    /** After the final dot: a reply that goes on and on, one line every so many milliseconds. */
+    private val dripAfterDot: Long = 0,
 ) : AutoCloseable {
     private val server =
         if (security == MailSecurity.TLS) TestTls.serverSocket() else ServerSocket(0)
@@ -112,6 +116,10 @@ internal class ScriptedSmtpServer(
                             if (text == ".") {
                                 dotSeen = true
                                 if (cutAfterDot) break@loop
+                                while (dripAfterDot > 0) {
+                                    connection.send("250-wait")
+                                    Thread.sleep(dripAfterDot)
+                                }
                                 if (silentAfterDot) {
                                     connection.reader.read()
                                     break@loop
@@ -125,6 +133,7 @@ internal class ScriptedSmtpServer(
                         connection.send(finalReply)
                         if (finalReply.startsWith("250")) mails += body.toString()
                     }
+                    line == "RSET" && cutOnReset -> break@loop
                     line.startsWith("MAIL FROM:") || line.startsWith("RCPT TO:") || line == "RSET" -> connection.send("250 ok")
                     line.startsWith("EHLO") -> when {
                         floodOnEhlo -> while (true) connection.send("250-more")

@@ -2,7 +2,10 @@ package com.prudii.mail.mail.send
 
 import com.prudii.mail.data.MailSecurity
 import com.prudii.mail.data.db.OutboxReason
+import com.prudii.mail.mail.imap.ImapLoginException
+import com.prudii.mail.mail.imap.ImapUnavailableException
 import com.prudii.mail.mail.imap.TestTls
+import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.smtp.ScriptedSmtpServer
 import com.prudii.mail.mail.smtp.SmtpAuth
 import com.prudii.mail.mail.smtp.SmtpConfig
@@ -213,6 +216,71 @@ class SmtpSenderTest {
         assertEquals(SendResult.Sent, fits)
         val (unlimited, _) = with(capabilities = listOf("AUTH PLAIN LOGIN", "SIZE 0"))
         assertEquals(SendResult.Sent, unlimited)
+    }
+
+    @Test
+    fun everyFinalNoToTheLoginNeedsLogin() {
+        for (reply in listOf("550 no", "554 5.7.8 no", "500 no")) {
+            val smtp = server(ScriptedSmtpServer(answers = { if (it.startsWith("AUTH")) reply else null }))
+            assertEquals(reply, SendResult.NeedsLogin, send(sender(smtp), mail()))
+            assertEquals(1, smtp.commands.count { it.startsWith("AUTH") })
+        }
+        // The same number in the greeting says nothing about the login.
+        assertEquals(SendResult.Later(false), send(sender(server(ScriptedSmtpServer(greeting = "554 not now"))), mail()))
+    }
+
+    @Test
+    fun aRefusalCountsEvenIfTheServerHangsUp() {
+        for ((stage, reason) in listOf("RCPT" to OutboxReason.RECIPIENT, "DATA" to OutboxReason.REJECTED)) {
+            val smtp = server(ScriptedSmtpServer(cutOnReset = true, answers = { if (it.startsWith(stage)) "554 no" else null }))
+            assertEquals(stage, SendResult.Refused(reason), send(sender(smtp), mail()))
+        }
+    }
+
+    @Test
+    fun aDrippingAnswerEndsAsUnclear() {
+        val smtp = server(ScriptedSmtpServer(dripAfterDot = 200))
+        val start = System.nanoTime()
+        assertEquals(SendResult.Unclear, send(sender(smtp, finalMillis = 500), mail()))
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 8_000)
+    }
+
+    @Test
+    fun theKnownAnswerDoesNotWaitLongForQuit() {
+        val smtp = server(ScriptedSmtpServer(stallOnQuit = true))
+        val start = System.nanoTime()
+        assertEquals(SendResult.Sent, send(sender(smtp, readMillis = 20_000), mail()))
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 12_000)
+    }
+
+    @Test
+    fun troubleWithTheStoredLoginIsNoThrow() {
+        val smtp = server(ScriptedSmtpServer())
+        fun with(e: Exception) = send(sender(smtp, login = { throw e }), mail())
+        assertEquals(SendResult.Later(false), with(IllegalStateException("x")))
+        assertEquals(SendResult.Later(true), with(ImapUnavailableException("x", ConnectionTrouble.UNREACHABLE)))
+        assertEquals(SendResult.Later(false), with(ImapUnavailableException("x", ConnectionTrouble.SERVER)))
+        assertEquals(SendResult.NeedsLogin, with(ImapLoginException()))
+        assertTrue(smtp.commands.isEmpty())
+    }
+
+    @Test
+    fun aConnectionThatNeverComesIsOffline() {
+        // An address for documentation only: nobody answers there.
+        val sender = SmtpSender({ SmtpConfig("192.0.2.1", 465, MailSecurity.TLS, "u", SmtpAuth.Password("p")) }, TestTls.clientSockets, 300, 2_000, 2_000)
+        assertEquals(SendResult.Later(true), send(sender, mail()))
+    }
+
+    @Test
+    fun aRefusedTokenIsReportedBeforeTheNextOne() {
+        val old = java.util.Base64.getEncoder().encodeToString("user=user\u0001auth=Bearer old\u0001\u0001".toByteArray())
+        val smtp = server(ScriptedSmtpServer(capabilities = listOf("AUTH XOAUTH2"), answers = { if (it == "AUTH XOAUTH2 $old") "535 no" else null }))
+        // Like the real provider: the same token again and again until it is told.
+        var token = "old"
+        val sender = SmtpSender(
+            { config(smtp, SmtpAuth.OAuth(token)) }, TestTls.clientSockets, 5_000, 5_000, 5_000, refused = { token = "fresh" },
+        )
+        assertEquals(SendResult.Sent, send(sender, mail()))
     }
 
     @Test

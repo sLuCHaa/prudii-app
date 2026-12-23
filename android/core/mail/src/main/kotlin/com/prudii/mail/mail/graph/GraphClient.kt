@@ -58,7 +58,11 @@ class DeltaExpiredException : GraphException("graph delta expired")
 /** HTTP 429, 503 or 504. */
 class GraphBusyException(val retryAfterSeconds: Long?) : GraphException("graph busy")
 
-class GraphUnavailableException(val trouble: ConnectionTrouble) : GraphException("graph unavailable: $trouble")
+class GraphUnavailableException(
+    val trouble: ConnectionTrouble,
+    /** There was a connection: this is not just a phone without a network. */
+    val reached: Boolean = false,
+) : GraphException("graph unavailable: $trouble")
 
 /** HTTP 404. */
 class GraphGoneException : GraphException("graph item gone")
@@ -97,7 +101,8 @@ private const val DIRECT_LIMIT = 3_000_000L
 private const val CHUNK = 12 * 327_680
 
 
-private class Exchanges { val n = java.util.concurrent.atomic.AtomicInteger() }
+/** Counts what one call puts on a connection. */
+private class Exchanges(val once: Boolean) { val n = java.util.concurrent.atomic.AtomicInteger() }
 private class Reply(val code: Int, val retryAfter: Long?, val body: String, val tooBig: Boolean)
 private class Part(val status: Int, val retryAfter: Long?, val body: JSONObject?)
 
@@ -123,17 +128,17 @@ class OkHttpGraphClient internal constructor(
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .apply(configure)
+        // OkHttp also asks again on its own after 408 or 503 with Retry-After; a second exchange of a "once" call is never made.
+        .addNetworkInterceptor { chain ->
+            val count = chain.request().tag(Exchanges::class.java)
+            if (count != null && count.n.incrementAndGet() > 1 && count.once) throw IOException("second exchange")
+            chain.proceed(chain.request())
+        }
         .build()
 
     /** For a request that must never be repeated: no silent retry after a connection failure. */
     private val once = http.newBuilder()
         .retryOnConnectionFailure(false)
-        // OkHttp also asks again on its own after 408 or 503 with Retry-After; a second exchange of one call is never made.
-        .addNetworkInterceptor { chain ->
-            val count = chain.request().tag(Exchanges::class.java)
-            if (count != null && count.n.incrementAndGet() > 1) throw IOException("second exchange")
-            chain.proceed(chain.request())
-        }
         .build()
 
     private fun String.toHttpUrl(): HttpUrl = toHttpUrlOrNull() ?: throw GraphUnavailableException(ConnectionTrouble.SERVER)
@@ -509,17 +514,18 @@ class OkHttpGraphClient internal constructor(
                 Base64.getEncoder().wrap(sink.outputStream()).use { out -> mime.inputStream().use { it.copyTo(out) } }
             }
         }
-        val reply = send(token, v1("me/messages").build(), "POST", null, prefer(null), MAX_BODY, body = body)
+        val reply = send(token, v1("me/messages").build(), "POST", null, prefer(null), MAX_BODY, body = body, repeat = false)
         json(reply).getString("id")
     }
 
+    /** Not repeated by OkHttp: a lost answer would put the file into the mail twice. The caller starts over with a new draft. */
     override suspend fun addFile(token: String, draftId: String, file: ComposedFile) {
         val size = file.file.length()
         if (size < DIRECT_LIMIT) {
             val item = JSONObject().put("@odata.type", "#microsoft.graph.fileAttachment").put("name", file.name)
                 .put("contentType", file.mime).put("contentBytes", Base64.getEncoder().encodeToString(file.file.readBytes()))
             if (file.contentId != null) item.put("isInline", true).put("contentId", file.contentId)
-            check(send(token, messageUrl(draftId, "attachments"), "POST", item.toString(), minimal(), MAX_BODY), ignoreSize = true)
+            check(send(token, messageUrl(draftId, "attachments"), "POST", item.toString(), minimal(), MAX_BODY, repeat = false), ignoreSize = true)
             return
         }
         val item = JSONObject().put("attachmentType", "file").put("name", file.name).put("size", size).put("contentType", file.mime)
@@ -552,7 +558,7 @@ class OkHttpGraphClient internal constructor(
                     }
                 }
             }
-            check(send(null, url, "PUT", null, null, MAX_BODY, body = body, range = "bytes $start-${end - 1}/$size"), ignoreSize = true)
+            check(send(null, url, "PUT", null, null, MAX_BODY, body = body, repeat = false, range = "bytes $start-${end - 1}/$size"), ignoreSize = true)
             start = end
         }
     }
@@ -621,7 +627,8 @@ class OkHttpGraphClient internal constructor(
         if (token != null) builder.header("Authorization", "Bearer $token")
         if (prefer != null) builder.header("Prefer", prefer)
         if (range != null) builder.header("Content-Range", range)
-        if (!repeat) builder.tag(Exchanges::class.java, Exchanges())
+        val exchanges = Exchanges(once = !repeat)
+        builder.tag(Exchanges::class.java, exchanges)
         val request = builder.method(method, body ?: json?.toRequestBody(JSON_TYPE)).build()
         val call = (if (repeat) http else once).newCall(request)
         return coroutineScope {
@@ -631,7 +638,7 @@ class OkHttpGraphClient internal constructor(
                 } catch (e: IOException) {
                     if (e is GraphException) throw e
                     if (call.isCanceled()) throw CancellationException("cancelled")
-                    throw GraphUnavailableException(e.trouble())
+                    throw GraphUnavailableException(e.trouble(), reached = exchanges.n.get() > 0)
                 }
             }
             try {

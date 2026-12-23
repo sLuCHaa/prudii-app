@@ -9,6 +9,8 @@ import com.prudii.mail.mail.pop3.parseRawMail
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * POP3 has no Sent folder on the server: the copy lives on the device, as a read mail in "Sent" with its source file.
@@ -32,7 +34,10 @@ class Pop3SentBox(
             val stored = pop3.files.write(account, name) { writeCopy(mail, it) }
             try {
                 val parsed = parseRawMail(pop3.files.file(account, name), name.removeSuffix(".eml"), clock())
-                pop3.saveSent(account, stored, parsed.copy(flags = MailFlags(read = true, starred = false)))
+                // Cancelled after the commit, the file would be deleted although a row refers to it.
+                withContext(NonCancellable) {
+                    pop3.saveSent(account, stored, parsed.copy(flags = MailFlags(read = true, starred = false)))
+                }
                 Filed.DONE
             } catch (e: Throwable) {
                 // No row refers to the file: it must not stay behind, whatever went wrong.

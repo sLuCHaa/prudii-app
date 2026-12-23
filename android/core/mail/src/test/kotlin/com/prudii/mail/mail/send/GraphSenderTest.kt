@@ -284,7 +284,11 @@ class GraphSenderTest {
         assertEquals(SendResult.Later(false, NOW + 30_000), resultOf(status(429, "Retry-After" to "30"), before = true))
         assertEquals(SendResult.NeedsLogin, resultOf(status(401), status(401), before = true))
         val cut = MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
-        assertEquals(SendResult.Later(true), resultOf(cut, cut, cut, cut, before = true))
+        // There was a connection, so it counts as an attempt.
+        assertEquals(SendResult.Later(false), resultOf(cut, cut, cut, cut, before = true))
+        for (code in listOf(408, 409, 412, 423)) {
+            assertEquals("code $code", SendResult.Later(false), resultOf(status(code), before = true))
+        }
         // At the hand-over
         assertEquals(SendResult.Sent, resultOf(status(202), before = false))
         assertEquals(SendResult.Later(false, NOW + 7_000), resultOf(status(429, "Retry-After" to "7"), before = false))
@@ -296,6 +300,34 @@ class GraphSenderTest {
         }
         // 401 twice: still Unclear, never "not sent"
         assertEquals(SendResult.Unclear, resultOf(status(401), status(401), before = false))
+    }
+
+    @Test
+    fun onlyWithoutAConnectionItIsOffline() {
+        val server = newServer()
+        val client = wire(server)
+        server.close()
+        assertEquals(SendResult.Later(true), run(sender(client), mail()))
+        // A mail file that cannot be read is no missing network: it must not be tried for ever.
+        val other = newServer()
+        other.enqueue(empty)
+        other.enqueue(created)
+        val mail = mail()
+        mail.source.delete()
+        assertEquals(SendResult.Later(false), run(sender(wire(other)), mail))
+    }
+
+    @Test
+    fun aFileIsNeverAddedTwice() {
+        val server = newServer()
+        server.enqueue(empty)
+        server.enqueue(created)
+        // OkHttp repeats a request after 408 on its own, unless told otherwise.
+        server.enqueue(status(408))
+        server.enqueue(json("{}", 201))
+        server.enqueue(status(202))
+        assertEquals(SendResult.Later(false), run(sender(wire(server)), mail(sourceSize = 3_000_001, sizes = listOf(10))))
+        assertEquals(3, server.requestCount)
     }
 
     @Test

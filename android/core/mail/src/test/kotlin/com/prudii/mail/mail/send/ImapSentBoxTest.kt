@@ -96,6 +96,19 @@ class ImapSentBoxTest {
         assertEquals(Lookup.FOUND, runBlocking { box.find(outgoing(source())) })
     }
 
+    @Test fun gmailWithAHiddenSentFolderIsDone() {
+        begin(gmail = true, sentPath = null)
+        assertEquals(Filed.DONE, runBlocking { box.file(outgoing(source())) })
+        assertEquals(0, appends())
+    }
+
+    @Test fun anUnreadableLoginIsNoThrow() {
+        begin()
+        val broken = ImapSentBox(AngusImapClient(TestTls.clientSockets, ImapTimeouts()) { 0 }, { throw IllegalStateException("x") })
+        assertEquals(Lookup.UNKNOWN, runBlocking { broken.find(outgoing(source())) })
+        assertEquals(Filed.LATER, runBlocking { broken.file(outgoing(source())) })
+    }
+
     @Test fun appendExactBytes() {
         begin()
         val text = buildString {
