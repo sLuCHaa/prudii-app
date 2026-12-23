@@ -15,12 +15,19 @@ kotlin {
 
 val fixturesDir = rootProject.projectDir.resolve("../test-fixtures")
 
+// The list of tracker domains lives once, in the desktop app. It is copied into the resources when building.
+tasks.processResources {
+    from(rootProject.projectDir.resolve("../src/lib/trackerDomains.json"))
+}
+
 tasks.test {
     inputs.dir(fixturesDir).withPropertyName("fixtures")
     systemProperty("fixtures.dir", fixturesDir.absolutePath)
 }
 
 dependencies {
+    implementation(libs.jsoup)
+
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
 }
