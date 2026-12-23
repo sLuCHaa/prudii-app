@@ -61,6 +61,26 @@ class BackupImporterReadTest {
         assertTrue(p.accounts.single().needsSignIn) // no password in the backup
     }
 
+    @Test fun previewShowsTheServers() {
+        val manifest = """{"version":1,"schema_version":30,"created_at":"x","includes":{"accounts":true}}"""
+        val accounts = """[
+            {"id":"a","email":"a@x.example","imap_host":"imap.x.example","imap_port":1993,"smtp_host":"smtp.x.example","smtp_port":587,"smtp_security":"starttls"},
+            {"id":"b","email":"b@x.example","incoming_protocol":"pop3","imap_host":"pop.x.example","smtp_host":"smtp.x.example"},
+            {"id":"c","email":"c@x.example","imap_host":"imap.x.example","smtp_host":"smtp.x.example","smtp_security":"none"},
+            {"id":"d","email":"d@gmail.com","provider":"google","auth_type":"oauth","imap_host":"imap.gmail.com","smtp_host":"smtp.gmail.com"}
+        ]"""
+        val p = read(zipOf(File(tmp.root, "srv.zip"), mapOf("manifest.json" to manifest.b(), "accounts.json" to accounts.b())))
+        val (a, b, c, d) = p.accounts
+        assertEquals(ServerLine("IMAP", "imap.x.example", 1993), a.incoming)
+        assertEquals(ServerLine("SMTP", "smtp.x.example", 587), a.outgoing)
+        assertEquals(ServerLine("POP3", "pop.x.example", 995), b.incoming)
+        assertEquals(ServerLine("SMTP", "smtp.x.example", 465), b.outgoing)
+        // Unencrypted SMTP is not taken over, so it is not shown either.
+        assertNull(c.outgoing)
+        assertNull(d.incoming)
+        assertNull(d.outgoing)
+    }
+
     @Test fun googleAndMicrosoftNeedSignIn() {
         val p = read(backup(false))
         assertTrue(p.accounts.first { it.kind == AccountKind.GMAIL }.needsSignIn)

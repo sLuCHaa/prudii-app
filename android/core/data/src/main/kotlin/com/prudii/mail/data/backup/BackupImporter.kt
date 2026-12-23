@@ -27,6 +27,14 @@ fun kindOf(account: JSONObject): AccountKind {
     }
 }
 
+/** The SMTP server the phone would use (same rules as the account mapping), or null. */
+internal fun smtpLine(account: JSONObject, kind: AccountKind): ServerLine? {
+    if (kind == AccountKind.GMAIL || kind == AccountKind.OUTLOOK) return null
+    val host = account.optString("smtp_host").trim()
+    if (host.isEmpty() || account.optString("smtp_security", "ssl") !in setOf("ssl", "starttls")) return null
+    return ServerLine("SMTP", host, account.optInt("smtp_port", 465))
+}
+
 /** Reads a desktop backup. Decrypted passwords stay in memory in [pending], apart from the preview. */
 class BackupImporter(private val known: KnownAccounts = KnownAccounts { _, _ -> false }) {
     /** What `apply` (8B) needs: the file and the passwords, never part of [ImportPreview]. */
@@ -145,6 +153,9 @@ class BackupImporter(private val known: KnownAccounts = KnownAccounts { _, _ -> 
                 pop3Mails = pop3Mails,
                 alreadyHere = duplicate,
                 notes = if (kind == AccountKind.POP3) setOf(Note.POP3_DELETE_OFF) else emptySet(),
+                incoming = if (oauth || host.isBlank()) null
+                else ServerLine(if (kind == AccountKind.POP3) "POP3" else "IMAP", host.trim(), a.optInt("imap_port", if (kind == AccountKind.POP3) 995 else 993)),
+                outgoing = smtpLine(a, kind),
             )
         }
         val includes = archive.manifest.includes

@@ -180,6 +180,12 @@ private fun PreviewStep(preview: ImportPreview, onApply: (ImportSelection) -> Un
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 Text(account.displayName.ifBlank { account.address }, style = MaterialTheme.typography.titleMedium)
                 if (account.displayName.isNotBlank()) Text(account.address, style = MaterialTheme.typography.bodyMedium)
+                for (server in listOfNotNull(account.incoming, account.outgoing)) {
+                    Text(
+                        "${server.protocol}: ${server.host}:${server.port}", // technical names, not translated
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 val detail = buildList {
                     if (account.alreadyHere) add(stringResource(R.string.import_already_here))
                     if (account.needsSignIn) add(stringResource(R.string.import_needs_sign_in))

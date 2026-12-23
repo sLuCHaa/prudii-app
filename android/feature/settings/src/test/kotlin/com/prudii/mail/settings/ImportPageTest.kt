@@ -11,6 +11,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,7 @@ import com.prudii.mail.data.backup.ImportProgress
 import com.prudii.mail.data.backup.ImportResult
 import com.prudii.mail.data.backup.ImportSelection
 import com.prudii.mail.data.backup.Note
+import com.prudii.mail.data.backup.ServerLine
 import com.prudii.mail.data.backup.Skipped
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Palette
@@ -59,7 +61,8 @@ import org.w3c.dom.Element
 private val PREVIEW = ImportPreview(
     createdAt = "2026-01-05T10:00:00Z",
     accounts = listOf(
-        ImportAccount("a", "anna@example.org", "Anna", AccountKind.IMAP, false, 0, false, emptySet()),
+        ImportAccount("a", "anna@example.org", "Anna", AccountKind.IMAP, false, 0, false, emptySet(),
+            ServerLine("IMAP", "imap.example.org", 993), ServerLine("SMTP", "smtp.example.org", 587)),
         ImportAccount("b", "post@example.org", "Post", AccountKind.POP3, false, 12, false, setOf(Note.POP3_DELETE_OFF)),
         ImportAccount("c", "me@gmail.com", "Gmail", AccountKind.GMAIL, true, 0, false, emptySet()),
         ImportAccount("d", "old@example.org", "Alt", AccountKind.IMAP, false, 0, true, emptySet()),
@@ -223,10 +226,12 @@ class ImportPageTest {
         show(ImportUi.Preview(PREVIEW))
         rule.onNodeWithText("Anna").assertIsDisplayed()
         rule.onNodeWithText("Already on this phone").assertIsDisplayed()
-        rule.onNodeWithText("Sign-in needed after the import").assertIsDisplayed()
-        rule.onNodeWithText("Take over POP3 mails").assertIsDisplayed()
-        rule.onNodeWithText("Not taken over").assertIsDisplayed()
-        rule.onNodeWithText("Mails of IMAP accounts, Drafts, Calendar").assertIsDisplayed()
+        rule.onNodeWithText("IMAP: imap.example.org:993").assertIsDisplayed()
+        rule.onNodeWithText("SMTP: smtp.example.org:587").assertIsDisplayed()
+        rule.onNodeWithText("Sign-in needed after the import").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Take over POP3 mails").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Not taken over").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Mails of IMAP accounts, Drafts, Calendar").performScrollTo().assertIsDisplayed()
     }
 
     @Test

@@ -25,7 +25,14 @@ data class ImportAccount(
     /** This address on this server is already on the phone (or twice in the backup): left alone. */
     val alreadyHere: Boolean,
     val notes: Set<Note>,
+    /** Incoming server as the backup names it; null for Google and Microsoft (the app uses the provider's own). */
+    val incoming: ServerLine? = null,
+    /** Outgoing server; null if the backup has none the phone could use (or for Google and Microsoft). */
+    val outgoing: ServerLine? = null,
 )
+
+/** One server the user sees before taking an account over: [protocol] is IMAP, POP3 or SMTP. */
+data class ServerLine(val protocol: String, val host: String, val port: Int)
 
 enum class Skipped { MAILS, DRAFTS, RULES, TASKS, CALENDAR, SETTINGS, ATTACHMENTS }
 
