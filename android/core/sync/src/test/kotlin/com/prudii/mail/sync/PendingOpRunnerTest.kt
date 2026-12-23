@@ -162,15 +162,16 @@ class PendingOpRunnerTest {
         fake.script = { ActionResult.Gone }
         val result = runner.run("a")
         assertEquals(4, fake.calls.size)
-        assertEquals(3, result.done)
-        assertEquals(1, result.failed)
-        assertEquals(1, events.words.count { it == SyncWord.OP_FAILED })
-        assertEquals(2, events.words.count { it == SyncWord.OP_MOOT })
-        val moveOp = db.pendingOpDao().forMail(move).single()
-        assertEquals(OpState.FAILED, moveOp.state)
-        assertEquals(OpReason.NOT_FOUND, moveOp.reason)
-        assertTrue(db.pendingOpDao().forMail(read).isEmpty())
-        assertTrue(db.pendingOpDao().forMail(star).isEmpty())
+        // A mail the server does not have: no action is dropped silently, READ and STAR fail like MOVE.
+        assertEquals(1, result.done)
+        assertEquals(3, result.failed)
+        assertEquals(3, events.words.count { it == SyncWord.OP_FAILED })
+        assertEquals(0, events.words.count { it == SyncWord.OP_MOOT })
+        for (mail in listOf(read, star, move)) {
+            val op = db.pendingOpDao().forMail(mail).single()
+            assertEquals(OpState.FAILED, op.state)
+            assertEquals(OpReason.NOT_FOUND, op.reason)
+        }
         assertTrue(db.pendingOpDao().forMail(del).isEmpty())
         assertNull(db.mailDao().byId(del))
     }

@@ -78,9 +78,9 @@ Nicht noch einmal suchen.
 8. **Eine Mail ist eine Zeile je Konto:** gesucht wird über (`accountId`, `remoteId`) über alle Ordner. Wandert die Mail, wandert die Zeile samt wartenden Aktionen.
 9. **`@removed`:** Liegt die Zeile schon in einem anderen Ordner, wird es übergangen. Sonst fragt der Syncer den Server nach `parentFolderId`: gefunden → Zeile umsetzen, 404 → löschen; wartende Aktionen werden dabei `FAILED/NOT_FOUND`. Jeder andere Fehler: Seite nicht speichern, Link bleibt.
 10. **410:** Link weg, `reloadSince = jetzt`, neue volle Runde. Danach werden nur Zeilen mit älterem `seenAt` wie in 9 nachgefragt. IDs bleiben gültig, darum bleiben Aktionen an ihrer Mail.
-11. **Gezählt** werden nur neu angelegte, ungelesene Mails im Posteingang, empfangen nach dem letzten `syncedAt`. Die erste Runde zählt 0, eine Runde nach 410 nur Mails, die nach dem letzten Abgleich ankamen.
+11. **Gezählt** werden nur neu angelegte, ungelesene Mails im Posteingang, die noch nicht gemeldet sind (`mails.unannounced`, Schema 3; bleibt über abgebrochene Läufe erhalten, unabhängig von der Geräteuhr). Verschobene Mails zählen nicht. Die erste Runde und eine Runde nach 410 legen ihre Mails als gemeldet an (Zähler 0). Gemeldet wird beim Ende des Laufs, sonst bleibt die Marke für den nächsten.
 12. **Ordner:** `path` = Graph-Ordner-ID, Rollen über die festen Namen. Ausgeblendet: Postausgang, Aufgezeichnete Unterhaltungen, Synchronisierungsprobleme (drei Unterordner eingeschlossen), Suchordner. Posteingang immer zuerst; andere nur, wenn Anzahl oder Ungelesene sich änderten, die Runde offen ist oder die letzte Prüfung über 60 min her ist.
-13. **Ältere laden:** 200 Mails über `messages` mit `receivedDateTime le <älteste>`, doppelte über die ID übersprungen. Das deckt auch mehr als 5.000 Mails in 90 Tagen ab.
+13. **Ältere laden:** 200 Mails über `messages` mit `receivedDateTime le <Untergrenze>`, doppelte über die ID übersprungen. Die Untergrenze ist `folders.olderBound` (Schema 3): Nur die erste Runde und „Ältere laden“ senken sie, nie eine hineinverschobene Mail; ohne Wert (Ordner von vor Schema 3) gilt die älteste gespeicherte Mail. Das deckt auch mehr als 5.000 Mails in 90 Tagen ab.
 14. **Endgültig löschen** ist `DELETE`, wie am Desktop.
 
 **POP3**

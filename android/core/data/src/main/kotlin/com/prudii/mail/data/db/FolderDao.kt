@@ -45,6 +45,10 @@ interface FolderDao {
     @Query("UPDATE folders SET syncLink = :syncLink, syncedUpTo = :syncedUpTo, backfillTo = :backfillTo WHERE id = :id")
     suspend fun updateLinkCursors(id: Long, syncLink: String?, syncedUpTo: Long?, backfillTo: Long?)
 
+    /** Only ever lowers the bound. */
+    @Query("UPDATE folders SET olderBound = :bound WHERE id = :id AND (olderBound IS NULL OR olderBound > :bound)")
+    suspend fun lowerOlderBound(id: Long, bound: Long)
+
     @Query("UPDATE folders SET reloadSince = :reloadSince WHERE id = :id")
     suspend fun updateReload(id: Long, reloadSince: Long?)
 

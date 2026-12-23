@@ -82,6 +82,40 @@ class MailStoreAccountPageTest {
         assertTrue(!db.mailDao().folderList(folder.id, 0).all().single().read)
     }
 
+    @Test fun announcedMailsAreCountedOnce() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        store.putAccountPage(folder, listOf(remote("A"), remote("B", read = true)), 1, announce = true)
+        store.putAccountPage(folder, listOf(remote("C")), 2, announce = false)
+        assertEquals(1, store.takeUnannounced(folder.id))
+        assertEquals(0, store.takeUnannounced(folder.id))
+    }
+
+    @Test fun movedRowIsNoLongerUnannounced() = runBlocking {
+        db.account("a")
+        val one = store.folder(db, "a", "one")
+        val two = store.folder(db, "a", "two", FolderRole.ARCHIVE)
+        store.putAccountPage(one, listOf(remote("A")), 1, announce = true)
+        store.moveMail(db.mailDao().byRemote(one.id, "A")!!.id, two.id, "A")
+        store.moveMail(db.mailDao().byRemote(two.id, "A")!!.id, one.id, "A")
+        assertEquals(0, store.takeUnannounced(one.id))
+    }
+
+    @Test fun knownRowTakesNewContentButKeepsWaitingFlags() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        store.putAccountPage(folder, listOf(remote("A")), 1)
+        val id = db.mailDao().byRemote(folder.id, "A")!!.id
+        db.accountDao().insertOp(op("a", id, OpType.READ, true))
+        store.putAccountPage(folder, listOf(remote("A").copy(subject = "new subject", text = "new text", html = "<p>x</p>")), 2)
+        val row = db.mailDao().byId(id)!!
+        assertEquals("new subject", row.subject)
+        assertEquals("new text", row.preview)
+        assertEquals("new text", db.mailDao().bodyOf(id)!!.text)
+        assertEquals("<p>x</p>", db.mailDao().bodyOf(id)!!.html)
+        assertTrue(db.mailDao().folderList(folder.id, 0).all().single().read)
+    }
+
     @Test fun linkAndPageTogether() = runBlocking {
         db.account("a")
         val folder = store.folder(db, "a")

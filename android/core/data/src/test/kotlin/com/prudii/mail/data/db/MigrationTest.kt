@@ -90,6 +90,21 @@ class MigrationTest {
         db.close()
     }
 
+    @Test fun migration2To3AddsOnly() {
+        val name = context.getDatabasePath("migrate3.db").path
+        helper.createDatabase(name, 1).apply { seedVersion1(this); close() }
+        helper.runMigrationsAndValidate(name, 2, true, MIGRATION_1_2).close()
+        val db = helper.runMigrationsAndValidate(name, 3, true, MIGRATION_2_3)
+        db.query("SELECT COUNT(*), SUM(unannounced) FROM mails").use { c ->
+            assertTrue(c.moveToFirst()); assertEquals(3, c.getInt(0)); assertEquals(0, c.getInt(1))
+        }
+        db.query("SELECT COUNT(*), COUNT(olderBound), MIN(syncedAt) FROM folders").use { c ->
+            assertTrue(c.moveToFirst()); assertEquals(2, c.getInt(0)); assertEquals(0, c.getInt(1)); assertEquals(12, c.getInt(2))
+        }
+        db.query("SELECT COUNT(*) FROM pending_ops").use { c -> c.moveToFirst(); assertEquals(2, c.getInt(0)) }
+        db.close()
+    }
+
     @Test fun openDatabaseMigrates() = runBlocking {
         helper.createDatabase(context.getDatabasePath("prudii.db").path, 1).apply { seedVersion1(this); close() }
         val db = openDatabase(context)

@@ -129,8 +129,8 @@ class PendingOpRunner(
             when (sent.type) {
                 OpType.READ, OpType.STAR -> {
                     if (gone) {
-                        ops.delete(sent.id)
-                        events.record(kind, SyncWord.OP_MOOT)
+                        // Never dropped silently: the user sees that the server has no such mail any more.
+                        if (fail(kind, sent)) outcome = Outcome.FAILED
                     } else {
                         val mail = mails.byId(sent.mailId)
                         if (mail != null) {

@@ -68,19 +68,21 @@ class GraphSyncer(
             val folder = db.folderDao().folder(folderId)?.takeIf { it.accountId == accountId && it.selectable }
                 ?: return@guarded SyncResult.Ok(0)
             var known: Known? = null
-            SyncResult.Ok(syncOne(accountId, folder, null) { known ?: knownFolders(accountId).also { known = it } })
+            syncOne(accountId, folder, null) { known ?: knownFolders(accountId).also { known = it } }
+            SyncResult.Ok(if (folder.role == FolderRole.INBOX) store.takeUnannounced(folder.id) else 0)
         }
 
     /**
-     * 200 more, below the oldest stored one; from the top if there is none. Mails of the same second as the oldest
-     * may be stored already: the page is asked for that many more, and rows that exist are skipped by their id.
+     * 200 more, below the folder's lower bound ([FolderEntity.olderBound]; for a folder from before that field the oldest
+     * stored mail; from the top if there is none). Mails of the same second as the bound may be stored already: the page
+     * is asked for that many more, and rows that exist are skipped by their id.
      */
     override suspend fun loadOlder(accountId: String, folderId: Long): OlderResult =
         guarded<OlderResult>(OlderResult.NEEDS_LOGIN, { OlderResult.FAILED }, OlderResult.FAILED) {
             val start = db.folderDao().folder(folderId)?.takeIf { it.accountId == accountId && it.selectable }
             if (start == null || start.syncedUpTo == null) return@guarded OlderResult.FAILED
             val mails = db.mailDao()
-            val oldest = mails.oldestReceived(folderId)
+            val oldest = start.olderBound ?: mails.oldestReceived(folderId)
             val before = oldest ?: clock()
             val same = if (oldest == null) 0 else mails.countReceivedAt(folderId, oldest)
             var loaded = 0
@@ -88,12 +90,16 @@ class GraphSyncer(
             while (loaded < OLDER) {
                 val at = link
                 val page = calls.call(accountId) { token -> older(token, start.path, before, OLDER + same, at) }
-                val fresh = page.mails.map { it.mail }.filter { mails.byAccountRemote(accountId, it.remoteId) == null }.take(OLDER - loaded)
+                val unknown = page.mails.map { it.mail }.filter { mails.byAccountRemote(accountId, it.remoteId) == null }
+                val fresh = unknown.take(OLDER - loaded)
                 if (fresh.isNotEmpty()) {
                     val current = db.folderDao().folder(folderId) ?: return@guarded OlderResult.FAILED
                     store.putAccountPage(current, fresh, clock())
                     loaded += fresh.size
                 }
+                // The bound follows what this page covered, down to the last mail taken if the page was cut short.
+                val reached = if (unknown.size > fresh.size) fresh.last().receivedAt else page.mails.minOfOrNull { it.mail.receivedAt }
+                if (reached != null) db.folderDao().lowerOlderBound(folderId, reached)
                 link = page.nextLink
                 if (link == null || page.mails.isEmpty()) break
             }
@@ -130,18 +136,18 @@ class GraphSyncer(
         if (stored.isEmpty()) return SyncResult.Ok(0)
         val known = Known(stored.associateBy { it.path }, layout.hidden)
         val counts = layout.visible.associateBy { it.id }
-        var fresh = 0
+        val inbox = stored.firstOrNull { it.role == FolderRole.INBOX }
         var inboxFailed = false
         // The inbox always goes first; the sort is stable.
         for (folder in stored.sortedBy { if (it.role == FolderRole.INBOX) 0 else 1 }) {
             val counted = counts[folder.path]
             if (folder.role != FolderRole.INBOX && !isDue(folder, counted)) continue
             try {
-                fresh += syncOne(accountId, folder, counted) { known }
+                syncOne(accountId, folder, counted) { known }
             } catch (e: GraphException) {
                 // A login or a pause concerns the whole account; anything else only this folder. Once the inbox is
-                // done and has news, the count is handed over now: the inbox is stamped, the next run would not count it.
-                if ((e is GraphLoginException || e is GraphBusyException) && !(fresh > 0 && folder.role != FolderRole.INBOX)) throw e
+                // done and has news, the count is handed over now rather than with a retry that may be far off.
+                if ((e is GraphLoginException || e is GraphBusyException) && !(folder.role != FolderRole.INBOX && hasNews(inbox))) throw e
                 if (e is GraphLoginException || e is GraphBusyException) break
                 if (e is GraphUnavailableException) {
                     reportTrouble(e.trouble)
@@ -149,12 +155,15 @@ class GraphSyncer(
                 }
                 if (folder.role == FolderRole.INBOX) inboxFailed = true
             } catch (e: SQLiteException) {
-                if (folder.role == FolderRole.INBOX || fresh == 0) throw e
+                if (folder.role == FolderRole.INBOX || !hasNews(inbox)) throw e
                 break
             }
         }
-        return if (inboxFailed) SyncResult.Failed else SyncResult.Ok(fresh)
+        // The marks stay on the rows until here: a run that is cancelled or fails leaves them for the next one.
+        return if (inboxFailed) SyncResult.Failed else SyncResult.Ok(if (inbox != null) store.takeUnannounced(inbox.id) else 0)
     }
+
+    private suspend fun hasNews(inbox: FolderEntity?): Boolean = inbox != null && db.mailDao().countUnannounced(inbox.id) > 0
 
     /** Other folders only when their numbers changed, a round is open or the last check is over an hour old. */
     private fun isDue(folder: FolderEntity, counted: GraphFolder?): Boolean {
@@ -195,10 +204,14 @@ class GraphSyncer(
         return Known(db.folderDao().folders(accountId).associateBy { it.path }, layout.hidden)
     }
 
-    /** Runs one folder through its round. Returns the number of new unread mails if it is the inbox. */
-    private suspend fun syncOne(accountId: String, start: FolderEntity, counted: GraphFolder?, known: suspend () -> Known): Int {
+    /**
+     * Runs one folder through its round. New mails of the inbox are marked as not yet announced, except in the first
+     * round and in a round after a lost link; the caller reports them and clears the mark.
+     */
+    private suspend fun syncOne(accountId: String, start: FolderEntity, counted: GraphFolder?, known: suspend () -> Known) {
         var folder = start
-        val priorSyncedAt = folder.syncedAt
+        val firstRound = start.backfillTo != 0L && start.reloadSince == null
+        val announcing = start.role == FolderRole.INBOX && start.backfillTo == 0L
         var link = folder.syncLink
         var reload = folder.reloadSince
         if (link == null && reload == null && folder.syncedUpTo != null) {
@@ -235,7 +248,9 @@ class GraphSyncer(
                 syncedUpTo = folder.syncedUpTo ?: 1L,
                 backfillTo = if (following == null) 0L else folder.backfillTo ?: 1L,
             )
-            store.putAccountPage(updated, page.mails.map { it.mail }, reload ?: clock())
+            store.putAccountPage(updated, page.mails.map { it.mail }, reload ?: clock(), announce = announcing && reload == null)
+            // Only the first round lowers the bound of "load older"; moved-in mails never do.
+            if (firstRound && reload == null) page.mails.minOfOrNull { it.mail.receivedAt }?.let { db.folderDao().lowerOlderBound(folder.id, it) }
             folder = updated
             if (following == null) break
             link = following
@@ -249,11 +264,7 @@ class GraphSyncer(
             cleanup(accountId, folder, reload, known)
             db.folderDao().updateReload(folder.id, null)
         }
-        // Counted from the rows, not from this call: syncedAt only moves in the stamp below, so pages stored by a run
-        // that broke off are counted by the run that finishes the round.
-        val fresh = if (folder.role == FolderRole.INBOX && priorSyncedAt != null) db.mailDao().countUnreadSince(folder.id, priorSyncedAt) else 0
         stamp(folder.id, counted, done = true)
-        return fresh
     }
 
     /** After a lost link: rows no round has seen since are asked for. Gone ones go, moved ones follow their mail. */

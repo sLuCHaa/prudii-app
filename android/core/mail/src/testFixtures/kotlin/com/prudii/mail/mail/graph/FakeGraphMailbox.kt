@@ -8,7 +8,9 @@ import com.prudii.mail.data.NewMail
  * `d|folder|version` is a delta link, `n|folder|from|to|since|offset` a next link of a round.
  */
 class FakeGraphMailbox : GraphMailClient {
-    class Msg(val id: String, var folder: String, val received: Long, var read: Boolean, var starred: Boolean, var version: Long)
+    class Msg(val id: String, var folder: String, val received: Long, var read: Boolean, var starred: Boolean, var version: Long) {
+        var subject = "subject $id"
+    }
 
     private class Gone(val folder: String, val id: String, val version: Long)
 
@@ -63,6 +65,11 @@ class FakeGraphMailbox : GraphMailClient {
         msgs.getValue(id).let { it.read = read; it.version = ++seq }
     }
 
+    /** A change of the content made elsewhere, for example a draft edited at the PC. */
+    fun edit(id: String, subject: String) {
+        msgs.getValue(id).let { it.subject = subject; it.version = ++seq }
+    }
+
     fun delete(id: String) {
         val msg = msgs.remove(id) ?: return
         gone += Gone(msg.folder, id, ++seq)
@@ -86,7 +93,7 @@ class FakeGraphMailbox : GraphMailClient {
     private fun graphMail(m: Msg) = GraphMail(
         m.folder,
         NewMail(
-            remoteId = m.id, messageId = "<${m.id}@example.test>", gmailId = null, subject = "subject ${m.id}", fromName = "from",
+            remoteId = m.id, messageId = "<${m.id}@example.test>", gmailId = null, subject = m.subject, fromName = "from",
             fromAddress = "from@example.test", recipients = "to@example.test", receivedAt = m.received,
             flags = MailFlags(m.read, m.starred), attachments = emptyList(), text = "text ${m.id}", html = null,
         ),

@@ -1,5 +1,6 @@
 package com.prudii.mail.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -36,4 +37,6 @@ data class MailEntity(
     val attachments: List<AttachmentInfo>,
     /** Outlook: the time of the last round that saw this mail. */
     val seenAt: Long? = null,
+    /** Outlook inbox: created by a round and not yet handed to the caller as new. Survives aborted runs. */
+    @ColumnInfo(defaultValue = "0") val unannounced: Boolean = false,
 )

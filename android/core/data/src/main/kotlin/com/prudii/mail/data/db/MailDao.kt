@@ -72,7 +72,7 @@ interface MailDao {
     @Query("SELECT * FROM mails WHERE accountId = :accountId AND remoteId = :remoteId")
     suspend fun byAccountRemote(accountId: String, remoteId: String): MailEntity?
 
-    @Query("UPDATE mails SET folderId = :folderId, remoteId = :remoteId, seenAt = :seenAt WHERE id = :id")
+    @Query("UPDATE mails SET folderId = :folderId, remoteId = :remoteId, seenAt = :seenAt, unannounced = 0 WHERE id = :id")
     suspend fun moveTo(id: Long, folderId: Long, remoteId: String, seenAt: Long?)
 
     @Query("UPDATE mails SET seenAt = :seenAt WHERE id = :id")
@@ -88,8 +88,28 @@ interface MailDao {
     @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND receivedAt = :receivedAt")
     suspend fun countReceivedAt(folderId: Long, receivedAt: Long): Int
 
-    @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND remoteId IS NOT NULL AND `read` = 0 AND receivedAt > :since")
-    suspend fun countUnreadSince(folderId: Long, since: Long): Int
+    /** Outlook inbox: new, unread mails not yet handed over. */
+    @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND unannounced = 1 AND `read` = 0")
+    suspend fun countUnannounced(folderId: Long): Int
+
+    @Query("UPDATE mails SET unannounced = 0 WHERE folderId = :folderId AND unannounced = 1")
+    suspend fun clearUnannounced(folderId: Long)
+
+    /** A fetched mail changed on the server: its shown fields follow; flags are not touched. */
+    @Query(
+        "UPDATE mails SET subject = :subject, fromName = :fromName, fromAddress = :fromAddress, recipients = :recipients, receivedAt = :receivedAt, " +
+            "preview = :preview, attachments = :attachments WHERE id = :id",
+    )
+    suspend fun updateContent(
+        id: Long, subject: String, fromName: String, fromAddress: String, recipients: String, receivedAt: Long, preview: String,
+        attachments: List<AttachmentInfo>,
+    )
+
+    @Query("UPDATE mail_bodies SET subject = :subject, sender = :sender, text = :text, html = :html WHERE mailId = :id")
+    suspend fun updateBody(id: Long, subject: String, sender: String, text: String, html: String?)
+
+    @Query("SELECT * FROM mail_bodies WHERE mailId = :id")
+    suspend fun bodyOf(id: Long): MailBodyEntity?
 
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NULL AND messageId = :messageId AND receivedAt = :receivedAt")
     suspend fun reloadCandidates(folderId: Long, messageId: String, receivedAt: Long): List<MailEntity>

@@ -51,10 +51,10 @@ private class Tokens : TokenProvider {
 private class FullDiskStore(db: AppDatabase) : MailStore(db) {
     var failAtPage = -1
     var pages = 0
-    override suspend fun putAccountPage(folder: FolderEntity, mails: List<NewMail>, seenAt: Long): List<Long> {
+    override suspend fun putAccountPage(folder: FolderEntity, mails: List<NewMail>, seenAt: Long, announce: Boolean): List<Long> {
         pages++
         if (pages == failAtPage) throw SQLiteFullException("full")
-        return super.putAccountPage(folder, mails, seenAt)
+        return super.putAccountPage(folder, mails, seenAt, announce)
     }
 }
 
@@ -269,7 +269,8 @@ class GraphSyncerTest {
     @Test fun expired410() {
         val (withOp, id) = expireSetUp()
         box.add("INBOX", now - 10 * MINUTE, id = "fresh")
-        assertEquals(SyncResult.Ok(1), sync())
+        // A round after a lost link announces nothing: its mails are stored as announced.
+        assertEquals(SyncResult.Ok(0), sync())
         assertEquals(300, totalRows())
         assertEquals(id, rowId("INBOX", withOp))
         assertEquals(1, ops(id).size)
@@ -444,6 +445,91 @@ class GraphSyncerTest {
         assertEquals(OlderResult.NONE_LEFT, older())
         val ids = remoteIds("INBOX")
         assertEquals(460, ids.toSet().size)
+    }
+
+    @Test fun clockGoingBackDoesNotLoseMails() {
+        box.add("INBOX", NOW - 1 * DAY)
+        assertEquals(SyncResult.Ok(0), sync())
+        // The device clock jumps back past the last check: the count does not depend on it.
+        now -= 3 * HOUR
+        box.add("INBOX", NOW - 2 * HOUR)
+        box.add("INBOX", NOW - 1 * HOUR)
+        assertEquals(SyncResult.Ok(2), sync())
+        assertEquals(SyncResult.Ok(0), sync())
+    }
+
+    @Test fun movedMailsAreNotCounted() {
+        box.folder("PROJ", "Project")
+        box.add("INBOX", NOW - 1 * DAY)
+        box.add("PROJ", NOW - 1 * DAY)
+        assertEquals(SyncResult.Ok(0), sync())
+        now += HOUR
+        val moving = box.add("PROJ", now + MINUTE)
+        assertEquals(SyncResult.Ok(0), sync())
+        now += HOUR
+        box.move(moving, "INBOX")
+        assertEquals(SyncResult.Ok(0), sync())
+        assertTrue(moving in remoteIds("INBOX"))
+    }
+
+    @Test fun newMailOfAbortedRunSurvivesCancellation() {
+        box.folder("PROJ", "Project")
+        box.add("INBOX", NOW - 1 * DAY)
+        box.add("PROJ", NOW - 1 * DAY)
+        assertEquals(SyncResult.Ok(0), sync())
+        now += HOUR
+        box.add("INBOX", now - 10 * MINUTE)
+        box.add("INBOX", now - 9 * MINUTE)
+        box.add("PROJ", now - 8 * MINUTE)
+        // The time limit hits in the side folder after the inbox is stamped.
+        box.hook = { if (it == "delta:PROJ") throw CancellationException("cancelled") }
+        try {
+            sync()
+            fail("expected a cancellation")
+        } catch (_: CancellationException) {
+            // as it should be
+        }
+        box.hook = {}
+        now += HOUR
+        assertEquals(SyncResult.Ok(2), sync())
+        assertEquals(SyncResult.Ok(0), sync())
+    }
+
+    @Test fun editedDraftIsUpdated() {
+        box.folder("DRAFTS", "Entwürfe", wellKnown = "drafts")
+        val draft = box.add("DRAFTS", NOW - 1 * DAY)
+        val other = box.add("DRAFTS", NOW - 2 * DAY)
+        assertEquals(SyncResult.Ok(0), sync())
+        val id = rowId("DRAFTS", draft)
+        val otherId = rowId("DRAFTS", other)
+        addOp(id)
+        // Counts do not change on an edit: the folder is looked at by the hourly check.
+        now += 2 * HOUR
+        box.edit(draft, "edited at the pc")
+        assertEquals(SyncResult.Ok(0), sync())
+        val row = runBlocking { db.mailDao().byId(id)!! }
+        assertEquals("edited at the pc", row.subject)
+        assertEquals("edited at the pc", runBlocking { db.mailDao().bodyOf(id)!!.subject })
+        assertEquals("subject $other", runBlocking { db.mailDao().byId(otherId)!!.subject })
+        assertEquals(1, ops(id).size)
+    }
+
+    @Test fun olderBoundIgnoresMovedInMails() {
+        box.folder("PROJ", "Project")
+        repeat(3) { box.add("INBOX", NOW - HOUR * (it + 1)) }
+        box.add("INBOX", NOW - 95 * DAY, id = "between")
+        val far = box.add("PROJ", NOW - 100 * DAY, id = "far")
+        assertEquals(SyncResult.Ok(0), sync())
+        assertNotNull(folder("INBOX").olderBound)
+        assertEquals(OlderResult.LOADED, older("PROJ"))
+        assertTrue(far in remoteIds("PROJ"))
+        // A mail far back moves into the inbox; the mail between must stay loadable.
+        box.move(far, "INBOX")
+        now += HOUR
+        assertEquals(SyncResult.Ok(0), sync())
+        assertTrue(far in remoteIds("INBOX"))
+        assertEquals(OlderResult.LOADED, older())
+        assertTrue("between" in remoteIds("INBOX"))
     }
 
     @Test fun moreThan5000() {

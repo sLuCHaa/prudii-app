@@ -13,7 +13,7 @@ import org.json.JSONObject
 
 @Database(
     entities = [AccountEntity::class, FolderEntity::class, MailEntity::class, MailBodyEntity::class, MailFts::class, PendingOpEntity::class, Pop3MailEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -54,8 +54,16 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     }
 }
 
+/** Schema 3: the "not yet announced" mark of a mail and the lower bound of "load older" of a folder. Adds only. */
+val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `mails` ADD COLUMN `unannounced` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `folders` ADD COLUMN `olderBound` INTEGER")
+    }
+}
+
 /** Never falls back to a fresh database: a missing migration must fail loudly. */
 fun openDatabase(context: Context): AppDatabase =
     Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "prudii.db")
-        .addMigrations(MIGRATION_1_2)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()

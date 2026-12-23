@@ -84,7 +84,7 @@ open class MailStore(private val db: AppDatabase) {
      * Finds rows by (accountId, remoteId) in any folder and moves them here. Writes the folder's syncLink, syncedUpTo and
      * backfillTo in the same transaction. Returns created ids.
      */
-    open suspend fun putAccountPage(folder: FolderEntity, mails: List<NewMail>, seenAt: Long): List<Long> = db.withTransaction {
+    open suspend fun putAccountPage(folder: FolderEntity, mails: List<NewMail>, seenAt: Long, announce: Boolean = false): List<Long> = db.withTransaction {
         val dao = db.mailDao()
         if (db.folderDao().folder(folder.id) == null) return@withTransaction emptyList()
         val created = ArrayList<Long>()
@@ -92,6 +92,8 @@ open class MailStore(private val db: AppDatabase) {
             val known = dao.byAccountRemote(folder.accountId, mail.remoteId)
             if (known != null) {
                 if (known.folderId != folder.id) dao.moveTo(known.id, folder.id, mail.remoteId, seenAt) else dao.setSeenAt(known.id, seenAt)
+                // The server delivers a known mail when it changed: a draft edited at the PC shows the new text.
+                updateContent(known, mail)
                 if (known.read != mail.flags.read || known.starred != mail.flags.starred) setFlags(known, mail.flags.read, mail.flags.starred)
             } else {
                 val id = dao.insertMail(
@@ -99,7 +101,7 @@ open class MailStore(private val db: AppDatabase) {
                         accountId = folder.accountId, folderId = folder.id, remoteId = mail.remoteId, messageId = mail.messageId, gmailId = mail.gmailId,
                         subject = mail.subject, fromName = mail.fromName, fromAddress = mail.fromAddress, recipients = mail.recipients,
                         receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
-                        attachments = mail.attachments, seenAt = seenAt,
+                        attachments = mail.attachments, seenAt = seenAt, unannounced = announce,
                     ),
                 )
                 dao.insertBody(MailBodyEntity(id, mail.subject, "${mail.fromName} ${mail.fromAddress}".trim(), mail.text, mail.html))
@@ -108,6 +110,28 @@ open class MailStore(private val db: AppDatabase) {
         }
         db.folderDao().updateLinkCursors(folder.id, folder.syncLink, folder.syncedUpTo, folder.backfillTo)
         created
+    }
+
+    /** The unread mails of [folderId] created and not yet announced; they count as announced from now on. */
+    open suspend fun takeUnannounced(folderId: Long): Int = db.withTransaction {
+        val count = db.mailDao().countUnannounced(folderId)
+        db.mailDao().clearUnannounced(folderId)
+        count
+    }
+
+    private suspend fun updateContent(known: MailEntity, mail: NewMail) {
+        val dao = db.mailDao()
+        val preview = preview(mail.text)
+        val sender = "${mail.fromName} ${mail.fromAddress}".trim()
+        val body = dao.bodyOf(known.id)
+        val same = known.subject == mail.subject && known.fromName == mail.fromName && known.fromAddress == mail.fromAddress &&
+            known.recipients == mail.recipients && known.receivedAt == mail.receivedAt && known.preview == preview &&
+            known.attachments == mail.attachments && body != null && body.text == mail.text && body.html == mail.html &&
+            body.subject == mail.subject && body.sender == sender
+        if (same) return
+        dao.updateContent(known.id, mail.subject, mail.fromName, mail.fromAddress, mail.recipients, mail.receivedAt, preview, mail.attachments)
+        if (body == null) dao.insertBody(MailBodyEntity(known.id, mail.subject, sender, mail.text, mail.html))
+        else dao.updateBody(known.id, mail.subject, sender, mail.text, mail.html)
     }
 
     /**
