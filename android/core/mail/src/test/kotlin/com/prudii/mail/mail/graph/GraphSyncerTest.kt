@@ -206,6 +206,20 @@ class GraphSyncerTest {
         assertEquals(3, totalRows())
     }
 
+    @Test fun movedIntoAFolderNobodyListsIsGone() {
+        val (id, remote) = movedSetUp()
+        // Recoverable Items and the like: neither listed nor hidden by name.
+        box.move(remote, "RECOVER")
+        assertEquals(SyncResult.Ok(0), sync())
+        assertEquals(2, totalRows())
+        assertTrue(remote !in remoteIds("INBOX"))
+        assertTrue(folder("INBOX").syncLink!!.startsWith("d|"))
+        val op = ops(id).singleOrNull()
+        assertTrue(op == null || (op.state == OpState.FAILED && op.reason == OpReason.NOT_FOUND))
+        // Not endlessly: the next run is quiet.
+        assertEquals(SyncResult.Ok(0), sync())
+    }
+
     @Test fun deletedOnPc() {
         val kept = box.add("INBOX", NOW - 1 * DAY)
         val plain = box.add("INBOX", NOW - 2 * DAY)

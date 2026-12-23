@@ -106,6 +106,8 @@ class OkHttpGraphClient internal constructor(
         throw GraphUnavailableException(ConnectionTrouble.SERVER)
     }
 
+    private fun minimal() = "$IMMUTABLE, return=minimal"
+
     private fun prefer(pageSize: Int?) = if (pageSize == null) IMMUTABLE else "$IMMUTABLE, odata.maxpagesize=$pageSize"
 
     private fun seconds(millis: Long) = Instant.ofEpochSecond(millis / 1000).toString()
@@ -154,7 +156,7 @@ class OkHttpGraphClient internal constructor(
                 val json = json(send(token, url, "GET", null, prefer(null), MAX_BODY))
                 val items = json.optJSONArray("value")
                 if (items != null) for (i in 0 until items.length()) found += items.getJSONObject(i)
-                url = json.optString("@odata.nextLink").ifEmpty { null }?.toHttpUrl()
+                url = json.text("@odata.nextLink").ifEmpty { null }?.toHttpUrl()
             }
             val children = mutableListOf<String>()
             for (item in found) {
@@ -163,8 +165,8 @@ class OkHttpGraphClient internal constructor(
                 val id = item.getString("id")
                 result += GraphFolder(
                     id = id,
-                    name = item.optString("displayName"),
-                    parentId = item.optString("parentFolderId").ifEmpty { null },
+                    name = item.text("displayName"),
+                    parentId = item.text("parentFolderId").ifEmpty { null },
                     total = item.optInt("totalItemCount"),
                     unread = item.optInt("unreadItemCount"),
                 )
@@ -245,7 +247,7 @@ class OkHttpGraphClient internal constructor(
                 }
                 if (item.optBoolean("hasAttachments")) withFiles += mails.size
                 mails += parseMail(item)
-                parents += item.optString("parentFolderId").ifEmpty { folderId }
+                parents += item.text("parentFolderId").ifEmpty { folderId }
             }
         }
         if (withFiles.isNotEmpty()) {
@@ -255,36 +257,36 @@ class OkHttpGraphClient internal constructor(
         return MailPage(
             mails = mails.indices.map { GraphMail(parents[it], mails[it]) },
             removedIds = removed,
-            nextLink = json.optString("@odata.nextLink").ifEmpty { null },
-            deltaLink = json.optString("@odata.deltaLink").ifEmpty { null },
+            nextLink = json.text("@odata.nextLink").ifEmpty { null },
+            deltaLink = json.text("@odata.deltaLink").ifEmpty { null },
         )
     }
 
     private fun parseMail(item: JSONObject): NewMail {
         val from = item.optJSONObject("from")?.optJSONObject("emailAddress")
         val body = item.optJSONObject("body")
-        val content = body?.optString("content").orEmpty()
-        val html = if (body?.optString("contentType").equals("html", ignoreCase = true)) content else null
+        val content = body?.text("content").orEmpty()
+        val html = if (body?.text("contentType").equals("html", ignoreCase = true)) content else null
         val recipients = listOf("toRecipients", "ccRecipients").flatMap { key ->
             val list = item.optJSONArray(key)
             if (list == null) {
                 emptyList()
             } else {
                 (0 until list.length()).mapNotNull {
-                    list.optJSONObject(it)?.optJSONObject("emailAddress")?.optString("address")?.takeIf { a -> a.isNotEmpty() }
+                    list.optJSONObject(it)?.optJSONObject("emailAddress")?.text("address")?.takeIf { a -> a.isNotEmpty() }
                 }
             }
         }
         return NewMail(
             remoteId = item.getString("id"),
-            messageId = item.optString("internetMessageId").ifBlank { null },
+            messageId = item.text("internetMessageId").ifBlank { null },
             gmailId = null,
-            subject = item.optString("subject"),
-            fromName = from?.optString("name").orEmpty(),
-            fromAddress = from?.optString("address").orEmpty(),
+            subject = item.text("subject"),
+            fromName = from?.text("name").orEmpty(),
+            fromAddress = from?.text("address").orEmpty(),
             recipients = recipients.joinToString(", "),
             receivedAt = try {
-                Instant.parse(item.optString("receivedDateTime")).toEpochMilli()
+                Instant.parse(item.text("receivedDateTime")).toEpochMilli()
             } catch (_: DateTimeParseException) {
                 0L
             },
@@ -297,7 +299,7 @@ class OkHttpGraphClient internal constructor(
 
     private fun flagsOf(item: JSONObject) = MailFlags(
         read = item.optBoolean("isRead"),
-        starred = item.optJSONObject("flag")?.optString("flagStatus") == "flagged",
+        starred = item.optJSONObject("flag")?.text("flagStatus") == "flagged",
     )
 
     /** File names without embedded images, one list per id. */
@@ -308,7 +310,7 @@ class OkHttpGraphClient internal constructor(
             val list = part.body?.optJSONArray("value") ?: return@map emptyList()
             (0 until list.length()).map { list.getJSONObject(it) }
                 .filter { !it.optBoolean("isInline") }
-                .map { AttachmentInfo(it.optString("name"), it.optLong("size")) }
+                .map { AttachmentInfo(it.text("name"), it.optLong("size")) }
         }
     }
 
@@ -323,7 +325,7 @@ class OkHttpGraphClient internal constructor(
                 trouble != null -> throw trouble
                 else -> {
                     val body = part.body ?: throw GraphUnavailableException(ConnectionTrouble.SERVER)
-                    MailPlace(body.optString("parentFolderId"), flagsOf(body))
+                    MailPlace(body.text("parentFolderId"), flagsOf(body))
                 }
             }
         }
@@ -360,12 +362,12 @@ class OkHttpGraphClient internal constructor(
     // ---- changes ----
 
     override suspend fun setRead(token: String, id: String, read: Boolean) {
-        check(send(token, messageUrl(id), "PATCH", JSONObject().put("isRead", read).toString(), prefer(null), MAX_BODY))
+        check(send(token, messageUrl(id), "PATCH", JSONObject().put("isRead", read).toString(), minimal(), MAX_BODY), ignoreSize = true)
     }
 
     override suspend fun setStarred(token: String, id: String, starred: Boolean) {
         val flag = JSONObject().put("flagStatus", if (starred) "flagged" else "notFlagged")
-        check(send(token, messageUrl(id), "PATCH", JSONObject().put("flag", flag).toString(), prefer(null), MAX_BODY))
+        check(send(token, messageUrl(id), "PATCH", JSONObject().put("flag", flag).toString(), minimal(), MAX_BODY), ignoreSize = true)
     }
 
     override suspend fun move(token: String, id: String, folderId: String): String {
@@ -374,7 +376,7 @@ class OkHttpGraphClient internal constructor(
     }
 
     override suspend fun delete(token: String, id: String) {
-        check(send(token, messageUrl(id), "DELETE", null, prefer(null), MAX_BODY))
+        check(send(token, messageUrl(id), "DELETE", null, prefer(null), MAX_BODY), ignoreSize = true)
     }
 
     // ---- wire ----
@@ -418,7 +420,7 @@ class OkHttpGraphClient internal constructor(
     private fun failure(code: Int, retryAfter: Long?, body: String?): GraphException? = when {
         code in 200..299 -> null
         code == 401 -> GraphLoginException()
-        code in 400..499 && body != null && errorCode(body) == "syncStateNotFound" -> DeltaExpiredException()
+        code in 400..499 && body != null && errorCode(body).equals("syncStateNotFound", ignoreCase = true) -> DeltaExpiredException()
         code == 404 -> GraphGoneException()
         code == 410 -> DeltaExpiredException()
         code == 429 || code == 503 || code == 504 -> GraphBusyException(retryAfter)
@@ -429,9 +431,10 @@ class OkHttpGraphClient internal constructor(
     private fun failure(code: Int, retryAfter: Long?, body: JSONObject?): GraphException? =
         failure(code, retryAfter, body?.toString())
 
-    private fun check(reply: Reply) {
+    /** [ignoreSize]: an action whose answer is not used; a success stays one, however big the answer. */
+    private fun check(reply: Reply, ignoreSize: Boolean = false) {
         failure(reply.code, reply.retryAfter, reply.body)?.let { throw it }
-        if (reply.tooBig) throw GraphUnavailableException(ConnectionTrouble.SERVER)
+        if (reply.tooBig && !ignoreSize) throw GraphUnavailableException(ConnectionTrouble.SERVER)
     }
 
     private fun json(reply: Reply): JSONObject {
@@ -445,7 +448,7 @@ class OkHttpGraphClient internal constructor(
     }
 
     private fun errorCode(body: String) = try {
-        JSONObject(body).optJSONObject("error")?.optString("code")
+        JSONObject(body).optJSONObject("error")?.text("code")
     } catch (_: JSONException) {
         null
     }
@@ -464,8 +467,8 @@ class OkHttpGraphClient internal constructor(
         return DeltaPage(
             changed,
             removed,
-            json.optString("@odata.nextLink").ifEmpty { null },
-            json.optString("@odata.deltaLink").ifEmpty { null },
+            json.text("@odata.nextLink").ifEmpty { null },
+            json.text("@odata.deltaLink").ifEmpty { null },
         )
     }
 }
@@ -493,3 +496,6 @@ class PrefsGraphStateStore(context: Context) : GraphStateStore {
         prefs.edit().remove(accountId).commit()
     }
 }
+
+/** A text field; JSON null is no text (optString would give "null"). */
+private fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key)

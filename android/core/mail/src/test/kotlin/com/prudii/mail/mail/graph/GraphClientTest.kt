@@ -103,6 +103,29 @@ class GraphClientTest {
     }
 
     @Test
+    fun theErrorCodeIsReadWithoutCase() = runBlocking {
+        server.enqueue(fail(400, """{"error":{"code":"SyncStateNotFound"}}"""))
+        Unit.also { assertThrows(DeltaExpiredException::class.java) { runBlocking { client.inboxDelta("t", null) } } }
+    }
+
+    @Test
+    fun jsonNullIsNoText() = runBlocking {
+        server.enqueue(
+            json(
+                """{"value":[{"id":"m1","subject":null,"from":{"emailAddress":{"name":null,"address":null}},"internetMessageId":null,
+                "receivedDateTime":"2023-11-14T22:13:20Z","body":{"contentType":"text","content":null},"parentFolderId":null}],"@odata.deltaLink":"d"}""",
+            ),
+        )
+        val mail = client.delta("t", "f1", null, 1_700_000_000_000).mails.single()
+        assertEquals("", mail.mail.subject)
+        assertEquals("", mail.mail.fromName)
+        assertEquals("", mail.mail.fromAddress)
+        assertNull(mail.mail.messageId)
+        assertEquals("", mail.mail.text)
+        assertEquals("f1", mail.folderId)
+    }
+
+    @Test
     fun aLoginPageOfTheWifiIsNoAnswer() = runBlocking {
         server.enqueue(json("<html>log in to the wifi</html>"))
         val e = assertThrows(GraphUnavailableException::class.java) { runBlocking { client.inboxDelta("t", null) } }

@@ -240,6 +240,28 @@ class PendingOpRunnerTest {
         assertEquals(1, db.pendingOpDao().forMail(mail).size)
     }
 
+    private suspend fun deletedAfterAFailedRead(account: String, kind: AccountKind): Long {
+        db.account(account, kind)
+        val trash = db.folder(account, "Trash", FolderRole.TRASH)
+        val mail = db.mail(account, trash, "1")
+        queue.markRead(setOf(mail), true)
+        db.pendingOpDao().failWaitingForMail(mail, OpReason.REFUSED)
+        queue.deleteForever(setOf(mail))
+        now += 10 * 60 * 1000L
+        PendingOpRunner(db, { fake }, events) { now }.run(account)
+        return mail
+    }
+
+    @Test fun outlookDeleteLeavesNoGhost() = runBlocking {
+        val mail = deletedAfterAFailedRead("o", AccountKind.OUTLOOK)
+        assertNull(db.mailDao().byId(mail))
+    }
+
+    @Test fun imapDeleteKeepsItsDetachedRow() = runBlocking {
+        val mail = deletedAfterAFailedRead("i", AccountKind.IMAP)
+        assertNull(db.mailDao().byId(mail)!!.remoteId)
+    }
+
     @Test fun detachedMailIsNotSent() = runBlocking {
         val mail = db.mail("a", inbox, null)
         queue.markRead(setOf(mail), true)

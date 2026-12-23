@@ -26,8 +26,8 @@ class GraphActions(
         answer { calls.call(accountId) { token -> delete(token, mail.remoteId) }; ActionResult.Done }
 
     override suspend fun move(accountId: String, mail: RemoteMailRef, targetPath: String) = answer {
-        if (mail.knownAttempts > 0) {
-            // An earlier try may have got through without its answer: look where the mail is. Elsewhere, even in a
+        if (mail.knownAttempts > 0 || mail.folderPath == targetPath) {
+            // An earlier try may have got through without its answer, or the row is out of date: look where the mail is. Elsewhere, even in a
             // third folder (moved at the PC meanwhile), the action of the user wins.
             val place = calls.call(accountId) { token -> places(token, listOf(mail.remoteId)) }[mail.remoteId]
                 ?: return@answer ActionResult.Gone

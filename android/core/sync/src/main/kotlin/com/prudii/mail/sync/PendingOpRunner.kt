@@ -169,7 +169,13 @@ class PendingOpRunner(
                 }
                 OpType.DELETE -> {
                     ops.delete(sent.id)
-                    dropMail(sent.mailId)
+                    if (kind == AccountKind.OUTLOOK) {
+                        // Nothing matches a detached row again here, so it would stay as a ghost: the mail is gone.
+                        ops.failWaitingForMail(sent.mailId, OpReason.NOT_FOUND)
+                        mails.delete(sent.mailId)
+                    } else {
+                        dropMail(sent.mailId)
+                    }
                 }
             }
         }

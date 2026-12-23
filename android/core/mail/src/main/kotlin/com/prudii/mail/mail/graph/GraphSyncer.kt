@@ -32,7 +32,8 @@ private val ROLE_NAMES = linkedMapOf(
 )
 
 /** Not shown: the outbox, recorded conversations, sync problems (with their subfolders) and the root of search folders. */
-private val HIDDEN_NAMES = listOf("outbox", "conversationhistory", "syncissues", "searchfolders")
+private val HIDDEN_NAMES = listOf("outbox", "conversationhistory", "syncissues", "searchfolders",
+    "recoverableitemsdeletions", "recoverableitemspurges", "recoverableitemsversions")
 private val WELL_KNOWN_NAMES = ROLE_NAMES.keys.toList() + HIDDEN_NAMES
 
 /**
@@ -292,8 +293,9 @@ class GraphSyncer(
                     target != null -> moves += row to target
                     // Outbox and the like: not shown, so the mail is no longer here for us.
                     place.folderId in all.hidden -> removes += row
-                    // A folder made since the list was read: the next run knows it.
-                    else -> throw GraphUnavailableException(ConnectionTrouble.SERVER)
+                    // Neither listed nor hidden (Recoverable Items and the like, or made a moment ago): not here for us.
+                    // A new folder brings the mail back with its own first round.
+                    else -> removes += row
                 }
             }
         }

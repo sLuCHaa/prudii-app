@@ -80,6 +80,26 @@ class GraphActionsTest {
         assertEquals("ARCHIVE", box.msgs.getValue(waiting).folder)
     }
 
+    @Test fun moveToTheFolderTheRowSaysAlreadyIsOnlyLookedUp() = runBlocking {
+        box.folder("INBOX"); box.folder("ARCHIVE")
+        val mail = box.add("ARCHIVE", 1)
+        // The row says archive; no earlier try: the server is asked where the mail is, no move into the same folder.
+        assertEquals(ActionResult.Moved(mail), onFake.move("a", ref(mail, folder = "ARCHIVE"), "ARCHIVE"))
+        assertTrue(box.changes.isEmpty())
+    }
+
+    @Test fun aBigAnswerToAChangeIsStillASuccess() = runBlocking {
+        val big = "x".repeat(2 shl 20)
+        server.enqueue(reply(200, """{"pad":"$big"}"""))
+        server.enqueue(reply(200, """{"pad":"$big"}"""))
+        server.enqueue(reply(200, """{"pad":"$big"}"""))
+        assertEquals(ActionResult.Done, onWire.markRead("a", ref("m1"), true))
+        assertEquals(ActionResult.Done, onWire.star("a", ref("m1"), true))
+        assertEquals(ActionResult.Done, onWire.delete("a", ref("m1")))
+        val prefer = server.takeRequest().headers.values("Prefer").joinToString(",")
+        assertTrue(prefer, prefer.contains("IdType=\"ImmutableId\"") && prefer.contains("return=minimal"))
+    }
+
     @Test fun movedOnPcMeanwhile() = runBlocking {
         box.folder("INBOX"); box.folder("ARCHIVE"); box.folder("OTHER")
         val mail = box.add("OTHER", 1)
