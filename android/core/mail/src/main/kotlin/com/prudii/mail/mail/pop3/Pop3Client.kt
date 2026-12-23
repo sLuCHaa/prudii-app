@@ -146,6 +146,10 @@ private class WireSession(
     var over = false
         private set
 
+    /** A call failed, even if the work caught it. */
+    var failed = false
+        private set
+
     override suspend fun sizes(): Map<Int, Long> = call {
         if (!wire.command("LIST").ok) throw Pop3UnavailableException("no LIST")
         wire.lines(MAX_LIST_LINES).associate {
@@ -177,7 +181,15 @@ private class WireSession(
 
     private suspend fun <R> call(block: () -> R): R {
         check(!over) { "session is over" }
-        return guarded { socket.blocking(block) }
+        try {
+            return guarded { socket.blocking(block) }
+        } catch (e: Throwable) {
+            // Whoever catches this must not get a normal end: no QUIT, and the session throws.
+            over = true
+            failed = true
+            wire.markBroken()
+            throw e
+        }
     }
 }
 
@@ -218,6 +230,7 @@ class SocketPop3Client internal constructor(
             val session = WireSession(socket, ready.wire, ready.items, ready.delay)
             // An exception of work skips QUIT: closing the socket makes the server drop every DELE.
             val value = work(session)
+            if (session.failed) throw Pop3UnavailableException("call failed")
             if (!session.over) guarded { socket.blocking { ready.wire.quitStrict() } }
             return Pop3Outcome.Done(value)
         } finally {

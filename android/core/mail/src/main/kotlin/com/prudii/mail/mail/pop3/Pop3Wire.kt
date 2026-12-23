@@ -26,6 +26,11 @@ internal class Pop3Wire(socket: Socket) {
     /** Set after a failure of the connection: no reply can be expected any more. */
     private var broken = false
 
+    /** A call failed: the session must not end like a normal one. */
+    fun markBroken() {
+        broken = true
+    }
+
     fun greeting() {
         if (!reply().ok) {
             quit()
@@ -117,6 +122,7 @@ internal class Pop3Wire(socket: Socket) {
 
     /** For a session that deleted: without a reply nobody knows whether the server kept the DELEs. */
     fun quitStrict() {
+        if (broken) throw Pop3UnavailableException("session broken")
         send("QUIT")
         if (!reply().ok) fail("quit refused")
     }

@@ -27,6 +27,7 @@ import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.pop3.Pop3Listing
+import com.prudii.mail.mail.pop3.Pop3Outcome
 import com.prudii.mail.mail.pop3.Pop3Probe
 import com.prudii.mail.mail.pop3.Pop3Session
 import com.prudii.mail.mail.pop3.Pop3StateStore
@@ -223,17 +224,24 @@ class AccountSyncer(
 
     private suspend fun pop3(accountId: String, trouble: TroubleSink): SyncResult? {
         val config = logins.pop3(accountId) ?: return null
-        val client = object : Pop3Client {
-            override suspend fun list(config: Pop3Config): Pop3Listing = try {
-                pop3Client.list(config)
-            } catch (e: Pop3UnavailableException) {
-                trouble.last = e.trouble
-                throw e
-            }
-
-            override suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T) =
-                pop3Client.session(config, work)
-        }
+        val client = TroublePop3Client(pop3Client, trouble)
         return Pop3Probe(client, { config }, pop3States, accounts, events, clock).sync(accountId)
+    }
+}
+
+/** Passes calls on and remembers why a connection failed. */
+internal class TroublePop3Client(private val inner: Pop3Client, private val trouble: TroubleSink) : Pop3Client {
+    override suspend fun list(config: Pop3Config): Pop3Listing = try {
+        inner.list(config)
+    } catch (e: Pop3UnavailableException) {
+        trouble.last = e.trouble
+        throw e
+    }
+
+    override suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T): Pop3Outcome<T> = try {
+        inner.session(config, work)
+    } catch (e: Pop3UnavailableException) {
+        trouble.last = e.trouble
+        throw e
     }
 }

@@ -334,6 +334,22 @@ class Pop3ClientTest {
     }
 
     @Test
+    fun failedCallBreaksTheSession() {
+        val server = scripted(ScriptedPop3Server(mails = mapOf(1 to "a\r\n".toByteArray())))
+        // The refused RETR leaves the connection healthy, but the session must not end normally.
+        assertThrows(Pop3UnavailableException::class.java) {
+            inSession(server) {
+                try {
+                    it.retrieve(7, ByteArrayOutputStream(), 1_000)
+                } catch (_: Pop3UnavailableException) {
+                }
+            }
+        }
+        server.awaitClientGone()
+        assertFalse("QUIT" in server.commands)
+    }
+
+    @Test
     fun tooLarge() {
         val mail = ByteArray(1_000) { 'a'.code.toByte() } + "\r\n".toByteArray()
         val server = scripted(ScriptedPop3Server(mails = mapOf(1 to mail)))
