@@ -460,3 +460,20 @@ Neuinstallation und ein Update auf Handy und Tablet nach `docs/android/installie
 - `installieren.md` nennt die Samsung-Menünamen aus `testapp.md`/Plan; sie sind auf dem Gerät nicht neu geprüft (8E). Der „Latest“-Test nutzt `apksigner` nur lokal mit `ANDROID_HOME`.
 
 **Nächster Schritt:** Worker 8E (Gerätetest, Abnahme, PR).
+
+**23.12.2026, Worker 8E: Gerätetest nicht möglich, lokale Prüfung grün.** `cd android && gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease` endet mit Exit 0.
+
+**Gerätetest:** `adb devices` ist auf diesem Rechner leer (das Samsung-Tablet hängt an PC 1), ein Emulator läuft nicht. Der AVD `prudii_tab` existiert, ich habe ihn nicht gestartet: Der Lauf bräuchte ein echtes Desktop-Backup, lokale Testserver (IMAP/POP3/SMTP, Manifest-Server) und zwei signierte APKs. Aufgabe 15 ist darum **nicht ausgeführt**; die Punkte sind alle offen.
+
+**Offen für den Besitzer / Gerätelauf (nichts davon umgangen):**
+- Import mit einem **echten Desktop-Backup** (IMAP, POP3, Google; Passwort ≥ 8): Konten, Passwörter, Google auf „neu anmelden“, POP3-Post, „Auf dem Server löschen“ aus. Die Fixtures sind aus Python, nicht vom Desktop-Programm (`cargo`-Test `write_android_fixture` fehlt noch).
+- Falsches Passwort, Version 99, `../` im ZIP auf dem Gerät (Unit-Tests decken sie ab).
+- Update mit zwei APKs (versionCode 1 und 2), Knopf „Aktualisieren“, Zählung wie in 7F; falsche Prüfsumme, andere App-ID, kleinerer versionCode; Update bei laufendem SMTP-`DATA`.
+- Samsung: Update-Dialog und Auto Blocker; Menünamen in `installieren.md` auf dem Gerät prüfen.
+- 400/700/1280 dp, Drehen, Schrift 200 %, dunkles Thema (Robolectric-Tests laufen, Gerät nicht).
+- OAuth-Neuanmeldung nach Import (Google/Microsoft).
+- Release-Workflow echt gegen ein Test-Repo; Release-Schlüssel, vier Secrets, Variable `ANDROID_CERT_SHA256`, Schlüssel zweifach sichern, App-ID bei Google anmelden (Teil C).
+- R8 ist im Release aus; Start der signierten Release-APK ungeprüft.
+- Opus-Review von `BackupCrypto`, `BackupArchive`, `ApkInstaller`, `android-release.yml` lief nicht (Auftrag ohne Teil-Agenten); steht aus.
+
+**Nächster Schritt:** PR ist offen; die Wache übernimmt CI.
