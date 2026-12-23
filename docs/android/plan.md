@@ -2171,6 +2171,18 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 - Randfall für Aufgabe 13: Eine Marke bleibt, bis `announced` sie löscht; wird eine markierte, später gelesene Mail wieder ungelesen, würde sie gemeldet.
 - Unabhängige Prüfung von 6A: keine wichtigen Funde. Behoben: `putAccountPage` markiert gelesene Mails nicht mehr. Offen, klein: Nicht-Text-Teile nur mit `Content-ID` und ohne Namen werden Anhänge mit leerem Namen (IMAP und POP3).
 
+**23.12.2026, Worker 6B fertig (Aufgaben 5 bis 7), nur lokal.** Commits: `da11665` (Betrugsprüfung), `0653dca` (HTML säubern, Tracker), dazu ein Commit für Links und Ergebnis speichern (Aufgabe 7) und einer für den Anhang ohne Namen. `./gradlew testDebugUnitTest lintDebug` war am Ende grün. Nicht gepusht. Der nächste Schritt ist Worker 6C, Aufgabe 8.
+
+**Hinweise von 6B (für 6C und für den Push):**
+- **Rust nicht geprüft:** Auf diesem Rechner gibt es kein `cargo`. `src-tauri/tests/scam_fixtures.rs` und die Fixtures in `test-fixtures/scam/` (42 Fälle, Soll-Werte aus den Rust-Regeln von Hand abgeleitet) sind ungelaufen. Vor dem Push auf einem Rechner mit Rust `cargo test --test scam_fixtures` laufen lassen; ein Fehler dort heißt: die Fixture oder der Kotlin-Port weicht ab, die Rust-Regeln gelten.
+- Fixtures mit verschiedenen Domänen nutzen die TLD `.example` statt `example.test`, weil die registrierbare Domain von `x.example.test` sonst `example.test` wäre. Markennamen aus `brands.rs` kommen vor.
+- `android/core/rules` ist ein reines Kotlin-JVM-Modul (`org.jetbrains.kotlin.jvm`), `core/data` hängt per `api` daran. jsoup 1.24.1; org.json nur für Tests. Der CI-Pfadfilter enthält `test-fixtures/**` und `src/lib/trackerDomains.json`.
+- `ScamContext.allowed` ist eine Menge kleingeschriebener Absender; `HeaderSignals.isBulk` zählt auch ESP-Absender. Rohe Kopfnamen sind egal (Groß/Klein).
+- `HtmlSanitizer`: `srcset` und `sizes` fallen immer weg; Bilder von Tracker-Hosts (auch Präfix-Hosts wie `img.`, `t.`) werden auch bei erlaubten Bildern gesperrt und gezählt; Eingabe wird bei 512 K Zeichen abgeschnitten. `CleanMail.remoteImages` ist die Erlaubnisliste für die WebView (6C).
+- `ScamStore`: Kontext aus den gespeicherten Mails (eigene Domänen = Absender im Ordner Gesendet; bekannt = Empfänger im Gesendet plus Absender, älter als 7 Tage, nicht markiert, nicht Spam/Papierkorb, Adresse ≥ 2, Domain ≥ 3 Mails). Vertraute Absender in `app-settings` (`scam_allowed`). Wie am PC hebt `link_mismatch` die Stufe auf Warnung (der Plan sagte „mindestens Vorsicht“). Eine Mail, deren Prüfung wirft, bleibt ungeprüft; wirft die Prüfung ganz, gilt der Abruf trotzdem als gelungen (Wort `scam-failed` im Log). `allowSender` prüft nur Posteingangs-Mails dieses Absenders neu.
+- Anhang nur mit Content-ID: heißt jetzt `attachment` (Bilder `attachment.png`), IMAP und POP3 (offener Punkt von 6A erledigt).
+- Noch nicht verdrahtet: `LinkCheck.check`/`stripTracking` für die Anzeige (6C), und `add_reasons` beim Öffnen einer Mail (6C ruft `LinkCheck.mismatches` im Leser nicht auf, die Prüfung läuft nach dem Abruf).
+
 **Schon ausgewertet, nicht noch einmal lesen:** Etappe 5 samt 7.7, die Mockups (Zeilen in 8 und in den Aufgaben), der Android-Code (8.3), die PC-Vorlagen für Betrug und Links.
 
 **Nicht geprüft, beim Bauen klären:**
