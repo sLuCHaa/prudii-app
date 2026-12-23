@@ -3076,13 +3076,22 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ### 9.7 Stand Etappe 7
 
-**23.12.2026: Worker 7A (Aufgaben 1 bis 4) und 7B (Aufgaben 5 bis 7) fertig, lokal auf `sLuCHaa/android-etappe7`, nicht gepusht.** Der nächste Schritt ist Worker 7C, Aufgabe 8.
+**23.12.2026: Worker 7A (Aufgaben 1 bis 4), 7B (Aufgaben 5 bis 7) und 7C (Aufgaben 8 bis 10) fertig, lokal auf `sLuCHaa/android-etappe7`, nicht gepusht.** Der nächste Schritt ist Worker 7D, Aufgabe 11.
 
 **Commits 7A:** `412cbcf` Schema 5 · `c96f78c` + `b721150` Entwürfe (Fix: `fillFile` prüft Grenze und Postausgang in der Transaktion) · `726a62d` + `dbbc354` fertige Mail (Fix: neutrale Grenze, Ende immer mit CRLF, Domain als Punycode) · `3511dde` + `eb05700` Postausgang (Fix: Abbruch von `queue` und `claimNext`, Wege aus `UNCERTAIN`).
 
 **Commits 7B:** `cd2ee48` + `831fed8` SMTP (Fix: `QUIT` ändert das Ergebnis nach dem Punkt nie, `RCPT` 5xx immer `RECIPIENT`, `NO_SERVER` vor Adressprüfung) · `d3a2678` + `c862cc6` Graph (Fix: `/send` wirklich nur eine Anfrage, auch bei 503 mit `Retry-After: 0`, 408, 307/308; `isDraft` wird streng gelesen, fehlt es, gibt es `Later`) · `8545428` Gesendet suchen und ablegen.
 
 **Unabhängige Prüfung von 7B (Opus, 23.12.2026) fertig:** `89e30e0` Versandwege, `dbdfef7` `InboxBridgeTest`. Alle neuen Tests im Versand waren mit dem alten Code rot; `testDebugUnitTest lintDebug` ist grün.
+
+**Commits 7C:** `22ebb87` + `fe4d9d7` Versandlauf (Fix: Abbruch nach dem Beanspruchen, eine Sperre je Konto im Prozess, `notBefore` höchstens 60 min, bekanntes `Sent` übersteht einen Abbruch, erster Blick erst nach 10 s) · `7785fc8` + `eae0484` Worker und Verdrahtung (Fix: neue Anmeldung gibt Mails frei, `now()` beim Start immer, HTML-Zitat, nur Adresse im From, `withContext`) · `7347632` + `3d07d48` Meldung und Konto löschen (Fix: `stop` verpasst keinen startenden Versand, gestopptes Konto lässt den Worker nicht kreisen, keine Adresse in der Meldung). Unabhängige Prüfung von 7C (Opus) fand keinen Weg zu doppeltem Versand, zu `handedOver` zurück nach `QUEUED` oder zu stillem Verlust; `testDebugUnitTest lintDebug` grün.
+
+**Hinweise für 7D bis 7F (aus 7C):**
+- `OutboxBridge.queue` baut die Mail; wirft nicht mehr, sondern liefert `QueueMail.DraftGone`/`NoSpace`/`AlreadyQueued`. Antworten mit HTML-Original gehen als Text und HTML (`quoteHtml`). Von ist nur die Adresse, bis Aufgabe 16 „Name beim Senden“ liefert (dort `OutboxBridge` anpassen). Ist eine Anhangsdatei nicht `READY`, bricht `queue` ab: Aufgabe 14 muss das Senden vorher sperren.
+- Die Meldung öffnet `MainActivity` mit dem Extra `EXTRA_OPEN_OUTBOX` (Wert: Konto-ID). `MainActivity.showOutboxIfAsked` zeigt nur die Liste; Aufgabe 17 muss dort den Postausgang öffnen. Die Meldung nennt den Namen nur, wenn der Nutzer einen gesetzt hat (nicht leer, ohne `@`), sonst steht der Kanalname.
+- Der Graph-Löschlauf (`cleanup`) löscht nur Entwürfe mit `isDraft = true`, 404 gilt als erledigt. `nextWork()` kennt `outbox_cleanup` nicht: offene Löschungen laufen mit Start, Netz und nach dem Abruf.
+- Die Tests im Versand nutzen Fakes (`FakeMailServer` in App-Tests, `senders`/`sentBoxes` als Testparameter von `AppSync`); echte SMTP-, Graph- und IMAP-Wege prüft erst 7F.
+- Offen (Minor): `claimNext` mit Abbruch genau an der Grenze lässt die Zeile bis zum Neustart in `SENDING`; ein Fehler in `settle` ebenso. Eine „vergiftete“ Zeile in `looks()`/`copies()` bricht die übrigen Blicke des Kontos je Lauf ab. `resend`/`retryCopy`/`hide`/`arrived` laufen nicht in `withContext`. `tellAboutOutbox` liest den Stand vor der Sperre (`AppSync.kt`, `tellAboutOutboxNow`). Wird `deleteNow` beim Warten abgebrochen, bleibt `stopped` gesetzt, bis der Prozess endet. `resume` weckt den Postausgang nicht. Ohne Test: Ablegen nach `SENT`, `smtp refused`, `cleanupDrafts`, Netz-Rückruf. Übersetzungen ru/es/fr/pt/zh von 7C sind nicht von Muttersprachlern geprüft. HTML-Teil lässt Leerzeichenfolgen zusammenfallen.
 
 **Hinweise für 7C (aus der Prüfung):**
 - `SmtpSender` hat einen neuen letzten Parameter `refused(accountId)`. Beim Verdrahten mit dem Token-Anbieter verbinden (`tokens.refused(…)`), sonst kommt beim zweiten Versuch dasselbe Token aus dem Speicher.
