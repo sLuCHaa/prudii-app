@@ -1484,6 +1484,15 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 **23.12.2026, geplant.** Grundlage ist `c20bef9` (Etappen 1 bis 4 auf `main`). Gebaut ist nichts, der nächste Schritt ist Worker 5A, Aufgabe 1.
 
+**Worker 5A fertig (Aufgaben 1 bis 4), nur lokal, nicht gepusht.** Commits: `395f600` und `55c71a4` (1), `518b88b` (2), `2339576` (3), `fafa500` (4), `a7b3ae2` (Fixes aus der Prüfung). `./gradlew testDebugUnitTest lintDebug` ist grün. Unabhängige Prüfung ohne wichtige Funde; die zwei kleinen sind behoben. **Nächster Schritt: Worker 5B, Aufgabe 5.**
+
+Hinweise für 5B und später:
+- `MailAccountStore.KNOWN_PRESETS` enthält die echten IDs aus `ProviderPresets` plus `custom`. `putServer` hat optional `address` und `presetId`.
+- `AccountLogins.add(account, password)` hat noch keinen Aufrufer (kommt mit Aufgabe 9 bis 12). Dazu `dropSecrets`, `finished`, `MailAccountStore.readable`, `AppSync.deleteNow`, `Pop3MailDao.deleteAll`. `PrudiiApp.onCreate` ruft `AppSync.finishLeftovers` per `runBlocking`.
+- Es stehen noch Platzhalter-Importe (`com.prudii.mail.account.*`, `com.prudii.mail.proto.*`) in `AppSync`, `AccountForm`, `SignIn` und einigen Tests. Bei Gelegenheit durch einzelne Importe ersetzen.
+- Bekannte Grenze: Ändern sich die Markierungen `unfinished`, ersetzt das eine beschädigte Liste. Scheitert `secrets.delete` nach `putServer` bei Gmail-Anmeldung, bleibt ein altes Passwort als Rest.
+- Beim Anlegen/Löschen sind die Absturz-Tests nur als Kompilierfehler „rot“ gewesen, nicht als Verhaltensfehler.
+
 **Aus Etappe 4 hier aufgenommen:** Kontobildschirm nur auf Deutsch (Aufgaben 11 und 16); Reste nach einem Absturz beim Löschen und Zeilen in `pop3_mails` nach `resetAccount` (4); Microsoft-Ergebnis geht beim Neuaufbau der Activity verloren und zweite Google-Zustimmung wird still übergangen (10); ohne Netz steht dort „abgelehnt“ (7 und 9); Freigabe durch den Administrator (7 und 12); Prudii fehlt in Samsungs Liste (13); Keystore auf API 29 und 30 (18).
 
 **Nicht geprüft, beim Bauen klären:**
