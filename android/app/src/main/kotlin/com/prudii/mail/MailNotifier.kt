@@ -48,7 +48,7 @@ class MailNotifier(context: Context, private val settings: AppSettings) {
                 val again = note.id in known
                 manager.notify(
                     "$NOTE${note.id}", NOTE_ID,
-                    note(accountId, color, note, details, onlyOnce = again),
+                    note(accountId, color, note, details, onlyOnce = again, alone = !severalMails),
                 )
             }
             // The oldest go if there are too many.
@@ -137,6 +137,7 @@ class MailNotifier(context: Context, private val settings: AppSettings) {
         note: NewMailNote,
         details: Boolean,
         onlyOnce: Boolean,
+        alone: Boolean = false,
     ): Notification {
         val title = note.fromName.ifBlank { note.fromAddress }
         val subject = note.subject.ifBlank { context.getString(R.string.mail_no_subject) }
@@ -158,7 +159,8 @@ class MailNotifier(context: Context, private val settings: AppSettings) {
             .apply { if (note.canArchive) addAction(action(R.string.mail_action_archive, MailNotificationReceiver.ARCHIVE, note.id)) }
             .addAction(action(R.string.mail_action_delete, MailNotificationReceiver.DELETE, note.id))
             .setGroup(group(accountId))
-            .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+            // A lone note has no summary that could alert for it.
+            .setGroupAlertBehavior(if (alone) Notification.GROUP_ALERT_ALL else Notification.GROUP_ALERT_SUMMARY)
             .setOnlyAlertOnce(onlyOnce)
             .setCategory(Notification.CATEGORY_EMAIL)
             .setVisibility(if (details) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_PRIVATE)

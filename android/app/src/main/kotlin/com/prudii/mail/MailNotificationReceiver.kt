@@ -47,10 +47,14 @@ class MailNotificationReceiver : BroadcastReceiver() {
         internal suspend fun handle(actions: MailActions, notifier: MailNotifier, action: String, mailId: Long) {
             notifier.cancel(listOf(mailId))
             withContext(NonCancellable) {
-                when (action) {
-                    READ -> actions.markRead(setOf(mailId), true)
-                    ARCHIVE -> actions.archive(setOf(mailId))
-                    DELETE -> actions.trash(setOf(mailId))
+                // A locked database or a deleted account must not end the process; the mail stays as it was.
+                try {
+                    when (action) {
+                        READ -> actions.markRead(setOf(mailId), true)
+                        ARCHIVE -> actions.archive(setOf(mailId))
+                        DELETE -> actions.trash(setOf(mailId))
+                    }
+                } catch (_: RuntimeException) {
                 }
             }
         }

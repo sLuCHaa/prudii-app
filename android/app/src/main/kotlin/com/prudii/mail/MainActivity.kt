@@ -255,6 +255,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         sync.returnedToApp()
+        // The permission or a channel may have changed in the Android settings.
+        sync.refresh()
     }
 
     override fun onPause() {
