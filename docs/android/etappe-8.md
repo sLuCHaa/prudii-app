@@ -442,4 +442,21 @@ Neuinstallation und ein Update auf Handy und Tablet nach `docs/android/installie
 
 **Offen / für 8E:** Echter Installationslauf auf dem Gerät (Sitzung, `USER_ACTION_NOT_REQUIRED`, Samsung Auto Blocker) ist nur mit Fakes getestet. Ob R8 im Release-Bau die Modulklassen (WorkManager-Worker per Name) behält, ist noch ungeprüft (8D, Aufgabe 12).
 
-**Nächster Schritt:** Worker 8D (Aufgaben 12 bis 14).
+**Nächster Schritt:** (8D erledigt, siehe unten).
+
+**23.12.2026, Worker 8D fertig (Aufgaben 12 bis 14), lokal committet (3 Commits), nicht gepusht.** Grün: `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:assembleRelease -PversionCode=10203 -PversionName=1.2.3` (ohne Umgebung: `app-release-unsigned.apk`, `apksigner verify` meldet „nicht signiert“), `scripts/test-android-release.sh` (7 Prüfungen), `scripts/check-links.sh`, `actionlint` 1.7.12 lokal auf `android.yml` und `android-release.yml` ohne Meldung; `release.yml` unverändert.
+
+**Gebaut:**
+- `app/build.gradle.kts`: `signingConfigs.prudiiRelease` nur mit `ANDROID_KEYSTORE_PATH` (+ `_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`); `versionCode`/`versionName` aus `-PversionCode`/`-PversionName` (Standard 1 / 0.1.0).
+- Skripte in `scripts/`: `android-version.sh` (X.Y.Z → X*10000+Y*100+Z, Anstieg gegen `CURRENT_VERSION_CODE` oder `android-latest.json` aus `android-stable`, `SKIP_RISE_CHECK=1` für Bau ohne Release), `android-verify-apk.sh <apk> signed|unsigned [sha256]`, `android-latest-check.sh` (Latest muss `v*` sein, sonst Release mit `DELETE_TAG` löschen), `test-android-release.sh` (Fake-`gh`), `check-links.sh`.
+- `.github/workflows/android-release.yml`: Tag `android-v*` und `workflow_dispatch` (`dry_run` Standard true, `tag`); Tests+Lint, Schlüssel aus Secrets (fehlt eins oder `ANDROID_CERT_SHA256`: Abbruch), Signatur und Zertifikat-SHA-256 prüfen, Schlüssel löschen (`if: always()`), APK + `.sha256` + `android-latest.json`, `gh release create --latest=false`, Latest-Prüfung, `android-stable` anlegen/aktualisieren mit `--clobber`, erneute Prüfung. Bei `dry_run=true` nur Artefakt.
+- `android.yml`: Job `actionlint` (gepinnt auf Version und SHA-256) plus `test-android-release.sh`; Pfadfilter um den Release-Workflow und die Skripte erweitert. Das „doppelte Bauen“ gab es schon nicht mehr (`push` nur auf `main`, sonst `pull_request`).
+- `docs/android/installieren.md` (de/en, Menünamen aus den App-Texten und `testapp.md`).
+
+**Offen / für 8E und den Besitzer:**
+- **Echter Lauf des Release-Workflows gegen ein Test-Repo steht aus** (kein Test-Repo, kein Schlüssel hier). Nur die Skripte sind mit Fake-`gh` geprüft. Vor dem ersten echten Tag: Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` und Variable `ANDROID_CERT_SHA256` anlegen; Release-Schlüssel erzeugen und zweifach außerhalb von GitHub sichern.
+- **R8 ist im Release nicht eingeschaltet** (kein `isMinifyEnabled`, keine `proguard-rules.pro`); die Release-APK enthält also alle Klassen, und die Sorge um WorkManager-Worker per Name entfällt. Wer R8 will, braucht Regeln und einen Gerätelauf; nicht gemacht. Start der Release-APK auf dem Emulator wurde nicht geprüft (unsigniert, nicht installierbar ohne eigene Signatur).
+- Der Workflow nimmt den Tag-Text für `notes` nur aus annotierten Tags, die der Checkout holt (sonst „Prudii Mail X.Y.Z“).
+- `installieren.md` nennt die Samsung-Menünamen aus `testapp.md`/Plan; sie sind auf dem Gerät nicht neu geprüft (8E). Der „Latest“-Test nutzt `apksigner` nur lokal mit `ANDROID_HOME`.
+
+**Nächster Schritt:** Worker 8E (Gerätetest, Abnahme, PR).
