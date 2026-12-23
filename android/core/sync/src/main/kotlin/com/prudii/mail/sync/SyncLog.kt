@@ -84,12 +84,24 @@ object SyncWord {
     /** The scam check after a fetch threw; the fetch itself counts as done. */
     const val SCAM_FAILED = "scam-failed"
 
+    /** A mail went out. */
+    const val SENT = "sent"
+
+    /** A mail was handed over and the answer is missing: the user decides. */
+    const val SEND_UNCLEAR = "send-unclear"
+
+    /** The server (or the login) refused a mail. */
+    const val SEND_REFUSED = "send-refused"
+
+    /** A try to send ended without result; the mail waits for the next one. */
+    const val SEND_LATER = "send-later"
+
     internal const val OTHER = "other"
     internal val all =
         setOf(
             OK, RETRY_LATER, NEEDS_LOGIN, FAILED, TIMEOUT, CANCELLED, REFUSED, UIDL_RESET, IDLE_LOST, BELL_OFF, BELL_RETRY,
             IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, NO_WIFI, OP_FAILED, OP_MOOT, TOO_LARGE,
-            SERVER_DELETE, DELETE_SKIPPED, SCAM_FAILED, OTHER,
+            SERVER_DELETE, DELETE_SKIPPED, SCAM_FAILED, SENT, SEND_UNCLEAR, SEND_REFUSED, SEND_LATER, OTHER,
         )
 }
 

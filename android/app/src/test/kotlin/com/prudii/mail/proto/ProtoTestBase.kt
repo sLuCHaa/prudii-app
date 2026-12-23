@@ -279,6 +279,7 @@ class TestPrudiiApp : PrudiiApp() {
         it.folder("inbox", "Inbox", wellKnown = "inbox")
     }
     var now = START
+    val server = FakeMailServer()
 
     override fun onCreate() {
         FakeAndroidKeyStore.install()
@@ -297,6 +298,7 @@ class TestPrudiiApp : PrudiiApp() {
         AppSync(
             this, imap, pop3, { now }, Executor { it.run() }.asCoroutineDispatcher(),
             google, microsoft, graph, testDatabase(this),
+            senders = { server.sender(it) }, sentBoxes = { server.box(it) },
         )
 }
 

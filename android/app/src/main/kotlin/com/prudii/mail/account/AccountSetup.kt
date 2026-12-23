@@ -76,7 +76,7 @@ class AccountSetup(
         }
         verdict(ServerPart.INCOMING, incoming)?.let { return it }
         draft.smtp?.let { smtp ->
-            val config = SmtpConfig(smtp.host, smtp.port, smtp.security, draft.user, SmtpAuth.Password(password))
+            val config = smtpConfig(SmtpSettings(smtp.host, smtp.port, smtp.security), draft.user, SmtpAuth.Password(password))
             if (!smtpAnyway) verdict(ServerPart.OUTGOING, check.outgoing(config))?.let { return it }
         }
         return save(draft, password, onStep)
@@ -236,7 +236,7 @@ class AccountSetup(
         val mailboxChanged = incomingChanged || passwordChanged
         if (mailboxChanged) verdict(ServerPart.INCOMING, checkIncoming(server, used))?.let { return it }
         if (newSmtp != null && !smtpAnyway && (smtpChanged || mailboxChanged)) {
-            val config = SmtpConfig(newSmtp.host, newSmtp.port, newSmtp.security, server.user, SmtpAuth.Password(used))
+            val config = smtpConfig(newSmtp, server.user, SmtpAuth.Password(used))
             verdict(ServerPart.OUTGOING, check.outgoing(config))?.let { return it }
         }
         return scope.async {

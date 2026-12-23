@@ -75,6 +75,24 @@ import com.prudii.mail.mail.smtp.SocketSmtpClient
 import com.prudii.mail.mail.pop3.PrefsPop3StateStore
 import com.prudii.mail.mail.pop3.SocketPop3Client
 import com.prudii.mail.sync.InstantSync
+import com.prudii.mail.sync.LoggedSender
+import com.prudii.mail.sync.OutboxRunner
+import com.prudii.mail.sync.OutboxScheduler
+import com.prudii.mail.data.DraftStore
+import com.prudii.mail.data.MailSyncer
+import com.prudii.mail.data.OutboxStore
+import com.prudii.mail.mail.graph.GraphGoneException
+import com.prudii.mail.mail.imap.ImapConfigLookup
+import com.prudii.mail.mail.send.Filed
+import com.prudii.mail.mail.send.GraphSender
+import com.prudii.mail.mail.send.GraphSentBox
+import com.prudii.mail.mail.send.ImapSentBox
+import com.prudii.mail.mail.send.MailSender
+import com.prudii.mail.mail.send.OutgoingMail
+import com.prudii.mail.mail.send.Pop3SentBox
+import com.prudii.mail.mail.send.SentBox
+import com.prudii.mail.mail.send.SmtpSender
+import java.util.UUID
 import com.prudii.mail.sync.SamsungBattery
 import com.prudii.mail.sync.SlowReason
 import com.prudii.mail.sync.SyncCore
@@ -148,6 +166,10 @@ class AppSync(
     /** For tests: the remote actions of an IMAP login in place of the real ones. */
     actions: ((ImapConfig) -> RemoteActions)? = null,
     smtpClient: SmtpClient = SocketSmtpClient(),
+    /** For tests: the senders in place of SMTP and Graph. */
+    senders: ((AccountKind) -> MailSender?)? = null,
+    /** For tests: the Sent folders in place of the real ones. */
+    sentBoxes: ((AccountKind) -> SentBox?)? = null,
 ) {
     private val appContext = context.applicationContext ?: context
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -266,9 +288,109 @@ class AppSync(
         dispatcher = dispatcher,
     )
 
+    private val draftsRoot = File(appContext.filesDir, "drafts")
+    private val outboxRoot = File(appContext.filesDir, "outbox")
+    internal val drafts = DraftStore(database, draftsRoot, clock)
+    private val outboxStore = OutboxStore(database, outboxRoot, draftsRoot, clock, UUID.randomUUID().toString())
+    private val outboxScheduler = OutboxScheduler(appContext)
+    private val outboxMails = OutboxMails(database,{ accounts.find(it) }, outboxRoot, draftsRoot)
+
+    /** One sender per kind; its outcome goes to the log as one word. */
+    private val senderOf: (AccountKind) -> MailSender? = { kind ->
+        val real = senders?.invoke(kind) ?: when (kind) {
+            AccountKind.OUTLOOK -> GraphSender(graphCalls, clock)
+            else -> smtpSender
+        }
+        real?.let { LoggedSender(it, { id -> accounts.find(id)?.server?.kind }, log) }
+    }
+    private val smtpSender by lazy { SmtpSender(login = logins::smtp, refused = logins::smtpRefused) }
+
+    private val sentBoxOf: (AccountKind) -> SentBox? = { kind ->
+        sentBoxes?.invoke(kind) ?: when (kind) {
+            AccountKind.IMAP, AccountKind.GMAIL -> ImapSentBox(imapClient, ImapConfigLookup { logins.imap(it) }, clock)
+            AccountKind.OUTLOOK -> GraphSentBox(graphCalls)
+            AccountKind.POP3 -> Pop3SentBox(pop3Store, locks, clock)
+        }
+    }
+
+    /** After a filed copy the Sent folder is fetched, so that the mail shows there at once. POP3 keeps it on the device. */
+    private inner class SyncingBox(private val inner: SentBox, private val kind: AccountKind) : SentBox by inner {
+        override suspend fun file(mail: OutgoingMail): Filed = inner.file(mail).also { filed ->
+            if (filed == Filed.DONE && kind != AccountKind.POP3) {
+                val id = mail.accountId
+                scope.launch { guarded("Sent folder") { syncSentFolder(id, kind) } }
+            }
+        }
+    }
+
+    private suspend fun syncSentFolder(id: String, kind: AccountKind) {
+        val folder = mail.db.folderDao().folders(id).firstOrNull { it.role == FolderRole.SENT } ?: return
+        val syncer = syncersOf(kind) as? MailboxSyncer ?: return
+        locks.withAccount(id) { syncer.syncFolder(id, folder.id) }
+    }
+
+    /** Deletes the Outlook drafts of mails that were taken back. Only a draft is ever deleted; 404 counts as done. */
+    private suspend fun cleanupDrafts() {
+        for (entry in outboxStore.cleanups()) {
+            val done = try {
+                graphCalls.call(entry.accountId) { token ->
+                    val state = draftState(token, entry.remoteId)
+                    if (state != null && state.isDraft) delete(token, entry.remoteId)
+                    true
+                }
+            } catch (e: GraphGoneException) {
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            if (done) outboxStore.cleanupDone(entry.accountId, entry.remoteId)
+        }
+    }
+
+    internal val outboxRunner = OutboxRunner(
+        store = outboxStore,
+        sender = { id -> accounts.find(id)?.server?.kind?.let(senderOf) },
+        sentBox = { id ->
+            accounts.find(id)?.server?.kind?.let { kind -> sentBoxOf(kind)?.let { SyncingBox(it, kind) } }
+        },
+        mail = { row -> outboxMails.outgoing(row) },
+        cleanup = ::cleanupDrafts,
+        needsLogin = pauses::needsLogin,
+        clock = clock,
+    )
+
+    /** What the screens do with the outbox. */
+    val outbox = OutboxBridge(database, outboxStore, outboxMails, { accounts.find(it) }) { outboxScheduler.now(it) }
+
+    /** Wakes the sender if a mail is due or an Outlook draft is left to delete. Never throws. */
+    private suspend fun wakeOutboxIfDue() = guarded("Outbox") {
+        val next = outboxStore.nextWork()
+        if ((next != null && next <= clock()) || outboxStore.cleanups().isNotEmpty()) outboxScheduler.now()
+    }
+
+    /** A new login: what waited for it goes back to the queue first, then the sender is woken. */
+    private suspend fun signedInAgain(id: String) = guarded("Outbox login") {
+        outboxStore.loginBack(id)
+        outboxScheduler.now()
+    }
+
+    /** Every fetch ends with a look at the outbox. */
+    private val fetchSyncer = object : MailSyncer {
+        override suspend fun sync(accountId: String): SyncResult = syncer.sync(accountId).also { wakeOutboxIfDue() }
+    }
+
     init {
         scope.launch {
             accounts.accounts.collect { guarded("Mirror") { mirrorGate.syncAll() } }
+        }
+        // App start: whatever waits is sent; strays of an interrupted queueing are swept.
+        scope.launch {
+            guarded("Outbox start") {
+                outboxStore.sweep()
+                if (outboxStore.nextWork() != null || outboxStore.cleanups().isNotEmpty()) outboxScheduler.now()
+            }
         }
     }
 
@@ -278,7 +400,7 @@ class AppSync(
     val core: SyncCore = SyncCore(
         context = context,
         accounts = accounts,
-        syncer = syncer,
+        syncer = fetchSyncer,
         instantService = InstantSync(context, instantClient, logins::imap),
         clock = clock,
         dispatcher = dispatcher,
@@ -291,6 +413,11 @@ class AppSync(
         runCatching {
             appContext.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
                 object : ConnectivityManager.NetworkCallback() {
+                    /** Network is back: what waits for it goes out. */
+                    override fun onAvailable(network: android.net.Network) {
+                        scope.launch { wakeOutboxIfDue() }
+                    }
+
                     override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
                         if (!capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ||
                             capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
@@ -435,7 +562,10 @@ class AppSync(
                 applyChanges()
             }
             // Shows at once whether the login works.
-            if (result == SaveResult.SAVED && !ruleOnly) startFetch(id, replace = true)
+            if (result == SaveResult.SAVED && !ruleOnly) {
+                signedInAgain(id)
+                startFetch(id, replace = true)
+            }
             result
         }.await()
 
@@ -498,6 +628,7 @@ class AppSync(
             if (result == SaveResult.SAVED) {
                 syncer.report(id, null)
                 applyChanges()
+                signedInAgain(id)
                 startFetch(id, replace = true)
             }
             result
