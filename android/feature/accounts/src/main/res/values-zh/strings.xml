@@ -259,4 +259,5 @@
     <plurals name="servers_confirm_waiting">
         <item quantity="other">有 %d 项操作尚未到达服务器，将会丢失。</item>
     </plurals>
+    <string name="account_notifications">通知</string>
 </resources>

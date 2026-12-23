@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_title">Benachrichtigungen</string>
+    <string name="settings_back">Zurück</string>
+    <string name="notif_blocked">Android hat die Benachrichtigungen für dieses Konto ausgeschaltet. Dieser Schalter ändert nichts, bis Sie sie dort einschalten.</string>
+    <string name="notif_open_channel">In Android öffnen</string>
+    <string name="notif_permission_missing">Benachrichtigungen sind für Prudii nicht erlaubt. Neue Mails melden sich nicht.</string>
+    <string name="notif_allow">Benachrichtigungen erlauben</string>
+    <string name="notif_lock_title">Auf dem Sperrbildschirm</string>
+    <string name="notif_lock_hidden">Absender und Betreff verbergen</string>
+    <string name="notif_lock_shown">Absender und Betreff zeigen</string>
+</resources>

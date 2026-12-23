@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_title">Notificaciones</string>
+    <string name="settings_back">Atrás</string>
+    <string name="notif_blocked">Android ha desactivado las notificaciones de esta cuenta. Este interruptor no cambia nada hasta que las active allí.</string>
+    <string name="notif_open_channel">Abrir en Android</string>
+    <string name="notif_permission_missing">Las notificaciones no están permitidas para Prudii. No sabrá de los correos nuevos.</string>
+    <string name="notif_allow">Permitir notificaciones</string>
+    <string name="notif_lock_title">En la pantalla de bloqueo</string>
+    <string name="notif_lock_hidden">Ocultar remitente y asunto</string>
+    <string name="notif_lock_shown">Mostrar remitente y asunto</string>
+</resources>

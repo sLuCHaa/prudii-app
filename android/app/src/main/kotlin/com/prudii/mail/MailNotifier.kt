@@ -109,12 +109,20 @@ class MailNotifier(context: Context, private val settings: AppSettings) {
             emptyMap()
         }
 
-    /** Notes, summary and channel of an account that is gone. */
-    fun forget(accountId: String) {
+    /** Notes and summary of an account whose notifications were switched off. */
+    fun cancelAccount(accountId: String) {
         try {
             val manager = manager
             manager.activeNotifications.filter { it.isNoteOf(accountId) || it.tag == summaryTag(accountId) }
                 .forEach { manager.cancel(it.tag, it.id) }
+        } catch (_: RuntimeException) {
+        }
+    }
+
+    /** Notes, summary and channel of an account that is gone. */
+    fun forget(accountId: String) {
+        try {
+            cancelAccount(accountId)
             manager.deleteNotificationChannel(channel(accountId))
         } catch (_: RuntimeException) {
         }

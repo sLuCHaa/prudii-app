@@ -87,6 +87,12 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
         update()
     }
 
+    /** Opens a page of the settings above what is shown; back leads there. */
+    fun openSettings(page: String?) {
+        navigation.push(Screen.Settings(page))
+        update()
+    }
+
     /** A mail was asked for from outside: the list with it opens above whatever is shown, back leads there. */
     fun showInbox() {
         navigation.push(Screen.Inbox)

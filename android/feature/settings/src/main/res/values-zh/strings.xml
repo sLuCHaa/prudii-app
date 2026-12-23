@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_title">通知</string>
+    <string name="settings_back">返回</string>
+    <string name="notif_blocked">Android 已关闭此账户的通知。在那里重新打开之前，此开关不起作用。</string>
+    <string name="notif_open_channel">在 Android 中打开</string>
+    <string name="notif_permission_missing">Prudii 没有通知权限，您不会收到新邮件提醒。</string>
+    <string name="notif_allow">允许通知</string>
+    <string name="notif_lock_title">锁屏时</string>
+    <string name="notif_lock_hidden">隐藏发件人和主题</string>
+    <string name="notif_lock_shown">显示发件人和主题</string>
+</resources>

@@ -1,6 +1,7 @@
 package com.prudii.mail
 
 import android.app.NotificationManager
+import com.prudii.mail.account.SaveResult
 import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.proto.*
@@ -115,5 +116,25 @@ class AccountSyncerNotifyTest : ProtoTestBase() {
         val shown = sync.notifier.shown()
         assertEquals(2, shown["i"]?.size)
         assertEquals(2, shown["p"]?.size)
+    }
+
+    @Test
+    fun gmailAndOutlookAnnounceToo() {
+        fetched("i", 1, 3)
+        app.imap.answer = { FolderState(1, 2, 1) }
+        addAccount("g", GMAIL)
+        // Outlook goes over Graph, not over IMAP.
+        app.graph.add("inbox", START - 1_000)
+        assertEquals(SaveResult.SAVED, runBlocking { sync.saveSignIn("o", OUTLOOK) })
+        pass(20)
+        app.imap.answer = { FolderState(1, 4, 3) }
+        sync.fetch("g")
+        app.graph.add("inbox", START - 500)
+        app.graph.add("inbox", START - 400)
+        sync.fetch("o")
+        val shown = sync.notifier.shown()
+        assertEquals(2, shown["g"]?.size)
+        assertEquals(2, shown["o"]?.size)
+        assertEquals(setOf("mails:i", "mails:g", "mails:o"), summaryTags.toSet())
     }
 }

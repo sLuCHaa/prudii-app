@@ -273,4 +273,5 @@
         <item quantity="many">%d actions n’ont pas encore atteint le serveur et seront perdues.</item>
         <item quantity="other">%d actions n’ont pas encore atteint le serveur et seront perdues.</item>
     </plurals>
+    <string name="account_notifications">Notifications</string>
 </resources>

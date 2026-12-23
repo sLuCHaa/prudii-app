@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_title">Уведомления</string>
+    <string name="settings_back">Назад</string>
+    <string name="notif_blocked">Android отключил уведомления для этой учётной записи. Этот переключатель ничего не изменит, пока вы не включите их там.</string>
+    <string name="notif_open_channel">Открыть в Android</string>
+    <string name="notif_permission_missing">Уведомления для Prudii не разрешены. О новых письмах вы не узнаете.</string>
+    <string name="notif_allow">Разрешить уведомления</string>
+    <string name="notif_lock_title">На экране блокировки</string>
+    <string name="notif_lock_hidden">Скрывать отправителя и тему</string>
+    <string name="notif_lock_shown">Показывать отправителя и тему</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_title">Notificações</string>
+    <string name="settings_back">Voltar</string>
+    <string name="notif_blocked">O Android desativou as notificações desta conta. Este botão não muda nada até as ativar lá.</string>
+    <string name="notif_open_channel">Abrir no Android</string>
+    <string name="notif_permission_missing">As notificações não estão permitidas para o Prudii. Não saberá de novas mensagens.</string>
+    <string name="notif_allow">Permitir notificações</string>
+    <string name="notif_lock_title">No ecrã de bloqueio</string>
+    <string name="notif_lock_hidden">Ocultar remetente e assunto</string>
+    <string name="notif_lock_shown">Mostrar remetente e assunto</string>
+</resources>

@@ -44,6 +44,7 @@ internal fun AccountDetail(
     model: AccountsViewModel,
     wide: Boolean,
     modifier: Modifier,
+    onNotifications: (() -> Unit)? = null,
 ) {
     // The account may be gone for one frame before the model has gone back to the list.
     if (account == null) return
@@ -52,7 +53,7 @@ internal fun AccountDetail(
         AccountsPage.POP3_RULE -> RulePage(account, state, model, modifier)
         AccountsPage.SIGN_AGAIN -> SignInAgainPage(account, state, model, modifier)
         AccountsPage.SERVERS -> ServerSettingsPage(account, state, model, modifier)
-        else -> AccountPage(account, state, model, wide, modifier)
+        else -> AccountPage(account, state, model, wide, modifier, onNotifications)
     }
 }
 
@@ -89,6 +90,7 @@ private fun AccountPage(
     model: AccountsViewModel,
     wide: Boolean,
     modifier: Modifier,
+    onNotifications: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     SetupScaffold(
@@ -137,6 +139,9 @@ private fun AccountPage(
             singleLine = true,
         )
         ColorPicker(account.color, onPick = model::setColor)
+        if (onNotifications != null) {
+            NavRow(stringResource(R.string.account_notifications), null, onNotifications)
+        }
         if (account.kind == AccountKind.POP3) {
             NavRow(stringResource(R.string.pop3_rule_title), null) { model.openRule() }
         }

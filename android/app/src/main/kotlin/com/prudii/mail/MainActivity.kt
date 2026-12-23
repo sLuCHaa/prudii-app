@@ -25,6 +25,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.prudii.mail.accounts.AccountsRoute
 import com.prudii.mail.accounts.AccountsViewModel
 import com.prudii.mail.accounts.SetupRoute
+import com.prudii.mail.settings.NotificationsRoute
+import com.prudii.mail.settings.SettingsViewModel
 import com.prudii.mail.accounts.SetupViewModel
 import com.prudii.mail.inbox.InboxViewModel
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,6 +109,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private val settingsFactory by lazy {
+        viewModelFactory { initializer { SettingsViewModel(SettingsBridge(applicationContext, sync)) } }
+    }
     private val inbox by viewModels<InboxViewModel> {
         viewModelFactory {
             initializer {
@@ -186,8 +191,13 @@ class MainActivity : ComponentActivity() {
         val stack by screens.navigation.stack.collectAsStateWithLifecycle()
         // The list above a screen the user came from (a mail was opened from outside): back leads there.
         BackHandler(enabled = stack.size > 1 && stack.last() == Screen.Inbox) { screens.back() }
-        if (setupOpen) {
-            val setup = ViewModelProvider(this, setupFactory)["setup${screens.setupSession}", SetupViewModel::class.java]
+        val shown by screens.shown.collectAsStateWithLifecycle()
+        if (shown is Screen.Settings) {
+            val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
+            BackHandler { screens.back() }
+            NotificationsRoute(model, onBack = { screens.back() })
+        } else if (setupOpen) {
+            val setup =ViewModelProvider(this, setupFactory)["setup${screens.setupSession}", SetupViewModel::class.java]
             // Without an account there is nothing behind the setup: leaving ends the app.
             val close = { if (sync.currentState().accounts.isEmpty()) finish() else screens.closeSetup() }
             BackHandler(onBack = close)
@@ -204,6 +214,7 @@ class MainActivity : ComponentActivity() {
                     screens.openSetup()
                 },
                 footer = remember { diagnosticsFooter { shareLog() } },
+                onNotifications = { screens.openSettings("notifications") },
             )
         } else {
             // The list is at the same place when the user comes back.

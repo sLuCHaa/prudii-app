@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_title">Notifications</string>
+    <string name="settings_back">Back</string>
+    <string name="notif_blocked">Android has switched off new-mail notifications for this account. This switch changes nothing until you switch them on there.</string>
+    <string name="notif_open_channel">Open in Android</string>
+    <string name="notif_permission_missing">Notifications are not allowed for Prudii. You will not hear about new mail.</string>
+    <string name="notif_allow">Allow notifications</string>
+    <string name="notif_lock_title">On the lock screen</string>
+    <string name="notif_lock_hidden">Hide sender and subject</string>
+    <string name="notif_lock_shown">Show sender and subject</string>
+</resources>

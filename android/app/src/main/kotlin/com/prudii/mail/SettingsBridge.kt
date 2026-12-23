@@ -1,0 +1,75 @@
+package com.prudii.mail
+
+import android.app.NotificationManager
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import com.prudii.mail.data.db.ACCOUNT_COLORS
+import com.prudii.mail.settings.SettingsAccount
+import com.prudii.mail.settings.SettingsHost
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+
+/** Connects the settings pages with [AppSync] and the system; it only passes things on. */
+internal class SettingsBridge(private val context: Context, private val sync: AppSync) : SettingsHost {
+    /** The settings are a file and Android's channels cannot be watched: every change here counts up. */
+    private val changes = MutableStateFlow(0)
+
+    override val accounts: Flow<List<SettingsAccount>> = combine(sync.states, changes) { state, _ ->
+        val manager = context.getSystemService(NotificationManager::class.java)
+        state.accounts.map {
+            val account = it.account
+            SettingsAccount(
+                id = account.id, title = account.title, address = account.address,
+                color = account.color ?: ACCOUNT_COLORS.first(), kind = account.server.kind,
+                notify = sync.settings.notify(account.id),
+                channelBlocked = manager.getNotificationChannel("mail:${account.id}")?.importance == NotificationManager.IMPORTANCE_NONE,
+                remoteImages = false, wifiOnly = false,
+            )
+        }
+    }.distinctUntilChanged()
+
+    override val notificationsAllowed: Flow<Boolean> = combine(sync.states, changes) { state, _ -> state.notificationsAllowed }
+        .distinctUntilChanged()
+
+    override val lockScreenDetails: Flow<Boolean> = changes.map { sync.settings.lockScreenDetails }.distinctUntilChanged()
+
+    override fun setNotify(accountId: String, on: Boolean) {
+        sync.settings.setNotify(accountId, on)
+        // What is on screen goes at once; the next fetch does not announce anything for this account.
+        if (!on) sync.notifier.cancelAccount(accountId)
+        changes.update { it + 1 }
+    }
+
+    override fun setLockScreenDetails(on: Boolean) {
+        sync.settings.lockScreenDetails = on
+        sync.notifier.refreshLockScreen()
+        changes.update { it + 1 }
+    }
+
+    override fun openChannel(accountId: String) {
+        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, "mail:$accountId")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = try {
+            context.startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+        if (!opened) context.openNotificationSettings()
+    }
+
+    override fun askForNotifications() {
+        context.openNotificationSettings()
+        changes.update { it + 1 }
+    }
+}

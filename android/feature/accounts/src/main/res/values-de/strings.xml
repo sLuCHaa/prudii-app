@@ -266,4 +266,5 @@
         <item quantity="one">%d Aktion hat den Server noch nicht erreicht und geht verloren.</item>
         <item quantity="other">%d Aktionen haben den Server noch nicht erreicht und gehen verloren.</item>
     </plurals>
+    <string name="account_notifications">Benachrichtigungen</string>
 </resources>
