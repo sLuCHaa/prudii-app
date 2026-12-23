@@ -36,12 +36,34 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.compose.ComposeClosed
+import com.prudii.mail.compose.ComposeScreen
+import com.prudii.mail.compose.ComposeViewModel
 import com.prudii.mail.reader.ReaderActions
 import com.prudii.mail.reader.ReaderScreen
 import com.prudii.mail.reader.ReaderUi
 import com.prudii.mail.reader.ReaderViewModel
 import kotlinx.coroutines.flow.first
 import com.prudii.mail.inbox.MailLayout
+import com.prudii.mail.inbox.MessageBar
+import com.prudii.mail.sync.UNDO_MILLIS
+import com.prudii.mail.ui.PrudiiIcons
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.LocalConfiguration
+import com.prudii.mail.compose.ComposeUi
+import com.prudii.mail.data.db.DraftKind
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.prudii.mail.inbox.SearchViewModel
 import com.prudii.mail.proto.diagnosticsFooter
 import com.prudii.mail.ui.DarkMode
@@ -88,6 +110,20 @@ internal fun openInboxIntent(context: Context, accountId: String): PendingIntent
     return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }
 
+/**
+ * Extra of the intent of the "unsent mails" notification: the id of the account whose outbox is meant. The outbox screen
+ * (Task 17) reads it; until then the activity only removes it and shows the mail list.
+ */
+const val EXTRA_OPEN_OUTBOX = "openOutbox"
+
+internal fun openOutboxIntent(context: Context, accountId: String): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java)
+        .setData(android.net.Uri.parse("prudii://outbox/$accountId"))
+        .putExtra(EXTRA_OPEN_OUTBOX, accountId)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+}
+
 /** For what changes without telling, such as the battery exemption in split screen. */
 private const val REFRESH_MILLIS = 5_000L
 private const val NO_MAIL = -1L
@@ -113,6 +149,12 @@ class MainActivity : ComponentActivity() {
                     AccountsBridge(sync, onlineStates(applicationContext)), createSavedStateHandle(), screens.signAgainOf.value,
                 )
             }
+        }
+    }
+    private val boxFactory by lazy {
+        viewModelFactory {
+            initializer { com.prudii.mail.compose.OutboxViewModel(sync.boxes) }
+            initializer { com.prudii.mail.compose.DraftsViewModel(sync.boxes) }
         }
     }
     private val settingsFactory by lazy {
@@ -142,13 +184,15 @@ class MainActivity : ComponentActivity() {
             val changes by settings.changes.collectAsState()
             val darkMode = remember(changes) { settings.darkMode }
             val palette = remember(changes) { settings.palette }
-            PrudiiTheme(darkMode, palette) { Screens() }
+            PrudiiTheme(darkMode, palette) {
+                Box(Modifier.fillMaxSize()) {
+                    Screens()
+                    SendBar(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(12.dp))
+                }
+            }
         }
         // Only a fresh start: after a turn of the screen the saved state already knows the screen.
-        if (savedInstanceState == null) {
-            showAccountsIfAsked(intent)
-            showMailIfAsked(intent)
-        }
+        if (savedInstanceState == null) route(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
@@ -162,8 +206,55 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        showAccountsIfAsked(intent)
-        showMailIfAsked(intent)
+        route(intent)
+    }
+
+    /** Writing intents of other apps come first and are never read for our own extras; those of our notifications follow. */
+    private fun route(intent: Intent?) {
+        if (isWriteIntent(intent)) return writeIfAsked(intent)
+        try {
+            showAccountsIfAsked(intent)
+            showMailIfAsked(intent)
+            showOutboxIfAsked(intent)
+        } catch (_: RuntimeException) {
+            // An unreadable extra opens nothing.
+        }
+    }
+
+    private val composeIntents by lazy { ComposeIntents(applicationContext, sync, composeHost) }
+
+    /**
+     * Another app asks to write: one draft opens, never sent by itself. Without an account the setup opens. The intent is marked
+     * once used, so a turn of the screen or a return from the recent apps makes no second draft.
+     */
+    private fun writeIfAsked(intent: Intent?) {
+        if (intent == null || !isWriteIntent(intent)) return
+        screens.openIncoming {
+            when (val handled = composeIntents.handle(intent)) {
+                is Handled.Opened -> {
+                    tell(handled.notes)
+                    lifecycleScope.launch { tell(handled.later.await()) }
+                    handled.draftId
+                }
+                Handled.NoAccount -> {
+                    screens.openSetup()
+                    null
+                }
+                Handled.Skipped -> null
+            }
+        }
+    }
+
+    private fun tell(notes: Set<Note>) {
+        val texts = buildList {
+            if (Note.FILE_REFUSED in notes) add(R.string.share_file_refused)
+            if (Note.FILE_FAILED in notes) add(R.string.share_file_failed)
+            if (Note.FILE_TOO_LARGE in notes) add(R.string.share_file_large)
+            if (Note.NO_SPACE in notes) add(R.string.share_no_space)
+            if (Note.TEXT_CUT in notes) add(R.string.share_text_cut)
+            if (Note.RECIPIENTS_CUT in notes) add(R.string.share_recipients_cut)
+        }
+        texts.forEach { Toast.makeText(applicationContext, it, Toast.LENGTH_LONG).show() }
     }
 
     /**
@@ -193,6 +284,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The outbox notification opens the outbox page, for all accounts. The extra goes once used. */
+    private fun showOutboxIfAsked(intent: Intent?) {
+        if (intent?.hasExtra(EXTRA_OPEN_OUTBOX) != true) return
+        intent.removeExtra(EXTRA_OPEN_OUTBOX)
+        screens.openOutbox()
+    }
+
     /** The notification names an account: "Sign in again" of it. An unknown id leads to the list of accounts. */
     private fun showAccountsIfAsked(intent: Intent?) {
         val id = intent?.getStringExtra(EXTRA_OPEN_ACCOUNT)
@@ -208,7 +306,57 @@ class MainActivity : ComponentActivity() {
         // The list above a screen the user came from (a mail was opened from outside): back leads there.
         BackHandler(enabled = stack.size > 1 && stack.last() == Screen.Inbox) { screens.back() }
         val shown by screens.shown.collectAsStateWithLifecycle()
-        if (shown is Screen.Settings) {
+        val screen = shown
+        if (screen is Screen.Compose) {
+            val factory = remember(screen.draftId) {
+                viewModelFactory { initializer { ComposeViewModel(
+                        composeHost, screen.draftId, createSavedStateHandle(),
+                        signature = { account, kind -> sync.settings.sender(account).signatureFor(kind) },
+                    ) } }
+            }
+            // A new state for every opening: the draft that comes back after "Undo" must not meet the closed one.
+            val model = ViewModelProvider(this, factory)[screens.composeKey(screen.draftId), ComposeViewModel::class.java]
+            val ui by model.ui.collectAsStateWithLifecycle()
+            val original = (ui as? ComposeUi.Editing)?.originalId
+            val configuration = LocalConfiguration.current
+            val twoPanes = original != null && configuration.screenWidthDp >= TWO_PANES_DP &&
+                configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val compose: @Composable (Modifier) -> Unit = { modifier ->
+                ComposeScreen(
+                    model,
+                    onClosed = { why ->
+                        val told = when (why) {
+                            ComposeClosed.KEPT -> com.prudii.mail.compose.R.string.compose_draft_saved
+                            ComposeClosed.ACCOUNT_GONE -> com.prudii.mail.compose.R.string.compose_account_gone
+                            ComposeClosed.GONE -> com.prudii.mail.compose.R.string.compose_draft_gone
+                            else -> null
+                        }
+                        if (told != null) Toast.makeText(this@MainActivity, told, Toast.LENGTH_SHORT).show()
+                        screens.closeCompose()
+                        if (why == ComposeClosed.SENT) screens.showSendNotice(SendNotice.Sending(screen.draftId, System.currentTimeMillis()))
+                    },
+                    onOpenAccount = screens::signInAgain,
+                    modifier = modifier,
+                )
+            }
+            // A wide screen keeps the mail on the left and the draft on the right; else the draft has the whole width.
+            if (twoPanes && original != null) {
+                Row(Modifier.fillMaxSize()) {
+                    Reader(original, null, Modifier.weight(1f).fillMaxHeight(), readOnly = true)
+                    compose(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                compose(Modifier)
+            }
+        } else if (screen is Screen.Outbox) {
+            val model = ViewModelProvider(this, boxFactory)["outbox", com.prudii.mail.compose.OutboxViewModel::class.java]
+            com.prudii.mail.compose.OutboxScreen(
+                model, onBack = screens::closeBox, onEdit = screens::openDraft, onOpenAccount = screens::signInAgain,
+            )
+        } else if (screen is Screen.Drafts) {
+            val model = ViewModelProvider(this, boxFactory)["drafts", com.prudii.mail.compose.DraftsViewModel::class.java]
+            com.prudii.mail.compose.DraftsScreen(model, onBack = screens::closeBox, onOpen = screens::openDraft)
+        } else if (shown is Screen.Settings) {
             val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
             BackHandler { screens.back() }
             SettingsRoute(model, (shown as Screen.Settings).page, onOpen = screens::openSettings, onBack = { screens.back() })
@@ -241,20 +389,57 @@ class MainActivity : ComponentActivity() {
             )
         } else {
             // The list is at the same place when the user comes back.
-            places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }, search = search) }
+            places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }, search = search, onCompose = ::startMail) }
         }
     }
 
+    @Composable
+    private fun SendBar(modifier: Modifier) {
+        val notice by screens.sendNotices.collectAsStateWithLifecycle()
+        val shown = notice ?: return
+        val millis = if (shown is SendNotice.Sending) UNDO_MILLIS else 8_000L
+        MessageBar(
+            text = stringResource(
+                when (shown) {
+                    is SendNotice.Sending -> com.prudii.mail.compose.R.string.compose_sending
+                    is SendNotice.TooLate -> com.prudii.mail.compose.R.string.compose_too_late
+                    is SendNotice.Offline -> com.prudii.mail.compose.R.string.compose_offline
+                },
+            ),
+            icon = PrudiiIcons.Sent, key = shown, millis = millis, shownFor = System.currentTimeMillis() - shown.at,
+            onTimeout = { endSendNotice(shown) }, modifier = modifier,
+            actionLabel = if (shown is SendNotice.Sending) stringResource(com.prudii.mail.compose.R.string.compose_undo) else null,
+            onAction = { if (shown is SendNotice.Sending) undoSend(shown) },
+        )
+    }
+
+    /** The five seconds are over. A mail that cannot go out now is said to wait. */
+    private fun endSendNotice(notice: SendNotice) {
+        screens.hideSendNotice(notice)
+        if (notice !is SendNotice.Sending) return
+        lifecycleScope.launch {
+            if (!onlineStates(applicationContext).first()) screens.showSendNotice(SendNotice.Offline(System.currentTimeMillis()))
+        }
+    }
+
+    private fun undoSend(notice: SendNotice.Sending) {
+        screens.undoSend(notice) { composeHost.undoSend(it) }
+    }
+
     private val readerHost by lazy { ReaderBridge(applicationContext, sync) }
+    private val composeHost by lazy { ComposeBridge(applicationContext, sync) }
+
+    /** Starts an empty draft and opens the writing screen on it. */
+    private fun startMail(accountId: String?) = screens.openCompose { composeHost.newDraft(accountId) }
 
     @Composable
-    private fun Reader(id: Long, onBack: (() -> Unit)?, modifier: Modifier) {
+    private fun Reader(id: Long, onBack: (() -> Unit)?, modifier: Modifier, readOnly: Boolean = false) {
         val factory = remember(id) { viewModelFactory { initializer { ReaderViewModel(readerHost, id, createSavedStateHandle()) } } }
         val model = ViewModelProvider(this, factory)["reader$id", ReaderViewModel::class.java]
         val scope = rememberCoroutineScope()
         val mailOf = { (model.ui.value as? ReaderUi.Shown)?.mail }
         val rowOf: suspend () -> List<com.prudii.mail.data.MailRow> = { sync.mail.repository.rows(setOf(id)).first() }
-        val actions = remember(model, onBack) {
+        val actions = remember(model, onBack, readOnly) {
             ReaderActions(
                 onBack = onBack,
                 onStar = { starred -> scope.launch { inbox.star(rowOf(), starred) } },
@@ -265,8 +450,13 @@ class MainActivity : ComponentActivity() {
                     if (spam != null) inbox.moveTo(setOf(id), spam.id)
                 },
                 onDelete = { inbox.remove(setOf(id), mailOf()?.folderRole == FolderRole.TRASH) },
-                onPrevious = { inbox.step(older = false) },
-                onNext = { inbox.step(older = true) },
+                onPrevious = if (readOnly) null else { { inbox.step(older = false) } },
+                onNext = if (readOnly) null else { { inbox.step(older = true) } },
+                onReply = { screens.openCompose { sync.replies.create(id, DraftKind.REPLY) } },
+                onReplyAll = { screens.openCompose { sync.replies.create(id, DraftKind.REPLY_ALL) } },
+                onForward = { screens.openCompose { sync.replies.create(id, DraftKind.FORWARD) } },
+                onWrite = { link -> writeIfAsked(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse(link))) },
+                readOnly = readOnly,
             )
         }
         ReaderScreen(model, actions, modifier)
@@ -287,3 +477,6 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 }
+
+/** From this width in landscape the mail stays beside its answer. */
+private const val TWO_PANES_DP = 1000

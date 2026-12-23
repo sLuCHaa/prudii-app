@@ -14,16 +14,22 @@ private val LOCAL_FOLDERS = listOf(
     RemoteFolder("INBOX", "Inbox", FolderRole.INBOX, true),
     RemoteFolder("ARCHIVE", "Archive", FolderRole.ARCHIVE, true),
     RemoteFolder("TRASH", "Trash", FolderRole.TRASH, true),
+    RemoteFolder("SENT", "Sent", FolderRole.SENT, true),
 )
 
-/** The database side of a POP3 account: three folders that only exist on the device. */
+/** Source files of copies of sent mails start with this; no server knows them, so the fetch leaves them alone. */
+internal const val SENT_SOURCE_PREFIX = "sent-"
+
+internal fun Pop3MailEntity.isSentCopy() = source?.startsWith(SENT_SOURCE_PREFIX) == true
+
+/** The database side of a POP3 account: four folders that only exist on the device. */
 class Pop3Store(
     private val db: AppDatabase,
     private val store: MailStore,
     val files: Pop3Files,
     private val clock: () -> Long,
 ) {
-    /** Creates inbox, archive and trash once. */
+    /** Creates inbox, archive, trash and sent once; an account from before gets the last one now. */
     suspend fun folders(accountId: String): Map<FolderRole, FolderEntity> {
         val wanted = LOCAL_FOLDERS.map { it.role }
         val known = db.folderDao().folders(accountId).filter { it.role in wanted }
@@ -51,6 +57,26 @@ class Pop3Store(
         if (id == 0L) dao.insert(stored) else dao.update(stored)
         mailId
     }
+
+    /**
+     * The copy of a sent mail: a read mail in the Sent folder, and a row without UIDL that only keeps the source file
+     * known. Returns the id of the mail row.
+     */
+    suspend fun saveSent(accountId: String, file: StoredFile, mail: NewMail): Long = db.withTransaction {
+        val sent = folders(accountId).getValue(FolderRole.SENT)
+        val created = store.putPage(sent, listOf(mail), announce = false)
+        val mailId = created.firstOrNull() ?: checkNotNull(db.mailDao().byRemote(sent.id, mail.remoteId)).id
+        db.pop3MailDao().insert(
+            Pop3MailEntity(
+                accountId = accountId, uidl = null, mailId = mailId, messageId = mail.messageId, date = mail.receivedAt,
+                source = file.name, sha256 = file.sha256, state = Pop3State.STORED, quiet = true, matched = false,
+                fetchedAt = clock(),
+            ),
+        )
+        mailId
+    }
+
+    suspend fun hasSource(accountId: String, name: String): Boolean = db.pop3MailDao().bySource(accountId, name) != null
 
     /** How many unread mails of the inbox wait to be announced. They stay marked until [MailStore.announced]. */
     suspend fun unannouncedCount(accountId: String): Int = store.unannounced(accountId).size

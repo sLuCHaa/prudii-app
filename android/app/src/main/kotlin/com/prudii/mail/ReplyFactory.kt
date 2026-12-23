@@ -1,0 +1,172 @@
+package com.prudii.mail
+
+import android.content.Context
+import com.prudii.mail.data.DraftStore
+import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.DraftEntity
+import com.prudii.mail.data.db.DraftFileEntity
+import com.prudii.mail.data.db.DraftKind
+import com.prudii.mail.data.db.FileState
+import com.prudii.mail.mail.MailContentLoader
+import com.prudii.mail.mail.PartResult
+import com.prudii.mail.rules.HtmlSanitizer
+import com.prudii.mail.rules.Recipient
+import com.prudii.mail.rules.forwardSubject
+import com.prudii.mail.rules.replyRecipients
+import com.prudii.mail.rules.replyReferences
+import com.prudii.mail.rules.replySubject
+import java.io.IOException
+import java.text.DateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** The text of a new draft that has a signature: an empty line for the text, a blank line, the signature. */
+fun signatureBlock(signature: String): String = if (signature.isBlank()) "" else "\n\n" + signature.trim()
+
+/** Above this many characters the original is quoted as text only, and cut. */
+const val MAX_QUOTE_CHARS = 200_000
+
+/**
+ * Makes the draft of a reply or a forward from a mail, and loads the files of a forward. Nothing here logs addresses,
+ * subjects or texts.
+ */
+class ReplyFactory(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val drafts: DraftStore,
+    private val parts: PartCache,
+    private val loader: MailContentLoader,
+    private val own: suspend (accountId: String) -> Set<String>,
+    private val scope: CoroutineScope,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val completeMillis: Long = 15_000,
+    /** The signature to add to a new draft of this kind; empty: none. */
+    private val signature: (accountId: String, kind: DraftKind) -> String = { _, _ -> "" },
+) {
+    private val loading = ConcurrentHashMap.newKeySet<Long>()
+
+    /** The id of the new draft; null: the mail is gone. */
+    suspend fun create(mailId: Long, kind: DraftKind): Long? {
+        var mail = db.mailDao().byId(mailId) ?: return null
+        // A row from before schema 4 first gets its details; offline the reply uses what exists.
+        if (!mail.complete && withTimeoutOrNull(completeMillis) { loader.complete(mailId) } == true) mail = db.mailDao().byId(mailId) ?: return null
+        val body = db.mailDao().quoteBody(mailId, MAX_QUOTE_CHARS)
+        var text = body?.text.orEmpty()
+        val html = body?.html
+        var tooBig = (body?.textLength ?: 0) > MAX_QUOTE_CHARS || (body?.htmlLength ?: 0) > MAX_QUOTE_CHARS
+        var cutNote = false
+        if ((body?.textLength ?: 0) == 0 && (body?.htmlLength ?: 0) > 0) {
+            // A mail of html only: the text is made from the html, and cut when it is long.
+            val start = body?.htmlStart ?: html.orEmpty()
+            val derived = plainFromHtml(start)
+            cutNote = (body?.htmlLength ?: 0) > start.length || derived.length > MAX_QUOTE_CHARS
+            text = derived.take(MAX_QUOTE_CHARS)
+        }
+        val from = Recipient(mail.fromAddress, mail.fromName)
+        val forward = kind == DraftKind.FORWARD
+        val people = if (forward) null else replyRecipients(kind == DraftKind.REPLY_ALL, from, mail.replyTo, listOf(mail.recipients), own(mail.accountId))
+        val quoted = quote(forward, mail.fromName.ifBlank { mail.fromAddress }, mail.fromAddress, mail.subject, mail.recipients, mail.receivedAt, text, html, tooBig, cutNote)
+        val draft = DraftEntity(
+            accountId = mail.accountId, kind = kind, originalId = mailId,
+            inReplyTo = if (forward) null else mail.messageId,
+            references = if (forward) emptyList() else replyReferences(mail.references, mail.inReplyTo, mail.messageId),
+            to = people?.to.orEmpty(), cc = people?.cc.orEmpty(), bcc = emptyList(),
+            subject = if (forward) forwardSubject(mail.subject) else replySubject(mail.subject),
+            text = signatureBlock(signature(mail.accountId, kind)), quoteText = quoted.first, quoteHtml = quoted.second, createdAt = 0, updatedAt = 0,
+        )
+        val id = drafts.create(draft)
+        if (forward) {
+            val files = (mail.attachments + mail.inlineParts).map {
+                DraftFileEntity(
+                    draftId = id, name = it.name, mime = it.mime, bytes = 0, file = null, originalFile = null, originalBytes = null,
+                    useOriginal = false, locationRemoved = false, contentId = it.contentId, state = FileState.LOADING, source = it,
+                )
+            }
+            if (files.isNotEmpty()) {
+                drafts.addPending(id, files)
+                resume(id)
+            }
+        }
+        return id
+    }
+
+    /** Starts the loading of the files of this draft that are still open; also after a restart. */
+    fun resume(draftId: Long) {
+        scope.launch { loadFiles(draftId) }
+    }
+
+    /** A file that failed is tried again. */
+    suspend fun retry(fileId: Long) {
+        val row = db.draftDao().file(fileId) ?: return
+        if (drafts.reload(fileId)) resume(row.draftId)
+    }
+
+    private suspend fun loadFiles(draftId: Long) {
+        val mailId = db.draftDao().byId(draftId)?.originalId ?: return
+        for (row in db.draftDao().files(draftId)) {
+            val source = row.source ?: continue
+            if (row.state != FileState.LOADING || !loading.add(row.id)) continue
+            try {
+                drafts.fillFile(row.id) { out ->
+                    val result = parts.get(mailId, source)
+                    if (result !is PartResult.Ready) throw IOException()
+                    result.file.inputStream().use { it.copyTo(out) }
+                }
+            } finally {
+                loading.remove(row.id)
+            }
+        }
+    }
+
+    /** Text and HTML of the quote. */
+    private fun quote(
+        forward: Boolean, name: String, address: String, subject: String, recipients: String, at: Long, text: String, html: String?, tooBig: Boolean, cutNote: Boolean,
+    ): Pair<String, String?> {
+        val cut = text.take(MAX_QUOTE_CHARS)
+        val note = if (cutNote || text.length > MAX_QUOTE_CHARS) "\n" + context.getString(R.string.quote_truncated) else ""
+        val header = header(forward, name, address, subject, recipients, at)
+        val plain = if (forward) header.joinToString("\n") + "\n\n" + cut + note
+        else header.single() + "\n" + cut.lines().joinToString("\n") { "> $it" } + note
+        if (html == null || tooBig) return plain to null
+        var clean = HtmlSanitizer.clean(html, allowRemoteImages = false)
+        if (!forward) clean = clean.replace(Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)) { m -> if (m.value.contains("cid:", ignoreCase = true)) "" else m.value }
+        val head = header.joinToString("<br>") { esc(it) }
+        val htmlOut = if (forward) "<p>$head</p>$clean" else "<p>$head</p><blockquote>$clean</blockquote>"
+        return plain to htmlOut
+    }
+
+    private fun header(forward: Boolean, name: String, address: String, subject: String, recipients: String, at: Long): List<String> {
+        val date = Date(at)
+        if (!forward) {
+            val same = Calendar.getInstance().apply { timeInMillis = now() }.let { n ->
+                Calendar.getInstance().apply { time = date }.let { d ->
+                    n.get(Calendar.YEAR) == d.get(Calendar.YEAR) && n.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR)
+                }
+            }
+            return if (same) listOf(context.getString(R.string.quote_wrote_time, name, DateFormat.getTimeInstance(DateFormat.SHORT).format(date)))
+            else listOf(context.getString(R.string.quote_wrote_date, name, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(date)))
+        }
+        return listOf(
+            context.getString(R.string.forward_marker),
+            context.getString(R.string.forward_from) + ": " + (if (name == address) address else "$name <$address>"),
+            context.getString(R.string.forward_date) + ": " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(date),
+            context.getString(R.string.forward_subject) + ": " + subject,
+            context.getString(R.string.forward_to) + ": " + recipients,
+        )
+    }
+
+    /** Readable text from html: no script, no style, no tags. */
+    private fun plainFromHtml(html: String): String {
+        var s = html.replace(Regex("(?is)<(script|style|head)\\b.*?(</\\1\\s*>|$)"), " ")
+            .replace(Regex("(?i)<br\\s*/?>|</(p|div|li|tr|h[1-6]|blockquote)\\s*>"), "\n")
+            .replace(Regex("<[^>]*>?"), "")
+        s = s.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+        return s.lines().joinToString("\n") { it.trim() }.replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+
+    private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}

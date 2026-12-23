@@ -25,10 +25,11 @@ class AccountLoginsTest : ProtoTestBase() {
     private val accounts = MailAccountStore(context)
     private val secrets = CredentialStore(context)
     private var tokenAsks = 0
+    private var tokenAnswer: TokenResult = TokenResult.Ok(FAKE_TOKEN)
     private val tokens = object : TokenProvider {
         override suspend fun token(accountId: String, use: TokenUse): TokenResult {
             tokenAsks++
-            return TokenResult.Ok(FAKE_TOKEN)
+            return tokenAnswer
         }
 
         override suspend fun refused(accountId: String, use: TokenUse) = Unit
@@ -89,6 +90,60 @@ class AccountLoginsTest : ProtoTestBase() {
     }
 
     private val anna =MailAccount("n", IMAP, "anna@example.test")
+
+    private val smtpSettings = com.prudii.mail.data.SmtpSettings("smtp.example.test", 587, com.prudii.mail.data.MailSecurity.STARTTLS)
+
+    @Test
+    fun smtpTokenTroubleIsTyped() = runTest {
+        val gmailSmtp = com.prudii.mail.data.SmtpSettings("smtp.gmail.com", 587, com.prudii.mail.data.MailSecurity.STARTTLS)
+        assertEquals(SaveResult.SAVED, logins.add(MailAccount("go", GMAIL, GMAIL_USER, smtp = gmailSmtp), null))
+
+        tokenAnswer = TokenResult.NeedsLogin
+        try {
+            logins.smtp("go")
+            org.junit.Assert.fail("no login: the sender must hear of it")
+        } catch (_: com.prudii.mail.mail.imap.ImapLoginException) {
+        }
+        tokenAnswer = TokenResult.Offline
+        try {
+            logins.smtp("go")
+            org.junit.Assert.fail("no network: the sender must hear of it")
+        } catch (_: com.prudii.mail.mail.imap.ImapUnavailableException) {
+        }
+    }
+
+    @Test
+    fun smtpLogin() = runTest {
+        // Password account: same values as the check in the setup.
+        assertEquals(SaveResult.SAVED, logins.add(MailAccount("p", IMAP, "anna@example.test", smtp = smtpSettings), PASSWORD))
+        val plain = logins.smtp("p")!!
+        assertEquals("smtp.example.test", plain.host)
+        assertEquals(587, plain.port)
+        assertEquals(com.prudii.mail.data.MailSecurity.STARTTLS, plain.security)
+        assertEquals("anna", plain.user)
+        assertEquals(PASSWORD, (plain.auth as com.prudii.mail.mail.smtp.SmtpAuth.Password).value)
+
+        // Gmail with an app password.
+        val gmailSmtp = com.prudii.mail.data.SmtpSettings("smtp.gmail.com", 587, com.prudii.mail.data.MailSecurity.STARTTLS)
+        assertEquals(SaveResult.SAVED, logins.add(MailAccount("ga", GMAIL.copy(appPassword = true), GMAIL_USER, smtp = gmailSmtp), PASSWORD))
+        val app = logins.smtp("ga")!!
+        assertEquals(GMAIL_USER, app.user)
+        assertEquals(PASSWORD, (app.auth as com.prudii.mail.mail.smtp.SmtpAuth.Password).value)
+        assertEquals(0, tokenAsks)
+
+        // Gmail with the sign-in: a token, asked for when the config is built.
+        assertEquals(SaveResult.SAVED, logins.add(MailAccount("go", GMAIL, GMAIL_USER, smtp = gmailSmtp), null))
+        val oauth = logins.smtp("go")!!
+        assertEquals("smtp.gmail.com", oauth.host)
+        assertEquals(FAKE_TOKEN, (oauth.auth as com.prudii.mail.mail.smtp.SmtpAuth.OAuth).token)
+
+        // Outlook sends through Graph; no account without settings either.
+        assertEquals(SaveResult.SAVED, logins.add(MailAccount("o", OUTLOOK, OUTLOOK_USER), null))
+        assertNull(logins.smtp("o"))
+        assertEquals(SaveResult.SAVED, logins.add(MailAccount("n2", IMAP, "b@example.test"), PASSWORD))
+        assertNull(logins.smtp("n2"))
+        assertNull(logins.smtp("unknown"))
+    }
 
     @Test
     fun addTwice() = runTest {

@@ -237,6 +237,11 @@
         <item quantity="one">%d action has not reached the server yet and will be lost.</item>
         <item quantity="other">%d actions have not reached the server yet and will be lost.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d unsent mail or draft will be deleted with the account.</item>
+        <item quantity="other">%d unsent mails or drafts will be deleted with the account.</item>
+    </plurals>
+    <string name="remove_unsent_unknown">Unsent mails or drafts of this account may be deleted with it.</string>
     <plurals name="account_every">
         <item quantity="one">Every %d minute</item>
         <item quantity="other">Every %d minutes</item>
@@ -269,4 +274,13 @@
         <item quantity="other">%d actions have not reached the server yet and will be lost.</item>
     </plurals>
     <string name="account_notifications">Notifications</string>
+    <string name="signature_title">Signature</string>
+    <string name="signature_row_text">On new mails and replies</string>
+    <string name="signature_bar">Signature: %1$s</string>
+    <string name="signature_placement">The signature goes below your text and above the quoted message. Plain text only.</string>
+    <string name="signature_count">%1$d / %2$d</string>
+    <string name="signature_on_new">Add signature to new emails</string>
+    <string name="signature_on_reply">Add signature to replies and forwards</string>
+    <string name="signature_name">Name when sending</string>
+    <string name="signature_name_hint">Empty: only the address is shown to the recipient.</string>
 </resources>

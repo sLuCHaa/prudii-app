@@ -13,4 +13,17 @@
     <string name="mail_action_read">Прочитано</string>
     <string name="mail_action_archive">В архив</string>
     <string name="mail_action_delete">Удалить</string>
+    <string name="outbox_channel_name">Исходящие</string>
+    <plurals name="outbox_failed">
+        <item quantity="one">%d письмо не отправлено</item>
+        <item quantity="few">%d письма не отправлены</item>
+        <item quantity="many">%d писем не отправлено</item>
+        <item quantity="other">%d письма не отправлено</item>
+    </plurals>
+    <plurals name="outbox_unclear">
+        <item quantity="one">Неясно, дошло ли %d письмо</item>
+        <item quantity="few">Неясно, дошли ли %d письма</item>
+        <item quantity="many">Неясно, дошли ли %d писем</item>
+        <item quantity="other">Неясно, дошли ли %d письма</item>
+    </plurals>
 </resources>

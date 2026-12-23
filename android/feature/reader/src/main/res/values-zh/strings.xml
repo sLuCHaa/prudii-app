@@ -54,4 +54,7 @@
     <string name="reader_move_none">没有其他文件夹</string>
     <string name="reader_move_two_accounts">这些邮件属于两个账户。请只选择同一账户的邮件再移动。</string>
     <string name="reader_close">关闭</string>
+    <string name="reader_reply">回复</string>
+    <string name="reader_reply_all">回复全部</string>
+    <string name="reader_forward">转发</string>
 </resources>

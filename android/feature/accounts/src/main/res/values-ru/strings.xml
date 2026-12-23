@@ -247,6 +247,13 @@
         <item quantity="many">%d действий ещё не дошли до сервера и будут потеряны.</item>
         <item quantity="other">%d действия ещё не дошли до сервера и будут потеряны.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d неотправленное письмо или черновик будет удалён вместе с учётной записью.</item>
+        <item quantity="few">%d неотправленных письма или черновика будут удалены вместе с учётной записью.</item>
+        <item quantity="many">%d неотправленных писем или черновиков будут удалены вместе с учётной записью.</item>
+        <item quantity="other">%d неотправленного письма или черновика будут удалены вместе с учётной записью.</item>
+    </plurals>
+    <string name="remove_unsent_unknown">Неотправленные письма или черновики этой учётной записи могут быть удалены вместе с ней.</string>
     <plurals name="account_every">
         <item quantity="one">Каждую %d минуту</item>
         <item quantity="few">Каждые %d минуты</item>
@@ -283,4 +290,13 @@
         <item quantity="other">%d действия ещё не дошли до сервера и будут потеряны.</item>
     </plurals>
     <string name="account_notifications">Уведомления</string>
+    <string name="signature_title">Подпись</string>
+    <string name="signature_row_text">В новых письмах и ответах</string>
+    <string name="signature_bar">Подпись: %1$s</string>
+    <string name="signature_placement">Подпись стоит под вашим текстом и перед цитатой. Только обычный текст.</string>
+    <string name="signature_count">%1$d / %2$d</string>
+    <string name="signature_on_new">Добавлять подпись в новые письма</string>
+    <string name="signature_on_reply">Добавлять подпись в ответы и пересылаемые письма</string>
+    <string name="signature_name">Имя при отправке</string>
+    <string name="signature_name_hint">Пусто: получатель видит только адрес.</string>
 </resources>

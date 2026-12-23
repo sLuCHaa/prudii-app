@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quote_wrote_time">%1$s писал(а) в %2$s:</string>
+    <string name="quote_wrote_date">%1$s писал(а) %2$s:</string>
+    <string name="forward_marker">---------- Пересланное сообщение ----------</string>
+    <string name="forward_from">От</string>
+    <string name="forward_date">Дата</string>
+    <string name="forward_subject">Тема</string>
+    <string name="forward_to">Кому</string>
+    <string name="quote_truncated">[Сокращено]</string>
+    <string name="share_file_refused">Можно прикрепить только файлы из других приложений. Некоторые пропущены.</string>
+    <string name="share_file_failed">Некоторые файлы не удалось прикрепить.</string>
+    <string name="share_text_cut">Текст был слишком длинным и был сокращён.</string>
+    <string name="share_file_large">Файл слишком большой для вложения.</string>
+    <string name="share_no_space">Недостаточно места для вложения файлов.</string>
+    <string name="share_recipients_cut">Принято только первых 100 получателей.</string>
+</resources>

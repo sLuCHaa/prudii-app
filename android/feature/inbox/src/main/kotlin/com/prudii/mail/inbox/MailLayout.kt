@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -41,6 +44,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.prudii.mail.ui.PrudiiIcons
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
@@ -65,7 +72,8 @@ fun MailLayout(
     actions: (@Composable RowScope.(MailText) -> Unit)? = null,
     detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)? = null,
     search: SearchViewModel? = null,
-) = MailLayout(viewModel, currentWindowAdaptiveInfoV2().windowPosture, modifier, actions, detail, search)
+    onCompose: ((accountId: String?) -> Unit)? = null,
+) = MailLayout(viewModel, currentWindowAdaptiveInfoV2().windowPosture, modifier, actions, detail, search, onCompose)
 
 @Composable
 internal fun MailLayout(
@@ -75,12 +83,17 @@ internal fun MailLayout(
     actions: (@Composable RowScope.(MailText) -> Unit)? = null,
     detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)? = null,
     search: SearchViewModel? = null,
+    onCompose: ((accountId: String?) -> Unit)? = null,
 ) = BoxWithConstraints(
     modifier.fillMaxSize().onPreviewKeyEvent { event ->
+        val down = event.type == KeyEventType.KeyDown && event.isCtrlPressed
         // Ctrl+F opens the search.
-        val open = search != null && event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.F
+        val open = search != null && down && event.key == Key.F
         if (open) search?.open()
-        open
+        // Ctrl+N writes a mail from the account that is chosen.
+        val write = onCompose != null && down && event.key == Key.N
+        if (write) onCompose?.invoke(viewModel.state.value?.menu?.chosen?.id)
+        open || write
     },
 ) {
     val searching = search?.active?.collectAsStateWithLifecycle()?.value == true
@@ -96,13 +109,15 @@ internal fun MailLayout(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     if (rail) LaunchedEffect(Unit) { drawer.snapTo(DrawerValue.Closed) }
-    val inRail = MenuActions(viewModel::choose, viewModel::open, viewModel::openAccounts)
+    val inRail = MenuActions(viewModel::choose, viewModel::open, viewModel::openAccounts, viewModel::openOutbox, viewModel::openDrafts)
     val inDrawer = MenuActions(
         viewModel::choose,
         open = {
             viewModel.open(it)
             scope.launch { drawer.close() }
         },
+        openOutbox = { scope.launch { drawer.snapTo(DrawerValue.Closed); viewModel.openOutbox() } },
+        openDrafts = { scope.launch { drawer.snapTo(DrawerValue.Closed); viewModel.openDrafts() } },
         openAccounts = {
             // Closed before the screen goes, or it would be open when the user comes back.
             scope.launch {
@@ -138,13 +153,22 @@ internal fun MailLayout(
         Surface(color = MaterialTheme.colorScheme.background) {
             Row(Modifier.fillMaxSize()) {
                 if (rail) {
-                    FolderRail(state?.menu ?: NoMenu, state?.scope, time, inRail)
+                    FolderRail(state?.menu ?: NoMenu, state?.scope, time, inRail, onCompose = onCompose?.let { write -> { write(state?.menu?.chosen?.id) } })
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 val beside = if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
                 Box(Modifier.weight(1f).then(beside)) {
                     Panes(viewModel, mail, time, twoPanes, if (rail) 384.dp else 336.dp, hinges, actions, detail, search.takeIf { searching }, search?.let { { it.open() } }) {
                         if (rail) Spacer(Modifier.width(6.dp)) else MenuButton { scope.launch { drawer.open() } }
+                    }
+                    if (onCompose != null && !rail && !searching && !selecting && (twoPanes || mail == null)) {
+                        FloatingActionButton(
+                            onClick = { onCompose(state?.menu?.chosen?.id) },
+                            modifier = Modifier.align(if (twoPanes) Alignment.BottomStart else Alignment.BottomEnd).safeDrawingPadding()
+                                .padding(start = if (twoPanes) 336.dp - 72.dp else 0.dp, end = 16.dp, bottom = 16.dp, top = 16.dp)
+                                .testTag("compose-fab"),
+                            shape = CircleShape,
+                        ) { Icon(painterResource(PrudiiIcons.Compose), stringResource(R.string.compose_new)) }
                     }
                     notice?.let { NoticeBar(it, viewModel, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)) }
                 }

@@ -54,4 +54,7 @@
     <string name="reader_move_none">Других папок нет</string>
     <string name="reader_move_two_accounts">Эти письма из двух аккаунтов. Выберите письма одного аккаунта, чтобы переместить их.</string>
     <string name="reader_close">Закрыть</string>
+    <string name="reader_reply">Ответить</string>
+    <string name="reader_reply_all">Ответить всем</string>
+    <string name="reader_forward">Переслать</string>
 </resources>

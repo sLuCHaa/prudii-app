@@ -239,6 +239,12 @@
         <item quantity="many">%d ações ainda não chegaram ao servidor e serão perdidas.</item>
         <item quantity="other">%d ações ainda não chegaram ao servidor e serão perdidas.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d e-mail não enviado ou rascunho será excluído com a conta.</item>
+        <item quantity="many">%d e-mails não enviados ou rascunhos serão excluídos com a conta.</item>
+        <item quantity="other">%d e-mails não enviados ou rascunhos serão excluídos com a conta.</item>
+    </plurals>
+    <string name="remove_unsent_unknown">E-mails não enviados ou rascunhos desta conta podem ser excluídos com ela.</string>
     <plurals name="account_every">
         <item quantity="one">A cada %d minuto</item>
         <item quantity="many">A cada %d minutos</item>
@@ -273,4 +279,13 @@
         <item quantity="other">%d ações ainda não chegaram ao servidor e serão perdidas.</item>
     </plurals>
     <string name="account_notifications">Notificações</string>
+    <string name="signature_title">Assinatura</string>
+    <string name="signature_row_text">Em novos e-mails e respostas</string>
+    <string name="signature_bar">Assinatura: %1$s</string>
+    <string name="signature_placement">A assinatura fica abaixo do seu texto e acima da citação. Apenas texto simples.</string>
+    <string name="signature_count">%1$d / %2$d</string>
+    <string name="signature_on_new">Adicionar a assinatura a novos e-mails</string>
+    <string name="signature_on_reply">Adicionar a assinatura a respostas e encaminhamentos</string>
+    <string name="signature_name">Nome ao enviar</string>
+    <string name="signature_name_hint">Vazio: o destinatário vê apenas o endereço.</string>
 </resources>

@@ -45,6 +45,20 @@ class FolderMenuTest {
     }
 
     @Test
+    fun outboxAndDraftsAreForAllAccounts() {
+        val accounts = listOf(account("a"), account("b"))
+        val state = app.copy(outbox = 3, drafts = 2)
+        for (chosen in listOf(null, "a", "b")) {
+            val menu = folderMenu(accounts, emptyList(), state, chosen)
+            assertEquals(3, menu.outbox)
+            assertEquals(2, menu.drafts)
+        }
+        val empty = folderMenu(accounts, emptyList(), app, null)
+        assertEquals(0, empty.outbox)
+        assertEquals(0, empty.drafts)
+    }
+
+    @Test
     fun accountsTellTheirState() {
         val accounts = listOf(account("ok"), account("busy"), account("out"), account("count", AccountKind.POP3))
         val state = app.copy(fetching = setOf("busy"), needsLogin = mapOf("out" to null), localOnly = setOf("count"))

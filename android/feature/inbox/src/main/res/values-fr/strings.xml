@@ -11,6 +11,7 @@
     <string name="folder_important">Importants</string>
     <string name="all_accounts">Tous les comptes</string>
     <string name="open_accounts">Comptes et réception</string>
+    <string name="compose_new">Écrire un message</string>
     <string name="fetch_now">Synchroniser maintenant</string>
     <string name="sync_done">%1$s · synchronisé : %2$s</string>
     <string name="sync_running">Synchronisation…</string>
@@ -192,5 +193,12 @@
         <item quantity="one">%1$d message déplacé</item>
         <item quantity="many">%1$d messages déplacés</item>
         <item quantity="other">%1$d messages déplacés</item>
+    </plurals>
+    <string name="outbox_item">Boîte d’envoi (%1$d)</string>
+    <string name="drafts_item">Brouillons sur cet appareil (%1$d)</string>
+    <plurals name="outbox_trouble">
+        <item quantity="one">%1$d message de la boîte d’envoi a besoin de vous</item>
+        <item quantity="many">%1$d messages de la boîte d’envoi ont besoin de vous</item>
+        <item quantity="other">%1$d messages de la boîte d’envoi ont besoin de vous</item>
     </plurals>
 </resources>

@@ -17,6 +17,13 @@ import com.prudii.mail.mail.imap.ImapConfig
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.mail.pop3.Pop3StateStore
+import com.prudii.mail.mail.auth.TokenResult
+import com.prudii.mail.mail.imap.ImapLoginException
+import com.prudii.mail.mail.imap.ImapUnavailableException
+import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.smtp.SmtpAuth
+import com.prudii.mail.mail.smtp.SmtpConfig
+import com.prudii.mail.data.SmtpSettings
 import com.prudii.mail.sync.SyncPauseStore
 import java.io.IOException
 import kotlinx.coroutines.sync.Mutex
@@ -32,6 +39,10 @@ enum class SaveResult {
 }
 
 internal const val GMAIL_HOST = "imap.gmail.com"
+
+/** The one place that builds the outgoing login: the check in the setup and the sender use it. */
+internal fun smtpConfig(settings: SmtpSettings, user: String, auth: SmtpAuth) =
+    SmtpConfig(settings.host, settings.port, settings.security, user, auth)
 
 /**
  * Keeps server, secret, pauses and probe state of an account in step. The lock makes sure
@@ -73,6 +84,37 @@ class AccountLogins(
                 ImapAuth.Password(secrets.load(accountId) ?: return null),
             )
         }
+    }
+
+    /**
+     * The outgoing login. Null without an account, without outgoing settings, without a usable password, and for Outlook,
+     * which sends through Graph. Throws [ImapLoginException] or [ImapUnavailableException] if the Google token cannot be had;
+     * the sender turns them into "login needed" and "later". Throws [CredentialsUnavailableException] like [imap].
+     */
+    suspend fun smtp(accountId: String): SmtpConfig? = lock.withLock {
+        val account = accounts.find(accountId) ?: return null
+        val server = account.server
+        val settings = account.smtp ?: return null
+        when (server.kind) {
+            AccountKind.OUTLOOK -> null
+            AccountKind.GMAIL -> if (server.appPassword) {
+                smtpConfig(settings, server.user, SmtpAuth.Password(secrets.load(accountId) ?: return null))
+            } else {
+                val token = when (val result = tokens.token(accountId, TokenUse.GMAIL_IMAP)) {
+                    is TokenResult.Ok -> result.token
+                    TokenResult.NeedsLogin -> throw ImapLoginException()
+                    TokenResult.Offline -> throw ImapUnavailableException("no token", ConnectionTrouble.UNREACHABLE)
+                }
+                smtpConfig(settings, server.user, SmtpAuth.OAuth(token))
+            }
+            else -> smtpConfig(settings, server.user, SmtpAuth.Password(secrets.load(accountId) ?: return null))
+        }
+    }
+
+    /** The server rejected the token of the last [smtp]: the next one must be fresh. */
+    suspend fun smtpRefused(accountId: String) {
+        val kind = accounts.find(accountId)?.server?.kind
+        if (kind == AccountKind.GMAIL) tokens.refused(accountId, TokenUse.GMAIL_IMAP)
     }
 
     /** The stored password, only to compare it with an entry; null if there is none. Throws [CredentialsUnavailableException]. */

@@ -8,12 +8,16 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.prudii.mail.rules.Recipient
 import org.json.JSONArray
 import org.json.JSONObject
 
 @Database(
-    entities = [AccountEntity::class, FolderEntity::class, MailEntity::class, MailBodyEntity::class, MailFts::class, PendingOpEntity::class, Pop3MailEntity::class],
-    version = 4,
+    entities = [
+        AccountEntity::class, FolderEntity::class, MailEntity::class, MailBodyEntity::class, MailFts::class, PendingOpEntity::class, Pop3MailEntity::class,
+        DraftEntity::class, DraftFileEntity::class, OutboxEntity::class, OutboxCleanupEntity::class,
+    ],
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -23,6 +27,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun folderDao(): FolderDao
     abstract fun pendingOpDao(): PendingOpDao
     abstract fun pop3MailDao(): Pop3MailDao
+    abstract fun draftDao(): DraftDao
+    abstract fun outboxDao(): OutboxDao
 }
 
 class Converters {
@@ -54,6 +60,21 @@ class Converters {
 
     @TypeConverter
     fun toStrings(text: String): List<String> = JSONArray(text).let { a -> List(a.length()) { a.getString(it) } }
+
+    @TypeConverter
+    fun fromRecipients(list: List<Recipient>): String =
+        JSONArray(list.map { JSONObject().put("a", it.address).put("n", it.name) }).toString()
+
+    @TypeConverter
+    fun toRecipients(text: String): List<Recipient> = JSONArray(text).let { a ->
+        List(a.length()) { a.getJSONObject(it).let { o -> Recipient(o.getString("a"), o.optString("n")) } }
+    }
+
+    @TypeConverter
+    fun fromAttachment(info: AttachmentInfo?): String? = info?.let { fromAttachments(listOf(it)) }
+
+    @TypeConverter
+    fun toAttachment(text: String?): AttachmentInfo? = text?.let { toAttachments(it).firstOrNull() }
 
     @TypeConverter
     fun fromMap(map: Map<String, String>): String = JSONObject(map).toString()
@@ -105,8 +126,48 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
     }
 }
 
+/**
+ * Schema 5: threading headers of a mail, drafts with their files, the outbox and the Outlook clean-up list. Adds only.
+ * Old mails get no In-Reply-To and no References.
+ */
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `mails` ADD COLUMN `inReplyTo` TEXT")
+        db.execSQL("ALTER TABLE `mails` ADD COLUMN `references` TEXT NOT NULL DEFAULT '[]'")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `drafts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `accountId` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                "`originalId` INTEGER, `inReplyTo` TEXT, `references` TEXT NOT NULL, `to` TEXT NOT NULL, `cc` TEXT NOT NULL, `bcc` TEXT NOT NULL, " +
+                "`subject` TEXT NOT NULL, `text` TEXT NOT NULL, `quoteText` TEXT, `quoteHtml` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_drafts_accountId` ON `drafts` (`accountId`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `draft_files` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `draftId` INTEGER NOT NULL, `name` TEXT NOT NULL, " +
+                "`mime` TEXT NOT NULL, `bytes` INTEGER NOT NULL, `file` TEXT, `originalFile` TEXT, `originalBytes` INTEGER, `useOriginal` INTEGER NOT NULL, " +
+                "`locationRemoved` INTEGER NOT NULL, `contentId` TEXT, `state` TEXT NOT NULL, `source` TEXT, " +
+                "FOREIGN KEY(`draftId`) REFERENCES `drafts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_draft_files_draftId` ON `draft_files` (`draftId`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `outbox` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `accountId` TEXT NOT NULL, `draftId` INTEGER NOT NULL, " +
+                "`messageId` TEXT NOT NULL, `source` TEXT NOT NULL, `state` TEXT NOT NULL, `owner` TEXT, `handedOver` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, " +
+                "`checks` INTEGER NOT NULL, `notBefore` INTEGER NOT NULL, `reason` TEXT, `remoteId` TEXT, `remoteReady` INTEGER NOT NULL, `filed` INTEGER NOT NULL, " +
+                "`queuedAt` INTEGER NOT NULL, `changedAt` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                "FOREIGN KEY(`draftId`) REFERENCES `drafts`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_outbox_draftId` ON `outbox` (`draftId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_outbox_messageId` ON `outbox` (`messageId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_outbox_accountId_state` ON `outbox` (`accountId`, `state`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `outbox_cleanup` (`accountId` TEXT NOT NULL, `remoteId` TEXT NOT NULL, PRIMARY KEY(`accountId`, `remoteId`), " +
+                "FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+    }
+}
+
 /** Never falls back to a fresh database: a missing migration must fail loudly. */
 fun openDatabase(context: Context): AppDatabase =
     Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "prudii.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .build()

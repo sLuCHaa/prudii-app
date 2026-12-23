@@ -4,6 +4,8 @@ import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.prudii.mail.data.MailRow
 import kotlinx.coroutines.flow.Flow
 
@@ -52,6 +54,11 @@ private const val DETAIL =
         "m.inlineParts AS inlineParts, m.scamLevel AS scamLevel, m.scamReasons AS scamReasons, m.complete AS complete, m.threadKey AS threadKey " +
         "FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId LEFT JOIN mail_bodies b ON b.mailId = m.id " +
         "WHERE m.id = :id AND " + VISIBLE_M
+
+/** The part of a body a quote needs; a long body never passes whole through a cursor window. [html] is null above the limit; [htmlStart] is the start of a long html when there is no text. */
+data class QuoteBody(val text: String, val textLength: Int, val html: String?, val htmlLength: Int, val htmlStart: String? = null) {
+    override fun toString() = "QuoteBody(redacted)"
+}
 
 data class MailDetailRow(
     val id: Long, val accountId: String, val accountColor: Int, val fromName: String, val fromAddress: String, val subject: String,
@@ -167,12 +174,12 @@ interface MailDao {
     @Query(
         "UPDATE mails SET subject = :subject, fromName = :fromName, fromAddress = :fromAddress, recipients = :recipients, receivedAt = :receivedAt, " +
             "preview = :preview, attachments = :attachments, threadKey = :threadKey, replyTo = :replyTo, headers = :headers, " +
-            "inlineParts = :inlineParts WHERE id = :id",
+            "inlineParts = :inlineParts, inReplyTo = :inReplyTo, `references` = :references WHERE id = :id",
     )
     suspend fun updateContent(
         id: Long, subject: String, fromName: String, fromAddress: String, recipients: String, receivedAt: Long, preview: String,
         attachments: List<AttachmentInfo>, threadKey: String?, replyTo: List<String>, headers: Map<String, String>,
-        inlineParts: List<AttachmentInfo>,
+        inlineParts: List<AttachmentInfo>, inReplyTo: String?, references: List<String>,
     )
 
     @Query("UPDATE mail_bodies SET subject = :subject, sender = :sender, text = :text, html = :html WHERE mailId = :id")
@@ -186,6 +193,13 @@ interface MailDao {
 
     @Query("SELECT * FROM mail_bodies WHERE mailId = :id")
     suspend fun bodyOf(id: Long): MailBodyEntity?
+
+    @Query(
+        "SELECT substr(text, 1, :limit + 1) AS text, length(text) AS textLength, CASE WHEN length(html) <= :limit THEN html END AS html, " +
+            "COALESCE(length(html), 0) AS htmlLength, " +
+            "CASE WHEN COALESCE(length(text), 0) = 0 THEN substr(html, 1, :limit * 2) END AS htmlStart FROM mail_bodies WHERE mailId = :id",
+    )
+    suspend fun quoteBody(id: Long, limit: Int): QuoteBody?
 
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId IS NULL AND messageId = :messageId AND receivedAt = :receivedAt")
     suspend fun reloadCandidates(folderId: Long, messageId: String, receivedAt: Long): List<MailEntity>
@@ -258,6 +272,34 @@ interface MailDao {
 
     @Query("UPDATE mails SET scamLevel = NULL, scamReasons = '[]' WHERE lower(trim(fromAddress)) = :address")
     suspend fun resetScam(address: String)
+
+    /**
+     * The senders of mails outside spam, trash, sent and drafts that were not flagged, whose address or name matches [like]
+     * (a LIKE pattern with `\` as escape). The name is the one of the newest mail.
+     */
+    @Query(
+        "SELECT lower(trim(m.fromAddress)) AS address, m.fromName AS name, COUNT(*) AS mails, MAX(m.receivedAt) AS lastAt " +
+            "FROM mails m JOIN folders f ON f.id = m.folderId WHERE f.role NOT IN ('SPAM', 'TRASH', 'SENT', 'DRAFTS') AND trim(m.fromAddress) <> '' " +
+            "AND (m.fromAddress LIKE :like ESCAPE '\\' OR m.fromName LIKE :like ESCAPE '\\') " +
+            "AND (m.scamLevel IS NULL OR m.scamLevel NOT IN ('caution', 'warning')) AND " + VISIBLE_M + " GROUP BY address",
+    )
+    suspend fun suggestSenders(like: String): List<SuggestSender>
+
+    /** The addresses the user's sent mails came from. */
+    @Query("SELECT DISTINCT lower(trim(m.fromAddress)) FROM mails m JOIN folders f ON f.id = m.folderId WHERE f.role = 'SENT'")
+    suspend fun sentSenders(): List<String>
+
+    /** Sent mails whose recipients match one of the LIKE patterns bound in [query] (built by `RecipientSuggestions`). */
+    @RawQuery
+    suspend fun sentTo(query: SupportSQLiteQuery): List<SentHit>
+}
+
+data class SuggestSender(val address: String, val name: String, val mails: Int, val lastAt: Long) {
+    override fun toString() = "SuggestSender(redacted)"
+}
+
+data class SentHit(val recipients: String, val at: Long) {
+    override fun toString() = "SentHit(redacted)"
 }
 
 data class SenderCount(val address: String, val mails: Int) {

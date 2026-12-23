@@ -239,6 +239,12 @@
         <item quantity="many">%d acciones aún no han llegado al servidor y se perderán.</item>
         <item quantity="other">%d acciones aún no han llegado al servidor y se perderán.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d correo sin enviar o borrador se eliminará con la cuenta.</item>
+        <item quantity="many">%d correos sin enviar o borradores se eliminarán con la cuenta.</item>
+        <item quantity="other">%d correos sin enviar o borradores se eliminarán con la cuenta.</item>
+    </plurals>
+    <string name="remove_unsent_unknown">Es posible que los correos sin enviar o borradores de esta cuenta se eliminen con ella.</string>
     <plurals name="account_every">
         <item quantity="one">Cada %d minuto</item>
         <item quantity="many">Cada %d minutos</item>
@@ -273,4 +279,13 @@
         <item quantity="other">%d acciones aún no han llegado al servidor y se perderán.</item>
     </plurals>
     <string name="account_notifications">Notificaciones</string>
+    <string name="signature_title">Firma</string>
+    <string name="signature_row_text">En correos nuevos y respuestas</string>
+    <string name="signature_bar">Firma: %1$s</string>
+    <string name="signature_placement">La firma va debajo de tu texto y encima de la cita. Solo texto sin formato.</string>
+    <string name="signature_count">%1$d / %2$d</string>
+    <string name="signature_on_new">Añadir la firma a los correos nuevos</string>
+    <string name="signature_on_reply">Añadir la firma a las respuestas y reenvíos</string>
+    <string name="signature_name">Nombre al enviar</string>
+    <string name="signature_name_hint">Vacío: el destinatario solo ve la dirección.</string>
 </resources>

@@ -90,9 +90,9 @@ class Pop3StoreTest {
 
     @Test fun foldersOnce() = runBlocking {
         val first = pop3.folders("a")
-        assertEquals(setOf(FolderRole.INBOX, FolderRole.ARCHIVE, FolderRole.TRASH), first.keys)
+        assertEquals(setOf(FolderRole.INBOX, FolderRole.ARCHIVE, FolderRole.TRASH, FolderRole.SENT), first.keys)
         assertEquals(first, pop3.folders("a"))
-        assertEquals(3, db.folderDao().folders("a").size)
+        assertEquals(4, db.folderDao().folders("a").size)
     }
 
     @Test fun saveWritesBoth() = runBlocking {

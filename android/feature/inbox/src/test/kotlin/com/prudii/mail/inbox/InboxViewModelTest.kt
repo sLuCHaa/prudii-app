@@ -148,7 +148,11 @@ class InboxViewModelTest {
         assertEquals(Banner.LoginExpired("a", "Arbeit", 5), model.now.banner)
         host.change { it.copy(needsLogin = emptyMap()) }
         assertEquals(Banner.ActionsFailed(1), model.now.banner)
+        host.change { it.copy(outboxTrouble = 2) }
+        assertEquals("a failed action comes first", Banner.ActionsFailed(1), model.now.banner)
         db.pendingOpDao().delete(op)
+        assertEquals(Banner.OutboxTrouble(2), model.now.banner)
+        host.change { it.copy(outboxTrouble = 0) }
         assertEquals(Banner.Paused(1, 2), model.now.banner)
         host.change { it.copy(pause = null) }
         assertEquals(Banner.Offline, model.now.banner)

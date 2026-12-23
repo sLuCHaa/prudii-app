@@ -28,6 +28,25 @@ internal class ScriptedSmtpServer(
     private val oauthChallenge: String? = null,
     /** Answers EHLO with lines that never end. */
     private val floodOnEhlo: Boolean = false,
+    /** Replaces the reply to a command line (not to the text of a mail); null keeps the default. */
+    private val answers: (String) -> String? = { null },
+    /** The connection breaks, without a reply, when this many lines have arrived. */
+    private val cutAfterCommands: Int = -1,
+    /** The connection breaks after the first line of the text of a mail. */
+    private val cutInData: Boolean = false,
+    /** The connection breaks when the final dot has arrived. */
+    private val cutAfterDot: Boolean = false,
+    /** The server reads the final dot and then says nothing, until the client leaves. */
+    private val silentAfterDot: Boolean = false,
+    private val finalReply: String = "250 2.0.0 queued",
+    /** QUIT: the connection breaks without a reply. */
+    private val cutOnQuit: Boolean = false,
+    /** QUIT: no reply, until the client leaves. */
+    private val stallOnQuit: Boolean = false,
+    /** RSET: the connection breaks without a reply. */
+    private val cutOnReset: Boolean = false,
+    /** After the final dot: a reply that goes on and on, one line every so many milliseconds. */
+    private val dripAfterDot: Long = 0,
 ) : AutoCloseable {
     private val server =
         if (security == MailSecurity.TLS) TestTls.serverSocket() else ServerSocket(0)
@@ -39,6 +58,13 @@ internal class ScriptedSmtpServer(
     /** The lines that arrived before TLS was on. */
     val plainCommands = CopyOnWriteArrayList<String>()
     val clientsGone = AtomicInteger()
+
+    /** The texts of the mails the server accepted (answered with 250), with the dots taken back. */
+    val mails = CopyOnWriteArrayList<String>()
+
+    /** True from the moment the final dot line has arrived. */
+    @Volatile
+    var dotSeen = false
     val port get() = server.localPort
 
     init {
@@ -73,11 +99,42 @@ internal class ScriptedSmtpServer(
             var connection = Connection(socket)
             var secure = security == MailSecurity.TLS
             connection.send(greeting)
-            while (true) {
+            loop@ while (true) {
                 val line = connection.reader.readLine() ?: break
                 commands += line
                 if (!secure) plainCommands += line
+                if (cutAfterCommands in 0..commands.size) break
+                val override = answers(line)
                 when {
+                    override != null -> connection.send(override)
+                    line == "DATA" -> {
+                        connection.send("354 go")
+                        val body = StringBuilder()
+                        var first = true
+                        while (true) {
+                            val text = connection.reader.readLine() ?: break@loop
+                            if (text == ".") {
+                                dotSeen = true
+                                if (cutAfterDot) break@loop
+                                while (dripAfterDot > 0) {
+                                    connection.send("250-wait")
+                                    Thread.sleep(dripAfterDot)
+                                }
+                                if (silentAfterDot) {
+                                    connection.reader.read()
+                                    break@loop
+                                }
+                                break
+                            }
+                            body.append(if (text.startsWith("..")) text.drop(1) else text).append("\r\n")
+                            if (first && cutInData) break@loop
+                            first = false
+                        }
+                        connection.send(finalReply)
+                        if (finalReply.startsWith("250")) mails += body.toString()
+                    }
+                    line == "RSET" && cutOnReset -> break@loop
+                    line.startsWith("MAIL FROM:") || line.startsWith("RCPT TO:") || line == "RSET" -> connection.send("250 ok")
                     line.startsWith("EHLO") -> when {
                         floodOnEhlo -> while (true) connection.send("250-more")
                         else -> connection.sendMultiline(
@@ -104,6 +161,11 @@ internal class ScriptedSmtpServer(
                         connection.send(authReply)
                     }
                     line.startsWith("AUTH ") -> connection.send(authReply)
+                    line == "QUIT" && cutOnQuit -> break@loop
+                    line == "QUIT" && stallOnQuit -> {
+                        connection.reader.read()
+                        break@loop
+                    }
                     line == "QUIT" -> {
                         connection.send("221 bye")
                         break

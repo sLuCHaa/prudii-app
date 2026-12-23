@@ -237,6 +237,11 @@
         <item quantity="one">%d Aktion hat den Server noch nicht erreicht und geht verloren.</item>
         <item quantity="other">%d Aktionen haben den Server noch nicht erreicht und gehen verloren.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d ungesendete Mail oder Entwurf wird mit dem Konto gelöscht.</item>
+        <item quantity="other">%d ungesendete Mails oder Entwürfe werden mit dem Konto gelöscht.</item>
+    </plurals>
+    <string name="remove_unsent_unknown">Ungesendete Mails oder Entwürfe dieses Kontos werden möglicherweise mit ihm gelöscht.</string>
     <plurals name="account_every">
         <item quantity="one">Jede %d Minute</item>
         <item quantity="other">Alle %d Minuten</item>
@@ -269,4 +274,13 @@
         <item quantity="other">%d Aktionen haben den Server noch nicht erreicht und gehen verloren.</item>
     </plurals>
     <string name="account_notifications">Benachrichtigungen</string>
+    <string name="signature_title">Signatur</string>
+    <string name="signature_row_text">Bei neuen Mails und Antworten</string>
+    <string name="signature_bar">Signatur: %1$s</string>
+    <string name="signature_placement">Die Signatur steht unter dem Text und vor dem Zitat. Nur reiner Text.</string>
+    <string name="signature_count">%1$d / %2$d</string>
+    <string name="signature_on_new">Signatur zu neuen E-Mails hinzufügen</string>
+    <string name="signature_on_reply">Signatur zu Antworten und Weiterleitungen hinzufügen</string>
+    <string name="signature_name">Name beim Senden</string>
+    <string name="signature_name_hint">Leer: Der Empfänger sieht nur die Adresse.</string>
 </resources>

@@ -11,4 +11,15 @@
     <string name="mail_action_read">Marcar como leído</string>
     <string name="mail_action_archive">Archivar</string>
     <string name="mail_action_delete">Eliminar</string>
+    <string name="outbox_channel_name">Bandeja de salida</string>
+    <plurals name="outbox_failed">
+        <item quantity="one">%d correo no se envió</item>
+        <item quantity="many">%d correos no se enviaron</item>
+        <item quantity="other">%d correos no se enviaron</item>
+    </plurals>
+    <plurals name="outbox_unclear">
+        <item quantity="one">No está claro si %d correo llegó</item>
+        <item quantity="many">No está claro si %d correos llegaron</item>
+        <item quantity="other">No está claro si %d correos llegaron</item>
+    </plurals>
 </resources>

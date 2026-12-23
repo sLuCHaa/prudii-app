@@ -158,7 +158,8 @@ class Pop3Syncer(
             // A UIDL twice on the server would break the unique index: the first number wins.
             val items = session.items.distinctBy { it.uidl }
             val numbers = items.associate { it.uidl to it.number }
-            val rows = dao.forAccount(accountId)
+            // Copies of sent mails have no UIDL and never will: they are no sign of a changed server.
+            val rows = dao.forAccount(accountId).filterNot { it.isSentCopy() }
             val first = inbox.syncedUpTo == null && rows.isEmpty()
 
             // What the server no longer lists and was never fetched cannot be fetched any more.

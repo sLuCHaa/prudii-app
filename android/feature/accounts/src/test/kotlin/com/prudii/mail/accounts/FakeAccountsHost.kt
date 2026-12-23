@@ -181,6 +181,16 @@ class FakeAccountsHost : AccountsHost {
         list.value = list.value.map { if (it.id == id) it.copy(pop3Rule = rule) else it }
     }
 
+    val senders = mutableMapOf<String, SenderDraft>()
+    val senderSaves = mutableListOf<Pair<String, SenderDraft>>()
+
+    override suspend fun sender(id: String): SenderDraft = senders[id] ?: SenderDraft()
+
+    override fun setSender(id: String, sender: SenderDraft) {
+        senders[id] = sender
+        senderSaves += id to sender
+    }
+
     override fun fetch(id: String) {
         fetches += id
     }
@@ -191,4 +201,9 @@ class FakeAccountsHost : AccountsHost {
     }
 
     override suspend fun waitingActions(id: String) = waiting[id] ?: 0
+
+    val unsent = mutableMapOf<String, Int>()
+
+    var unsentFails = false
+    override suspend fun unsentMails(id: String): Int = if (unsentFails) throw java.io.IOException("x") else unsent[id] ?: 0
 }

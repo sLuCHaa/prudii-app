@@ -54,4 +54,7 @@
     <string name="reader_move_none">Es gibt keinen anderen Ordner</string>
     <string name="reader_move_two_accounts">Diese Mails gehören zu zwei Konten. Wähle Mails eines Kontos, um sie zu verschieben.</string>
     <string name="reader_close">Schließen</string>
+    <string name="reader_reply">Antworten</string>
+    <string name="reader_reply_all">Allen antworten</string>
+    <string name="reader_forward">Weiterleiten</string>
 </resources>

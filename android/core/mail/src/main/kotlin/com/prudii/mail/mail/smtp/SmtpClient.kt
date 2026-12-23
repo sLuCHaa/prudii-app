@@ -57,21 +57,26 @@ internal class SmtpUnavailableException(
 ) : IOException(reason)
 
 /** Ends the check with [result]. */
-private class Stop(val result: CheckResult) : RuntimeException(null, null, false, false)
+private class Stop(val result: CheckResult, val loginRefused: Boolean = false) : RuntimeException(null, null, false, false)
 
 /** [lines] never go into a log or a message. */
-private class SmtpReply(val code: Int, val lines: List<String>) {
+internal class SmtpReply(val code: Int, val lines: List<String>) {
     val text get() = lines.joinToString(" ")
 }
 
 /** The line protocol on one socket, with bounds against a broken server. */
-private class SmtpWire(socket: Socket) {
+internal class SmtpWire(private val socket: Socket) {
     private val input = BufferedInputStream(socket.getInputStream())
     private val output = socket.getOutputStream()
 
     /** Set after a failure of the connection: no reply can be expected any more. */
     var broken = false
         private set
+
+    /** The time to wait for the next reply. */
+    fun readTimeout(millis: Int) {
+        socket.soTimeout = millis
+    }
 
     fun command(line: String): SmtpReply {
         send(line)
@@ -82,6 +87,11 @@ private class SmtpWire(socket: Socket) {
         output.write("$line\r\n".toByteArray(Charsets.UTF_8))
         output.flush()
     }
+
+    /** Raw bytes of the text of a mail. */
+    fun write(bytes: ByteArray, offset: Int, length: Int) = connection { output.write(bytes, offset, length) }
+
+    fun flush() = connection { output.flush() }
 
     /** Never throws: the result of the check is already decided. */
     fun quit() {
@@ -137,7 +147,21 @@ private class SmtpWire(socket: Socket) {
     }
 }
 
-/** Stage 7 adds sending to this class. */
+/** A connection that is signed in. [size] is the limit the server named with SIZE, if any. */
+internal class SmtpOpen(val wire: SmtpWire, val size: Long?)
+
+/** The shared opening of the check and of sending. */
+internal sealed interface SmtpOpening {
+    class Open(val open: SmtpOpen) : SmtpOpening
+
+    /** The server said no; the connection has been left with QUIT. */
+    class Closed(
+        val result: CheckResult,
+        /** The answer to AUTH was a final no, whatever its number. */
+        val loginRefused: Boolean = false,
+    ) : SmtpOpening
+}
+
 class SocketSmtpClient internal constructor(
     /** Tests pass a factory that trusts their own certificate. */
     private val tls: SSLSocketFactory,
@@ -160,7 +184,17 @@ class SocketSmtpClient internal constructor(
         }
     }
 
-    private fun checkSession(socket: CancellableSocket, config: SmtpConfig): CheckResult {
+    private fun checkSession(socket: CancellableSocket, config: SmtpConfig): CheckResult =
+        when (val opening = open(socket, config)) {
+            is SmtpOpening.Closed -> opening.result
+            is SmtpOpening.Open -> {
+                opening.open.wire.quit()
+                CheckResult.Ok
+            }
+        }
+
+    /** Connects, secures and signs in. Other failures throw; the caller closes the socket. */
+    internal fun open(socket: CancellableSocket, config: SmtpConfig): SmtpOpening {
         val startTls = config.security == MailSecurity.STARTTLS
         val plain = socket.connect(config.host, config.port)
         var wire = SmtpWire(if (startTls) plain else socket.startTls(config.host, config.port))
@@ -178,12 +212,14 @@ class SocketSmtpClient internal constructor(
                 capabilities = ehlo(wire)
             }
             val result = login(wire, config, mechanisms(capabilities))
-            wire.quit()
-            return result
+            if (result != CheckResult.Ok) throw Stop(result)
+            val size = capabilities.firstOrNull { it.startsWith("SIZE:") }?.removePrefix("SIZE:")
+                ?.toLongOrNull()?.takeIf { it > 0 }
+            return SmtpOpening.Open(SmtpOpen(wire, size))
             // Any other failure cuts the connection without QUIT.
         } catch (e: Stop) {
             wire.quit()
-            return e.result
+            return SmtpOpening.Closed(e.result, e.loginRefused)
         }
     }
 
@@ -201,7 +237,12 @@ class SocketSmtpClient internal constructor(
         for (line in reply.lines.drop(1)) {
             val parts = line.trim().uppercase().split(' ', '=').filter(String::isNotEmpty)
             val name = parts.firstOrNull() ?: continue
-            if (name == "AUTH") parts.drop(1).forEach { words += "AUTH:$it" } else words += name
+            if (name == "AUTH") {
+                parts.drop(1).forEach { words += "AUTH:$it" }
+            } else {
+                words += name
+                if (name == "SIZE") parts.getOrNull(1)?.let { words += "SIZE:$it" }
+            }
         }
         return words
     }
@@ -217,9 +258,9 @@ class SocketSmtpClient internal constructor(
                 "PLAIN" in offered -> wire.command("AUTH PLAIN ${base64("\u0000${config.user}\u0000${auth.value}")}")
                 "LOGIN" in offered -> {
                     val first = wire.command("AUTH LOGIN")
-                    if (first.code != 334) return verdict(first)
+                    if (first.code != 334) throw refusal(first)
                     val second = wire.command(base64(config.user))
-                    if (second.code != 334) return verdict(second)
+                    if (second.code != 334) throw refusal(second)
                     wire.command(base64(auth.value))
                 }
                 else -> return CheckResult.Failed(ConnectionTrouble.SERVER)
@@ -231,8 +272,11 @@ class SocketSmtpClient internal constructor(
                 if (first.code == 334) wire.command("") else first
             }
         }
-        return if (reply.code == 235) CheckResult.Ok else verdict(reply)
+        if (reply.code != 235) throw refusal(reply)
+        return CheckResult.Ok
     }
+
+    private fun refusal(reply: SmtpReply) = Stop(verdict(reply), loginRefused = reply.code in 500..599)
 
     private fun verdict(reply: SmtpReply): CheckResult = when (reply.code) {
         in 400..499 -> CheckResult.TryLater

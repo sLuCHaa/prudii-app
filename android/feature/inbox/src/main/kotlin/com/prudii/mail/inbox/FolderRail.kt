@@ -14,11 +14,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.collapse
@@ -45,7 +56,14 @@ import com.prudii.mail.ui.PrudiiIcons
 
 /** Accounts and folders as icons; the menu button unfolds it to the names, where the user's own folders are too. */
 @Composable
-internal fun FolderRail(menu: FolderMenu, scope: MailScope?, time: MailTime?, actions: MenuActions, modifier: Modifier = Modifier) {
+internal fun FolderRail(
+    menu: FolderMenu,
+    scope: MailScope?,
+    time: MailTime?,
+    actions: MenuActions,
+    modifier: Modifier = Modifier,
+    onCompose: (() -> Unit)? = null,
+) {
     var unfolded by rememberSaveable { mutableStateOf(false) }
     val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
     val scheme = MaterialTheme.colorScheme
@@ -54,7 +72,7 @@ internal fun FolderRail(menu: FolderMenu, scope: MailScope?, time: MailTime?, ac
             // Large text needs more room, or words break.
             val width = if (LocalDensity.current.fontScale > 1.3f) 320.dp else 272.dp
             if (unfolded) FolderList(menu, scope, time, actions, Modifier.width(width)) { MenuButton(unfolded = true) { unfolded = false } }
-            else Icons(menu, scope, actions) { unfolded = true }
+            else Icons(menu, scope, actions, onCompose) { unfolded = true }
         }
     }
 }
@@ -72,9 +90,14 @@ internal fun MenuButton(unfolded: Boolean? = null, onClick: () -> Unit) = IconBu
 }
 
 @Composable
-private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onUnfold: () -> Unit) {
+private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onCompose: (() -> Unit)?, onUnfold: () -> Unit) {
     Column(Modifier.width(88.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         MenuButton(unfolded = false, onUnfold)
+        if (onCompose != null) {
+            FloatingActionButton(onCompose, Modifier.padding(top = 8.dp).testTag("compose-rail"), shape = CircleShape) {
+                Icon(painterResource(PrudiiIcons.Compose), stringResource(R.string.compose_new))
+            }
+        }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
             Arrangement.spacedBy(4.dp),
@@ -88,12 +111,37 @@ private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onU
             for (folder in menu.folders) {
                 if (folder.role != FolderRole.CUSTOM) FolderIcon(folder, folder.scope == scope) { actions.open(folder.scope) }
             }
+            if (menu.outbox > 0) BoxIcon(PrudiiIcons.Sent, stringResource(R.string.outbox_item, menu.outbox), menu.outbox, actions.openOutbox)
+            if (menu.drafts > 0) BoxIcon(PrudiiIcons.Drafts, stringResource(R.string.drafts_item, menu.drafts), menu.drafts, actions.openDrafts)
         }
         IconButton(actions.openAccounts) {
             Icon(
                 painterResource(PrudiiIcons.Settings),
                 stringResource(R.string.open_accounts),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxIcon(@DrawableRes icon: Int, spoken: String, count: Int, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = spoken },
+        Alignment.Center,
+    ) {
+        Icon(painterResource(icon), null, tint = scheme.onSurfaceVariant)
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(2.dp).background(scheme.primaryContainer, RoundedCornerShape(20.dp))
+                .widthIn(min = 18.dp).padding(horizontal = 5.dp),
+            Alignment.Center,
+        ) {
+            Text(
+                if (count > 99) "99+" else "$count", Modifier.clearAndSetSemantics {},
+                color = scheme.onPrimaryContainer, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             )
         }
     }

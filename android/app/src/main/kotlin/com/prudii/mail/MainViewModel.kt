@@ -1,10 +1,15 @@
 package com.prudii.mail
 
+import kotlinx.coroutines.sync.withLock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 private const val SESSION = "setupSession"
 private const val ACCOUNTS_SESSION = "accountsSession"
@@ -18,6 +23,18 @@ internal interface AccountTargets {
 
     /** Opens the area "This device". */
     fun fixPause()
+
+    /** The pages of the outbox and of the drafts on this device. */
+    fun openOutbox()
+    fun openDrafts()
+}
+
+/** The bar at the bottom after sending. [at] is when it appeared. Nothing here holds an address or a subject. */
+internal sealed class SendNotice(val at: Long) {
+    /** "Sending …" with "Undo" for the draft [draftId]. */
+    class Sending(val draftId: Long, at: Long) : SendNotice(at)
+    class TooLate(at: Long) : SendNotice(at)
+    class Offline(at: Long) : SendNotice(at)
 }
 
 /** Which screen is shown. The setup is the first one when there is no account yet. */
@@ -29,6 +46,53 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     private val setup = MutableStateFlow(false)
     private val signAgain = MutableStateFlow<String?>(null)
     private val top = MutableStateFlow<Screen>(Screen.Inbox)
+
+    // Every notice waits its turn: the newest is shown, the one before comes back when it goes, so no "Undo" is lost.
+    private val pendingNotices = MutableStateFlow<List<SendNotice>>(emptyList())
+    private val sendNotice = MutableStateFlow<SendNotice?>(null)
+    val sendNotices: StateFlow<SendNotice?> = sendNotice.asStateFlow()
+
+    fun showSendNotice(notice: SendNotice) {
+        pendingNotices.value = pendingNotices.value + notice
+        sendNotice.value = notice
+    }
+
+    /** Takes [notice] away. True only for the call that really removed it. */
+    fun hideSendNotice(notice: SendNotice): Boolean {
+        var removed = false
+        pendingNotices.update { list -> if (list.any { it === notice }) { removed = true; list.filterNot { it === notice } } else list }
+        sendNotice.value = pendingNotices.value.lastOrNull()
+        return removed
+    }
+
+    /** Undo runs in the model, so a turn of the screen cannot leave a restored draft unopened. A second tap does nothing. */
+    fun undoSend(notice: SendNotice.Sending, undo: suspend (Long) -> Undone) {
+        if (!hideSendNotice(notice)) return
+        viewModelScope.launch {
+            val done = try {
+                undo(notice.draftId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Undone.TOO_LATE
+            }
+            when (done) {
+                Undone.BACK -> {
+                    // The old writing model is locked (it sent): the reopened draft gets a model of its own.
+                    saved["composeSession"] = composeSession + 1
+                    navigation.push(Screen.Compose(notice.draftId))
+                    update()
+                }
+                Undone.TOO_LATE -> showSendNotice(SendNotice.TooLate(System.currentTimeMillis()))
+            }
+        }
+    }
+
+    /** Counts the writing screens: a screen of the same draft that opens again (after "Undo") gets a new state. */
+    val composeSession: Int get() = saved["composeSession"] ?: 0
+
+    /** The key of the state holder of the writing screen of [draftId]. */
+    fun composeKey(draftId: Long) = "compose$draftId-$composeSession"
 
     val accountsOpen: StateFlow<Boolean> = accounts.asStateFlow()
     val setupOpen: StateFlow<Boolean> = setup.asStateFlow()
@@ -96,6 +160,88 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     /** A mail was asked for from outside: the list with it opens above whatever is shown, back leads there. */
     fun showInbox() {
         navigation.push(Screen.Inbox)
+        update()
+    }
+
+    /** The outbox page above what is shown; back leads there. */
+    override fun openOutbox() {
+        if (navigation.top != Screen.Outbox) navigation.push(Screen.Outbox)
+        update()
+    }
+
+    override fun openDrafts() {
+        if (navigation.top != Screen.Drafts) navigation.push(Screen.Drafts)
+        update()
+    }
+
+    /** A draft of the outbox or of the drafts page: it gets a writing state of its own, the old one may be closed. */
+    fun openDraft(draftId: Long) {
+        saved["composeSession"] = composeSession + 1
+        navigation.push(Screen.Compose(draftId))
+        update()
+    }
+
+    /** One page of the outbox or the drafts is over. */
+    fun closeBox() {
+        if (navigation.top == Screen.Outbox || navigation.top == Screen.Drafts) {
+            if (!navigation.pop()) navigation.reset(Screen.Inbox)
+        }
+        update()
+    }
+
+    private var creating = false
+
+    /**
+     * Opens a new draft above what is shown. [create] makes it; a second call while one is being made does nothing, so that
+     * Ctrl+N twice in a row opens one screen. No draft (null) or a failure opens nothing.
+     */
+    fun openCompose(create: suspend () -> Long?) {
+        if (creating) return
+        creating = true
+        viewModelScope.launch {
+            try {
+                val id = create()
+                if (id != null) {
+                    navigation.push(Screen.Compose(id))
+                    update()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Nothing opens; the user may try again.
+            } finally {
+                creating = false
+            }
+        }
+    }
+
+    private val incoming = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Opens the draft made from another app. A second one that comes while the first is made waits and opens after it; none is
+     * dropped. A failure opens nothing.
+     */
+    fun openIncoming(create: suspend () -> Long?) {
+        viewModelScope.launch {
+            try {
+                incoming.withLock {
+                    val id = create()
+                    if (id != null) {
+                        navigation.push(Screen.Compose(id))
+                        update()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Nothing opens.
+            }
+        }
+    }
+
+    /** The draft screen is over: back to what was below it, or to the list. */
+    fun closeCompose() {
+        if (navigation.top is Screen.Compose && !navigation.pop()) navigation.reset(Screen.Inbox)
         update()
     }
 

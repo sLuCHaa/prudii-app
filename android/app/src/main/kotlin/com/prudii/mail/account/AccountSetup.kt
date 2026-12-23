@@ -53,6 +53,8 @@ class AccountSetup(
     /** Saves server and password; a change of the mailbox also resets what the old server left (the app wires that in). */
     private val savePassword: suspend (String, ServerSettings, String) -> SaveResult = logins::save,
     private val saveSignIn: suspend (String, ServerSettings) -> SaveResult = logins::saveSignIn,
+    /** A new login or new servers are saved for an existing account: what waited for them may go on. */
+    private val signedIn: suspend (String) -> Unit = {},
 ) {
     fun nextColor(): Int {
         val used = accounts.accounts.value.mapNotNull { it.color }.toSet()
@@ -76,7 +78,7 @@ class AccountSetup(
         }
         verdict(ServerPart.INCOMING, incoming)?.let { return it }
         draft.smtp?.let { smtp ->
-            val config = SmtpConfig(smtp.host, smtp.port, smtp.security, draft.user, SmtpAuth.Password(password))
+            val config = smtpConfig(SmtpSettings(smtp.host, smtp.port, smtp.security), draft.user, SmtpAuth.Password(password))
             if (!smtpAnyway) verdict(ServerPart.OUTGOING, check.outgoing(config))?.let { return it }
         }
         return save(draft, password, onStep)
@@ -236,7 +238,7 @@ class AccountSetup(
         val mailboxChanged = incomingChanged || passwordChanged
         if (mailboxChanged) verdict(ServerPart.INCOMING, checkIncoming(server, used))?.let { return it }
         if (newSmtp != null && !smtpAnyway && (smtpChanged || mailboxChanged)) {
-            val config = SmtpConfig(newSmtp.host, newSmtp.port, newSmtp.security, server.user, SmtpAuth.Password(used))
+            val config = smtpConfig(newSmtp, server.user, SmtpAuth.Password(used))
             verdict(ServerPart.OUTGOING, check.outgoing(config))?.let { return it }
         }
         return scope.async {
@@ -245,9 +247,13 @@ class AccountSetup(
             } catch (_: IOException) {
                 return@async SetupResult.NotSaved
             }
-            if (!mailboxChanged) return@async SetupResult.Done
+            if (!mailboxChanged) {
+                signedIn(id)
+                return@async SetupResult.Done
+            }
             when (savePassword(id, server, password)) {
                 SaveResult.SAVED -> {
+                    signedIn(id)
                     saved(id)
                     SetupResult.Done
                 }
@@ -280,6 +286,7 @@ class AccountSetup(
     private suspend fun finish(id: String, save: suspend () -> SaveResult): SetupResult = scope.async {
         when (save()) {
             SaveResult.SAVED -> {
+                signedIn(id)
                 saved(id)
                 SetupResult.Done
             }

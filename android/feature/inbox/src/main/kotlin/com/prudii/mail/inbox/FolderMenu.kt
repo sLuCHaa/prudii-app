@@ -13,6 +13,9 @@ data class FolderMenu(
     val folders: List<MenuFolder>,
     /** The account shown is a POP3 account, which downloads the inbox only. */
     val inboxOnly: Boolean = false,
+    /** Mails in the outbox and drafts on this device, for all accounts; shown only if not 0. */
+    val outbox: Int = 0,
+    val drafts: Int = 0,
 )
 
 data class MenuAccount(
@@ -60,6 +63,8 @@ internal fun folderMenu(accounts: List<AccountEntity>, folders: List<FolderRow>,
             else -> ofAccount(account.id, folders.filter { it.accountId == account.id }, alone = only != null)
         },
         inboxOnly = account != null && account.id in app.localOnly,
+        outbox = app.outbox,
+        drafts = app.drafts,
     )
 }
 

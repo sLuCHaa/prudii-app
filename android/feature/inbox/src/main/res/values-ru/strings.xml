@@ -11,6 +11,7 @@
     <string name="folder_important">Важные</string>
     <string name="all_accounts">Все аккаунты</string>
     <string name="open_accounts">Аккаунты и получение почты</string>
+    <string name="compose_new">Написать письмо</string>
     <string name="fetch_now">Синхронизировать сейчас</string>
     <string name="sync_done">%1$s · синхронизировано: %2$s</string>
     <string name="sync_running">Синхронизация…</string>
@@ -201,5 +202,13 @@
         <item quantity="few">Перемещено писем: %1$d</item>
         <item quantity="many">Перемещено писем: %1$d</item>
         <item quantity="other">Перемещено писем: %1$d</item>
+    </plurals>
+    <string name="outbox_item">Исходящие (%1$d)</string>
+    <string name="drafts_item">Черновики на этом устройстве (%1$d)</string>
+    <plurals name="outbox_trouble">
+        <item quantity="one">%1$d письмо в исходящих требует внимания</item>
+        <item quantity="few">%1$d письма в исходящих требуют внимания</item>
+        <item quantity="many">%1$d писем в исходящих требуют внимания</item>
+        <item quantity="other">%1$d письма в исходящих требуют внимания</item>
     </plurals>
 </resources>

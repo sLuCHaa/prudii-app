@@ -52,7 +52,13 @@ import com.prudii.mail.ui.initials
 
 private const val APP_NAME = "Prudii Mail"
 
-internal class MenuActions(val choose: (String?) -> Unit, val open: (MailScope) -> Unit, val openAccounts: () -> Unit)
+internal class MenuActions(
+    val choose: (String?) -> Unit,
+    val open: (MailScope) -> Unit,
+    val openAccounts: () -> Unit,
+    val openOutbox: () -> Unit = {},
+    val openDrafts: () -> Unit = {},
+)
 
 /** Accounts on top, their folders below. Fills the drawer and the unfolded rail; [navigation] is the start of the title line. */
 @Composable
@@ -85,6 +91,12 @@ internal fun FolderList(
         menu.chosen?.let { account -> item("chosen", "chosen") { AccountLine(account, time, Modifier.padding(horizontal = 20.dp)) } }
         val (own, usual) = menu.folders.partition { it.role == FolderRole.CUSTOM }
         folders(usual, scope, actions)
+        if (menu.outbox > 0) item("outbox", "folder") {
+            BoxLine(PrudiiIcons.Sent, stringResource(R.string.outbox_item, menu.outbox), actions.openOutbox)
+        }
+        if (menu.drafts > 0) item("drafts", "folder") {
+            BoxLine(PrudiiIcons.Drafts, stringResource(R.string.drafts_item, menu.drafts), actions.openDrafts)
+        }
         if (own.isNotEmpty()) {
             item("folders", "section") { Section(stringResource(R.string.section_folders)) }
             folders(own, scope, actions)
@@ -123,6 +135,23 @@ internal fun FolderList(
 
 private fun LazyListScope.folders(folders: List<MenuFolder>, scope: MailScope?, actions: MenuActions) =
     items(folders, { "folder-${it.scope.saved()}" }, { "folder" }) { FolderLine(it, it.scope == scope) { actions.open(it.scope) } }
+
+/** A page of its own, not a folder: the outbox and the drafts of this device, for all accounts. */
+@Composable
+private fun BoxLine(@DrawableRes icon: Int, title: String, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = title }
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+        Arrangement.spacedBy(14.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, tint = scheme.onSurfaceVariant)
+        Text(title, Modifier.weight(1f), color = scheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+    }
+}
 
 @Composable
 private fun Section(title: String) = Column(Modifier.padding(horizontal = 16.dp)) {

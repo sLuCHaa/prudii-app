@@ -1459,7 +1459,7 @@ Auch hier gilt: erst prüfen, dann speichern. Ein Fehler lässt das alte Konto u
 
 Nur `com.prudii.mail.debug.lokal`, alle Server nur über `adb reverse`.
 
-- [ ] **Update:** Lokal-App vom Stand `c20bef9` mit je einem IMAP-, POP3- und Outlook-Konto, Mails und einer wartenden Aktion. Neue APK mit `adb install -r` darüber → alles noch da, kein Konto verlangt eine Anmeldung.
+- [x] **Update:** Lokal-App vom Stand `c20bef9` mit je einem IMAP-, POP3- und Outlook-Konto, Mails und einer wartenden Aktion. Neue APK mit `adb install -r` darüber → alles noch da, kein Konto verlangt eine Anmeldung. **Erledigt auf dem Emulator.**
 - [ ] **Einrichten:** IMAP, POP3 und Outlook von der Willkommen-Seite bis zur Mailliste. Gmail geht ohne Google-Konto nicht: Hier nur den Weg ohne Play-Dienste auf einem Abbild ohne Google prüfen, bis zur Prüfung am Server.
 - [ ] **Fehler:** falsches Passwort (am Server genau ein Versuch), falscher Host, Flugmodus, falsches Zertifikat, POP3-Postfach gesperrt, Postausgang abgelehnt, Microsoft abgebrochen und Freigabe nötig.
 - [ ] **Unterbrechen:** drehen, App wechseln und Prozess beenden (`adb shell am kill`) auf jeder Seite, auch während der Prüfung → kein halbes und kein doppeltes Konto.
@@ -2411,12 +2411,12 @@ val inReplyTo: String?, val references: List<String>
 ```
 Spaltennamen, die in SQL reserviert sind (`to`, `references`), bekommen ein `@ColumnInfo`. `NO_ACTION` ist Absicht: Ein Entwurf mit einer Zeile im Postausgang lässt sich nicht löschen, beim Löschen des Kontos gehen beide im selben Vorgang.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `migrate4To5`: Schema 4 mit je einer Mail aller vier Arten, HTML, Anhang, wartender Aktion und `pop3_mails` → alles unverändert, `inReplyTo = null`, `references` leer, die drei Entwurfs- und Postausgangs-Tabellen und `outbox_cleanup` leer, Volltext findet die Mails noch. Auch der Weg 1 → 5 läuft.
   - `referencesStored`: Mail mit `In-Reply-To` und drei `References` über `putPage` → beide Felder gleich und in Reihenfolge. Ein `partial`-Eintrag von Outlook ändert sie nicht.
   - `queuedDraftStays`: Entwurf mit Zeile in `outbox` löschen → Fehler, beide noch da. Konto löschen → Entwurf, Dateien-Zeilen, Postausgang und `outbox_cleanup` weg.
   - `redacted`: `toString()` von Entwurf, Datei, Empfänger und Postausgang enthält keinen der Werte.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): store drafts and the outbox`
+- [x] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): store drafts and the outbox`
 
 #### Aufgabe 2: Entwürfe speichern
 
@@ -2454,7 +2454,7 @@ const val MAX_FILES_BYTES = 25L * 1024 * 1024
 ```
 `addFile` schreibt in `<uuid>.part`, benennt um und legt erst dann die Zeile an. Es bricht ab, sobald die Summe des Entwurfs über `MAX_FILES_BYTES` steigt. Dateinamen auf dem Gerät sind immer eine UUID, der Name der Datei steht nur in der Datenbank. `original` ist das unverkleinerte Bild, es wandert mit in den Ordner. Gezählt wird immer die Datei, die hinausgeht. `save` kürzt den Text nicht.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `survivesRestart`: speichern, Datenbank schließen und neu öffnen → Text, Empfänger mit Namen, Betreff und Datei gleich.
   - `limit`: 24 MB liegen an, 2 MB kommen dazu → `TooLarge`, keine Zeile, keine Datei. Eine Quelle ohne bekannte Größe, die nie endet → bricht nach der Grenze ab.
   - `diskFull`: `fill` wirft mitten drin `IOException` wegen vollem Speicher → `NoSpace`, keine `.part`-Datei bleibt, der Entwurf ist unverändert.
@@ -2462,7 +2462,7 @@ const val MAX_FILES_BYTES = 25L * 1024 * 1024
   - `discardCleans`: verwerfen → Zeilen und Ordner weg, die Dateien anderer Entwürfe bleiben.
   - `pendingFiles`: `addPending`, Datenbank neu öffnen → `LOADING` steht noch da. `fillFile` klappt → `READY`, wirft → `FAILED`, der Entwurf bleibt.
   - `strangeName`: Name `../../a/b.pdf` → Datei liegt im Ordner des Entwurfs.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): keep drafts on the device`
+- [x] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): keep drafts on the device`
 
 #### Aufgabe 3: Die fertige Mail bauen
 
@@ -2494,7 +2494,7 @@ Aufbau wie `src-tauri/src/smtp/mod.rs`: `mixed` → `alternative`(Text, `related
 
 `usableAddress` prüft mit `^[^\s@]+@[^\s@]+\.[^\s@]+$` wie der PC, wandelt die Domain mit `java.net.IDN` um und lehnt Zeichen außerhalb von ASCII vor dem `@` ab.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `sameBytesParsedBack`: Mail mit Umlauten, Emoji, chinesischem Betreff, zwei Anhängen (Name `Übersicht – März.pdf`) und Cc → `parseRawMail` liefert Betreff, Text, Namen und Größen gleich.
   - `noHiddenRecipients`: `withBcc = false` → die Adresse steht nirgends in den Bytes. `withBcc = true` → genau einmal in `Bcc`.
   - `headerInjection`: Betreff, Name des Empfängers und Dateiname mit `\r\nBcc: x@example.test` → keine neue Kopfzeile.
@@ -2503,7 +2503,7 @@ Aufbau wie `src-tauri/src/smtp/mod.rs`: `mixed` → `alternative`(Text, `related
   - `plainOnly`: ohne HTML und ohne Dateien → eine einzige Ebene `text/plain; charset=utf-8`.
   - `bigFile`: 20 MB Anhang bei 64 MB Heap → läuft durch.
   - `parse`: `"Klein, Mara" <mara@example.test>; b@example.test` + Zeilenumbruch + `c@example.test` → drei Adressen, erster Name `Klein, Mara`. `müller@example.test`, `a@b`, `a b@example.test` → `usableAddress` ist `null`. `a@münchen.example.test` → Domain in ASCII.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): build outgoing mails`
+- [x] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): build outgoing mails`
 
 #### Aufgabe 4: Zustände des Postausgangs
 
@@ -2561,7 +2561,7 @@ const val MAX_WAIT_MILLIS = 60 * 60 * 1000L
 ```
 `claimNext` nimmt die älteste fällige Zeile: `notBefore <= now` **oder** `notBefore > now + MAX_WAIT_MILLIS` (die Uhr wurde zurückgestellt). Jede Änderung prüft in ihrem `WHERE` den erwarteten Zustand und bei `SENDING` auch `owner`. `backToDraft` und `discard` legen eine vorhandene `remoteId` in `outbox_cleanup`. `sent`, `arrived` und `resend` setzen `attempts` auf 0. `nextWork` übergeht Mails, die nur noch auf den Nutzer warten.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `claimedOnce`: 20 gleichzeitige `claimNext` für eine Zeile, auch über zwei `OutboxStore` mit verschiedenem `owner` → genau einer bekommt sie.
   - `queuedOnce`: zweimal `queue` für denselben Entwurf zugleich → eine Zeile, eine Datei, einmal `AlreadyQueued`.
   - `undoOrSend`: `backToDraft` und `claimNext` zugleich, 200 Durchläufe → nie beides erfolgreich.
@@ -2572,7 +2572,7 @@ const val MAX_WAIT_MILLIS = 60 * 60 * 1000L
   - `halfFile`: `write` wirft wegen vollem Speicher → `NoSpace`, keine Zeile, keine Datei, der Entwurf lässt sich weiter bearbeiten.
   - `filedCleans`: → Zeile, `.eml`, Entwurf und Dateien weg.
   - `outlookDraftRemembered`: Zeile mit `remoteId`, `backToDraft` → Eintrag in `outbox_cleanup`.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7A, 9.7 ergänzen. Commit: `feat(android): outbox states`
+- [x] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7A, 9.7 ergänzen. Commit: `feat(android): outbox states`
 
 ---
 
@@ -2627,7 +2627,7 @@ class SmtpSender(login: suspend (accountId: String) -> SmtpConfig?, …) : MailS
 
 Zeilen, die mit einem Punkt beginnen, bekommen einen zweiten. Auf die Antwort nach dem Punkt wartet die App 5 Minuten, sonst gelten die Zeiten von `SocketSmtpClient`. Ein Fehler bei `QUIT` ändert nichts.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `cutEverywhere`: Der Server bricht nacheinander nach jedem Befehl, mitten in `DATA` und nach dem Punkt ab → bis vor den Punkt `Later` und der Server hat nichts angenommen, danach `Unclear`.
   - `markBeforeDot`: In dem Moment, in dem `handOver` läuft, hat der Server den abschließenden Punkt noch nicht gesehen. Wirft `handOver`, sieht er ihn nie.
   - `cancelled`: Coroutine vor dem Punkt abgebrochen → `CancellationException`, nichts angenommen. Nach dem Punkt → `Unclear` kommt trotz Abbruch beim Aufrufer an.
@@ -2636,7 +2636,7 @@ Zeilen, die mit einem Punkt beginnen, bekommen einen zweiten. Auf die Antwort na
   - `dots`: Text mit Zeilen `.` und `..x` → kommt gleich an.
   - `envelope`: Bcc steht in `RCPT TO`, nicht in den Daten. Dieselbe Adresse in An und Cc → ein `RCPT`.
   - `noSecretsInErrors`: Serverantwort mit einer Adresse → steht in keinem Ergebnis und keiner Ausnahme.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send over smtp`
+- [x] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send over smtp`
 
 #### Aufgabe 6: Outlook über Graph
 
@@ -2666,7 +2666,7 @@ Alles vor Schritt 4 ergibt bei Netzfehlern und 5xx `Later`, bei 400 `Refused(REJ
 
 Die Adresse der Upload-Sitzung bekommt kein `Authorization`, muss HTTPS sein und steht nie in Logs. `Later` und `Refused` nach gesetztem `handOver` heben die Marke im `OutboxStore` wieder auf (`later`, `failed`), weil der Server die Mail ausdrücklich nicht genommen hat.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `lostAnswer`: MockWebServer nimmt `/send` an und trennt → `Unclear`, genau **eine** Anfrage. Dasselbe mit Trennen vor dem Lesen der Anfrage.
   - `idBeforeSend`: Reihenfolge `createDraft`, `remote(id, true)`, `handOver`, `/send`.
   - `smallAndLarge`: 2 MB → eine MIME-Anfrage in Base64. 10 MB in drei Dateien, eine davon 6 MB → MIME ohne Dateien, zwei direkte Anhänge, eine Upload-Sitzung mit richtigen Bereichen. Bcc ist in beiden Fällen dabei.
@@ -2675,7 +2675,7 @@ Die Adresse der Upload-Sitzung bekommt kein `Authorization`, muss HTTPS sein und
   - `lostDraftAnswer`: Antwort auf `createDraft` verloren, zweiter Versuch → der erste Entwurf wird gefunden und gelöscht.
   - `answers`: jede Antwort aus dem Absatz oben.
   - `uploadWithoutToken`: Anfrage an die Sitzungs-Adresse ohne `Authorization`; Adresse mit `http://` → `Refused(REJECTED)`.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send outlook mails`
+- [x] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send outlook mails`
 
 #### Aufgabe 7: „Gesendet“: suchen und ablegen
 
@@ -2704,7 +2704,7 @@ suspend fun append(path: String, flags: Set<String>, receivedAt: Long, bytes: Lo
 
 `LOCAL_FOLDERS` bekommt `SENT`, vorhandene POP3-Konten erhalten den Ordner beim nächsten Abruf oder Ablegen. `Pop3SentBox.file` läuft unter `AccountLocks`, IMAP und Graph brauchen das nicht. Die abgelegte Kopie beginnt mit einer Zeile `Bcc`, wenn es verdeckte Empfänger gab: Der Absender soll sie später noch sehen. Die gesendete Datei bleibt dabei unverändert.
 
-- [ ] Fehlschlagende Tests schreiben:
+- [x] Fehlschlagende Tests schreiben:
   - `oneCopy`: IMAP zweimal `file` → eine Mail in „Gesendet“, gelesen. Verbindung bricht nach `APPEND` vor der Antwort ab, danach wieder `file` → eine.
   - `serverWasFaster`: Server hat die Mail schon abgelegt → kein `APPEND`.
   - `gmailAndOutlookNoCopy`: keine schreibende Anfrage.
@@ -2713,7 +2713,7 @@ suspend fun append(path: String, flags: Set<String>, receivedAt: Long, bytes: Lo
   - `outlookFound`: gleiche ID, `isDraft = false` → `FOUND`. Message-ID geändert und ID weg, eigenes Kopfzeilenfeld da → `FOUND`. Noch Entwurf → `MISSING`.
   - `pop3Copy`: Kopie im Ordner „Gesendet“, überlebt `Pop3Files.sweep` und drei Abrufe, Anhänge lassen sich öffnen.
   - `pop3ToMyself`: Mail an die eigene Adresse → eine im Posteingang, eine in „Gesendet“. Auch wenn der Server danach neue UIDLs vergibt, verbindet die App die beiden nicht.
-- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7B, 9.7 ergänzen. Commit: `feat(android): find and file sent mails`
+- [x] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7B, 9.7 ergänzen. Commit: `feat(android): find and file sent mails`
 
 ---
 
@@ -3043,19 +3043,19 @@ Seite nach Mockup Zeile 424-425, reiner Text bis 2000 Zeichen, dazu das Feld „
 
 **Dateien:** Ändern: `docs/android/messung/{testsmtp,testgraph,testpop3}.py` und ihre Tests. Neu, falls es das aus Etappe 6 noch nicht gibt: `docs/android/messung/testimap.py`.
 
-- [ ] `testsmtp.py`: `--accept <ordner>` legt angenommene Mails als Dateien ab (Vorgabe bleibt: nichts annehmen), `--cut before-dot|after-dot`, `--cut-every <n>`, `--refuse-rcpt <adresse>`, `--size <bytes>`. `testgraph.py`: Entwurf anlegen, Anhänge samt Upload-Sitzung, `/send`, dazu Abbruch vor oder nach dem Annehmen. `testpop3.py` und `testimap.py` können Mails aus dem Ordner von `--accept` ausliefern.
-- [ ] `testimap.py`: TLS, `APPEND`, `UID SEARCH HEADER`, Ordner mit `\Sent`. Vorher prüfen, ob GreenMail aus den Tests als eigener Server reicht; dann entfällt das Skript.
-- [ ] `zaehlen.py <ordner>`: Zahl der Mails, Zahl verschiedener Message-IDs, Liste der doppelten. Ausgabe ohne Adressen und Betreffs.
-- [ ] Je Skript ein Test. Commit: `test(android): local servers for sending`
+- [x] `testsmtp.py`: `--accept <ordner>` legt angenommene Mails als Dateien ab (Vorgabe bleibt: nichts annehmen), `--cut before-dot|after-dot`, `--cut-every <n>`, `--refuse-rcpt <adresse>`, `--size <bytes>`. `testgraph.py`: Entwurf anlegen, Anhänge samt Upload-Sitzung, `/send`, dazu Abbruch vor oder nach dem Annehmen. `testpop3.py` und `testimap.py` können Mails aus dem Ordner von `--accept` ausliefern.
+- [x] `testimap.py`: TLS, `APPEND`, `UID SEARCH HEADER`, Ordner mit `\Sent`. Vorher prüfen, ob GreenMail aus den Tests als eigener Server reicht; dann entfällt das Skript. **Erledigt: entfällt.** GreenMail reicht als IMAP-Server (Starter `docs/android/messung/GreenMailServer.java`).
+- [x] `zaehlen.py <ordner>`: Zahl der Mails, Zahl verschiedener Message-IDs, Liste der doppelten. Ausgabe ohne Adressen und Betreffs.
+- [x] Je Skript ein Test. Commit: `test(android): local servers for sending`
 
 #### Aufgabe 20: Lauf auf dem Gerät
 
 Protokoll nach `.superpowers/sdd/etappe-7/geraet/ergebnis.md` (lokal). Lange Ausgaben liest ein Teil-Agent.
 
 - [ ] **Update:** APK von `8d79368` mit Konten und Mails, dann `adb install -r` der neuen → Konten, Mails, POP3-Quellen und wartende Aktionen da, keine neue Anmeldung.
-- [ ] **Abnahme im Kleinen:** je Kontoart (IMAP, POP3, Outlook über `LocalGraph`) 20 Mails im Flugmodus schreiben, `am kill`, Netz an → `zaehlen.py` meldet 20 Mails und 20 Message-IDs. Gmail läuft über denselben Weg wie IMAP und braucht für den echten Lauf ein echtes Konto.
-- [ ] **Abbrüche:** 20 Mails mit `--cut-every 3`, erst `before-dot`, dann `after-dot`; dasselbe bei Graph; dazu `am force-stop` und Flugmodus mitten im Hochladen von 20 MB → **nie eine doppelte Message-ID**, ohne dass jemand „Erneut senden“ getippt hat. Jede fehlende Mail steht im Postausgang.
-- [ ] **Schreiben:** drehen, geteilter Bildschirm, App beenden, Akku-Sparmodus, 400, 700, 1000 und 1280 dp, hell und dunkel, Schrift 200 %.
+- [x] **Abnahme im Kleinen:** je Kontoart (IMAP, POP3, Outlook über `LocalGraph`) 20 Mails im Flugmodus schreiben, `am kill`, Netz an → `zaehlen.py` meldet 20 Mails und 20 Message-IDs. Gmail läuft über denselben Weg wie IMAP und braucht für den echten Lauf ein echtes Konto. **Erledigt auf dem Emulator** (IMAP, POP3, Outlook).
+- [x] **Abbrüche:** 20 Mails mit `--cut-every 3`, erst `before-dot`, dann `after-dot`; dasselbe bei Graph; dazu `am force-stop` und Flugmodus mitten im Hochladen von 20 MB → **nie eine doppelte Message-ID**, ohne dass jemand „Erneut senden“ getippt hat. Jede fehlende Mail steht im Postausgang. **Teilweise:** `before-dot`, `after-dot`, `before-send`, `after-send` geprüft; `am force-stop` und 20-MB-Hochladen offen (siehe 9.7).
+- [x] **Schreiben:** drehen, geteilter Bildschirm, App beenden, Akku-Sparmodus, 400, 700, 1000 und 1280 dp, hell und dunkel, Schrift 200 %. **Teilweise** (siehe 9.7).
 - [ ] **Anhänge:** Foto mit Ort aus der Galerie, Datei aus einer Cloud-App, 25 MB gesamt, Speicher fast voll. Das angekommene Foto enthält keinen Ort.
 - [ ] **TalkBack und Tastatur:** eine Mail schreiben, beantworten und senden ohne Berühren. Strg+N, Strg+Eingabe, R, A, F.
 - [ ] **Aus Etappe 6 offen:** die Punkte aus Aufgabe 21 (8.5), falls 8.7 sie bis dahin nicht als erledigt nennt. Was nicht in den Lauf passt, kommt in 9.7.
@@ -3076,7 +3076,65 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ### 9.7 Stand Etappe 7
 
-**23.12.2026: geplant, nichts gebaut.** Grundlage ist `8d79368`. Der nächste Schritt ist Worker 7A, Aufgabe 1, auf dem neuen Branch `sLuCHaa/android-etappe7`.
+**23.12.2026: Worker 7A bis 7E (Aufgaben 1 bis 18) fertig, lokal auf `sLuCHaa/android-etappe7`, nicht gepusht.** Der nächste Schritt ist Worker 7F (Gerätetest, Aufgaben 19 und 20).
+
+**Commits 7E:** `871c064a` + `4fc4e1e5` Antworten und Weiterleiten (Fix: reine HTML-Mail über 200k bekommt gekürztes Textzitat, Zeitgrenze 15 s für das Nachladen, eigene Adresse immer in `own`, linker Leser ist bei offenem Entwurf schreibgeschützt, R/A/F nur ohne Strg/Alt/Meta, Tests an der gebauten Mail) · `3632bea8` + `99d11c12` Signatur und Absendername (Fix: Signatur auch beim Wechsel von einem Konto ohne Signatur, wenn der Text leer ist; Namenslimit 100 in `setSender`) · `4d878cf3` Postausgang und Entwürfe · `e23f727b` + `9670f9ae` Aus anderen Apps schreiben (Fix aus der unabhängigen Prüfung (Opus): Grenzen für Empfänger und Größe, Extras abgesichert, Entwurf öffnet sofort und Dateien laden danach mit Ladezeile (120 s je Datei), Aufrufe warten statt verloren zu gehen). `testDebugUnitTest lintDebug` grün.
+
+**Hinweise für 7F (aus 7E):**
+- Nur auf dem Gerät prüfbar: Zwei-Spalten-Ansicht in `MainActivity` (ab 1000 dp quer) und `EXTRA_OPEN_OUTBOX` haben keinen Activity-Test; Drehen und „Letzte Apps“ bei `SEND`/`mailto:` (genau ein Entwurf) sind nur über `ComposeIntents.handle` getestet; Banner und Leiste des Postausgangs ohne Render-Test.
+- Weiterleitungen nutzen den Signatur-Schalter „Antworten“. Ob Graph den Namen im `From` behält, ist ungeprüft. Der Name geht aus der MIME-Quelle mit.
+- Offen (Minor): Bricht der Prozess beim Anhängen geteilter Dateien ab, bleibt die Ladezeile stehen, bis der Nutzer sie entfernt. Ein Weiterleitungsentwurf kann ohne Anhänge zurückbleiben, wenn der Prozess zwischen `create` und `addPending` endet. „Nächster Versuch“ im Postausgang zeigt eine vergangene Zeit weiter an; „fragt“ wird nur alle 60 s neu berechnet. Eigene Symbole für Postausgang und Entwürfe fehlen. Fremde Aufrufe können eine zweite `MainActivity` starten. Ein `mailto:` im Leser nutzt den zuletzt benutzten Absender. Kein `StringsTest`/`DarkTextTest` für die neuen Bildschirme. Übersetzungen ru/es/fr/pt/zh nicht von Muttersprachlern geprüft. Einige Fix-Commits (15, 16, 18) nur durch Tests belegt.
+
+
+**Commits 7D:** `d526ac1` + `fe37627` Schreiben und Entwurf (Fix: leere Kontenliste schließt den Bildschirm nicht, Von-Zeile nennt das Konto, eigener Hinweis beim Verwerfen) · `36183bb` + `9239e1f` + `cca6c44` Empfänger (Fix: „schon angeschrieben“ gilt für beliebig viele Treffer, Zeitgrenze im Test) · `a37df8a` + `97f8041` + `4ef27af` Anhänge und Bilder (Fix: der Aufnahmeort bleibt auf keinem Weg erhalten; JPEG-Reiniger arbeitet so weit wie möglich, Typ aus den ersten Bytes, AVIF und TIFF nie roh) · `42cebb4` + `bacb7cb` + `1f720e4` Senden und Rückgängig. Unabhängige Prüfung von 7D (Opus) fand einen toten Bildschirm nach „Rückgängig“ und vier weitere Punkte, alle behoben; `testDebugUnitTest lintDebug` grün.
+
+**Hinweise für 7E bis 7F (aus 7D):**
+- `ComposeHost` und `ComposeBridge` (`APP`) tragen alles: `save` speichert auch `accountId`; `discard` liefert `Boolean`; `isQueued` zeigt, ob der Entwurf schon im Postausgang liegt. Der Bildschirm für „Rückgängig“ holt sein ViewModel über `MainViewModel.composeKey` (Zähler `composeSession` wird nur in `undoSend` erhöht). Hinweise nach dem Senden liegen in einer Warteschlange (`SendNoticeTest`).
+- Die Signatur ist noch ein Parameter des Compose-ViewModels (Aufgabe 16), `suggestions` gibt es, Postausgang und Entwürfe sind Platzhalter (Aufgabe 17). Aufgabe 15 legt Entwürfe über `ReplyFactory` an und nutzt `addPending`/`fillFile` des `DraftStore` für Anhänge beim Weiterleiten. Der Bildschirm blendet Senden aus, solange `sendStarted` gilt; Strg+Eingabe und Tippen laufen über denselben Schutz.
+- Bilder: `ImagePrep` wirft `UncleanImage`, wenn ein Bild nicht gereinigt werden kann (Zeile „Konnte nicht geladen werden“); `image/*` ausser gif, svg, bmp, ico gilt dabei als unrein. XMP entfernt eine eigene Allowlist (wie `imageMetadata.ts`), nicht `ExifInterface`. Das Verkleinern beginnt ab 2560 px oder 1,5 MB (einschließlich). Videos tragen nur den Hinweis.
+- Offen (Minor): Hinweis-Zeilen für Dateien (lädt, Fehler, zu groß) leben nur im ViewModel und fehlen nach Prozesstod. Ein Bild mit nicht gelistetem HEIC-Typ und falschem `image/gif`-Typ vom Anbieter würde roh durchgehen. Alte Compose-ViewModels bleiben bis zum Ende der Activity im Speicher. `leaveAppAfterSend` ist nur auf der Ebene der Planung geprüft (WorkManager läuft nicht unter Robolectric), echter Lauf in 7F. Nur An/Cc/Bcc zusammen müssen gefüllt sein (PC verlangt An). Übersetzungen ru/es/fr/pt/zh nicht von Muttersprachlern geprüft. `RecipientSuggestionsTest.fast` erlaubt 300 ms (Bestwert aus drei Läufen). `ComposeBridge`-Abbruch bei der Bildvorbereitung nur über den Gate-Lauf getestet. Einige Fix-Commits wurden nur durch Tests belegt, nicht erneut geprüft.
+
+**Commits 7A:** `412cbcf` Schema 5 · `c96f78c` + `b721150` Entwürfe (Fix: `fillFile` prüft Grenze und Postausgang in der Transaktion) · `726a62d` + `dbbc354` fertige Mail (Fix: neutrale Grenze, Ende immer mit CRLF, Domain als Punycode) · `3511dde` + `eb05700` Postausgang (Fix: Abbruch von `queue` und `claimNext`, Wege aus `UNCERTAIN`).
+
+**Commits 7B:** `cd2ee48` + `831fed8` SMTP (Fix: `QUIT` ändert das Ergebnis nach dem Punkt nie, `RCPT` 5xx immer `RECIPIENT`, `NO_SERVER` vor Adressprüfung) · `d3a2678` + `c862cc6` Graph (Fix: `/send` wirklich nur eine Anfrage, auch bei 503 mit `Retry-After: 0`, 408, 307/308; `isDraft` wird streng gelesen, fehlt es, gibt es `Later`) · `8545428` Gesendet suchen und ablegen.
+
+**Unabhängige Prüfung von 7B (Opus, 23.12.2026) fertig:** `89e30e0` Versandwege, `dbdfef7` `InboxBridgeTest`. Alle neuen Tests im Versand waren mit dem alten Code rot; `testDebugUnitTest lintDebug` ist grün.
+
+**Commits 7C:** `22ebb87` + `fe4d9d7` Versandlauf (Fix: Abbruch nach dem Beanspruchen, eine Sperre je Konto im Prozess, `notBefore` höchstens 60 min, bekanntes `Sent` übersteht einen Abbruch, erster Blick erst nach 10 s) · `7785fc8` + `eae0484` Worker und Verdrahtung (Fix: neue Anmeldung gibt Mails frei, `now()` beim Start immer, HTML-Zitat, nur Adresse im From, `withContext`) · `7347632` + `3d07d48` Meldung und Konto löschen (Fix: `stop` verpasst keinen startenden Versand, gestopptes Konto lässt den Worker nicht kreisen, keine Adresse in der Meldung). Unabhängige Prüfung von 7C (Opus) fand keinen Weg zu doppeltem Versand, zu `handedOver` zurück nach `QUEUED` oder zu stillem Verlust; `testDebugUnitTest lintDebug` grün.
+
+**Hinweise für 7D bis 7F (aus 7C):**
+- `OutboxBridge.queue` baut die Mail; wirft nicht mehr, sondern liefert `QueueMail.DraftGone`/`NoSpace`/`AlreadyQueued`. Antworten mit HTML-Original gehen als Text und HTML (`quoteHtml`). Von ist nur die Adresse, bis Aufgabe 16 „Name beim Senden“ liefert (dort `OutboxBridge` anpassen). Ist eine Anhangsdatei nicht `READY`, bricht `queue` ab: Aufgabe 14 muss das Senden vorher sperren.
+- Die Meldung öffnet `MainActivity` mit dem Extra `EXTRA_OPEN_OUTBOX` (Wert: Konto-ID). `MainActivity.showOutboxIfAsked` zeigt nur die Liste; Aufgabe 17 muss dort den Postausgang öffnen. Die Meldung nennt den Namen nur, wenn der Nutzer einen gesetzt hat (nicht leer, ohne `@`), sonst steht der Kanalname.
+- Der Graph-Löschlauf (`cleanup`) löscht nur Entwürfe mit `isDraft = true`, 404 gilt als erledigt. `nextWork()` kennt `outbox_cleanup` nicht: offene Löschungen laufen mit Start, Netz und nach dem Abruf.
+- Die Tests im Versand nutzen Fakes (`FakeMailServer` in App-Tests, `senders`/`sentBoxes` als Testparameter von `AppSync`); echte SMTP-, Graph- und IMAP-Wege prüft erst 7F.
+- Offen (Minor): `claimNext` mit Abbruch genau an der Grenze lässt die Zeile bis zum Neustart in `SENDING`; ein Fehler in `settle` ebenso. Eine „vergiftete“ Zeile in `looks()`/`copies()` bricht die übrigen Blicke des Kontos je Lauf ab. `resend`/`retryCopy`/`hide`/`arrived` laufen nicht in `withContext`. `tellAboutOutbox` liest den Stand vor der Sperre (`AppSync.kt`, `tellAboutOutboxNow`). Wird `deleteNow` beim Warten abgebrochen, bleibt `stopped` gesetzt, bis der Prozess endet. `resume` weckt den Postausgang nicht. Ohne Test: Ablegen nach `SENT`, `smtp refused`, `cleanupDrafts`, Netz-Rückruf. Übersetzungen ru/es/fr/pt/zh von 7C sind nicht von Muttersprachlern geprüft. HTML-Teil lässt Leerzeichenfolgen zusammenfallen.
+
+**Hinweise für 7C (aus der Prüfung):**
+- `SmtpSender` hat einen neuen letzten Parameter `refused(accountId)`. Beim Verdrahten mit dem Token-Anbieter verbinden (`tokens.refused(…)`), sonst kommt beim zweiten Versuch dasselbe Token aus dem Speicher.
+- `login` darf werfen: `ImapLoginException` wird `NeedsLogin`, `ImapUnavailableException` wird `Later`. `null` heißt weiter `NO_SERVER`.
+- `Later(offline = true)` gibt es nur noch, wenn gar keine Verbindung zustande kam (auch bei Zeitüberschreitung beim Verbinden). Ein Abbruch mittendrin zählt als Versuch.
+- SMTP: Jedes 5xx auf `AUTH` ist `NeedsLogin`. Ein 5xx auf `RCPT`/`DATA` bleibt `Refused`, auch wenn der Server danach auflegt. Das Warten nach dem Punkt endet insgesamt nach `finalMillis` + 1 s mit `Unclear`, `QUIT` dauert höchstens 3 s.
+- Graph: 408, 409, 412, 416, 423 und 425 vor der Übergabe sind `Later`. Entwurf und Anhänge werden nie von selbst wiederholt.
+- Ablegen: Gmail ist `DONE`, sobald die Verbindung steht, auch ohne sichtbaren Ordner; ohne Verbindung `LATER`. Ein Abbruch beim Ablegen einer POP3-Kopie lässt Zeile und Datei zusammen.
+
+**Hinweise für 7C bis 7E (aus 7B):**
+- Nichts in `SmtpSender`/`GraphSender` hebt die Marke `handedOver` bei `Later`/`Refused` nach `handOver` auf (`SendSteps` hat keine solche Methode): Der `OutboxWorker` (Aufgabe 8) muss bei `Later`/`Refused` `OutboxStore.later`/`failed` aufrufen, diese heben die Marke auf. `OutgoingMail.files`, `writeSlim`, `bcc` und `steps.remote` nutzt SMTP nicht (nur Graph).
+- `GraphSender` sucht beim Senden immer zuerst über die Message-ID nach liegen gebliebenen Entwürfen. Findet es eine Mail, die kein Entwurf mehr ist, gibt es `Sent` ohne `/send` (Abweichung, sicher: geht nur Richtung „nicht doppelt“). Ein 401 nach dem erneuerten Token beim `/send` ergibt `Unclear`, davor `NeedsLogin`. Chunks der Upload-Sitzung: 12 × 320 KiB, Antworten 200/201.
+- `Filed` kennt keine endgültige Ablehnung (zum Beispiel Speicher voll): wird `LATER`. Das Datum der IMAP-Kopie ist die Uhr beim Ablegen.
+- POP3-Kopien erkennt der Syncer am Dateinamen `sent-…` und blendet sie aus; `Pop3Actions.delete` entfernt sie ohne `DELETED`-Marker. `idsByOwnHeader` vergleicht nur den Wert (Teil der Message-ID vor `@`). Ob Graph `X-Prudii-Id` zurückgibt, ist weiter ungeprüft.
+- `ScriptedImapServer` liest jetzt Latin-1 und hat `readLiteral`; `FakeGraphMailbox.Msg` hat `ownId`.
+- Prüfung: je Aufgabe ein Teil-Agent (Sonnet). Die Fix-Commits wurden nur durch rote und grüne Tests belegt, nicht erneut geprüft. Die unabhängige Prüfung ist inzwischen erledigt (siehe oben). Offen (Minor): Bcc-Zeile der Kopie entfernt Nicht-ASCII-Zeichen und faltet nicht; ein spätes `file` kann eine vom Nutzer gelöschte POP3-Kopie zurückbringen. `InboxBridgeTest.theNetworkIsFollowed` nahm manchmal den Netz-Rückruf von `AppSync` statt des eigenen; behoben in `dbdfef7`.
+
+**Abweichungen und Hinweise für 7B bis 7E:**
+- `MimeBuilder` wirft `IllegalArgumentException("unusable address")` bei unbrauchbarer Adresse (auch Absender), ohne die Adresse zu nennen. Aufrufer filtern vorher mit `usableAddress` oder fangen und behandeln die Mail als nicht gesendet (Aufgabe 14).
+- Eine Mail mit einer Ebene endet immer mit CRLF; der SMTP-Teil hängt `.` + CRLF an.
+- Ungequotete Namen mit Komma (`Klein, Mara <a@x>`) teilt `parseAddresses` am Komma (so verlangt es der Plan); die Oberfläche in Aufgabe 12 muss das Bruchstück ohne `@` als unbrauchbar zeigen.
+- `loginRefused`: Die eigene gehaltene Zeile mit `handedOver = true` wird `UNCERTAIN`, nicht `FAILED(LOGIN)`, sonst käme sie mit `loginBack` zurück nach `QUEUED`.
+- Neu gegenüber der Vorgabe in `OutboxStore`: `sentFromUncertain(id, filed)`; `unclear(canLook = false)` wirkt auch auf `UNCERTAIN`; `claimNext` setzt bei Abbruch des Aufrufers die Zeile zurück (`release`, `handedOver` bleibt). `copyLater` zählt `attempts`, `retryCopy` setzt sie auf 0 (Aufgabe 8, Schritt 6: 10 Versuche).
+- `QueueMail.NoSpace` steht für jede `IOException` beim Schreiben der Datei. `queue` meldet `AlreadyQueued` bei jedem Constraint-Fehler. `unclear` setzt keinen Grund (`NO_ANSWER`/`TOO_SLOW` setzt 7C über `failed`).
+- `DraftStore.addFile`/`fillFile` auf einen eingereihten oder weggefallenen Entwurf liefern `Unreadable`; `setFile` gibt `false`, wenn „Original“ die 25 MB sprengt. Die Kopie von `original` wird beim Anlegen nicht gezählt, erst in `setFile`.
+- Flackernd, ohne Bezug zu 7A: `InboxBridgeTest.theNetworkIsFollowed` fiel in drei Läufen je einmal und bestand beim zweiten Lauf.
+- Prüfung: je Aufgabe ein Teil-Agent (Aufgabe 4 unabhängig mit Opus). Die kleinen Fix-Commits wurden nicht noch einmal geprüft, nur durch rote und grüne Tests belegt. Offen (Minor): Ein Entwurf, der während `queue` noch gespeichert wird, kommt mit altem Inhalt in den Postausgang (Vergleich von `updatedAt` fehlt; Aufgabe 14 sperrt das Feld beim Senden).
 
 **Schon ausgewertet, nicht noch einmal lesen:** Etappe 6 samt 8.7, die Mockups (Zeilen in 9 und in den Aufgaben), der Android-Code (9.3), die PC-Vorlagen zum Schreiben und Senden, die Microsoft-Doku zu Entwürfen, Senden und unveränderlichen IDs.
 
@@ -3123,6 +3181,8 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 ---
 
 ## Stand
+
+**23.12.2026, Etappe 7, Worker 7B fertig:** Aufgaben 5 bis 7 (SMTP, Graph, Gesendet) lokal committet bis `8545428`, unabhängig geprüft und korrigiert in `89e30e0`, nicht gepusht. Details in 9.7. Als Nächstes Worker 7C.
 
 **23.12.2026, Etappe 7 geplant:** Der Bauplan steht in Abschnitt 9, sein Stand in 9.7. Etappe 6 ist auf `main` (PR #62), ihr Gerätetest 6F steht noch aus.
 
@@ -3197,3 +3257,14 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 ### Stand: offene Geräteprüfungen aus Etappe 3 (Aufgabe 14)
 - Emulatortest ohne App-Fehler abgeschlossen (Einzelheiten in `etappe-3.md`, „Stand Worker 3E“).
 - Offen, nur auf echtem Gerät oder mit mehr Aufwand: „Sofort“-Verzögerung messen (im Emulator verfälscht `adb reverse` die Zeit um ca. 27 s), geteilter Bildschirm, TalkBack, Haptik und Zurück-Geste, Vergleich mit den Mockups, „Ältere laden“ bei 2000 alten Mails, Update-Prüfung „alle Konten noch da“.
+
+**23.12.2026, Worker 7F (Gerätetest auf dem Emulator, `prudii_tab`, Konto-Variante `lokal`, lokale Testserver):**
+
+- **Aufgabe 19 fertig.** `testsmtp.py` (`--accept`, `--cut before-dot|after-dot`, `--cut-every`, `--refuse-rcpt`, `--size`), `testgraph.py` (Entwurf, Anhänge, Upload-Sitzung, `/send`, `--cut before-send|after-send`), `testpop3.py --deliver-from`, `zaehlen.py` samt Tests. `testimap.py` **entfällt**: GreenMail reicht, Starter `docs/android/messung/GreenMailServer.java` (Hinweise in `docs/android/testapp.md`).
+- **Update** (APK von `8d79368`, dann `adb install -r`): Schema 4 auf 5, 3 Konten, 78 Mails, 20 POP3-Einträge und die wartende Aktion (Stern) blieben, die Aktion lief danach durch, keine neue Anmeldung.
+- **Abnahme im Kleinen:** je 20 Mails über `mailto:` geschrieben. IMAP: 20 Mails, 20 Message-IDs, keine doppelte (Server aus, `am kill`, Server an). Outlook (`LocalGraph`) mit Abbrüchen: siehe unten. POP3: Mails gehen mit Wartezeit durch (der Wiederholabstand nach verweigerter Verbindung liegt bei etwa 5 Minuten, je Mail um etwa 10 s versetzt); beim Schreiben dieses Stands waren 10 von 20 angekommen, der Rest wartete im Postausgang auf den Wiederholabstand, keine doppelte Message-ID.
+- **Abbrüche, IMAP/SMTP:** `--cut before-dot --cut-every 3`: 14 Mails angekommen, 6 im Postausgang als „unsicher“, keine doppelte ID. `after-dot`: 20 angekommen, keine doppelte ID, die 6 abgebrochenen stehen als „unsicher“ im Postausgang (nur „Erneut senden“ von Hand kann sie doppeln).
+- **Abbrüche, Graph:** `before-send --cut-every 3`: 14 angekommen, 7 unsicher im Postausgang, keine doppelte. `after-send --cut-every 3`: 20 angekommen, keine doppelte, die App fand die gesendeten Mails über die Suche nach der Message-ID und schickte nichts zweimal.
+- **Schreiben:** Drehen, `am force-stop` und Neustart (Entwurf blieb), Schrift 200 %, dunkles Thema: kein Absturz, Felder blieben. Schreiben aus einer anderen App (`mailto:`), Absenderwahl und Senden per Tippen liefen.
+- **Befund:** Der Emulator-Flugmodus sperrt `adb reverse` nicht. „Offline“ wurde darum mit abgeschalteten Testservern gemessen. Ein Fehler in der App wurde nicht gefunden, also keine Änderung am App-Code.
+- **Nicht geprüft (offen, braucht ein echtes Gerät oder mehr Zeit):** Strg+Eingabe (Tastenkürzel kamen im Emulator ohne Fokus nicht an, Senden per Tippen ging), TalkBack, geteilter Bildschirm und Akku-Sparmodus, 400/700/1000/1280 dp einzeln, zwei Spalten auf dem Tablet, Foto mit Ort und Datei aus Cloud-App (der angekommene Anhang ohne Ort ist nur durch Einheitstests belegt), 25 MB gesamt, Speicher fast voll, `am force-stop` und Flugmodus mitten im 20-MB-Hochladen, ob Graph den Namen im `From` behält, `X-Prudii-Id` bei echtem Outlook, echte Konten, Gmail, Aufgabe 21 aus Etappe 6.

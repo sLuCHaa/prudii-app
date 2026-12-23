@@ -175,6 +175,48 @@ class MigrationTest {
         db.close()
     }
 
+    private fun checkVersion5(db: SupportSQLiteDatabase) {
+        db.query("SELECT id, subject, preview, attachments, inReplyTo, `references` FROM mails ORDER BY id").use { c ->
+            for (i in 0..3) {
+                assertTrue(c.moveToNext())
+                assertEquals(i + 1L, c.getLong(0)); assertEquals("subject $i", c.getString(1)); assertEquals("preview $i", c.getString(2))
+                assertEquals(if (i == 0) """[{"n":"a.pdf","b":3}]""" else "[]", c.getString(3))
+                assertTrue(c.isNull(4)); assertEquals("[]", c.getString(5))
+            }
+        }
+        db.query("SELECT html FROM mail_bodies WHERE mailId = 2").use { c -> c.moveToFirst(); assertEquals("<p>html 1</p>", c.getString(0)) }
+        db.query("SELECT COUNT(*) FROM accounts").use { c -> c.moveToFirst(); assertEquals(4, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM pending_ops WHERE mailId = 1 AND type = 'READ' AND attempts = 3").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT source, sha256, mailId FROM pop3_mails").use { c ->
+            assertTrue(c.moveToFirst()); assertEquals("file1", c.getString(0)); assertEquals("abc", c.getString(1)); assertEquals(4L, c.getLong(2))
+        }
+        for (table in listOf("drafts", "draft_files", "outbox", "outbox_cleanup")) {
+            db.query("SELECT COUNT(*) FROM $table").use { c -> c.moveToFirst(); assertEquals(table, 0, c.getInt(0)) }
+        }
+        for (i in 0..3) {
+            db.query("SELECT docid FROM mail_fts WHERE mail_fts MATCH 'zebra$i'").use { c -> assertTrue(c.moveToFirst()); assertEquals(i + 1L, c.getLong(0)) }
+        }
+    }
+
+    @Test fun migrate4To5() {
+        val name = context.getDatabasePath("migrate5.db").path
+        helper.createDatabase(name, 4).apply { seedVersion3(this); close() }
+        val db = helper.runMigrationsAndValidate(name, 5, true, MIGRATION_4_5)
+        checkVersion5(db)
+        db.close()
+    }
+
+    @Test fun migrate1To5() {
+        val name = context.getDatabasePath("migrate15.db").path
+        helper.createDatabase(name, 1).apply { seedVersion1(this); close() }
+        val db = helper.runMigrationsAndValidate(name, 5, true, MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        db.query("SELECT COUNT(*), COUNT(inReplyTo), SUM(`references` = '[]') FROM mails").use { c ->
+            assertTrue(c.moveToFirst()); assertEquals(3, c.getInt(0)); assertEquals(0, c.getInt(1)); assertEquals(3, c.getInt(2))
+        }
+        db.query("SELECT COUNT(*) FROM drafts").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.close()
+    }
+
     @Test fun openDatabaseMigrates() = runBlocking {
         helper.createDatabase(context.getDatabasePath("prudii.db").path, 1).apply { seedVersion1(this); close() }
         val db = openDatabase(context)

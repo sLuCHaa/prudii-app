@@ -532,4 +532,98 @@ class GraphClientTest {
         ).joinToString()
         assertTrue(all, !all.contains("SECRETSUBJ") && !all.contains("id9") && !all.contains("nora") && !all.contains("BODYTEXT"))
     }
+
+    @Test
+    fun aDraftIsMadeFromBase64Mime() = runBlocking {
+        val file = java.io.File.createTempFile("mime", ".eml")
+        try {
+            file.writeBytes(ByteArray(1000) { it.toByte() })
+            server.enqueue(MockResponse.Builder().code(201).body("""{"id":"D1"}""").build())
+            assertEquals("D1", client.createDraft("t", file))
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/v1.0/me/messages", request.url.encodedPath)
+            assertEquals("text/plain", request.headers["Content-Type"]?.substringBefore(';'))
+            assertEquals("IdType=\"ImmutableId\"", request.headers["Prefer"])
+            assertEquals(1000, java.util.Base64.getMimeDecoder().decode(request.body!!.utf8()).size)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun sendDraftIsAskedOnlyOnceAndAnswersAreStatuses() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(202).build())
+        client.sendDraft("t", "D1")
+        assertEquals("/v1.0/me/messages/D1/send", server.takeRequest().url.encodedPath)
+        for (code in listOf(200, 400, 404, 429, 503)) {
+            server.enqueue(fail(code, "{}", "Retry-After" to "9"))
+            val e = assertThrows(GraphStatusException::class.java) { runBlocking { client.sendDraft("t", "D1") } }
+            assertEquals(code, e.code)
+            assertEquals(9L, e.retryAfterSeconds)
+        }
+        server.enqueue(fail(401))
+        assertThrows(GraphLoginException::class.java) { runBlocking { client.sendDraft("t", "D1") } }
+        // A cut connection is not tried again, though OkHttp does so for other requests.
+        val before = server.requestCount
+        server.enqueue(MockResponse.Builder().onResponseStart(mockwebserver3.SocketEffect.CloseSocket()).build())
+        server.enqueue(MockResponse.Builder().code(202).build())
+        assertThrows(GraphUnavailableException::class.java) { runBlocking { client.sendDraft("t", "D1") } }
+        assertEquals(before + 1, server.requestCount)
+    }
+
+    @Test
+    fun draftsAreLookedUp() = runBlocking {
+        server.enqueue(json("""{"isDraft":true,"parentFolderId":"F1"}"""))
+        assertEquals(DraftState(true, "F1"), client.draftState("t", "D1"))
+        server.enqueue(fail(404))
+        assertNull(client.draftState("t", "D1"))
+        server.enqueue(json("""{"value":[{"id":"A","isDraft":true,"parentFolderId":"F1"},{"id":"B","isDraft":false,"parentFolderId":"F2"}]}"""))
+        assertEquals(listOf("A" to DraftState(true, "F1"), "B" to DraftState(false, "F2")), client.idsByMessageId("t", "<it's@example.test>"))
+        server.takeRequest(); server.takeRequest()
+        assertEquals("internetMessageId eq '<it''s@example.test>'", server.takeRequest().url.queryParameter("\$filter"))
+        server.enqueue(
+            json("""{"value":[{"id":"A","internetMessageHeaders":[{"name":"X-Own","value":"v1"}]},{"id":"B","internetMessageHeaders":[{"name":"X-Own","value":"v2"}]}]}"""),
+        )
+        assertEquals(listOf("B"), client.idsByOwnHeader("t", "v2"))
+        assertEquals("50", server.takeRequest().url.queryParameter("\$top"))
+    }
+
+    @Test
+    fun sendDraftIsNotFollowedUp() = runBlocking {
+        // OkHttp asks 503 with Retry-After 0 and 408 again by itself; a redirect is never followed.
+        val answers = listOf(
+            fail(503, "{}", "Retry-After" to "0"),
+            fail(408),
+            fail(307, "{}", "Location" to server.url("/other").toString()),
+            fail(308, "{}", "Location" to server.url("/other").toString()),
+        )
+        for (answer in answers) {
+            val before = server.requestCount
+            server.enqueue(answer)
+            // A second request would find this and succeed.
+            server.enqueue(MockResponse.Builder().code(202).build())
+            try {
+                client.sendDraft("t", "D1")
+                org.junit.Assert.fail("must not succeed")
+            } catch (_: GraphException) {
+            }
+            assertEquals(before + 1, server.requestCount)
+            server.takeRequest()
+            // empty the trap
+            client.sendDraft("t", "D1")
+            server.takeRequest()
+        }
+    }
+
+    @Test
+    fun aDraftStateNeedsItsField() = runBlocking {
+        server.enqueue(json("""{"parentFolderId":"F1"}"""))
+        assertThrows(GraphUnavailableException::class.java) { runBlocking { client.draftState("t", "D1") } }
+        server.enqueue(json("""{"isDraft":null,"parentFolderId":"F1"}"""))
+        assertThrows(GraphUnavailableException::class.java) { runBlocking { client.draftState("t", "D1") } }
+        server.enqueue(json("""{"value":[{"id":"A","parentFolderId":"F1"}]}"""))
+        assertThrows(GraphUnavailableException::class.java) { runBlocking { client.idsByMessageId("t", "<a@example.test>") } }
+        Unit
+    }
 }

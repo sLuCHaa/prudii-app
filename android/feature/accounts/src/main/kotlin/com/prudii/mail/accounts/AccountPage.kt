@@ -53,6 +53,7 @@ internal fun AccountDetail(
         AccountsPage.POP3_RULE -> RulePage(account, state, model, modifier)
         AccountsPage.SIGN_AGAIN -> SignInAgainPage(account, state, model, modifier)
         AccountsPage.SERVERS -> ServerSettingsPage(account, state, model, modifier)
+        AccountsPage.SIGNATURE -> SignaturePage(account, state, model, modifier)
         else -> AccountPage(account, state, model, wide, modifier, onNotifications)
     }
 }
@@ -148,6 +149,7 @@ private fun AccountPage(
         if (onNotifications != null) {
             NavRow(stringResource(R.string.account_notifications), null, onNotifications)
         }
+        NavRow(stringResource(R.string.signature_title), stringResource(R.string.signature_row_text)) { model.openSignature() }
         if (account.kind == AccountKind.POP3) {
             NavRow(stringResource(R.string.pop3_rule_title), null) { model.openRule() }
         }
@@ -194,6 +196,11 @@ internal fun RemoveDialog(ask: RemoveAsk, model: AccountsViewModel) {
                 Text(stringResource(if (ask.kind == AccountKind.POP3) R.string.remove_text_pop3 else R.string.remove_text))
                 if (ask.waiting > 0) {
                     Text(pluralStringResource(R.plurals.remove_waiting, ask.waiting, ask.waiting))
+                }
+                if (ask.unsent > 0) {
+                    Text(pluralStringResource(R.plurals.remove_unsent, ask.unsent, ask.unsent))
+                } else if (ask.unsent == RemoveAsk.UNKNOWN) {
+                    Text(stringResource(R.string.remove_unsent_unknown))
                 }
             }
         },

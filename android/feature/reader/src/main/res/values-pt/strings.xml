@@ -54,4 +54,7 @@
     <string name="reader_move_none">Não há outra pasta</string>
     <string name="reader_move_two_accounts">Estes e-mails são de duas contas. Selecione e-mails de uma só conta para movê-los.</string>
     <string name="reader_close">Fechar</string>
+    <string name="reader_reply">Responder</string>
+    <string name="reader_reply_all">Responder a todos</string>
+    <string name="reader_forward">Encaminhar</string>
 </resources>

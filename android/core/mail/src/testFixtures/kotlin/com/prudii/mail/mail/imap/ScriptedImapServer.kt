@@ -43,7 +43,8 @@ class ScriptedImapServer(
     }
 
     inner class Connection(private val socket: Socket) {
-        private val reader: BufferedReader = socket.getInputStream().bufferedReader()
+        // Latin-1: one char per byte, so literals come through unchanged.
+        private val reader: BufferedReader = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
 
         fun send(line: String) = socket.getOutputStream().run {
             write("$line\r\n".toByteArray())
@@ -52,6 +53,19 @@ class ScriptedImapServer(
 
         fun read(): String =
             (reader.readLine() ?: throw IOException("client gone")).also { commands += it }
+
+        /** [size] bytes of a literal the client sends after our continuation, and the line end behind it. */
+        fun readLiteral(size: Int): ByteArray {
+            val chars = CharArray(size)
+            var done = 0
+            while (done < size) {
+                val n = reader.read(chars, done, size - done)
+                if (n < 0) throw IOException("client gone")
+                done += n
+            }
+            reader.readLine()
+            return String(chars).toByteArray(Charsets.ISO_8859_1)
+        }
 
         /** A reply with a literal in the middle: [before] {n}, the bytes, then [after]. */
         fun sendLiteral(before: String, data: ByteArray, after: String) = socket.getOutputStream().run {
@@ -128,6 +142,9 @@ class ScriptedImapServer(
 /** One mail of a [GmailScript]; [gmailId] is the same for every copy in the labels. */
 class GmailMail(val uid: Long, val gmailId: String, var read: Boolean, var starred: Boolean, val messageId: String) {
     var deleted = false
+
+    /** The bytes of a mail that came by APPEND. */
+    var raw: ByteArray? = null
 }
 
 class GmailBox(val path: String, val attributes: String, val selectable: Boolean = true) {
@@ -197,6 +214,7 @@ class GmailScript(val gmail: Boolean = true, val move: Boolean = true, val uidPl
             command.startsWith("UID SEARCH ") -> search(tag, command.substringAfter("UID SEARCH "))
             command.startsWith("UID FETCH ") -> fetch(tag, command.substringAfter("UID FETCH "))
             command.startsWith("UID STORE ") -> store(tag, command.substringAfter("UID STORE "))
+            command.startsWith("APPEND ") -> append(tag, command)
             command.startsWith("UID COPY ") || command.startsWith("UID MOVE ") -> transfer(tag, command)
             command.startsWith("UID EXPUNGE ") -> {
                 val uid = command.substringAfter("UID EXPUNGE ").trim().toLong()
@@ -206,6 +224,37 @@ class GmailScript(val gmail: Boolean = true, val move: Boolean = true, val uidPl
             else -> return false
         }
         true
+    }
+
+    /** Every APPEND line the server took in, with its flags. */
+    val appended = mutableListOf<String>()
+
+    private fun ScriptedImapServer.Connection.append(tag: String, command: String) {
+        val match = Regex("^APPEND (?:\"([^\"]*)\"|(\\S+)) ?(?:\\(([^)]*)\\))? ?(?:\"[^\"]*\")? ?\\{(\\d+)\\+?\\}$").matchEntire(command)
+        if (match == null) {
+            send("$tag BAD bad append")
+            return
+        }
+        val path = match.groupValues[1].ifEmpty { match.groupValues[2] }
+        val flags = match.groupValues[3]
+        val size = match.groupValues[4]
+        send("+ go")
+        val bytes = readLiteral(size.toInt())
+        val to = boxes[path]
+        if (to == null) {
+            send("$tag NO [TRYCREATE] no such folder")
+            return
+        }
+        val id = Regex("(?im)^Message-ID:[ \\t]*(\\S+)").find(String(bytes, Charsets.ISO_8859_1))?.groupValues?.get(1) ?: "<none>"
+        val uid = to.next++
+        to.mails[uid] = GmailMail(uid, "app$uid", "\\Seen" in flags, false, id).also { it.raw = bytes }
+        appended += "$path ($flags)"
+        if (dropAfter == "APPEND") {
+            dropAfter = null
+            close()
+            return
+        }
+        send("$tag OK [APPENDUID 1 $uid] done")
     }
 
     private fun ScriptedImapServer.Connection.store(tag: String, rest: String) {

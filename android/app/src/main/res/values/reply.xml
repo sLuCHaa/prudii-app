@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quote_wrote_time">%1$s wrote at %2$s:</string>
+    <string name="quote_wrote_date">%1$s wrote on %2$s:</string>
+    <string name="forward_marker">---------- Forwarded message ----------</string>
+    <string name="forward_from">From</string>
+    <string name="forward_date">Date</string>
+    <string name="forward_subject">Subject</string>
+    <string name="forward_to">To</string>
+    <string name="quote_truncated">[Truncated]</string>
+    <string name="share_file_refused">Only files from other apps can be attached. Some were left out.</string>
+    <string name="share_file_failed">Some files could not be attached.</string>
+    <string name="share_text_cut">The text was too long and has been shortened.</string>
+    <string name="share_file_large">The file is too large to attach.</string>
+    <string name="share_no_space">There is not enough space to attach the files.</string>
+    <string name="share_recipients_cut">Only the first 100 recipients were taken over.</string>
+</resources>

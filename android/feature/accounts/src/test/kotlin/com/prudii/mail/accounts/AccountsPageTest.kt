@@ -33,7 +33,7 @@ import org.robolectric.RuntimeEnvironment
 
 private val SIZES = listOf("de-w400dp-h800dp-port", "de-w700dp-h1000dp-port", "de-w1280dp-h800dp-land")
 
-private class NoSettings : DeviceSettings {
+internal class NoSettings : DeviceSettings {
     var battery = 0
     var notifications = 0
     var sleep = 0
@@ -161,6 +161,22 @@ class AccountsPageTest {
         button("Konto entfernen").performScrollTo().performClick()
         button("Konto löschen").performClick()
         assertEquals(listOf("pop"), host.removed)
+    }
+
+    @Test
+    fun removeShowsUnsentMails() {
+        host.unsent["imap"] = 2
+        host.unsent["pop"] = 1
+        for ((size, scale) in listOf(SIZES[0] to 1f, SIZES[1] to 1f, SIZES[2] to 1f, SIZES[0] to 2f)) {
+            open("imap", size, scale)
+            button("Konto entfernen").performScrollTo().performClick()
+            part("2 ungesendete Mails oder Entwürfe werden mit dem Konto gelöscht.").assertExists()
+            button("Abbrechen").performClick()
+        }
+        host.unsentFails = true
+        open("pop", SIZES[0], 2f)
+        button("Konto entfernen").performScrollTo().performClick()
+        part("Ungesendete Mails oder Entwürfe dieses Kontos werden möglicherweise mit ihm gelöscht.").assertExists()
     }
 
     @Test

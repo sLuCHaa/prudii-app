@@ -56,6 +56,27 @@ class FolderDrawerTest : LayoutTest() {
     }
 
     @Test
+    fun outboxAndDraftsShowOnlyWhenSomethingIsIn() {
+        seed { twoAccounts() }
+        show()
+        openMenu()
+        label("Postausgang (3)").assertDoesNotExist()
+        label("Entwürfe auf diesem Gerät (2)").assertDoesNotExist()
+        host.change { it.copy(outbox = 3, drafts = 2) }
+        compose.waitForIdle()
+        label("Postausgang (3)").assertIsDisplayed().assertHeightIsAtLeast(48.dp).tap()
+        assertEquals(listOf("openOutbox"), host.calls)
+        openMenu()
+        label("Entwürfe auf diesem Gerät (2)").assertIsDisplayed().tap()
+        assertEquals(listOf("openOutbox", "openDrafts"), host.calls)
+        openMenu()
+        host.change { it.copy(outbox = 0, drafts = 0) }
+        compose.waitForIdle()
+        label("Postausgang (3)").assertDoesNotExist()
+        label("Entwürfe auf diesem Gerät (2)").assertDoesNotExist()
+    }
+
+    @Test
     fun aFolderIsFetchedAndTheDrawerCloses() {
         lateinit var own: MailScope.Folder
         seed { own = MailScope.Folder(twoAccounts().getValue("b-own").id) }

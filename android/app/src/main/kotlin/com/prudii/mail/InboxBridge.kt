@@ -28,8 +28,8 @@ internal class InboxBridge(
     private val targets: AccountTargets,
 ) : InboxHost {
     /** Worked out once for all who watch, and only while somebody does. */
-    override val states: Flow<HostState> = combine(sync.states, online, sync.settings.changes) { state, up, _ ->
-        hostState(state, up, SwipeSides(sync.settings.swipeRight, sync.settings.swipeLeft))
+    override val states: Flow<HostState> = combine(sync.states, online, sync.settings.changes, sync.boxes.counts()) { state, up, _, counts ->
+        hostState(state, up, SwipeSides(sync.settings.swipeRight, sync.settings.swipeLeft), counts)
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
@@ -37,12 +37,14 @@ internal class InboxBridge(
     override fun signInAgain(accountId: String) = targets.signInAgain(accountId)
     override fun fixPause() = targets.fixPause()
     override fun openAccounts() = targets.openAccounts()
+    override fun openOutbox() = targets.openOutbox()
+    override fun openDrafts() = targets.openDrafts()
     override suspend fun openFolder(folderId: Long) = sync.mail.openFolder(folderId)
     override suspend fun openAll(role: FolderRole) = sync.mail.openAll(role)
     override suspend fun loadOlder(scope: MailScope): OlderResult = sync.mail.loadOlder(scope)
 }
 
-internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = SwipeSides()) = HostState(
+internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = SwipeSides(), counts: BoxCounts = BoxCounts()) = HostState(
     online = online,
     fetching = state.accounts.filter { it.fetching }.ids(),
     needsLogin = state.accounts.filter { it.needsLogin }.associate { it.account.id to it.loginSince },
@@ -52,6 +54,9 @@ internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = Swi
     localOnly = state.accounts.filter { it.account.server.kind == AccountKind.POP3 }.ids(),
     serverDelete = state.accounts.filter { it.account.server.kind == AccountKind.POP3 && it.account.server.pop3Rule.withLocal }.ids(),
     swipe = swipe,
+    outbox = counts.outbox,
+    drafts = counts.drafts,
+    outboxTrouble = counts.trouble,
 )
 
 private fun List<AccountState>.ids() = mapTo(mutableSetOf()) { it.account.id }

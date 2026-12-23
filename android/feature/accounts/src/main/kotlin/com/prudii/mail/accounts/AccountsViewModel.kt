@@ -22,11 +22,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class AccountsPage { LIST, ACCOUNT, FETCH, POP3_RULE, SIGN_AGAIN, SERVERS }
+enum class AccountsPage { LIST, ACCOUNT, FETCH, POP3_RULE, SIGN_AGAIN, SERVERS, SIGNATURE }
 
 /** The question before an account is removed. */
-data class RemoveAsk(val id: String, val title: String, val kind: AccountKind, val waiting: Int) {
+data class RemoveAsk(val id: String, val title: String, val kind: AccountKind, val waiting: Int, val unsent: Int = 0) {
     override fun toString() = "RemoveAsk(redacted)"
+
+    companion object {
+        /** The count of unsent mails could not be read: the question says that some may go too. */
+        const val UNKNOWN = -1
+    }
 }
 
 data class AccountsState(
@@ -51,6 +56,8 @@ data class AccountsState(
     val servers: ServersForm? = null,
     /** The mailbox changes and this many actions are still waiting: asked before anything is checked. */
     val moveWaiting: Int? = null,
+    /** Name, signature and switches of the open account; null until they are read. */
+    val sender: SenderDraft? = null,
 ) {
     /** Only a failing outgoing server can be skipped. */
     val canSaveAnyway: Boolean
@@ -151,6 +158,9 @@ class AccountsViewModel(
             set(AccountsState(noAccounts = now.noAccounts))
         } else if (open != null && now.name.isEmpty() && now.page == AccountsPage.ACCOUNT) {
             _state.update { it.copy(name = nameOf(open)) }
+        } else if (open != null && now.page == AccountsPage.SIGNATURE && now.sender == null) {
+            // Restored after the process was gone: the texts are read again.
+            loadSender(open.id)
         } else if (open != null && now.page == AccountsPage.SERVERS && now.servers == null) {
             // Restored after the process was gone: the fields are read again, the password is not there.
             _state.update { it.copy(servers = ServersForm.of(open)) }
@@ -182,12 +192,49 @@ class AccountsViewModel(
         change { it.copy(page = AccountsPage.POP3_RULE, rule = rule, daysText = rule.days.toString()) }
     }
 
+    fun openSignature() {
+        val id = current.value?.id ?: return
+        change { it.copy(page = AccountsPage.SIGNATURE, sender = null) }
+        loadSender(id)
+    }
+
+    private fun loadSender(id: String) {
+        viewModelScope.launch {
+            val read = try {
+                host.sender(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                SenderDraft()
+            }
+            _state.update { if (it.page == AccountsPage.SIGNATURE && it.id == id && it.sender == null) it.copy(sender = read) else it }
+        }
+    }
+
+    private fun editSender(change: (SenderDraft) -> SenderDraft) {
+        val id = _state.value.id ?: return
+        val now = _state.value.sender ?: return
+        val next = change(now)
+        if (next == now) return
+        _state.update { it.copy(sender = next) }
+        host.setSender(id, next)
+    }
+
+    fun setSenderName(text: String) =
+        editSender { it.copy(name = text.filterNot { c -> c == '\n' || c == '\r' }.take(SENDER_NAME_LIMIT)) }
+
+    fun setSignature(text: String) = editSender { it.copy(signature = text.take(SIGNATURE_LIMIT)) }
+
+    fun setSignatureOnNew(on: Boolean) = editSender { it.copy(onNew = on) }
+
+    fun setSignatureOnReply(on: Boolean) = editSender { it.copy(onReply = on) }
+
     /** One step back; false: nothing is left to go back to, the screen closes. */
     fun back(): Boolean {
         when (_state.value.page) {
             AccountsPage.LIST -> return false
             AccountsPage.ACCOUNT -> set(AccountsState())
-            AccountsPage.FETCH, AccountsPage.POP3_RULE -> change { it.copy(page = AccountsPage.ACCOUNT) }
+            AccountsPage.FETCH, AccountsPage.POP3_RULE, AccountsPage.SIGNATURE -> change { it.copy(page = AccountsPage.ACCOUNT) }
             AccountsPage.SIGN_AGAIN, AccountsPage.SERVERS -> {
                 job?.cancel()
                 job = null
@@ -254,7 +301,14 @@ class AccountsViewModel(
         val account = current.value ?: return
         viewModelScope.launch {
             val waiting = host.waitingActions(account.id)
-            _state.update { it.copy(removeAsk = RemoveAsk(account.id, account.title, account.kind, waiting)) }
+            val unsent = try {
+                host.unsentMails(account.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                RemoveAsk.UNKNOWN
+            }
+            _state.update { it.copy(removeAsk = RemoveAsk(account.id, account.title, account.kind, waiting, unsent)) }
         }
     }
 

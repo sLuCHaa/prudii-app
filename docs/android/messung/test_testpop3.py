@@ -66,6 +66,24 @@ class Pop3ServerTest(unittest.TestCase):
         out = run(box, ["USER test", "PASS test", "UIDL"])
         self.assertIn("1 b00000001", out)
 
+    def test_deliver_from_folder_once(self):
+        import os, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "a.eml"), "wb") as f:
+                f.write(b"Message-ID: <x@example.test>\nSubject: s\n\n.punkt\n")
+            box = testpop3.Box(0, 1)
+            box.folder = d
+            out = run(box, ["USER test", "PASS test", "STAT", "RETR 1"])
+            self.assertIn("+OK 1 ", out)
+            self.assertIn("Message-ID: <x@example.test>\r\n", out)
+            self.assertIn("\r\n..punkt\r\n", out)
+            out = run(box, ["USER test", "PASS test", "STAT"])
+            self.assertIn("+OK 1 ", out)  # nicht noch einmal
+
+    def test_without_folder_nothing_added(self):
+        box = testpop3.Box(0, 1)
+        self.assertEqual(box.scan(None), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

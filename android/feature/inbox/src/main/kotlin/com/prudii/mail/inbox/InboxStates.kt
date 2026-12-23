@@ -134,6 +134,7 @@ private fun banner(
         .map { Banner.LoginExpired(it.id, it.name, app.needsLogin[it.id]) }
         .firstOrNull { it.key !in dismissed }
         ?: failedActions.takeIf { it > 0 }?.let { Banner.ActionsFailed(it) }
+        ?: app.outboxTrouble.takeIf { it > 0 }?.let { Banner.OutboxTrouble(it) }
         ?: app.pause?.let { Banner.Paused(it.first, it.last) }?.takeIf { it.key !in dismissed }
         ?: Banner.Offline.takeIf { !app.online }
         ?: loadingFirst?.let { Banner.FirstFetch(it.name) }

@@ -11,6 +11,7 @@
     <string name="folder_important">Importantes</string>
     <string name="all_accounts">Todas as contas</string>
     <string name="open_accounts">Contas e recebimento</string>
+    <string name="compose_new">Escrever mensagem</string>
     <string name="fetch_now">Sincronizar agora</string>
     <string name="sync_done">%1$s · sincronizado: %2$s</string>
     <string name="sync_running">Sincronizando…</string>
@@ -192,5 +193,12 @@
         <item quantity="one">%1$d mensagem movida</item>
         <item quantity="many">%1$d mensagens movidas</item>
         <item quantity="other">%1$d mensagens movidas</item>
+    </plurals>
+    <string name="outbox_item">Caixa de saída (%1$d)</string>
+    <string name="drafts_item">Rascunhos neste dispositivo (%1$d)</string>
+    <plurals name="outbox_trouble">
+        <item quantity="one">%1$d mensagem da caixa de saída precisa de si</item>
+        <item quantity="many">%1$d mensagens da caixa de saída precisam de si</item>
+        <item quantity="other">%1$d mensagens da caixa de saída precisam de si</item>
     </plurals>
 </resources>

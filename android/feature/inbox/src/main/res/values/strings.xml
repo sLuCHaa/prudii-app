@@ -11,6 +11,7 @@
     <string name="folder_important">Important</string>
     <string name="all_accounts">All accounts</string>
     <string name="open_accounts">Accounts and fetching</string>
+    <string name="compose_new">Write a mail</string>
     <string name="fetch_now">Sync now</string>
     <string name="sync_done">%1$s · synced %2$s</string>
     <string name="sync_running">Syncing…</string>
@@ -183,5 +184,11 @@
     <plurals name="moved_many">
         <item quantity="one">%1$d message moved</item>
         <item quantity="other">%1$d messages moved</item>
+    </plurals>
+    <string name="outbox_item">Outbox (%1$d)</string>
+    <string name="drafts_item">Drafts on this device (%1$d)</string>
+    <plurals name="outbox_trouble">
+        <item quantity="one">%1$d mail needs you in the outbox</item>
+        <item quantity="other">%1$d mails need you in the outbox</item>
     </plurals>
 </resources>

@@ -338,6 +338,41 @@ class ImapMailboxTest {
         assertFalse(server.commands.any { "DELETE" in it || it.startsWith("Z99") })
     }
 
+    @Test
+    fun appendLineAndRefusal() {
+        var answer = "OK done"
+        val got = mutableListOf<ByteArray>()
+        val server = scripted(
+            ScriptedImapServer(custom = { tag, line ->
+                if (" APPEND " !in line) false else {
+                    send("+ go")
+                    got += readLiteral(line.substringAfterLast('{').trimEnd('}').toInt())
+                    send("$tag $answer")
+                    true
+                }
+            }),
+        )
+        val payload = byteArrayOf(0x41, 0xC3.toByte(), 0xA4.toByte(), 0x0D, 0x0A, 0x2E)
+        runBlocking {
+            client.mailbox(server.config()) {
+                append("Entw&APw-rfe", setOf("\\Seen"), 1_800_000_000_000L, payload.size.toLong()) { it.write(payload) }
+            }
+        }
+        // The path is the server's own spelling and stays as it is.
+        assertTrue(server.commands.toString(), server.commands.any { Regex(" APPEND \"?Entw&APw-rfe\"? \\(\\\\Seen\\) \".+\" \\{6\\}").containsMatchIn(it) })
+        assertEquals(payload.toList(), got.single().toList())
+        answer = "NO [OVERQUOTA] full"
+        val refused = runCatching {
+            runBlocking { client.mailbox(server.config()) { append("X", emptySet(), 0, 1) { it.write(1) } } }
+        }.exceptionOrNull()
+        assertTrue(refused is ImapRefusedException)
+        // A writer that gives another length than announced is no APPEND the server could trust.
+        val wrong = runCatching {
+            runBlocking { client.mailbox(server.config()) { append("X", emptySet(), 0, 2) { it.write(1) } } }
+        }.exceptionOrNull()
+        assertTrue(wrong is ImapException)
+    }
+
     private val date = "Mon, 1 Dec 2026 10:00:00 +0000"
 
     private fun simple(id: String, headers: String = "", threadId: String? = null) =
