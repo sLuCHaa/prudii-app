@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /** Answers with exactly the lines a test wants, over TLS. */
-internal class ScriptedImapServer(
+class ScriptedImapServer(
     private val capabilities: String = "IMAP4rev1 IDLE AUTH=PLAIN",
     private val greeting: String? = "* OK ready",
     /** Null: login works. Otherwise the reply without the tag. */
@@ -126,11 +126,11 @@ internal class ScriptedImapServer(
 }
 
 /** One mail of a [GmailScript]; [gmailId] is the same for every copy in the labels. */
-internal class GmailMail(val uid: Long, val gmailId: String, var read: Boolean, var starred: Boolean, val messageId: String) {
+class GmailMail(val uid: Long, val gmailId: String, var read: Boolean, var starred: Boolean, val messageId: String) {
     var deleted = false
 }
 
-internal class GmailBox(val path: String, val attributes: String, val selectable: Boolean = true) {
+class GmailBox(val path: String, val attributes: String, val selectable: Boolean = true) {
     val mails = java.util.TreeMap<Long, GmailMail>()
     var next = 1L
 }
@@ -140,7 +140,7 @@ internal class GmailBox(val path: String, val attributes: String, val selectable
  * special-use attributes, EXAMINE, STATUS, UID SEARCH and UID FETCH, with X-GM-MSGID in the answer
  * only for Gmail. Plug [capabilities] and [answer] into a [ScriptedImapServer].
  */
-internal class GmailScript(val gmail: Boolean = true, val move: Boolean = true, val uidPlus: Boolean = true) {
+class GmailScript(val gmail: Boolean = true, val move: Boolean = true, val uidPlus: Boolean = true) {
     /** A command word such as "UID MOVE": the server does the work, then drops the connection without a reply. Once. */
     var dropAfter: String? = null
     val boxes = linkedMapOf<String, GmailBox>()

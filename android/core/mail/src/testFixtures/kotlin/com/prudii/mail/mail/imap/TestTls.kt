@@ -14,7 +14,7 @@ import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManagerFactory
 
 /** A fresh certificate for "localhost" only, so nothing secret has to lie in the repository. */
-internal object TestTls {
+object TestTls {
     private const val PASSWORD = "test-only"
 
     private val context: SSLContext
