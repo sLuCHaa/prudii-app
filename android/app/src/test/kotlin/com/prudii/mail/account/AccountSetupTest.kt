@@ -38,6 +38,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -275,6 +276,46 @@ class AccountSetupTest : ProtoTestBase() {
         assertEquals(PASSWORD, secrets.load("b"))
         assertTrue(accounts.unfinished.isEmpty())
         assertEquals(listOf("b"), fetches)
+    }
+
+    @Test
+    fun cancelledWhileSavingMicrosoft() = runTest {
+        // The save runs on its own scope and has not started yet when the caller is cancelled.
+        val queued = AccountSetup(
+            { online }, accounts, logins, check, MailboxCheck(graph, check), microsoft,
+            CoroutineScope(StandardTestDispatcher(testScheduler)), { fetches += it },
+        )
+        val job = launch(Dispatchers.Unconfined) {
+            val self = coroutineContext[kotlinx.coroutines.Job]!!
+            queued.addMicrosoft(outlookDraft("o"), login) { if (it == SetupStep.SAVE) self.cancel() }
+        }
+        job.join()
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(microsoftApi.removed.isEmpty())
+        assertEquals("login-1", accounts.find("o")!!.server.loginId)
+        assertTrue(accounts.unfinished.isEmpty())
+        assertEquals(listOf("o"), fetches)
+    }
+
+    @Test
+    fun cancelledWhileCheckingMicrosoft() = runTest {
+        graph = FakeGraphMailbox()
+        val job = launch(Dispatchers.Unconfined, start = CoroutineStart.LAZY) {
+            setup().addMicrosoft(outlookDraft("o"), login, ::step)
+        }
+        job.start()
+        job.cancel()
+        job.join()
+        assertEquals(listOf("login-1"), microsoftApi.removed)
+        assertNothingSaved("o")
+    }
+
+    @Test
+    fun offlineDuringCheck() = runTest {
+        imap.answer = { online = false; throw ImapUnavailableException("x", ConnectionTrouble.HOST_NOT_FOUND) }
+        assertEquals(SetupResult.Offline, add(imapDraft("a")))
+        assertNothingSaved("a")
     }
 
     @Test

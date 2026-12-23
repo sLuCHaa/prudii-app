@@ -30,6 +30,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 
+/** Failures that look the same when the network went away during the check. */
+private val OFFLINE_LOOKALIKES = setOf(ConnectionTrouble.UNREACHABLE, ConnectionTrouble.HOST_NOT_FOUND)
+
 /**
  * Adding an account without any screen: network? address known? incoming server, outgoing server, save, first fetch.
  * Until the save, nothing is written. From the save on, the work ends on [scope] even if the caller is cancelled.
@@ -88,13 +91,21 @@ class AccountSetup(
         return save(draft.copy(appPassword = false), null, onStep)
     }
 
-    /** A login that is not used in the end is forgotten again, whatever the reason. */
+    /**
+     * A login that is not used in the end is forgotten again, whatever the reason. Once the save has begun,
+     * the login belongs to the save, which ends on [scope] even if the caller is cancelled.
+     */
     suspend fun addMicrosoft(draft: AccountDraft, login: MicrosoftLogin, onStep: (SetupStep) -> Unit): SetupResult {
         var result: SetupResult? = null
+        var saving = false
         try {
-            result = microsoftFlow(draft, login, onStep)
+            result = microsoftFlow(draft, login) { step ->
+                if (step == SetupStep.SAVE) saving = true
+                onStep(step)
+            }
         } finally {
-            if (result != SetupResult.Done) withContext(NonCancellable) { logins.forgetLogin(login.loginId) }
+            val keep = result == SetupResult.Done || (saving && result == null)
+            if (!keep) withContext(NonCancellable) { logins.forgetLogin(login.loginId) }
         }
         return result
     }
@@ -138,7 +149,7 @@ class AccountSetup(
         is CheckResult.LoginRefused -> SetupResult.Refused(part, result.reply)
         // The network may have gone while the check ran.
         is CheckResult.Failed ->
-            if (result.trouble == ConnectionTrouble.UNREACHABLE && !online()) SetupResult.Offline
+            if (result.trouble in OFFLINE_LOOKALIKES && !online()) SetupResult.Offline
             else SetupResult.Trouble(part, result)
         else -> SetupResult.Trouble(part, result)
     }

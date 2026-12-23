@@ -101,6 +101,28 @@ class SetupRouteTest {
         button("Verbinden").tap()
     }
 
+    private fun secure(): Boolean {
+        compose.waitForIdle()
+        var flags = 0
+        compose.activityRule.scenario.onActivity { flags = it.window.attributes.flags }
+        return flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0
+    }
+
+    @Test
+    fun passwordPagesAreSecure() {
+        host.gate = CompletableDeferred()
+        host.stepsBeforeGate = listOf(SetupStep.FIND_SERVER)
+        draw()
+        assertTrue(!secure())
+        connectToGmx()
+        assertEquals(SetupPage.CHECK, model.state.value.page)
+        assertTrue(secure())
+        button("Abbrechen").tap()
+        assertEquals(SetupPage.SIGN_IN, model.state.value.page)
+        assertTrue(secure())
+        host.gate!!.complete(Unit)
+    }
+
     @Test
     fun checkSteps() {
         for ((size, scale) in listOf(PHONE to 1f, UPRIGHT to 1f, ACROSS to 1f, PHONE to 2f)) {
