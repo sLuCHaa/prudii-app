@@ -34,6 +34,15 @@ internal fun Context.openNotificationSettings(): Boolean = open(
         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
 )
 
+/** What the setup pages open, for the screens that cannot reach the app's functions. */
+internal class AppDeviceSettings(private val context: Context) : com.prudii.mail.accounts.DeviceSettings {
+    override fun askForBattery() = context.askForBattery()
+
+    override fun openSleepSettings() = context.openSleepSettings()
+
+    override fun openNotificationSettings() = context.openNotificationSettings()
+}
+
 internal fun Context.shareCsv(file: File): Boolean {
     val uri = FileProvider.getUriForFile(this, "$packageName.export", file)
     return open(Intent.createChooser(csvIntent(uri), null))

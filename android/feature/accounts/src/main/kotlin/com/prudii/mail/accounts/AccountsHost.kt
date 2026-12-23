@@ -120,4 +120,18 @@ interface AccountsHost {
     suspend fun microsoftSignIn(activity: Activity, loginHint: String?): MicrosoftLogin
 
     suspend fun exists(id: String): Boolean
+
+    /** How often the account is fetched; saved at once. */
+    fun setMode(id: String, mode: SyncMode)
+
+    fun setKeepAlive(on: Boolean)
+
+    /** The user says Prudii is in Samsung's list; Prudii cannot check it. */
+    fun samsungStepDone()
+
+    /** Reads what the device allows again, after the user came back from the settings. */
+    fun refreshDevice()
+
+    /** Asks an Outlook account for the IMAP right; false if it was not given. */
+    suspend fun askForImap(id: String, activity: Activity): Boolean
 }

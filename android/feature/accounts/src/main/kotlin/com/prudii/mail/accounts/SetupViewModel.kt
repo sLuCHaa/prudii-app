@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailSecurity
+import com.prudii.mail.data.SyncMode
 import com.prudii.mail.mail.auth.GoogleAuthException
 import com.prudii.mail.mail.auth.GoogleGrant
 import com.prudii.mail.mail.auth.GoogleTrouble
@@ -20,12 +21,18 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class SetupNotice { PASSWORD_LOST, BROWSER_LOST }
+
+/** A message on the fetch and device pages. */
+enum class DeviceNote { SETTINGS_MISSING, IMAP_FAILED }
 
 sealed interface SetupProblem {
     data class Failed(val result: SetupResult) : SetupProblem
@@ -51,6 +58,13 @@ data class SetupState(
     val notice: SetupNotice? = null,
     /** Google wants this opened; call [SetupViewModel.consentLaunched] afterwards. */
     val consent: PendingIntent? = null,
+    /** What the user chose on the fetch page; null until then (the account's own setting counts). */
+    val mode: SyncMode? = null,
+    val deviceNote: DeviceNote? = null,
+    /** Android does not ask for the notification right any more: only the settings are left. */
+    val notificationsBlocked: Boolean = false,
+    /** The last page is done: the route closes. */
+    val finished: Boolean = false,
 ) {
     /** Only a failing outgoing server can be skipped. */
     val canConnectAnyway: Boolean
@@ -69,6 +83,7 @@ data class SetupState(
 private const val PAGE = "page"
 private const val FORM = "form"
 private const val ID = "id"
+private const val STOP_MILLIS = 5_000L
 
 class SetupViewModel(
     private val host: AccountsHost,
@@ -86,6 +101,16 @@ class SetupViewModel(
     private var job: Job? = null
     private var googleEmail: String? = null
     private var consentRounds = 0
+    private var advancing: Job? = null
+
+    /** The user went to a settings page and has not come back yet. */
+    private var waiting = false
+
+    /** The account being set up, as the account list shows it. */
+    val account: StateFlow<AccountUi?> = host.accounts.map { list -> list.find { it.id == id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MILLIS), null)
+
+    val device: StateFlow<DeviceUi?> = host.device.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MILLIS), null)
 
     /** The servers the typed password was meant for. */
     private var passwordFor: Pair<String?, String?>? = null
@@ -221,6 +246,10 @@ class SetupViewModel(
      */
     fun next(wide: Boolean = false) {
         val s = _state.value
+        if (s.page.isDevicePage()) {
+            advance()
+            return
+        }
         if (job?.isActive == true) return
         val joined = wide && s.form.manual && s.page == SetupPage.SIGN_IN
         val path = s.form.path(welcome).let { if (joined) it - SetupPage.SERVERS else it }
@@ -262,6 +291,11 @@ class SetupViewModel(
     /** False: leave the setup. */
     fun back(): Boolean {
         val s = _state.value
+        if (s.page != SetupPage.FETCH && s.page.isDevicePage()) {
+            // The account is saved: going back skips the step.
+            advance()
+            return true
+        }
         val path = s.form.path(welcome)
         val index = path.indexOf(s.page)
         if (index <= 0 || s.page == SetupPage.FETCH) return false
@@ -325,7 +359,10 @@ class SetupViewModel(
 
     private fun finish(result: SetupResult) = update { s ->
         if (result == SetupResult.Done) {
-            s.copy(page = SetupPage.FETCH, password = "", busy = false, step = null, problem = null, errors = emptySet())
+            s.copy(
+                page = SetupPage.FETCH, password = "", busy = false, step = null, problem = null, errors = emptySet(),
+                mode = null, deviceNote = null, notificationsBlocked = false, finished = false,
+            )
         } else {
             s.copy(busy = false, step = null, problem = SetupProblem.Failed(result), errors = marks(result))
         }
@@ -459,6 +496,87 @@ class SetupViewModel(
                 update { it.copy(page = SetupPage.CHECK, step = SetupStep.FIND_SERVER) }
                 finish(attempt { host.addGoogle(draft, grant.value, ::onStep) })
             }
+        }
+    }
+
+    // --- the fetch page and the device pages ---
+
+    /** How often to fetch; saved at once, the setup goes on with it. */
+    fun setMode(mode: SyncMode) {
+        update { it.copy(mode = mode) }
+        host.setMode(id, mode)
+    }
+
+    /** To the next page the device needs, or the end of the setup. */
+    fun skip() = advance()
+
+    private fun advance() {
+        if (advancing?.isActive == true) return
+        advancing = viewModelScope.launch { advanceNow() }
+    }
+
+    private suspend fun chosenMode(): SyncMode =
+        _state.value.mode ?: host.accounts.first().find { it.id == id }?.mode ?: suggestedMode(_state.value.form.kind)
+
+    private suspend fun advanceNow() {
+        val page = _state.value.page
+        val next = nextDevicePage(page, host.device.first(), chosenMode())
+        waiting = false
+        update { s ->
+            s.copy(
+                page = next ?: s.page, finished = next == null, deviceNote = null, notificationsBlocked = false,
+            )
+        }
+    }
+
+    /** [opened]: a settings page was opened. If not, the way is shown in words. */
+    fun settingsOpened(opened: Boolean) {
+        waiting = opened
+        update { it.copy(deviceNote = if (opened) null else DeviceNote.SETTINGS_MISSING) }
+    }
+
+    /** The user is back in the app. Goes on only if the settings were opened and gave what the page asked for. */
+    fun resumed() {
+        if (!waiting) return
+        waiting = false
+        viewModelScope.launch {
+            host.refreshDevice()
+            val device = host.device.first()
+            val given = when (_state.value.page) {
+                SetupPage.NOTIFICATIONS -> device.notificationsAllowed
+                SetupPage.BATTERY -> device.unrestricted
+                else -> false
+            }
+            if (given) advanceNow()
+        }
+    }
+
+    /** The system dialog for notifications was answered; [mayAskAgain]: Android would show it once more. */
+    fun notificationAnswer(granted: Boolean, mayAskAgain: Boolean) {
+        host.refreshDevice()
+        if (granted) {
+            advance()
+        } else if (!mayAskAgain) {
+            update { it.copy(notificationsBlocked = true, deviceNote = null) }
+        }
+    }
+
+    /** "Done" on the Samsung page. */
+    fun samsungDone() {
+        host.samsungStepDone()
+        advance()
+    }
+
+    fun askForImap(activity: Activity) {
+        viewModelScope.launch {
+            val given = try {
+                host.askForImap(id, activity)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            update { it.copy(deviceNote = if (given) null else DeviceNote.IMAP_FAILED) }
         }
     }
 }

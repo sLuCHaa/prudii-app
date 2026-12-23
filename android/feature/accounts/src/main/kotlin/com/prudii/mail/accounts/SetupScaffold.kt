@@ -129,7 +129,7 @@ internal fun SetupForm.startsCheck(page: SetupPage, wide: Boolean): Boolean {
 }
 
 /**
- * The pages of the setup with forms. The waiting pages (check, fetch) only show a progress bar here.
+ * The pages of the setup with forms. The waiting page (check) only shows a progress bar here.
  * [googleAvailable]: false on a device without Play services, where Google needs an app password.
  */
 @Composable
@@ -141,6 +141,8 @@ fun SetupFormPage(
     modifier: Modifier = Modifier,
     googleAvailable: Boolean = true,
     onReopen: (() -> Unit)? = null,
+    settings: DeviceSettings = NoDeviceSettings,
+    onAskNotifications: () -> Unit = {},
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val wide = isWide()
@@ -160,6 +162,10 @@ fun SetupFormPage(
                 BrowserPage(state, onReopen ?: { if (google) onGoogle() else onMicrosoft() }, back)
             }
             state.busy || page.waits() -> WorkingPage(page, back)
+            page == SetupPage.FETCH -> FetchPage(state, model, back)
+            page == SetupPage.NOTIFICATIONS -> NotificationsPage(state, model, settings, onAskNotifications)
+            page == SetupPage.BATTERY -> BatteryPage(state, model, settings)
+            page == SetupPage.SAMSUNG -> SamsungPage(state, model, settings)
             page == SetupPage.WELCOME -> WelcomePage(model)
             page == SetupPage.PROVIDER -> ProviderPage(state, model, back)
             page == SetupPage.BROWSER -> BrowserStart(state, model, googleAvailable, onGoogle, onMicrosoft, back)
@@ -172,7 +178,7 @@ fun SetupFormPage(
 }
 
 private fun SetupPage.waits() = when (this) {
-    SetupPage.CHECK, SetupPage.FETCH, SetupPage.NOTIFICATIONS, SetupPage.BATTERY, SetupPage.SAMSUNG -> true
+    SetupPage.CHECK -> true
     else -> false
 }
 

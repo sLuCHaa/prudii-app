@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -111,7 +112,7 @@ class MainActivity : ComponentActivity() {
             // Without an account there is nothing behind the setup: leaving ends the app.
             val close = { if (sync.currentState().accounts.isEmpty()) finish() else screens.closeSetup() }
             BackHandler(onBack = close)
-            SetupRoute(setup, onClose = close)
+            SetupRoute(setup, onClose = close, settings = remember { AppDeviceSettings(this@MainActivity) })
         } else if (accountsOpen) {
             BackHandler(onBack = screens::closeAccounts)
             ProtoRoute(sync, onAdd = screens::openSetup)

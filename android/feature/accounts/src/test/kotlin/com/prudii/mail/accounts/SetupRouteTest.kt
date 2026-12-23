@@ -80,7 +80,7 @@ class SetupRouteTest {
         if (!::model.isInitialized) model = SetupViewModel(host, SavedStateHandle()) { "id" }
         val shown = model
         compose.activityRule.scenario.onActivity {
-            it.setContent { PrudiiTheme { SetupRoute(shown, onClose = { closed++ }) } }
+            it.setContent { PrudiiTheme { SetupRoute(shown, onClose = { closed++ }, settings = NoDeviceSettings) } }
         }
         compose.waitForIdle()
     }
@@ -224,10 +224,13 @@ class SetupRouteTest {
     }
 
     @Test
-    fun theFetchPageCloses() {
+    fun theFetchPageStaysUntilTheLastPageIsDone() {
         draw()
         connectToGmx()
         assertEquals(SetupPage.FETCH, model.state.value.page)
+        assertEquals(0, closed)
+        model.next()
+        compose.waitForIdle()
         assertEquals(1, closed)
     }
 }

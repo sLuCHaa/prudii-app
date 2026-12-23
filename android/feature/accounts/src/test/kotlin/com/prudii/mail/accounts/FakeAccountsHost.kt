@@ -8,12 +8,28 @@ import com.prudii.mail.mail.auth.MicrosoftLogin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
+import com.prudii.mail.data.SyncMode
 
 class FakeAccountsHost : AccountsHost {
     val list = MutableStateFlow<List<AccountUi>>(emptyList())
     override val accounts: Flow<List<AccountUi>> = list
-    override val device: Flow<DeviceUi> = emptyFlow()
+    val deviceState = MutableStateFlow(
+        DeviceUi(
+            online = true, notificationsAllowed = true, unrestricted = true, samsung = false, samsungDone = true,
+            keepAlive = false, pause = null,
+        ),
+    )
+    override val device: Flow<DeviceUi> = deviceState
+
+    val modes = mutableListOf<Pair<String, SyncMode>>()
+    val keepAlives = mutableListOf<Boolean>()
+    var samsungDoneCalls = 0
+    var refreshes = 0
+
+    /** What the user does in the settings: runs when the device is read again. */
+    var whileRefreshing: () -> Unit = {}
+    val imapAsks = mutableListOf<String>()
+    var imapGranted = true
 
     var google = true
     var result: SetupResult = SetupResult.Done
@@ -69,4 +85,28 @@ class FakeAccountsHost : AccountsHost {
     }
 
     override suspend fun exists(id: String) = id in existing
+
+    override fun setMode(id: String, mode: SyncMode) {
+        modes += id to mode
+        list.value = list.value.map { if (it.id == id) it.copy(mode = mode) else it }
+    }
+
+    override fun setKeepAlive(on: Boolean) {
+        keepAlives += on
+    }
+
+    override fun samsungStepDone() {
+        samsungDoneCalls++
+        deviceState.value = deviceState.value.copy(samsungDone = true)
+    }
+
+    override fun refreshDevice() {
+        refreshes++
+        whileRefreshing()
+    }
+
+    override suspend fun askForImap(id: String, activity: Activity): Boolean {
+        imapAsks += id
+        return imapGranted
+    }
 }

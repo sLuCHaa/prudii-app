@@ -1,10 +1,13 @@
 package com.prudii.mail.accounts
 
+import android.Manifest
 import android.accounts.AccountManager
 import android.app.Activity
+import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.runtime.Composable
@@ -14,14 +17,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import android.view.WindowManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * The whole setup: forms, check, and the sign-in in the browser. [onClose] is called when the user leaves
- * from the first page, and when the account is saved.
+ * from the first page, and when the last page is done.
  */
 @Composable
-fun SetupRoute(viewModel: SetupViewModel, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun SetupRoute(
+    viewModel: SetupViewModel,
+    onClose: () -> Unit,
+    settings: DeviceSettings,
+    modifier: Modifier = Modifier,
+) {
     val activity = LocalActivity.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val close by rememberUpdatedState(onClose)
@@ -47,8 +57,14 @@ fun SetupRoute(viewModel: SetupViewModel, onClose: () -> Unit, modifier: Modifie
             viewModel.consentLaunched()
         }
     }
-    // The saved account is the end of this part: the pace and the battery follow in the next task.
-    if (state.page == SetupPage.FETCH) LaunchedEffect(Unit) { close() }
+    // Back from a settings page: the model looks whether it gave what the page asked for.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.resumed() }
+    val notifications = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        val again = activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+        viewModel.notificationAnswer(granted, again)
+    }
+    // The last page is done.
+    LaunchedEffect(state.finished) { if (state.finished) close() }
 
     SetupFormPage(
         model = viewModel,
@@ -65,5 +81,14 @@ fun SetupRoute(viewModel: SetupViewModel, onClose: () -> Unit, modifier: Modifie
         },
         modifier = modifier,
         googleAvailable = viewModel.googleAvailable,
+        settings = settings,
+        onAskNotifications = {
+            // Before Android 13 there is no dialog: only the settings are left.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                viewModel.notificationAnswer(granted = false, mayAskAgain = false)
+            }
+        },
     )
 }

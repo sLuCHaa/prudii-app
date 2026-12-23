@@ -9,10 +9,12 @@ import com.prudii.mail.accounts.DeviceUi
 import com.prudii.mail.accounts.ServerDraft
 import com.prudii.mail.accounts.SetupResult
 import com.prudii.mail.accounts.SetupStep
+import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.db.ACCOUNT_COLORS
 import com.prudii.mail.mail.auth.GoogleGrant
 import com.prudii.mail.mail.auth.MicrosoftLogin
 import com.prudii.mail.sync.SamsungBattery
+import com.prudii.mail.sync.currentMinutes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -23,7 +25,10 @@ internal class AccountsBridge(
     private val sync: AppSync,
     online: Flow<Boolean>,
 ) : AccountsHost {
-    override val accounts: Flow<List<AccountUi>> = sync.states.map { state -> state.accounts.map(::accountUi) }
+    override val accounts: Flow<List<AccountUi>> = sync.states.map { state ->
+        val unrestricted = sync.core.deviceState().unrestricted
+        state.accounts.map { accountUi(it, unrestricted) }
+    }
 
     override val device: Flow<DeviceUi> = combine(sync.states, online) { state, online ->
         DeviceUi(
@@ -61,9 +66,19 @@ internal class AccountsBridge(
         sync.microsoftSignIn(activity, loginHint)
 
     override suspend fun exists(id: String) = sync.setup.exists(id)
+
+    override fun setMode(id: String, mode: SyncMode) = sync.setMode(id, mode)
+
+    override fun setKeepAlive(on: Boolean) = sync.setKeepAlive(on)
+
+    override fun samsungStepDone() = sync.samsungStepDone()
+
+    override fun refreshDevice() = sync.refresh()
+
+    override suspend fun askForImap(id: String, activity: Activity): Boolean = sync.askForImap(id, activity)
 }
 
-private fun accountUi(state: AccountState): AccountUi {
+private fun accountUi(state: AccountState, unrestricted: Boolean): AccountUi {
     val account = state.account
     val server = account.server
     return AccountUi(
@@ -72,8 +87,7 @@ private fun accountUi(state: AccountState): AccountUi {
         incoming = ServerDraft(server.host, server.port, server.security),
         smtp = account.smtp?.let { ServerDraft(it.host, it.port, it.security) },
         pop3Rule = server.pop3Rule, appPassword = server.appPassword, mode = account.mode,
-        // Task 13 works out the real pace.
-        minutesNow = null, slower = state.slower, needsLogin = state.needsLogin, loginSince = state.loginSince,
+        minutesNow = currentMinutes(account.schedule(), unrestricted), slower = state.slower, needsLogin = state.needsLogin, loginSince = state.loginSince,
         fetching = state.fetching, failing = state.outcome.isTrouble,
     )
 }
