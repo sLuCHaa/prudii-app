@@ -4,4 +4,7 @@
     <string name="sync_running_title">Verificando novos e-mails</string>
     <string name="instant_channel_name">E-mail instantâneo</string>
     <string name="instant_waiting_title">O Prudii está aguardando novos e-mails</string>
+    <string name="login_channel_name">Início de sessão</string>
+    <string name="login_needed_title">Início de sessão necessário</string>
+    <string name="login_needed_public">Prudii: início de sessão necessário</string>
 </resources>

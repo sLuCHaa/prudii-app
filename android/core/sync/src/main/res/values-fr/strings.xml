@@ -4,4 +4,7 @@
     <string name="sync_running_title">Recherche de nouveaux messages</string>
     <string name="instant_channel_name">Réception instantanée</string>
     <string name="instant_waiting_title">Prudii attend de nouveaux messages</string>
+    <string name="login_channel_name">Connexion</string>
+    <string name="login_needed_title">Connexion requise</string>
+    <string name="login_needed_public">Prudii : connexion requise</string>
 </resources>

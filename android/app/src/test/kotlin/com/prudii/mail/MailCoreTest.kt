@@ -733,7 +733,7 @@ class MailCoreTest : ProtoTestBase() {
         assertEquals("the first one asks for a break", 1, remote.calls)
         assertTrue("no fetch after the break was asked for", app.imap.calls.isEmpty())
         assertEquals(FetchOutcome.Waiting, account("a", next).outcome)
-        val pauses = com.prudii.mail.sync.SyncPauseStore(app) { app.now }
+        val pauses = com.prudii.mail.sync.SyncPauseStore(app, { app.now })
         assertTrue("the result is RetryLater(until)", pauses.isOnHold("a", until - 1))
         assertFalse(pauses.isOnHold("a", until))
 
@@ -754,7 +754,7 @@ class MailCoreTest : ProtoTestBase() {
     private fun waiting(id: String) = runBlocking { db.pendingOpDao().waitingCount(id) }
 
     private fun holdUntil(id: String, until: Long) {
-        val pauses = com.prudii.mail.sync.SyncPauseStore(app) { app.now }
+        val pauses = com.prudii.mail.sync.SyncPauseStore(app, { app.now })
         pauses.hold(id, until, app.now, pauses.loginVersion(id))
     }
 

@@ -108,6 +108,63 @@ class AppSyncTest : ProtoTestBase() {
         assertEquals(2, app.imap.configs.size)
     }
 
+    private val loginNotes
+        get() = app.getSystemService(android.app.NotificationManager::class.java).activeNotifications
+            .filter { it.tag?.startsWith("login:") == true }
+
+    @Test
+    fun aRejectionIsAnnouncedOnce() {
+        app.imap.answer = { throw ImapLoginException() }
+        addAccount("a")
+        sync.fetch("a")
+        sync.fetch("a")
+        assertEquals(listOf("login:a"), loginNotes.map { it.tag })
+
+        // New process: the refusal is remembered.
+        val next = app.createSync()
+        next.fetch("a")
+        assertEquals(1, loginNotes.size)
+    }
+
+    @Test
+    fun theNoteGoesWhenSignedInOrDeletedAndComesBack() {
+        app.imap.answer = { throw ImapLoginException() }
+        addAccount("a")
+        addAccount("b")
+        assertEquals(setOf("login:a", "login:b"), loginNotes.map { it.tag }.toSet())
+
+        app.imap.answer = { FolderState(1, 5, 4) }
+        assertEquals(SaveResult.SAVED, save("a", password = "neu"))
+        assertEquals(listOf("login:b"), loginNotes.map { it.tag })
+        sync.delete("b")
+        assertEquals(0, loginNotes.size)
+
+        app.imap.answer = { throw ImapLoginException() }
+        sync.fetch("a")
+        assertEquals(listOf("login:a"), loginNotes.map { it.tag })
+    }
+
+    @Test
+    fun tappingTheNoteOpensTheAccounts() {
+        for (id in listOf("a", "unknown")) {
+            val intent = android.content.Intent(app, MainActivity::class.java).putExtra(EXTRA_OPEN_ACCOUNT, id)
+            val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup().get()
+            val screens = androidx.lifecycle.ViewModelProvider(activity)[MainViewModel::class.java]
+            assertTrue(screens.accountsOpen.value)
+        }
+        val plain = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        assertFalse(androidx.lifecycle.ViewModelProvider(plain)[MainViewModel::class.java].accountsOpen.value)
+    }
+
+    @Test
+    fun aRunningAppOpensTheAccountsOnANewIntent() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val screens = androidx.lifecycle.ViewModelProvider(controller.get())[MainViewModel::class.java]
+        assertFalse(screens.accountsOpen.value)
+        controller.newIntent(android.content.Intent(app, MainActivity::class.java).putExtra(EXTRA_OPEN_ACCOUNT, "a"))
+        assertTrue(screens.accountsOpen.value)
+    }
+
     @Test
     fun aRejectedLoginPausesUntilTheAccountIsSavedAgain() {
         app.imap.answer = { throw ImapLoginException() }

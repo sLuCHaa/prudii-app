@@ -4,4 +4,7 @@
     <string name="sync_running_title">Проверка новых писем</string>
     <string name="instant_channel_name">Мгновенная почта</string>
     <string name="instant_waiting_title">Prudii ждёт новых писем</string>
+    <string name="login_channel_name">Вход</string>
+    <string name="login_needed_title">Нужно войти в аккаунт</string>
+    <string name="login_needed_public">Prudii: нужно войти в аккаунт</string>
 </resources>

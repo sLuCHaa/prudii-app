@@ -73,6 +73,7 @@ import com.prudii.mail.sync.SamsungBattery
 import com.prudii.mail.sync.SlowReason
 import com.prudii.mail.sync.SyncCore
 import com.prudii.mail.sync.SyncLog
+import com.prudii.mail.sync.LoginNotifier
 import com.prudii.mail.sync.SyncPauseStore
 import com.prudii.mail.sync.SyncTrigger
 import com.prudii.mail.sync.planSync
@@ -150,7 +151,16 @@ class AppSync(
 
     private val accounts = MailAccountStore(context)
     private val log = SyncLog(context, clock)
-    private val pauses = SyncPauseStore(context, clock)
+    private val loginNotifier = LoginNotifier(
+        context,
+        title = { id -> accounts.find(id)?.title },
+        open = { id -> openAccountIntent(appContext, id) },
+    )
+
+    /** One store for the whole process: AppSync and SyncCore must tell the same refusal only once. */
+    private val pauses = SyncPauseStore(context, clock) { id, needed ->
+        if (needed) loginNotifier.show(id) else loginNotifier.cancel(id)
+    }
     private val pop3States = PrefsPop3StateStore(context)
     private val graphStates = PrefsGraphStateStore(context)
     private val bell = BellState(context)

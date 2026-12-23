@@ -1,5 +1,8 @@
 package com.prudii.mail
 
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -27,6 +30,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/** Extra of the intent of the "login needed" notification. Holds the account id only. */
+const val EXTRA_OPEN_ACCOUNT = "openAccount"
+
+internal fun openAccountIntent(context: Context, accountId: String): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java)
+        .putExtra(EXTRA_OPEN_ACCOUNT, accountId)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    return PendingIntent.getActivity(
+        context, accountId.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+}
+
 /** For what changes without telling, such as the battery exemption in split screen. */
 private const val REFRESH_MILLIS = 5_000L
 
@@ -51,6 +66,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent { PrudiiTheme { Screens() } }
+        // Only a fresh start: after a turn of the screen the saved state already knows the screen.
+        if (savedInstanceState == null) showAccountsIfAsked(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
@@ -59,6 +76,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        showAccountsIfAsked(intent)
+    }
+
+    /** The notification names an account, but every id, even an unknown one, leads to the list of accounts. */
+    private fun showAccountsIfAsked(intent: Intent?) {
+        if (intent?.hasExtra(EXTRA_OPEN_ACCOUNT) == true) screens.openAccounts()
     }
 
     @Composable
