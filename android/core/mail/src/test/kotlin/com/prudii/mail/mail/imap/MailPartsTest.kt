@@ -40,4 +40,12 @@ class MailPartsTest {
         val bytes = "ab\u00fc".toByteArray(Charsets.UTF_8).copyOf(3) // the last character is half
         assertEquals("ab", decodeText(bytes, TextPart("1", null, "utf-8"), cut = true))
     }
+
+    @Test
+    fun partWithoutNameGetsOne() {
+        assertEquals("a.pdf", attachmentName("a.pdf", "application", "pdf"))
+        assertEquals("attachment.png", attachmentName("", "image", "png"))
+        assertEquals("attachment", attachmentName("", "application", "octet-stream"))
+        assertEquals("attachment", attachmentName("", "image", "x-weird/type"))
+    }
 }

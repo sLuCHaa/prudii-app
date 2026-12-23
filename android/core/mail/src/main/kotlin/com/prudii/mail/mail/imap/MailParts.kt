@@ -38,7 +38,7 @@ internal fun layoutOf(root: BODYSTRUCTURE?, html: String? = null): MailLayout {
         if (isSignature(type, subtype, name)) return
         if (isAttachment) {
             val info = AttachmentInfo(
-                name, maxOf(part.size, 0).toLong(), part = section, mime = "$type/$subtype",
+                attachmentName(name, type, subtype), maxOf(part.size, 0).toLong(), part = section, mime = "$type/$subtype",
                 contentId = contentId, encoding = part.encoding,
             )
             val shown = !asAttachment && type != "message" && contentId != null && html != null &&
@@ -65,6 +65,13 @@ internal fun layoutOf(root: BODYSTRUCTURE?, html: String? = null): MailLayout {
     }
     walk(root, "")
     return MailLayout(plain, htmlPart, attachments, inline)
+}
+
+/** A part with only a Content-ID has no file name; the list and the save dialog need one. */
+internal fun attachmentName(name: String, type: String, subtype: String): String = when {
+    name.isNotEmpty() -> name
+    type == "image" && Regex("[a-z0-9]{2,5}").matches(subtype) -> "attachment.$subtype"
+    else -> "attachment"
 }
 
 private fun nameOf(part: BODYSTRUCTURE): String {

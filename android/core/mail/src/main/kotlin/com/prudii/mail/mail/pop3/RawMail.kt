@@ -7,6 +7,7 @@ import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.mail.imap.MAX_PART_BYTES
 import com.prudii.mail.mail.imap.THREAD_HEADERS
 import com.prudii.mail.mail.imap.TextPart
+import com.prudii.mail.mail.imap.attachmentName
 import com.prudii.mail.mail.imap.decodeText
 import com.prudii.mail.mail.imap.htmlToText
 import com.prudii.mail.mail.imap.parseHeaderFields
@@ -156,7 +157,7 @@ private fun walk(part: Part, found: Found, depth: Int) {
     if (isSignature(primary, subtype, name)) return
     if (isAttachment) {
         found.attachments += Candidate(
-            AttachmentInfo(name, maxOf(guard { part.size } ?: 0, 0).toLong(), part = index.toString(), mime = "$primary/$subtype", contentId = contentId),
+            AttachmentInfo(attachmentName(name, primary, subtype), maxOf(guard { part.size } ?: 0, 0).toLong(), part = index.toString(), mime = "$primary/$subtype", contentId = contentId),
             asAttachment || primary == "message",
         )
     } else if (primary == "text") {

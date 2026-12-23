@@ -54,6 +54,16 @@ class RawMailTest {
             "--m\r\nContent-Type: application/pdf; name=\"a.pdf\"\r\n" +
             "Content-Disposition: attachment; filename=\"a.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJDREVGRw==\r\n--m--\r\n"
 
+    @Test fun partWithOnlyAContentIdHasAName() {
+        val mail = parse(
+            "From: a@example.test\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n" +
+                "--m\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhi\r\n" +
+                "--m\r\nContent-Type: image/png\r\nContent-ID: <pic1@example.test>\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJD\r\n--m--\r\n",
+        )
+        assertEquals(listOf("attachment.png"), mail.attachments.map { it.name })
+        assertEquals("pic1@example.test", mail.attachments.single().contentId)
+    }
+
     @Test fun pop3Parts() {
         val mail = parse(sectionsMail())
         assertEquals(listOf("a.pdf"), mail.attachments.map { it.name })
