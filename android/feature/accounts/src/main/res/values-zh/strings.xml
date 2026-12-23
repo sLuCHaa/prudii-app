@@ -266,4 +266,13 @@
         <item quantity="other">有 %d 项操作尚未到达服务器，将会丢失。</item>
     </plurals>
     <string name="account_notifications">通知</string>
+    <string name="signature_title">签名</string>
+    <string name="signature_row_text">用于新邮件和回复</string>
+    <string name="signature_bar">签名：%1$s</string>
+    <string name="signature_placement">签名位于你的正文下方、引用上方。仅限纯文本。</string>
+    <string name="signature_count">%1$d / %2$d</string>
+    <string name="signature_on_new">在新邮件中添加签名</string>
+    <string name="signature_on_reply">在回复和转发中添加签名</string>
+    <string name="signature_name">发送时的名称</string>
+    <string name="signature_name_hint">留空：收件人只看到地址。</string>
 </resources>

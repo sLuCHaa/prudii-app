@@ -189,7 +189,8 @@ internal class ComposeBridge(private val context: Context, private val sync: App
         return sync.drafts.create(
             DraftEntity(
                 accountId = sender.id, kind = DraftKind.NEW, originalId = null, inReplyTo = null, references = emptyList(),
-                to = emptyList(), cc = emptyList(), bcc = emptyList(), subject = "", text = "",
+                to = emptyList(), cc = emptyList(), bcc = emptyList(), subject = "",
+                text = signatureBlock(sync.settings.sender(sender.id).signatureFor(DraftKind.NEW)),
                 quoteText = null, quoteHtml = null, createdAt = 0, updatedAt = 0,
             ),
         )

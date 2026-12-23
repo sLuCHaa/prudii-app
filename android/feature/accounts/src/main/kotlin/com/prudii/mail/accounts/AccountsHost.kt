@@ -168,6 +168,12 @@ interface AccountsHost {
     /** Only the rule for mails on the server of a POP3 account. */
     fun setPop3Rule(id: String, rule: Pop3Rule)
 
+    /** Name for sending, signature and switches of the account. */
+    suspend fun sender(id: String): SenderDraft = SenderDraft()
+
+    /** Saves them; an empty name means only the address in From. */
+    fun setSender(id: String, sender: SenderDraft) {}
+
     /** Fetches now, due or not. */
     fun fetch(id: String)
 

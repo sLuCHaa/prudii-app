@@ -10,6 +10,7 @@ import com.prudii.mail.data.DraftWithFiles
 import com.prudii.mail.data.QueueMail
 import com.prudii.mail.rules.mentionsAttachment
 import com.prudii.mail.data.db.DraftEntity
+import com.prudii.mail.data.db.DraftKind
 import com.prudii.mail.rules.Recipient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -39,8 +40,11 @@ class ComposeViewModel(
     private val host: ComposeHost,
     val draftId: Long,
     saved: SavedStateHandle,
-    /** The signature of an account (Task 16); a text that is only this counts as empty. */
-    private val signature: (accountId: String) -> String = { "" },
+    /**
+     * The signature that goes into a draft of this kind from this account; empty: none. A text that is only this counts as
+     * empty, and a change of sender swaps it while it still stands unchanged at the end.
+     */
+    private val signature: (accountId: String, kind: DraftKind) -> String = { _, _ -> "" },
     private val clock: () -> Long = System::currentTimeMillis,
     private val saveDelayMillis: Long = 500,
 ) : ViewModel() {
@@ -165,7 +169,10 @@ class ComposeViewModel(
     fun setBcc(value: TextFieldValue) = edit { it.copy(bcc = value) }
     fun setSubject(value: TextFieldValue) = edit { it.copy(subject = value) }
     fun setBody(value: TextFieldValue) = edit { it.copy(body = value) }
-    fun setAccount(id: String) = edit { it.copy(accountId = id) }
+    fun setAccount(id: String) {
+        val kind = (state.value as? ComposeUi.Editing)?.kind ?: DraftKind.NEW
+        edit { it.copy(accountId = id, body = swapSignature(it.body, signature(it.accountId, kind), signature(id, kind))) }
+    }
     fun showCopies() = edit { it.copy(showCopies = true) }
 
     /** Recipients for what is typed in To, Cc or Bcc; a failing lookup gives none. */
@@ -257,7 +264,8 @@ class ComposeViewModel(
 
     /** What the user wrote: the text without the signature (the quote is not part of it). */
     private fun ownText(text: String, accountId: String): String {
-        val sig = signature(accountId).trim()
+        val kind = (state.value as? ComposeUi.Editing)?.kind ?: DraftKind.NEW
+        val sig = signature(accountId, kind).trim()
         return if (sig.isEmpty()) text else text.replace(sig, "")
     }
 
@@ -302,7 +310,7 @@ class ComposeViewModel(
             val current = state.value as? ComposeUi.Editing ?: return@launch finish(ComposeClosed.GONE)
             // A file that is still coming, or failed, or is too big, is something the user wanted: not an empty draft.
             val empty = current.pending.isEmpty() &&
-                isEmptyDraft(current.form, current.files, signature(current.form.accountId)) && !hasStoredFiles()
+                isEmptyDraft(current.form, current.files, signature(current.form.accountId, current.kind)) && !hasStoredFiles()
             if (empty) {
                 leaving = true
                 val done = try {

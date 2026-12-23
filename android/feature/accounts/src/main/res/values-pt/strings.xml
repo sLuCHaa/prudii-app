@@ -279,4 +279,13 @@
         <item quantity="other">%d ações ainda não chegaram ao servidor e serão perdidas.</item>
     </plurals>
     <string name="account_notifications">Notificações</string>
+    <string name="signature_title">Assinatura</string>
+    <string name="signature_row_text">Em novos e-mails e respostas</string>
+    <string name="signature_bar">Assinatura: %1$s</string>
+    <string name="signature_placement">A assinatura fica abaixo do seu texto e acima da citação. Apenas texto simples.</string>
+    <string name="signature_count">%1$d / %2$d</string>
+    <string name="signature_on_new">Adicionar a assinatura a novos e-mails</string>
+    <string name="signature_on_reply">Adicionar a assinatura a respostas e encaminhamentos</string>
+    <string name="signature_name">Nome ao enviar</string>
+    <string name="signature_name_hint">Vazio: o destinatário vê apenas o endereço.</string>
 </resources>

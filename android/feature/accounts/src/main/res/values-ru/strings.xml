@@ -290,4 +290,13 @@
         <item quantity="other">%d действия ещё не дошли до сервера и будут потеряны.</item>
     </plurals>
     <string name="account_notifications">Уведомления</string>
+    <string name="signature_title">Подпись</string>
+    <string name="signature_row_text">В новых письмах и ответах</string>
+    <string name="signature_bar">Подпись: %1$s</string>
+    <string name="signature_placement">Подпись стоит под вашим текстом и перед цитатой. Только обычный текст.</string>
+    <string name="signature_count">%1$d / %2$d</string>
+    <string name="signature_on_new">Добавлять подпись в новые письма</string>
+    <string name="signature_on_reply">Добавлять подпись в ответы и пересылаемые письма</string>
+    <string name="signature_name">Имя при отправке</string>
+    <string name="signature_name_hint">Пусто: получатель видит только адрес.</string>
 </resources>

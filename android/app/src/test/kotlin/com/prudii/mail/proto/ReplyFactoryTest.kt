@@ -2,6 +2,7 @@ package com.prudii.mail.proto
 
 import com.prudii.mail.MAX_QUOTE_CHARS
 import com.prudii.mail.PartCache
+import com.prudii.mail.SenderSettings
 import com.prudii.mail.ReplyFactory
 import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.data.db.DraftFileEntity
@@ -239,6 +240,57 @@ class ReplyFactoryTest : ProtoTestBase() {
         val d = draftOf(draftId).draft
         assertTrue(d.quoteText!!.contains("Hallo"))
         assertNull(runBlocking { factory().create(id, DraftKind.REPLY) })
+    }
+
+    private fun withSignature(kind: DraftKind, onReply: Boolean = true, onNew: Boolean = true): Long {
+        sync.settings.setSender("a", SenderSettings(signature = "Gruß\nAlex", onReply = onReply, onNew = onNew))
+        val id = mail(text = "Frage")
+        return runBlocking { sync.replies.create(id, kind)!! }
+    }
+
+    private fun typed(draftId: Long, own: String) = runBlocking {
+        val d = sync.drafts.draft(draftId).first()!!.draft
+        assertTrue(sync.drafts.save(d.copy(text = own + d.text)))
+    }
+
+    private fun plain(raw: String) = partsOf(raw).first { it.headers.contains("text/plain", ignoreCase = true) }.text
+
+    @Test fun placement() {
+        for (kind in listOf(DraftKind.REPLY, DraftKind.REPLY_ALL, DraftKind.FORWARD)) {
+            val draft = withSignature(kind)
+            assertEquals("\n\nGruß\nAlex", draftOf(draft).draft.text)
+            typed(draft, "Meine Antwort")
+            val text = plain(send(draft)).replace("\r\n", "\n")
+            val own = text.indexOf("Meine Antwort")
+            val sig = text.indexOf("Gruß\nAlex")
+            val quote = text.indexOf("Frage")
+            assertTrue("$kind", own in 0 until sig)
+            assertTrue("$kind", sig in 0 until quote)
+            assertTrue("$kind", text.substring(own, sig).endsWith("\n\n"))
+        }
+    }
+
+    @Test fun placementOff() {
+        val draft = withSignature(DraftKind.REPLY, onReply = false)
+        assertEquals("", draftOf(draft).draft.text)
+        typed(draft, "Meine Antwort")
+        assertFalse(plain(send(draft)).contains("Alex"))
+    }
+
+    @Test fun senderName() {
+        sync.settings.setSender("a", SenderSettings(name = "Übung, Alex"))
+        val id = mail()
+        val from = header(send(runBlocking { sync.replies.create(id, DraftKind.REPLY)!! }), "From")
+        // The name travels as an encoded word, so the comma cannot split it; the address stays alone in the angle brackets.
+        val word = Regex("^=\\?utf-8\\?B\\?([^?]+)\\?= <anna@example.test>$").find(from)
+        assertNotNull(from, word)
+        assertEquals("Übung, Alex", String(java.util.Base64.getDecoder().decode(word!!.groupValues[1]), Charsets.UTF_8))
+    }
+
+    @Test fun senderNameEmpty() {
+        sync.settings.setSender("a", SenderSettings(name = "  "))
+        val id = mail()
+        assertEquals("anna@example.test", header(send(runBlocking { sync.replies.create(id, DraftKind.REPLY)!! }), "From"))
     }
 
     @Test fun sentMailJoinsTheThread() {

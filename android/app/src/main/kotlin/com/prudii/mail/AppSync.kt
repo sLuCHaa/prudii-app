@@ -308,11 +308,12 @@ class AppSync(
                 (mine + states.first().accounts.flatMap { listOf(it.account.address, it.account.server.user) }).map { it.lowercase() }.toSet()
             },
             scope = scope,
+            signature = { accountId, kind -> settings.sender(accountId).signatureFor(kind) },
         )
     }
     private val outboxStore = OutboxStore(database, outboxRoot, draftsRoot, clock, UUID.randomUUID().toString())
     private val outboxScheduler = OutboxScheduler(appContext)
-    private val outboxMails = OutboxMails(database, { accounts.find(it) }, outboxRoot, draftsRoot, clock)
+    private val outboxMails = OutboxMails(database, { accounts.find(it) }, outboxRoot, draftsRoot, clock, { settings.sender(it).name })
 
     /** One sender per kind; its outcome goes to the log as one word. */
     private val senderOf: (AccountKind) -> MailSender? = { kind ->

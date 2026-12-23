@@ -33,6 +33,8 @@ internal class OutboxMails(
     private val outboxRoot: File,
     private val draftsRoot: File,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The name in From of an account ("Name beim Senden"); empty: only the address. Never logged. */
+    private val names: (accountId: String) -> String = { "" },
 ) {
     /** Null: the draft or the account is gone, or a file is not there. */
     private fun composed(
@@ -52,9 +54,9 @@ internal class OutboxMails(
         val html = draft.quoteHtml?.takeIf { it.isNotBlank() }?.let { quote ->
             "<div>" + escapeHtml(draft.text).replace("\r\n", "\n").replace("\n", "<br>") + "</div><br><br>" + quote
         }
-        // The in-app label of the account is not a sender name: only the address goes into From.
+        // The in-app label of the account is not a sender name: From has the name the user set for sending, else the address.
         return ComposedMail(
-            messageId = messageId, date = date, from = Recipient(sender(account), ""),
+            messageId = messageId, date = date, from = Recipient(sender(account), names(account.id).trim()),
             to = draft.to, cc = draft.cc, bcc = draft.bcc, subject = draft.subject,
             inReplyTo = draft.inReplyTo, references = draft.references, text = text, html = html, files = composedFiles,
         )

@@ -6,6 +6,7 @@ import com.prudii.mail.accounts.AccountDraft
 import com.prudii.mail.accounts.AccountUi
 import com.prudii.mail.accounts.AccountsHost
 import com.prudii.mail.accounts.DeviceUi
+import com.prudii.mail.accounts.SenderDraft
 import com.prudii.mail.accounts.ServerDraft
 import com.prudii.mail.accounts.SetupResult
 import com.prudii.mail.accounts.SetupStep
@@ -98,6 +99,12 @@ internal class AccountsBridge(
     override fun setLook(id: String, displayName: String, color: Int) = sync.setLook(id, displayName, color)
 
     override fun setPop3Rule(id: String, rule: Pop3Rule) = sync.setPop3Rule(id, rule)
+
+    override suspend fun sender(id: String): SenderDraft =
+        sync.settings.sender(id).let { SenderDraft(it.name, it.signature, it.onNew, it.onReply) }
+
+    override fun setSender(id: String, sender: SenderDraft) =
+        sync.settings.setSender(id, SenderSettings(sender.name, sender.signature, sender.onNew, sender.onReply))
 
     override fun fetch(id: String) = sync.fetch(id)
 

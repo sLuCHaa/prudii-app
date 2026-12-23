@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
 import com.prudii.mail.data.QueueMail
+import com.prudii.mail.data.db.DraftKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -104,12 +105,50 @@ class ComposeViewModelTest {
     }
 
     @Test fun onlyTheSignatureIsEmpty() = runTest(dispatcher) {
-        val m = ComposeViewModel(host, 1, SavedStateHandle(), signature = { "-- \nAlex" })
+        val m = ComposeViewModel(host, 1, SavedStateHandle(), signature = { _, _ -> "-- \nAlex" })
         runCurrent()
         m.setBody(text("-- \nAlex"))
         m.close()
         runCurrent()
         assertEquals(1, host.discarded)
+    }
+
+    private fun TestScope.signed(text: String, kind: DraftKind = DraftKind.NEW): ComposeViewModel {
+        val h = FakeComposeHost(blankDraft().copy(text = text, kind = kind))
+        val m = ComposeViewModel(h, 1, SavedStateHandle(), signature = { id, _ -> if (id == "a") "Gruß\nAlex" else "Beste Grüße\nAnna" })
+        runCurrent()
+        return m
+    }
+
+    @Test fun switchSender() = runTest(dispatcher) {
+        val m = signed("Hallo\n\nGruß\nAlex")
+        m.setAccount("b")
+        assertEquals("Hallo\n\nBeste Grüße\nAnna", m.editing().form.body.text)
+        m.setAccount("a")
+        assertEquals("Hallo\n\nGruß\nAlex", m.editing().form.body.text)
+    }
+
+    @Test fun aChangedSignatureStays() = runTest(dispatcher) {
+        val m = signed("Hallo\n\nGruß\nAlex Morgen")
+        m.setAccount("b")
+        assertEquals("Hallo\n\nGruß\nAlex Morgen", m.editing().form.body.text)
+        assertEquals("b", m.editing().form.accountId)
+    }
+
+    @Test fun ownTextIsNeverChanged() = runTest(dispatcher) {
+        // The signature words stand inside a line the user wrote, and the text after the signature is the user's.
+        val m = signed("Danke, Gruß\nAlex")
+        m.setAccount("b")
+        assertEquals("Danke, Gruß\nAlex", m.editing().form.body.text)
+        val n = signed("Gruß\nAlex\n\nPS: bis morgen")
+        n.setAccount("b")
+        assertEquals("Gruß\nAlex\n\nPS: bis morgen", n.editing().form.body.text)
+    }
+
+    @Test fun signatureOfAReplyFollowsTheSender() = runTest(dispatcher) {
+        val m = signed("\n\nGruß\nAlex", DraftKind.REPLY)
+        m.setAccount("b")
+        assertEquals("\n\nBeste Grüße\nAnna", m.editing().form.body.text)
     }
 
     @Test fun closedIsKept() = runTest(dispatcher) {
@@ -496,7 +535,7 @@ class ComposeViewModelTest {
 
     @Test fun theSignatureDoesNotCount() = runTest(dispatcher) {
         val h = ready(body = "Danke!\n\n-- \nDiese Mail und alle Anhänge sind vertraulich.")
-        val m = ComposeViewModel(h, 1, SavedStateHandle(), signature = { "-- \nDiese Mail und alle Anhänge sind vertraulich." }, clock = { 1 })
+        val m = ComposeViewModel(h, 1, SavedStateHandle(), signature = { _, _ -> "-- \nDiese Mail und alle Anhänge sind vertraulich." }, clock = { 1 })
         runCurrent()
         m.send()
         runCurrent()

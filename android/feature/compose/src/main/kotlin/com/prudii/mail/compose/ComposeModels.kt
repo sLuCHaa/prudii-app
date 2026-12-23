@@ -98,6 +98,23 @@ sealed interface ComposeUi {
     }
 }
 
+/**
+ * The old signature at the end of the text, on a line of its own, is replaced by the new one. Anything else stays as it is:
+ * a signature the user has changed or removed is theirs now, and text they wrote is never touched.
+ */
+internal fun swapSignature(body: TextFieldValue, old: String, new: String): TextFieldValue {
+    val o = old.trim()
+    val n = new.trim()
+    if (o.isEmpty() || o == n) return body
+    val text = body.text.trimEnd()
+    if (!text.endsWith(o)) return body
+    val before = text.dropLast(o.length)
+    if (before.isNotEmpty() && !before.endsWith("\n")) return body
+    val swapped = if (n.isEmpty()) before.trimEnd() else before + n
+    val cursor = body.selection
+    return TextFieldValue(swapped, androidx.compose.ui.text.TextRange(cursor.start.coerceAtMost(swapped.length), cursor.end.coerceAtMost(swapped.length)))
+}
+
 internal fun recipientsText(list: List<Recipient>): String = list.joinToString(", ") {
     if (it.name.isBlank()) it.address else "\"${it.name.replace("\\", "\\\\").replace("\"", "\\\"")}\" <${it.address}>"
 }

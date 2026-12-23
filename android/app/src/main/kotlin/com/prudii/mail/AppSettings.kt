@@ -9,6 +9,28 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/**
+ * What an account writes under a mail: the name in From, the signature, and where the signature is added. Name and signature
+ * are the user's own text; this is the one place where such texts are kept in settings, and they are never logged.
+ */
+data class SenderSettings(
+    val name: String = "",
+    val signature: String = "",
+    val onNew: Boolean = true,
+    val onReply: Boolean = true,
+) {
+    override fun toString() = "SenderSettings(redacted)"
+}
+
+/** Longest signature, in characters. */
+const val SIGNATURE_MAX = 2000
+
+/** The signature that goes into a draft of this kind; empty if there is none or the switch is off. */
+fun SenderSettings.signatureFor(kind: com.prudii.mail.data.db.DraftKind): String {
+    val on = if (kind == com.prudii.mail.data.db.DraftKind.NEW) onNew else onReply
+    return if (on) signature.trim() else ""
+}
+
 /** File "app-settings". Unknown values fall back to the default. */
 class AppSettings(context: Context) {
     private val prefs: SharedPreferences = (context.applicationContext ?: context)
@@ -93,9 +115,34 @@ class AppSettings(context: Context) {
         edit.apply()
     }
 
+    /** Name, signature and the two switches of an account. A wrongly typed value is the default. */
+    fun sender(accountId: String): SenderSettings = SenderSettings(
+        name = text(NAME + accountId), signature = text(SIGNATURE + accountId),
+        onNew = bool(SIGNATURE_NEW + accountId, true), onReply = bool(SIGNATURE_REPLY + accountId, true),
+    )
+
+    fun setSender(accountId: String, settings: SenderSettings) {
+        val edit = prefs.edit()
+        val name = settings.name.filterNot { it == '\n' || it == '\r' }.trim()
+        if (name.isEmpty()) edit.remove(NAME + accountId) else edit.putString(NAME + accountId, name)
+        val signature = settings.signature.take(SIGNATURE_MAX)
+        if (signature.isBlank()) edit.remove(SIGNATURE + accountId) else edit.putString(SIGNATURE + accountId, signature)
+        edit.putBoolean(SIGNATURE_NEW + accountId, settings.onNew).putBoolean(SIGNATURE_REPLY + accountId, settings.onReply)
+        edit.apply()
+    }
+
+    private fun text(key: String): String =
+        try {
+            prefs.getString(key, "").orEmpty()
+        } catch (_: ClassCastException) {
+            ""
+        }
+
     /** The account is gone: so are its settings. */
     fun forget(accountId: String) {
-        prefs.edit().remove(notifyKey(accountId)).remove(imagesKey(accountId)).remove(toldKey(accountId)).apply()
+        prefs.edit().remove(notifyKey(accountId)).remove(imagesKey(accountId)).remove(toldKey(accountId))
+            .remove(NAME + accountId).remove(SIGNATURE + accountId).remove(SIGNATURE_NEW + accountId).remove(SIGNATURE_REPLY + accountId)
+            .apply()
         if (lastSender == accountId) lastSender = null
     }
 
@@ -132,5 +179,9 @@ class AppSettings(context: Context) {
         const val RECENT = "recent_searches"
         const val LAST_SENDER = "last_sender"
         const val MAX_SEARCHES = 10
+        const val NAME = "sender_name:"
+        const val SIGNATURE = "signature:"
+        const val SIGNATURE_NEW = "signature_new:"
+        const val SIGNATURE_REPLY = "signature_reply:"
     }
 }

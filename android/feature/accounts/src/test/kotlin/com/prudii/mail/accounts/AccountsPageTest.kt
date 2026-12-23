@@ -33,7 +33,7 @@ import org.robolectric.RuntimeEnvironment
 
 private val SIZES = listOf("de-w400dp-h800dp-port", "de-w700dp-h1000dp-port", "de-w1280dp-h800dp-land")
 
-private class NoSettings : DeviceSettings {
+internal class NoSettings : DeviceSettings {
     var battery = 0
     var notifications = 0
     var sleep = 0

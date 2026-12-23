@@ -181,6 +181,16 @@ class FakeAccountsHost : AccountsHost {
         list.value = list.value.map { if (it.id == id) it.copy(pop3Rule = rule) else it }
     }
 
+    val senders = mutableMapOf<String, SenderDraft>()
+    val senderSaves = mutableListOf<Pair<String, SenderDraft>>()
+
+    override suspend fun sender(id: String): SenderDraft = senders[id] ?: SenderDraft()
+
+    override fun setSender(id: String, sender: SenderDraft) {
+        senders[id] = sender
+        senderSaves += id to sender
+    }
+
     override fun fetch(id: String) {
         fetches += id
     }

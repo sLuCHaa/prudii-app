@@ -261,7 +261,10 @@ class MainActivity : ComponentActivity() {
         val screen = shown
         if (screen is Screen.Compose) {
             val factory = remember(screen.draftId) {
-                viewModelFactory { initializer { ComposeViewModel(composeHost, screen.draftId, createSavedStateHandle()) } }
+                viewModelFactory { initializer { ComposeViewModel(
+                        composeHost, screen.draftId, createSavedStateHandle(),
+                        signature = { account, kind -> sync.settings.sender(account).signatureFor(kind) },
+                    ) } }
             }
             // A new state for every opening: the draft that comes back after "Undo" must not meet the closed one.
             val model = ViewModelProvider(this, factory)[screens.composeKey(screen.draftId), ComposeViewModel::class.java]
