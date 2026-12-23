@@ -4,7 +4,11 @@ import com.prudii.mail.proto.*
 import com.prudii.mail.*
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.IdleSupport
+import com.prudii.mail.data.MailSecurity
+import com.prudii.mail.data.SmtpSettings
+import com.prudii.mail.data.CUSTOM_PRESET
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.mail.pop3.Pop3Keep
 import com.prudii.mail.mail.pop3.Pop3Rule
@@ -44,8 +48,8 @@ class MailAccountStoreTest : ProtoTestBase() {
         store.markRun("a", 42)
 
         val expected = listOf(
-            MailAccount("a", IMAP, SyncMode.INSTANT, IdleSupport.YES, 42),
-            MailAccount("b", POP3),
+            MailAccount("a", IMAP, address = "", mode = SyncMode.INSTANT, idle = IdleSupport.YES, lastRunAt = 42),
+            MailAccount("b", POP3, address = ""),
         )
         assertEquals(expected, MailAccountStore(context).accounts.value)
         assertEquals(expected.map { it.schedule() }, store.schedules())
@@ -127,7 +131,7 @@ class MailAccountStoreTest : ProtoTestBase() {
     fun aNewServerStartsFresh() = runTest {
         store.putServer("a", IMAP)
         store.setMode("a", SyncMode.EVERY_60)
-        store.setIdle("a", IdleSupport.NO)
+        runBlocking { store.setIdle("a", IdleSupport.NO) }
         store.markRun("a", 42)
         store.putServer("a", IMAP.copy(host = "other.test"))
 
@@ -159,8 +163,122 @@ class MailAccountStoreTest : ProtoTestBase() {
 
     @Test
     fun textsForLogsShowNoServerAndNoUser() {
-        val text = MailAccount("a", IMAP).toString()
+        val text = MailAccount("a", IMAP, "anna@example.test", "Privat").toString()
 
-        assertFalse(text, IMAP.host in text || IMAP.user in text)
+        assertFalse(text, IMAP.host in text || IMAP.user in text || "example.test" in text || "Privat" in text)
+    }
+
+    private fun write(json: String) = prefs.edit().putString("accounts", json).commit()
+
+    @Test
+    fun oldDataReads() {
+        write(
+            """[{"id":"i","kind":"IMAP","host":"imap.test","port":993,"security":"TLS","user":"anna@example.test",""" +
+                """"mode":"EVERY_5","idle":"YES","lastRunAt":1},""" +
+                """{"id":"p","kind":"POP3","host":"pop.test","port":110,"security":"STARTTLS","user":"bert",""" +
+                """"pop3Keep":"AFTER_DAYS","pop3Days":30,"pop3WithLocal":true,"mode":"EVERY_30","idle":"NO","lastRunAt":2},""" +
+                """{"id":"g","kind":"GMAIL","host":"imap.gmail.com","port":993,"security":"TLS","user":"gerda@gmail.test",""" +
+                """"mode":"INSTANT","idle":"UNKNOWN"},""" +
+                """{"id":"o","kind":"OUTLOOK","host":"outlook.office365.com","port":993,"security":"TLS","user":"olaf@outlook.test",""" +
+                """"loginId":"login-1","mode":"INSTANT","idle":"UNKNOWN","lastRunAt":4}]""",
+        )
+        val read = MailAccountStore(context).accounts.value
+        assertEquals(listOf("i", "p", "g", "o"), read.map { it.id })
+        assertEquals(listOf(AccountKind.IMAP, AccountKind.POP3, AccountKind.GMAIL, AccountKind.OUTLOOK), read.map { it.server.kind })
+        val p = read[1]
+        assertEquals(POP3.copy(port = 110, security = MailSecurity.STARTTLS, pop3Rule = Pop3Rule(Pop3Keep.AFTER_DAYS, 30, true)), p.server)
+        assertEquals(listOf(1L, 2L, null, 4L), read.map { it.lastRunAt })
+        assertEquals(SyncMode.EVERY_30, p.mode)
+        assertEquals(IdleSupport.NO, p.idle)
+        assertEquals(listOf("anna@example.test", "", "gerda@gmail.test", "olaf@outlook.test"), read.map { it.address })
+        for (a in read) {
+            assertEquals("", a.displayName)
+            assertNull(a.color)
+            assertEquals(CUSTOM_PRESET, a.presetId)
+            assertNull(a.smtp)
+            assertFalse(a.server.appPassword)
+        }
+        assertEquals("bert", p.title)
+    }
+
+    @Test
+    fun newFieldsSurvive() {
+        val account = MailAccount(
+            "a", GMAIL.copy(appPassword = true), "gerda@gmail.test", "Privat", 0xFF123456.toInt(), "gmail",
+            SmtpSettings("smtp.example.test", 587, MailSecurity.STARTTLS), SyncMode.EVERY_60, IdleSupport.NO, 9,
+        )
+        store.putServer("a", account.server, account.address, account.presetId)
+        store.setLook("a", "Privat", account.color)
+        store.setSmtp("a", account.smtp)
+        store.setMode("a", SyncMode.EVERY_60)
+        runBlocking { store.setIdle("a", IdleSupport.NO) }
+        runBlocking { store.markRun("a", 9) }
+        assertEquals(account, MailAccountStore(context).find("a"))
+    }
+
+    @Test
+    fun unknownValues() {
+        write(
+            """[{"id":"a","kind":"IMAP","host":"imap.test","port":993,"security":"TLS","user":"anna","address":"a@example.test",""" +
+                """"presetId":"from-the-future","smtpHost":"smtp.example.test","smtpPort":25,"smtpSecurity":"QUANTUM",""" +
+                """"mode":"EVERY_15","idle":"UNKNOWN"}]""",
+        )
+        val read = MailAccountStore(context).accounts.value.single()
+        assertEquals(CUSTOM_PRESET, read.presetId)
+        assertNull(read.smtp)
+        assertEquals("a@example.test", read.address)
+    }
+
+    @Test
+    fun lookKeepsTheRest() = runTest {
+        store.putServer("a", IMAP)
+        store.setMode("a", SyncMode.EVERY_60)
+        store.setIdle("a", IdleSupport.YES)
+        store.markRun("a", 42)
+        val before = store.find("a")!!
+
+        store.setLook("a", "Arbeit", 5)
+
+        val after = store.find("a")!!
+        assertEquals("Arbeit", after.displayName)
+        assertEquals(5, after.color)
+        assertEquals(before.copy(displayName = "Arbeit", color = 5), after)
+        assertEquals(42L, after.lastRunAt)
+        assertEquals(IdleSupport.YES, after.idle)
+        assertEquals(IMAP, after.server)
+    }
+
+    @Test
+    fun titleFallsBack() {
+        assertEquals("Privat", MailAccount("a", IMAP, "x@example.test", "Privat").title)
+        assertEquals("x@example.test", MailAccount("a", IMAP, "x@example.test").title)
+        assertEquals("anna", MailAccount("a", IMAP, "").title)
+    }
+
+    @Test
+    fun noSecretOnDisk() {
+        val secret = "geheim-äß"
+        store.putServer("a", IMAP)
+        store.setSmtp("a", SmtpSettings("smtp.example.test", 465, MailSecurity.TLS))
+        com.prudii.mail.data.CredentialStore(context).save("a", secret)
+
+        val base = java.io.File(context.applicationInfo.dataDir)
+        val bytes = secret.toByteArray()
+        val forms = listOf(
+            secret,
+            java.util.Base64.getEncoder().encodeToString(bytes),
+            java.util.Base64.getUrlEncoder().encodeToString(bytes),
+            java.util.Base64.getEncoder().withoutPadding().encodeToString(bytes),
+        )
+        val files = listOf("shared_prefs", "databases").flatMap { dir ->
+            java.io.File(base, dir).walkTopDown().filter { it.isFile }.toList()
+        }
+        assertTrue(files.isNotEmpty())
+        for (file in files) {
+            val text = file.readBytes().toString(Charsets.ISO_8859_1)
+            for (form in forms) {
+                assertFalse(file.name, text.contains(form.toByteArray().toString(Charsets.ISO_8859_1)))
+            }
+        }
     }
 }

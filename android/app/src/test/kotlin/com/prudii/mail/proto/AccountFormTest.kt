@@ -5,7 +5,7 @@ import com.prudii.mail.account.*
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.mail.pop3.Pop3Keep
 import com.prudii.mail.mail.pop3.Pop3Rule
-import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.data.MailSecurity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -51,19 +51,19 @@ class AccountFormTest {
     fun kindAndSecurityBringTheirPort() {
         val pop3 = filled.withKind(AccountKind.POP3)
         assertEquals("995", pop3.port)
-        val startTls = pop3.withSecurity(Pop3Security.STARTTLS)
+        val startTls = pop3.withSecurity(MailSecurity.STARTTLS)
         assertEquals("110", startTls.port)
-        assertEquals("995", startTls.withSecurity(Pop3Security.TLS).port)
+        assertEquals("995", startTls.withSecurity(MailSecurity.TLS).port)
         val imap = startTls.withKind(AccountKind.IMAP)
         assertEquals("993", imap.port)
-        assertEquals("IMAP is TLS only", Pop3Security.TLS, imap.security)
+        assertEquals("IMAP is TLS only", MailSecurity.TLS, imap.security)
     }
 
     @Test
     fun ownPortsStay() {
         val pop3 = filled.withKind(AccountKind.POP3).copy(port = "9995")
 
-        assertEquals("9995", pop3.withSecurity(Pop3Security.STARTTLS).port)
+        assertEquals("9995", pop3.withSecurity(MailSecurity.STARTTLS).port)
         assertEquals("9995", pop3.withKind(AccountKind.IMAP).port)
     }
 
@@ -78,15 +78,15 @@ class AccountFormTest {
     @Test
     fun theRuleSurvivesEveryOtherEdit() {
         val rule = Pop3Rule(Pop3Keep.AFTER_DAYS, 30, true)
-        val form = AccountForm(MailAccount("a", POP3.copy(pop3Rule = rule)))
+        val form = AccountForm(MailAccount("a", POP3.copy(pop3Rule = rule), ""))
         assertEquals(rule, form.server()?.pop3Rule)
         assertEquals(rule, form.copy(host = "pop.other.test", passwordTyped = true, submitted = true).server()?.pop3Rule)
-        assertEquals(rule, form.withSecurity(Pop3Security.STARTTLS).server()?.pop3Rule)
+        assertEquals(rule, form.withSecurity(MailSecurity.STARTTLS).server()?.pop3Rule)
     }
 
     @Test
     fun theDaysAreFrom1To365() {
-        val form = AccountForm(MailAccount("a", POP3)).withKeep(Pop3Keep.AFTER_DAYS)
+        val form = AccountForm(MailAccount("a", POP3, "")).withKeep(Pop3Keep.AFTER_DAYS)
         for (good in listOf("1", "14", "365")) {
             assertEquals(good, emptySet<FormField>(), form.withDaysText(good).errors())
             assertEquals(good.toInt(), form.withDaysText(good).server()?.pop3Rule?.days)

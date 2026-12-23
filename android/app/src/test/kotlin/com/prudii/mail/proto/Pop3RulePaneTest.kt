@@ -31,7 +31,7 @@ import com.prudii.mail.data.AccountKind
 import com.prudii.mail.inbox.R as InboxR
 import com.prudii.mail.mail.pop3.Pop3Keep
 import com.prudii.mail.mail.pop3.Pop3Rule
-import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.data.MailSecurity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -204,7 +204,7 @@ class Pop3RulePaneTest : ProtoTestBase() {
     @Test
     fun theFormCarriesTheRuleThrough() {
         val rule = Pop3Rule(Pop3Keep.AFTER_DAYS, 30, true)
-        val account = MailAccount("p", POP3.copy(pop3Rule = rule))
+        val account = MailAccount("p", POP3.copy(pop3Rule = rule), "")
         val form = AccountForm(account)
         assertEquals(account.server, form.server())
         assertEquals(rule, form.copy(host = "pop.other.test").server()?.pop3Rule)
@@ -268,7 +268,7 @@ class Pop3RulePaneTest : ProtoTestBase() {
         launch()
         label("Konto anna bearbeiten").tap()
         text("Mails auf dem Server").assertDoesNotExist()
-        assertNull(AccountForm(MailAccount("i", IMAP)).server()?.pop3Rule?.takeIf { it != Pop3Rule() })
+        assertNull(AccountForm(MailAccount("i", IMAP, "")).server()?.pop3Rule?.takeIf { it != Pop3Rule() })
         assertEquals(AccountKind.IMAP, account("i").account.server.kind)
     }
 

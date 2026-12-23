@@ -15,7 +15,7 @@ import com.prudii.mail.mail.imap.ImapLoginException
 import com.prudii.mail.mail.imap.ImapUnavailableException
 import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.pop3.Pop3Listing
-import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.data.MailSecurity
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.sync.SlowReason
 import com.prudii.mail.sync.SyncBurstService
@@ -50,7 +50,7 @@ class AppSyncTest : ProtoTestBase() {
     @Test
     fun savingFetchesWithTheProbeOfTheKind() {
         addAccount("i", IMAP)
-        addAccount("p", POP3.copy(port = 110, security = Pop3Security.STARTTLS))
+        addAccount("p", POP3.copy(port = 110, security = MailSecurity.STARTTLS))
 
         val imap = app.imap.configs.single()
         assertEquals("imap.test", imap.host)
@@ -59,7 +59,7 @@ class AppSyncTest : ProtoTestBase() {
         assertEquals(ImapAuth.Password(PASSWORD), imap.auth)
         val pop3 = app.pop3.configs.single()
         assertEquals(110, pop3.port)
-        assertEquals(Pop3Security.STARTTLS, pop3.security)
+        assertEquals(MailSecurity.STARTTLS, pop3.security)
         assertEquals(PASSWORD, pop3.password)
         assertEquals(FetchOutcome.Ok(0), account("i").outcome)
         assertEquals(FetchOutcome.Ok(0), account("p").outcome)

@@ -36,7 +36,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.R
 import com.prudii.mail.data.AccountKind
-import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.data.MailSecurity
 import kotlinx.coroutines.launch
 
 /** [saved] is the account being edited, null for a new one. */
@@ -114,7 +114,7 @@ fun AccountFormPane(
         if (form.kind == AccountKind.POP3) {
             Choice(
                 R.string.form_security,
-                listOf(Pop3Security.TLS to "TLS", Pop3Security.STARTTLS to "STARTTLS"),
+                listOf(MailSecurity.TLS to "TLS", MailSecurity.STARTTLS to "STARTTLS"),
                 form.security,
             ) { change(form.withSecurity(it)) }
         } else {

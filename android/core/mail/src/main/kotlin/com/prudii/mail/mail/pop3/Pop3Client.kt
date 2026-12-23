@@ -1,5 +1,7 @@
 package com.prudii.mail.mail.pop3
 
+import com.prudii.mail.data.MailSecurity
+
 import com.prudii.mail.mail.net.CancellableSocket
 import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.net.trouble
@@ -14,7 +16,6 @@ private const val MAX_CAPA_LINES = 100
 private const val MAX_UIDL_LINES = 100_000
 private const val MAX_LIST_LINES = 100_000
 
-enum class Pop3Security { TLS, STARTTLS }
 
 private const val CREDENTIAL = "(password|passwd|user ?name|user|credentials?|login)"
 private const val MAILBOX = "(mail ?box|mail ?drop)"
@@ -50,7 +51,7 @@ private fun wording(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 data class Pop3Config(
     val host: String,
     val port: Int,
-    val security: Pop3Security,
+    val security: MailSecurity,
     val user: String,
     val password: String,
 ) {
@@ -275,7 +276,7 @@ class SocketPop3Client internal constructor(
 
     private fun connect(socket: CancellableSocket, config: Pop3Config): Pop3Wire {
         val plain = socket.connect(config.host, config.port)
-        val startTls = config.security == Pop3Security.STARTTLS
+        val startTls = config.security == MailSecurity.STARTTLS
         var wire = Pop3Wire(if (startTls) plain else socket.startTls(config.host, config.port))
         wire.greeting()
         if (startTls) {

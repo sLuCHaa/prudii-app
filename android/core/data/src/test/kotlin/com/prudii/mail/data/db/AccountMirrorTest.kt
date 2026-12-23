@@ -44,6 +44,21 @@ class AccountMirrorTest {
         assertEquals(ACCOUNT_COLORS[2], db.accountDao().accounts().first { it.id == "c" }.color)
     }
 
+    @Test fun mirrorColor() = runBlocking {
+        val mirror = AccountMirror(db)
+        mirror.update(listOf(AccountInfo("a", AccountKind.IMAP, "A"), AccountInfo("b", AccountKind.IMAP, "B", color = 77)))
+        val first = db.accountDao().accounts().associateBy { it.id }
+        assertEquals(ACCOUNT_COLORS[0], first.getValue("a").color)
+        assertEquals(77, first.getValue("b").color)
+        // Null keeps the colour; a value replaces it; the name is the title that comes in.
+        mirror.update(listOf(AccountInfo("a", AccountKind.IMAP, "Privat", null), AccountInfo("b", AccountKind.IMAP, "Arbeit", 88)))
+        val then = db.accountDao().accounts().associateBy { it.id }
+        assertEquals(ACCOUNT_COLORS[0], then.getValue("a").color)
+        assertEquals("Privat", then.getValue("a").name)
+        assertEquals(88, then.getValue("b").color)
+        assertEquals("Arbeit", then.getValue("b").name)
+    }
+
     @Test fun deleteRemovesOnlyThisAccount() = runBlocking {
         db.seedAccount("a")
         db.seedAccount("b")

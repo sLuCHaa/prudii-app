@@ -1,7 +1,5 @@
 package com.prudii.mail.account
 
-import com.prudii.mail.proto.*
-import com.prudii.mail.*
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.CredentialStore
 import com.prudii.mail.data.CredentialsNotSavedException
@@ -58,9 +56,13 @@ class AccountLogins(
     suspend fun imap(accountId: String): ImapConfig? = lock.withLock {
         val server = accounts.find(accountId)?.server ?: return null
         when (server.kind) {
-            // Tokens come from the sign-in; there is no password.
-            AccountKind.GMAIL ->
+            // An app password is a password like any other.
+            AccountKind.GMAIL -> if (server.appPassword) {
+                ImapConfig(GMAIL_HOST, 993, server.user, ImapAuth.Password(secrets.load(accountId) ?: return null))
+            } else {
+                // Tokens come from the sign-in; there is no password.
                 ImapConfig(GMAIL_HOST, 993, server.user, tokens.imapAuth(accountId, TokenUse.GMAIL_IMAP))
+            }
             AccountKind.OUTLOOK ->
                 ImapConfig(OUTLOOK_IMAP_HOST, 993, server.user, tokens.imapAuth(accountId, TokenUse.OUTLOOK_IMAP))
             else -> ImapConfig(
@@ -147,6 +149,8 @@ class AccountLogins(
         val sameMailbox = old != null && old.server.sameMailboxAs(wanted)
         pauses.loginChanged(id)
         try {
+            // The old app password is of no use for a sign-in: it must not stay behind.
+            if (old != null && old.server.appPassword && !wanted.appPassword) secrets.delete(id)
             accounts.putServer(id, wanted)
             if (!sameMailbox) forgetState(id)
         } catch (_: IOException) {

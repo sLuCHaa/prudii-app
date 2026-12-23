@@ -1,5 +1,7 @@
 package com.prudii.mail.mail.pop3
 
+import com.prudii.mail.data.MailSecurity
+
 import android.content.Context
 import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
@@ -58,7 +60,7 @@ class Pop3CleanupTest {
     private lateinit var pop3: Pop3Store
     private lateinit var actions: Pop3Actions
     private lateinit var syncer: Pop3Syncer
-    private val config = Pop3Config("localhost", 995, Pop3Security.TLS, "user", "secret")
+    private val config = Pop3Config("localhost", 995, MailSecurity.TLS, "user", "secret")
     private val server = mutableListOf<CMsg>()
     private var rule = Pop3Rule()
     private var now = START

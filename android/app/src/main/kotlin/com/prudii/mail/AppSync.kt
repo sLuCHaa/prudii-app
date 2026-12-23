@@ -166,7 +166,7 @@ class AppSync(
     private val locks = AccountLocks()
     private val store = MailStore(database)
     private val mirrorGate = AccountMirrorGate(AccountMirror(database)) {
-        accounts.accounts.value.map { AccountInfo(it.id, it.server.kind, it.server.user) }
+        accounts.accounts.value.map { AccountInfo(it.id, it.server.kind, it.title, it.color) }
     }
 
     /** Set while the app is on the screen; then a first fetch that is not finished goes on at once. */

@@ -42,7 +42,7 @@ import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3Outcome
-import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.data.MailSecurity
 import com.prudii.mail.mail.pop3.Pop3Session
 import java.time.Duration
 import java.time.LocalDate
@@ -70,13 +70,13 @@ internal const val FAKE_TOKEN = "tok-geheim-9f3a-4711"
 internal const val GMAIL_USER = "gerda@gmail.test"
 internal const val OUTLOOK_USER = "olaf@outlook.test"
 
-internal val GMAIL = ServerSettings(AccountKind.GMAIL, "imap.gmail.com", 993, Pop3Security.TLS, GMAIL_USER)
+internal val GMAIL = ServerSettings(AccountKind.GMAIL, "imap.gmail.com", 993, MailSecurity.TLS, GMAIL_USER)
 internal val OUTLOOK = ServerSettings(
-    AccountKind.OUTLOOK, "outlook.office365.com", 993, Pop3Security.TLS, OUTLOOK_USER, "login-1",
+    AccountKind.OUTLOOK, "outlook.office365.com", 993, MailSecurity.TLS, OUTLOOK_USER, "login-1",
 )
 
-internal val IMAP = ServerSettings(AccountKind.IMAP, "imap.test", 993, Pop3Security.TLS, "anna")
-internal val POP3 = ServerSettings(AccountKind.POP3, "pop.test", 995, Pop3Security.TLS, "bert")
+internal val IMAP = ServerSettings(AccountKind.IMAP, "imap.test", 993, MailSecurity.TLS, "anna")
+internal val POP3 = ServerSettings(AccountKind.POP3, "pop.test", 995, MailSecurity.TLS, "bert")
 
 class FakeImap : ImapClient {
     val configs = mutableListOf<ImapConfig>()

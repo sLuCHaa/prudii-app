@@ -6,7 +6,7 @@ import androidx.compose.runtime.saveable.Saver
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.mail.pop3.Pop3Keep
 import com.prudii.mail.mail.pop3.Pop3Rule
-import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.data.MailSecurity
 import java.net.IDN
 
 enum class FormField { HOST, PORT, USER, DAYS }
@@ -17,7 +17,7 @@ data class AccountForm(
     val kind: AccountKind = AccountKind.IMAP,
     val host: String = "",
     val port: String = "993",
-    val security: Pop3Security = Pop3Security.TLS,
+    val security: MailSecurity = MailSecurity.TLS,
     val user: String = "",
     /** What a POP3 fetch does with the mail on the server. Starts as the stored rule: every save replaces the whole server. */
     val pop3Rule: Pop3Rule = Pop3Rule(),
@@ -39,7 +39,7 @@ data class AccountForm(
     )
 
     fun withKind(kind: AccountKind) =
-        withPortOf(copy(kind = kind, security = Pop3Security.TLS))
+        withPortOf(copy(kind = kind, security = MailSecurity.TLS))
 
     fun withKeep(keep: Pop3Keep) = copy(pop3Rule = pop3Rule.copy(keep = keep), daysText = pop3Rule.days.toString())
 
@@ -50,7 +50,7 @@ data class AccountForm(
         return copy(daysText = text, pop3Rule = pop3Rule.copy(days = days))
     }
 
-    fun withSecurity(security: Pop3Security) = withPortOf(copy(security = security))
+    fun withSecurity(security: MailSecurity) = withPortOf(copy(security = security))
 
     /** Follows the usual port, but keeps one the user chose. */
     private fun withPortOf(changed: AccountForm) =
@@ -58,7 +58,7 @@ data class AccountForm(
 
     private fun usualPort() = when {
         kind != AccountKind.POP3 -> "993"
-        security == Pop3Security.TLS -> "995"
+        security == MailSecurity.TLS -> "995"
         else -> "110"
     }
 
@@ -113,7 +113,7 @@ data class AccountForm(
                     kind = AccountKind.valueOf(it[1]),
                     host = it[2],
                     port = it[3],
-                    security = Pop3Security.valueOf(it[4]),
+                    security = MailSecurity.valueOf(it[4]),
                     user = it[5],
                     passwordTyped = it[6].toBoolean(),
                     submitted = it[7].toBoolean(),

@@ -1,5 +1,7 @@
 package com.prudii.mail.mail.pop3
 
+import com.prudii.mail.data.MailSecurity
+
 import com.prudii.mail.mail.imap.TestTls
 import java.io.BufferedReader
 import java.io.IOException
@@ -12,7 +14,7 @@ import kotlin.concurrent.thread
 
 /** Answers with exactly the lines a test wants. */
 internal class ScriptedPop3Server(
-    private val security: Pop3Security = Pop3Security.TLS,
+    private val security: MailSecurity = MailSecurity.TLS,
     private val userReply: String = "+OK",
     /** Null: the connection is closed instead of an answer. */
     private val passReply: String? = "+OK",
@@ -34,7 +36,7 @@ internal class ScriptedPop3Server(
     private val cutRetrieveAfter: Int? = null,
 ) : AutoCloseable {
     private val server =
-        if (security == Pop3Security.TLS) TestTls.serverSocket() else ServerSocket(0)
+        if (security == MailSecurity.TLS) TestTls.serverSocket() else ServerSocket(0)
     private val sockets = CopyOnWriteArrayList<Socket>()
 
     /** Every line the clients sent. */

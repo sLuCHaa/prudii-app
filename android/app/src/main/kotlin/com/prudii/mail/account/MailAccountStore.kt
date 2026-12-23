@@ -1,18 +1,18 @@
 package com.prudii.mail.account
 
-import com.prudii.mail.proto.*
-import com.prudii.mail.*
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.AccountSchedule
 import com.prudii.mail.data.AccountStore
+import com.prudii.mail.data.CUSTOM_PRESET
+import com.prudii.mail.data.MailSecurity
+import com.prudii.mail.data.SmtpSettings
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.mail.pop3.Pop3Keep
 import com.prudii.mail.mail.pop3.Pop3Rule
-import com.prudii.mail.mail.pop3.Pop3Security
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +21,9 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
+/** Presets this version knows; the list grows with the setup. */
+private val KNOWN_PRESETS = setOf(CUSTOM_PRESET, "gmail", "outlook")
+
 internal const val TAG = "PrudiiApp"
 
 /** Where an account lives. [security] matters for POP3 only; IMAP always uses TLS. */
@@ -28,12 +31,14 @@ data class ServerSettings(
     val kind: AccountKind,
     val host: String,
     val port: Int,
-    val security: Pop3Security,
+    val security: MailSecurity,
     val user: String,
     /** MSAL account id of an Outlook account; no secret. */
     val loginId: String? = null,
     /** What a POP3 fetch does with the mail on the server; old account data without it reads as the default. */
     val pop3Rule: Pop3Rule = Pop3Rule(),
+    /** A Gmail account with an app password instead of the Google sign-in. */
+    val appPassword: Boolean = false,
 ) {
     fun sameMailboxAs(other: ServerSettings) =
         kind == other.kind && host == other.host && user == other.user && loginId == other.loginId
@@ -44,11 +49,21 @@ data class ServerSettings(
 data class MailAccount(
     val id: String,
     val server: ServerSettings,
+    val address: String,
+    val displayName: String = "",
+    /** Null: the mirror picks one. */
+    val color: Int? = null,
+    val presetId: String = CUSTOM_PRESET,
+    val smtp: SmtpSettings? = null,
     val mode: SyncMode = SyncMode.EVERY_15,
     val idle: IdleSupport = IdleSupport.UNKNOWN,
     val lastRunAt: Long? = null,
 ) {
+    val title: String get() = displayName.ifBlank { address.ifBlank { server.user } }
+
     fun schedule() = AccountSchedule(id, server.kind, mode, idle, lastRunAt)
+
+    override fun toString() = "MailAccount(redacted)"
 }
 
 /**
@@ -66,21 +81,37 @@ class MailAccountStore(context: Context) : AccountStore {
     /** True if an account uses this Microsoft login. */
     fun usesLogin(loginId: String): Boolean = state.value.any { it.server.loginId == loginId }
 
-    /** Adds the account or changes its server. Throws [IOException] if it cannot be written. */
-    fun putServer(id: String, server: ServerSettings) = edit { accounts ->
+    /**
+     * Adds the account or changes its server. [address] and [presetId] null: a new account takes the user name
+     * if it holds an @ (and the custom preset), an old one keeps what it has. Throws [IOException] if it cannot be written.
+     */
+    fun putServer(id: String, server: ServerSettings, address: String? = null, presetId: String? = null) = edit { accounts ->
         // The new server or login has neither run nor shown whether it knows IDLE.
         fun MailAccount.moved() =
-            copy(server = server, idle = IdleSupport.UNKNOWN, lastRunAt = null)
+            copy(
+                server = server, address = address ?: this.address, presetId = presetId ?: this.presetId,
+                idle = IdleSupport.UNKNOWN, lastRunAt = null,
+            )
         if (accounts.any { it.id == id }) {
             accounts.map { if (it.id == id) it.moved() else it }
         } else {
-            accounts + MailAccount(id, server)
+            accounts + MailAccount(id, server, address ?: addressOf(server.user), presetId = presetId ?: CUSTOM_PRESET)
         }
     }
 
     /** Only the rule: unlike [putServer] it leaves the idle state and the last run alone. Throws [IOException] if it cannot be written. */
     fun setPop3Rule(id: String, rule: Pop3Rule) = edit { accounts ->
         accounts.map { if (it.id == id) it.copy(server = it.server.copy(pop3Rule = rule)) else it }
+    }
+
+    /** Only name and colour; null colour: the mirror picks one. Throws [IOException] if it cannot be written. */
+    fun setLook(id: String, displayName: String, color: Int?) = edit { accounts ->
+        accounts.map { if (it.id == id) it.copy(displayName = displayName, color = color) else it }
+    }
+
+    /** Only the outgoing server. Throws [IOException] if it cannot be written. */
+    fun setSmtp(id: String, smtp: SmtpSettings?) = edit { accounts ->
+        accounts.map { if (it.id == id) it.copy(smtp = smtp) else it }
     }
 
     /** Throws [IOException] if it cannot be written. */
@@ -146,6 +177,14 @@ private fun MailAccount.toJson() = JSONObject()
     .put("security", server.security.name)
     .put("user", server.user)
     .put("loginId", server.loginId) // null leaves it out
+    .put("appPassword", server.appPassword.takeIf { it }) // false leaves it out
+    .put("address", address)
+    .put("displayName", displayName)
+    .put("color", color) // null leaves it out
+    .put("presetId", presetId)
+    .put("smtpHost", smtp?.host)
+    .put("smtpPort", smtp?.port)
+    .put("smtpSecurity", smtp?.security?.name)
     .put("pop3Keep", server.pop3Rule.keep.name)
     .put("pop3Days", server.pop3Rule.days)
     .put("pop3WithLocal", server.pop3Rule.withLocal)
@@ -168,6 +207,21 @@ private fun readRule(json: JSONObject): Pop3Rule = try {
     Pop3Rule()
 }
 
+/** The user name of data from before the address existed, if it can be one. */
+private fun addressOf(user: String) = if ('@' in user) user else ""
+
+private fun readSmtp(json: JSONObject): SmtpSettings? = try {
+    if (!json.has("smtpHost")) {
+        null
+    } else {
+        SmtpSettings(
+            json.getString("smtpHost"), json.getInt("smtpPort"), MailSecurity.valueOf(json.getString("smtpSecurity")),
+        )
+    }
+} catch (_: Exception) {
+    null
+}
+
 /** Null for a damaged account. */
 private fun fromJson(json: JSONObject): MailAccount? = try {
     MailAccount(
@@ -176,11 +230,17 @@ private fun fromJson(json: JSONObject): MailAccount? = try {
             kind = AccountKind.valueOf(json.getString("kind")),
             host = json.getString("host"),
             port = json.getInt("port"),
-            security = Pop3Security.valueOf(json.getString("security")),
+            security = MailSecurity.valueOf(json.getString("security")),
             user = json.getString("user"),
             loginId = if (json.has("loginId")) json.getString("loginId") else null,
             pop3Rule = readRule(json),
+            appPassword = json.optBoolean("appPassword", false),
         ),
+        address = if (json.has("address")) json.getString("address") else addressOf(json.getString("user")),
+        displayName = json.optString("displayName", ""),
+        color = if (json.has("color")) json.getInt("color") else null,
+        presetId = json.optString("presetId", CUSTOM_PRESET).let { if (it.isBlank() || it !in KNOWN_PRESETS) CUSTOM_PRESET else it },
+        smtp = readSmtp(json),
         mode = SyncMode.valueOf(json.getString("mode")),
         idle = IdleSupport.valueOf(json.getString("idle")),
         lastRunAt = if (json.has("lastRunAt")) json.getLong("lastRunAt") else null,

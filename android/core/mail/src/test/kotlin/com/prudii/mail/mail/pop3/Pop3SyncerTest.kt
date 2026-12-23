@@ -1,5 +1,7 @@
 package com.prudii.mail.mail.pop3
 
+import com.prudii.mail.data.MailSecurity
+
 import android.content.Context
 import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
@@ -60,7 +62,7 @@ class Pop3SyncerTest {
     private lateinit var mails: SyncerDiskStore
     private lateinit var pop3: Pop3Store
     private lateinit var syncer: Pop3Syncer
-    private val config = Pop3Config("localhost", 995, Pop3Security.TLS, "user", "secret")
+    private val config = Pop3Config("localhost", 995, MailSecurity.TLS, "user", "secret")
     private val server = mutableListOf<Msg>()
     private val events = mutableListOf<String>()
     private val troubles = mutableListOf<ConnectionTrouble>()

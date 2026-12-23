@@ -7,7 +7,7 @@ import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.imap.ImapLoginException
 import com.prudii.mail.mail.imap.ImapUnavailableException
 import com.prudii.mail.mail.pop3.Pop3Rule
-import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.data.MailSecurity
 import com.prudii.mail.proto.ProtoTestBase
 import com.prudii.mail.account.ServerSettings
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +31,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowConnectivityManager
 
-private val COUNTED = ServerSettings(AccountKind.POP3, "pop.example.org", 995, Pop3Security.TLS, "bert")
+private val COUNTED = ServerSettings(AccountKind.POP3, "pop.example.org", 995, MailSecurity.TLS, "bert")
 
 /** The network goes at the very moment somebody starts to follow it. */
 @Implements(ConnectivityManager::class)
@@ -88,7 +88,7 @@ class InboxBridgeTest : ProtoTestBase() {
         addAccount("a")
         addAccount("p", COUNTED)
         addAccount("q", COUNTED.copy(pop3Rule = Pop3Rule(withLocal = true)))
-        addAccount("o", ServerSettings(AccountKind.OUTLOOK, "graph.example.org", 443, Pop3Security.TLS, "me", loginId = "login"))
+        addAccount("o", ServerSettings(AccountKind.OUTLOOK, "graph.example.org", 443, MailSecurity.TLS, "me", loginId = "login"))
         val state = now()
         assertEquals(setOf("p", "q"), state.localOnly)
         assertEquals("POP3 with the rule to delete on the server too", setOf("q"), state.serverDelete)

@@ -1,5 +1,7 @@
 package com.prudii.mail.mail.pop3
 
+import com.prudii.mail.data.MailSecurity
+
 import com.icegreen.greenmail.util.GreenMail
 import com.icegreen.greenmail.util.GreenMailUtil
 import com.icegreen.greenmail.util.ServerSetup
@@ -33,7 +35,7 @@ class Pop3ClientTest {
     private fun scripted(server: ScriptedPop3Server) = server.also { closeables += it }
 
     private fun ScriptedPop3Server.config(
-        security: Pop3Security = Pop3Security.TLS,
+        security: MailSecurity = MailSecurity.TLS,
         host: String = "localhost",
     ) = Pop3Config(host, port, security, "user", "secret")
 
@@ -56,7 +58,7 @@ class Pop3ClientTest {
         mail.start()
         closeables += AutoCloseable { mail.stop() }
         mail.setUser("user@example.org", "user", "secret")
-        val config = Pop3Config("localhost", mail.pop3s.port, Pop3Security.TLS, "user", "secret")
+        val config = Pop3Config("localhost", mail.pop3s.port, MailSecurity.TLS, "user", "secret")
 
         assertEquals(Pop3Listing.Uidls(emptyList(), null), list(config))
 
@@ -218,10 +220,10 @@ class Pop3ClientTest {
 
     @Test
     fun starttlsUpgradesBeforeTheLogin() {
-        val server = scripted(ScriptedPop3Server(Pop3Security.STARTTLS))
+        val server = scripted(ScriptedPop3Server(MailSecurity.STARTTLS))
         assertEquals(
             Pop3Listing.Uidls(listOf("a", "b"), null),
-            list(server.config(Pop3Security.STARTTLS)),
+            list(server.config(MailSecurity.STARTTLS)),
         )
         server.awaitClientGone()
         assertEquals(listOf("STLS") + session, server.commands.toList())
@@ -229,8 +231,8 @@ class Pop3ClientTest {
 
     @Test
     fun starttlsIsRequired() {
-        val server = scripted(ScriptedPop3Server(Pop3Security.STARTTLS, stlsReply = "-ERR no"))
-        assertEquals("no STLS", failure(server.config(Pop3Security.STARTTLS)))
+        val server = scripted(ScriptedPop3Server(MailSecurity.STARTTLS, stlsReply = "-ERR no"))
+        assertEquals("no STLS", failure(server.config(MailSecurity.STARTTLS)))
         server.awaitClientGone()
         assertEquals(listOf("STLS", "QUIT"), server.commands.toList())
     }
@@ -238,16 +240,16 @@ class Pop3ClientTest {
     @Test
     fun dataInjectedBeforeTheHandshakeIsDropped() {
         val server = scripted(
-            ScriptedPop3Server(Pop3Security.STARTTLS, injected = "-ERR [IN-USE] injected"),
+            ScriptedPop3Server(MailSecurity.STARTTLS, injected = "-ERR [IN-USE] injected"),
         )
-        assertTrue(list(server.config(Pop3Security.STARTTLS)) is Pop3Listing.Uidls)
+        assertTrue(list(server.config(MailSecurity.STARTTLS)) is Pop3Listing.Uidls)
     }
 
     @Test
     fun failuresTellWhatIsWrong() {
-        val noStls = scripted(ScriptedPop3Server(Pop3Security.STARTTLS, stlsReply = "-ERR no"))
-        assertEquals(ConnectionTrouble.NO_ENCRYPTION, trouble(noStls.config(Pop3Security.STARTTLS)))
-        val server = scripted(ScriptedPop3Server(Pop3Security.TLS))
+        val noStls = scripted(ScriptedPop3Server(MailSecurity.STARTTLS, stlsReply = "-ERR no"))
+        assertEquals(ConnectionTrouble.NO_ENCRYPTION, trouble(noStls.config(MailSecurity.STARTTLS)))
+        val server = scripted(ScriptedPop3Server(MailSecurity.TLS))
         val systemTrust = SocketPop3Client(SSLSocketFactory.getDefault() as SSLSocketFactory)
         assertEquals(ConnectionTrouble.INSECURE, trouble(server.config(), systemTrust))
         val closedPort = ServerSocket(0).use { it.localPort }
@@ -257,7 +259,7 @@ class Pop3ClientTest {
     @Test
     fun certificateAndHostNameAreChecked() {
         val systemTrust = SocketPop3Client(SSLSocketFactory.getDefault() as SSLSocketFactory)
-        for (security in Pop3Security.entries) {
+        for (security in MailSecurity.entries) {
             val server = scripted(ScriptedPop3Server(security))
             assertEquals("SSLHandshakeException", failure(server.config(security), systemTrust))
             assertEquals("SSLHandshakeException", failure(server.config(security, host = "127.0.0.1")))
@@ -420,7 +422,7 @@ class Pop3ClientTest {
 
     @Test
     fun secretsStayOutOfToString() {
-        val text = Pop3Config("h.example", 995, Pop3Security.TLS, "someone", "hunter2").toString()
+        val text = Pop3Config("h.example", 995, MailSecurity.TLS, "someone", "hunter2").toString()
         assertEquals("Pop3Config(redacted)", text)
     }
 }

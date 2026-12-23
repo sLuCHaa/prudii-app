@@ -36,7 +36,7 @@ import com.prudii.mail.mail.auth.MicrosoftAuthException
 import com.prudii.mail.mail.auth.MicrosoftLogin
 import com.prudii.mail.mail.auth.MicrosoftTrouble
 import com.prudii.mail.mail.graph.OUTLOOK_IMAP_HOST
-import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.data.MailSecurity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -54,10 +54,10 @@ class SignInActions(
 )
 
 internal fun gmailServer(email: String) =
-    ServerSettings(AccountKind.GMAIL, GMAIL_HOST, 993, Pop3Security.TLS, email)
+    ServerSettings(AccountKind.GMAIL, GMAIL_HOST, 993, MailSecurity.TLS, email)
 
 internal fun outlookServer(login: MicrosoftLogin) = ServerSettings(
-    AccountKind.OUTLOOK, OUTLOOK_IMAP_HOST, 993, Pop3Security.TLS, login.user, login.loginId,
+    AccountKind.OUTLOOK, OUTLOOK_IMAP_HOST, 993, MailSecurity.TLS, login.user, login.loginId,
 )
 
 /** The text with the error number, so that the owner can report it. */
