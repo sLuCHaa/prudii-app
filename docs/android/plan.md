@@ -1486,7 +1486,16 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 **Worker 5A fertig (Aufgaben 1 bis 4), nur lokal, nicht gepusht.** Commits: `395f600` und `55c71a4` (1), `518b88b` (2), `2339576` (3), `fafa500` (4), `a7b3ae2` (Fixes aus der Prüfung). `./gradlew testDebugUnitTest lintDebug` ist grün. Unabhängige Prüfung ohne wichtige Funde; die zwei kleinen sind behoben. 
 
-**Worker 5B fertig (Aufgaben 5 bis 8), nur lokal, nicht gepusht.** Commits: `28f1c38` (5), `3bd75ca` (6), `7fb0a94` (7), `918cc7c` (8), `6ac50c6` (Test `oneAttempt`, aus der Prüfung). `./gradlew testDebugUnitTest lintDebug` ist grün. Unabhängige Prüfung: der einzige wichtige Fund (fehlender `oneAttempt`) ist behoben. **Nächster Schritt: Worker 5C, Aufgabe 9.**
+**Worker 5B fertig (Aufgaben 5 bis 8), nur lokal, nicht gepusht.** Commits: `28f1c38` (5), `3bd75ca` (6), `7fb0a94` (7), `918cc7c` (8), `6ac50c6` (Test `oneAttempt`, aus der Prüfung). `./gradlew testDebugUnitTest lintDebug` ist grün. Unabhängige Prüfung: der einzige wichtige Fund (fehlender `oneAttempt`) ist behoben. 
+**Worker 5C fertig (Aufgaben 9 bis 12), nur lokal, nicht gepusht.** Commits: `bff7883` (9), `ac5782f` (10), `c9db6b2` (11), `9022cbd` (12), `d3f3600` (Fixes aus der Prüfung: Microsoft-Abbruch beim Speichern, `FLAG_SECURE` auf Passwort-Seiten, Offline während der Prüfung). `./gradlew testDebugUnitTest lintDebug` (und `assembleDebug` bei 12) grün. **Nächster Schritt: Worker 5D, Aufgabe 13.**
+
+Hinweise für 5D und später:
+- Typen (`AccountDraft`, `SetupResult`, `AccountsHost`, `AccountUi`, `DeviceUi`) liegen in `feature/accounts`; `AccountSetup` (`KONTO`) und `AccountsBridge` in der App. `AccountUi.minutesNow` ist in der Bridge noch `null`, `color` fällt auf die erste Farbe (Aufgabe 13/14). `AppSync` hat den neuen Parameter `smtpClient`.
+- `SetupRoute` schließt sich auf der Seite FETCH selbst, bis Aufgabe 13 FETCH, NOTIFICATIONS, BATTERY, SAMSUNG baut. `SetupViewModel.next(wide)` und `switchToAppPassword()` gibt es.
+- Der alte Konto-Bildschirm (`PROTO/ProtoScreen`, `SignIn.kt`, `ReloginPane.kt`) bleibt bis Aufgabe 16. `ReloginPane` speichert ohne vorherige Prüfung und hat keinen Test (Aufgabe 15 ersetzt es).
+- `addGoogle` prüft den Postausgang nicht. `nextColor()` kennt nur gespeicherte Farben. IMAP mit STARTTLS folgt Port 143.
+- Offen/klein: Test für „Passwort wird bei neuem Servernamen geleert“ fehlt; `SERVERS` ohne eigenen `FLAG_SECURE`-Test; Rückweg nach Prozess-Tod ohne WELCOME; Übersetzungen es/fr/pt/ru/zh nicht von Muttersprachlern geprüft; ob `AccountLogins.undoAdd` die Microsoft-Anmeldung vergisst, ist nicht geprüft.
+- Die Tests der Aufgaben 9 bis 12 waren nur als Kompilierfehler rot (Aufgabe 9 gar nicht).
 
 Hinweise für 5C und später:
 - `AccountCheck(imap, pop3, smtp)` mit `incoming(ImapConfig|Pop3Config)` und `outgoing(SmtpConfig)`, Ergebnis `CheckResult` (`Ok`, `LoginRefused(reply)`, `Locked`, `TryLater`, `NoUidl`, `Failed(trouble)`). `MailboxCheck.outlook/gmail` liefert `MailboxResult`. Alle in `MAIL/check`, `SocketSmtpClient` in `MAIL/smtp`.
