@@ -49,7 +49,7 @@ internal fun planImage(mime: String, size: Long, width: Int, height: Int, orient
         "image/jpeg" ->
             if (tooBig) ImagePlan(true, TARGET_EDGE, "image/jpeg", SHRINK_QUALITY)
             else ImagePlan(false, Int.MAX_VALUE, "image/jpeg", FULL_QUALITY)
-        "image/webp", "image/heic", "image/heif" ->
+        "image/webp", "image/heic", "image/heif", "image/avif" ->
             ImagePlan(true, if (tooBig) TARGET_EDGE else Int.MAX_VALUE, "image/jpeg", if (tooBig) SHRINK_QUALITY else FULL_QUALITY)
         else -> null
     }
@@ -65,8 +65,8 @@ internal fun sampleSizeFor(longEdge: Int, target: Int): Int {
 /** A picture that is of a known kind but cannot be cleaned of its location. It is never attached as it is. */
 class UncleanImage : Exception()
 
-private val HANDLED = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")
-private val HEIC_BRANDS = setOf("heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1")
+private val HANDLED = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/avif", "image/tiff")
+private val HEIC_BRANDS = setOf("heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1", "avif", "avis")
 
 /** The kind by the first bytes, so that a wrong or missing type of the provider does not let a picture through. */
 private fun sniff(file: File): String? {
@@ -83,6 +83,8 @@ private fun sniff(file: File): String? {
         at(0, "RIFF") && at(8, "WEBP") -> "image/webp"
         at(4, "ftyp") && n >= 12 && String(head, 8, 4, Charsets.ISO_8859_1) in HEIC_BRANDS -> "image/heic"
         at(0, "GIF8") -> "image/gif"
+        n >= 4 && ((head[0] == 0x49.toByte() && head[1] == 0x49.toByte() && head[2] == 0x2A.toByte() && head[3] == 0.toByte()) ||
+            (head[0] == 0x4D.toByte() && head[1] == 0x4D.toByte() && head[2] == 0.toByte() && head[3] == 0x2A.toByte())) -> "image/tiff"
         else -> null
     }
 }

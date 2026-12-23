@@ -212,6 +212,20 @@ class ImagePrepTest {
         assertThrows(UncleanImage::class.java) { prepare(tmp.newFile().also { it.writeBytes(heic) }, "application/octet-stream") }
     }
 
+    @Test fun avifAndTiffAreNeverAttachedRaw() {
+        for (brand in listOf("avif", "avis", "mif1", "msf1")) {
+            val avif = byteArrayOf(0, 0, 0, 24) + "ftyp$brand".toByteArray() + ByteArray(40) { 3 }
+            assertThrows(brand, UncleanImage::class.java) { prepare(tmp.newFile().also { it.writeBytes(avif) }, "application/octet-stream") }
+        }
+        val le = byteArrayOf(0x49, 0x49, 0x2A, 0) + ByteArray(40) { 3 }
+        val be = byteArrayOf(0x4D, 0x4D, 0, 0x2A) + ByteArray(40) { 3 }
+        assertThrows(UncleanImage::class.java) { prepare(tmp.newFile().also { it.writeBytes(le) }, "application/octet-stream") }
+        assertThrows(UncleanImage::class.java) { prepare(tmp.newFile().also { it.writeBytes(be) }, "image/tiff") }
+        // A video is not touched.
+        val mp4 = byteArrayOf(0, 0, 0, 24) + "ftypisom".toByteArray() + ByteArray(40) { 3 }
+        assertNull(prepare(tmp.newFile().also { it.writeBytes(mp4) }, "video/mp4"))
+    }
+
     @Test fun originalOfAConvertedPictureIsReadInReduced() {
         val webp = tmp.newFile()
         webp.outputStream().use { noise(5000, 3500).compress(Bitmap.CompressFormat.WEBP_LOSSY, 60, it) }
