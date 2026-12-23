@@ -1,0 +1,18 @@
+{
+  "from_name": "Studio Halde",
+  "from_email": "news@halde.example",
+  "reply_to": [
+    "hallo@studio-halde.example"
+  ],
+  "headers": {
+    "List-Id": "<news.halde.example>"
+  },
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

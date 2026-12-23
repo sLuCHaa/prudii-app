@@ -1,0 +1,16 @@
+{
+  "from_name": "",
+  "from_email": "anna@xn--mller-kva.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [
+    "xn--mller-kva.example"
+  ],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

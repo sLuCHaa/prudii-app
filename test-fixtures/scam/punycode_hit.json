@@ -1,0 +1,21 @@
+{
+  "from_name": "",
+  "from_email": "a@xn--mller-kva.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "caution",
+    "reasons": [
+      {
+        "code": "punycode_domain",
+        "params": {
+          "domain": "xn--mller-kva.example"
+        }
+      }
+    ]
+  }
+}

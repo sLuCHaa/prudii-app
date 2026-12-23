@@ -1,0 +1,16 @@
+{
+  "from_name": "Amazon Partner",
+  "from_email": "x@shop.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [
+    "shop.example"
+  ],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

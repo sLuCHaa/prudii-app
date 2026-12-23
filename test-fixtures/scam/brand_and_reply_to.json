@@ -1,0 +1,30 @@
+{
+  "from_name": "PayPal Service",
+  "from_email": "info@mailer.example",
+  "reply_to": [
+    "x@andere.example"
+  ],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "warning",
+    "reasons": [
+      {
+        "code": "name_brand_mismatch",
+        "params": {
+          "brand": "paypal",
+          "domain": "mailer.example"
+        }
+      },
+      {
+        "code": "reply_to_differs",
+        "params": {
+          "domain": "andere.example"
+        }
+      }
+    ]
+  }
+}

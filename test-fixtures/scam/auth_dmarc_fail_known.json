@@ -1,0 +1,26 @@
+{
+  "from_name": "",
+  "from_email": "a@partner.example",
+  "reply_to": [],
+  "headers": {
+    "Authentication-Results": "mx.example; dmarc=fail"
+  },
+  "own_domains": [],
+  "known_domains": [
+    "partner.example"
+  ],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "warning",
+    "reasons": [
+      {
+        "code": "auth_fail",
+        "params": {
+          "domain": "partner.example",
+          "failed": "dmarc"
+        }
+      }
+    ]
+  }
+}

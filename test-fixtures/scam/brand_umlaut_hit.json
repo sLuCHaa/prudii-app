@@ -1,0 +1,22 @@
+{
+  "from_name": "Sparkasse Düsseldorf Süd",
+  "from_email": "info@mailer.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "caution",
+    "reasons": [
+      {
+        "code": "name_brand_mismatch",
+        "params": {
+          "brand": "sparkasse",
+          "domain": "mailer.example"
+        }
+      }
+    ]
+  }
+}

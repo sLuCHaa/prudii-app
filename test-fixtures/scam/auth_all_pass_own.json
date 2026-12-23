@@ -1,0 +1,18 @@
+{
+  "from_name": "",
+  "from_email": "finanzen@firma.example",
+  "reply_to": [],
+  "headers": {
+    "Authentication-Results": "mx.example; spf=pass; dkim=pass; dmarc=pass"
+  },
+  "own_domains": [
+    "firma.example"
+  ],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

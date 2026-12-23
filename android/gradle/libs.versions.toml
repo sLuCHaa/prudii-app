@@ -20,6 +20,7 @@ msal = "8.7.1"
 room = "2.8.5"
 paging = "3.5.3"
 ksp = "2.3.16"
+orgJson = "20250517"
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -37,6 +38,7 @@ coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-androi
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angusMail" }
 junit = { module = "junit:junit", version.ref = "junit" }
+org-json = { module = "org.json:json", version.ref = "orgJson" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTest" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }

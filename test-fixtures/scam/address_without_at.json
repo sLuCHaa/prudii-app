@@ -1,0 +1,16 @@
+{
+  "from_name": "PayPal",
+  "from_email": "kein-at",
+  "reply_to": [
+    "x@andere.example"
+  ],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

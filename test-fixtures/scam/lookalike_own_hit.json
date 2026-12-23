@@ -1,0 +1,24 @@
+{
+  "from_name": "",
+  "from_email": "x@firrna.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [
+    "firma.example"
+  ],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "warning",
+    "reasons": [
+      {
+        "code": "lookalike_domain",
+        "params": {
+          "domain": "firrna.example",
+          "similar_to": "firma.example"
+        }
+      }
+    ]
+  }
+}

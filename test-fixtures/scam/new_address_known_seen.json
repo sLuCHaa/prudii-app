@@ -1,0 +1,20 @@
+{
+  "from_name": "",
+  "from_email": "neu@partner.example",
+  "reply_to": [],
+  "headers": {
+    "Authentication-Results": "mx.example; spf=neutral; dkim=neutral; dmarc=neutral"
+  },
+  "own_domains": [],
+  "known_domains": [
+    "partner.example"
+  ],
+  "known_addresses": [
+    "neu@partner.example"
+  ],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}
