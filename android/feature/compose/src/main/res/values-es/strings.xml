@@ -33,4 +33,10 @@
     <string name="compose_draft_saved">Borrador guardado</string>
     <string name="compose_account_gone">Se quitó la cuenta y con ella su borrador</string>
     <string name="compose_draft_gone">Este borrador ya no existe</string>
+    <string name="compose_recipient_reason_at">A la dirección le falta la @</string>
+    <string name="compose_recipient_reason_form">No es una dirección válida</string>
+    <string name="compose_recipient_remove">Quitar</string>
+    <string name="compose_recipient_chip_invalid">%1$s, no válida: %2$s</string>
+    <string name="compose_recipient_selected">Seleccionado</string>
+    <string name="compose_recipient_edit">Editar</string>
 </resources>

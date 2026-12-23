@@ -33,4 +33,10 @@
     <string name="compose_draft_saved">草稿已保存</string>
     <string name="compose_account_gone">账户已移除，其草稿也随之删除</string>
     <string name="compose_draft_gone">此草稿已不存在</string>
+    <string name="compose_recipient_reason_at">地址缺少 @</string>
+    <string name="compose_recipient_reason_form">这不是有效的地址</string>
+    <string name="compose_recipient_remove">移除</string>
+    <string name="compose_recipient_chip_invalid">%1$s，无效：%2$s</string>
+    <string name="compose_recipient_selected">已选中</string>
+    <string name="compose_recipient_edit">编辑</string>
 </resources>

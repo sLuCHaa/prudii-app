@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.prudii.mail.data.AddResult
 import com.prudii.mail.data.DraftWithFiles
 import com.prudii.mail.data.db.DraftEntity
+import com.prudii.mail.rules.Recipient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -133,6 +134,15 @@ class ComposeViewModel(
     fun setBody(value: TextFieldValue) = edit { it.copy(body = value) }
     fun setAccount(id: String) = edit { it.copy(accountId = id) }
     fun showCopies() = edit { it.copy(showCopies = true) }
+
+    /** Recipients for what is typed in To, Cc or Bcc; a failing lookup gives none. */
+    suspend fun suggest(typed: String): List<Recipient> = try {
+        host.suggestions(typed)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
 
     fun focused(field: ComposeField) = state.update { if (it is ComposeUi.Editing) it.copy(focus = field) else it }
 

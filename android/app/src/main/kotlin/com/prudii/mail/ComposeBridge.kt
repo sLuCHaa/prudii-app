@@ -9,6 +9,7 @@ import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.AddResult
 import com.prudii.mail.data.DraftWithFiles
 import com.prudii.mail.data.QueueMail
+import com.prudii.mail.data.RecipientSuggestions
 import com.prudii.mail.data.db.ACCOUNT_COLORS
 import com.prudii.mail.data.db.DraftEntity
 import com.prudii.mail.data.db.DraftKind
@@ -36,8 +37,13 @@ internal class ComposeBridge(private val context: Context, private val sync: App
         sync.drafts.discard(draftId)
     }
 
-    /** The address book comes with the recipient input (Task 12). */
-    override suspend fun suggestions(typed: String): List<Recipient> = emptyList()
+    private val recipients by lazy {
+        RecipientSuggestions(sync.mail.db.mailDao(), {
+            sync.states.first().accounts.flatMap { listOf(it.account.address, it.account.server.user) }
+        })
+    }
+
+    override suspend fun suggestions(typed: String): List<Recipient> = recipients.suggest(typed)
 
     override suspend fun addFile(draftId: Long, uri: Uri): AddResult {
         val name = withContext(Dispatchers.IO) { nameOf(uri) }

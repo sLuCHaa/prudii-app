@@ -33,4 +33,10 @@
     <string name="compose_draft_saved">Rascunho guardado</string>
     <string name="compose_account_gone">A conta foi removida e o seu rascunho também</string>
     <string name="compose_draft_gone">Este rascunho já não existe</string>
+    <string name="compose_recipient_reason_at">O endereço precisa de um @</string>
+    <string name="compose_recipient_reason_form">Este não é um endereço válido</string>
+    <string name="compose_recipient_remove">Remover</string>
+    <string name="compose_recipient_chip_invalid">%1$s, inválido: %2$s</string>
+    <string name="compose_recipient_selected">Selecionado</string>
+    <string name="compose_recipient_edit">Editar</string>
 </resources>

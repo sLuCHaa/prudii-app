@@ -33,4 +33,10 @@
     <string name="compose_draft_saved">Draft saved</string>
     <string name="compose_account_gone">The account was removed, so its draft is gone</string>
     <string name="compose_draft_gone">This draft is gone</string>
+    <string name="compose_recipient_reason_at">The address needs an @</string>
+    <string name="compose_recipient_reason_form">This is not a valid address</string>
+    <string name="compose_recipient_remove">Remove</string>
+    <string name="compose_recipient_chip_invalid">%1$s, invalid: %2$s</string>
+    <string name="compose_recipient_selected">Selected</string>
+    <string name="compose_recipient_edit">Edit</string>
 </resources>

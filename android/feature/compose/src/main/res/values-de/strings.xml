@@ -33,4 +33,10 @@
     <string name="compose_draft_saved">Entwurf gespeichert</string>
     <string name="compose_account_gone">Das Konto wurde entfernt, damit auch sein Entwurf</string>
     <string name="compose_draft_gone">Dieser Entwurf ist nicht mehr da</string>
+    <string name="compose_recipient_reason_at">Der Adresse fehlt das @</string>
+    <string name="compose_recipient_reason_form">Das ist keine gültige Adresse</string>
+    <string name="compose_recipient_remove">Entfernen</string>
+    <string name="compose_recipient_chip_invalid">%1$s, ungültig: %2$s</string>
+    <string name="compose_recipient_selected">Markiert</string>
+    <string name="compose_recipient_edit">Bearbeiten</string>
 </resources>

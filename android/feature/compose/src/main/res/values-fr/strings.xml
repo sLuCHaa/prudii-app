@@ -33,4 +33,10 @@
     <string name="compose_draft_saved">Brouillon enregistré</string>
     <string name="compose_account_gone">Le compte a été retiré, son brouillon aussi</string>
     <string name="compose_draft_gone">Ce brouillon n’existe plus</string>
+    <string name="compose_recipient_reason_at">Il manque le @ à l’adresse</string>
+    <string name="compose_recipient_reason_form">Ce n’est pas une adresse valide</string>
+    <string name="compose_recipient_remove">Retirer</string>
+    <string name="compose_recipient_chip_invalid">%1$s, invalide : %2$s</string>
+    <string name="compose_recipient_selected">Sélectionné</string>
+    <string name="compose_recipient_edit">Modifier</string>
 </resources>

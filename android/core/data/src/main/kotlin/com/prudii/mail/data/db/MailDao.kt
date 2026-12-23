@@ -4,6 +4,8 @@ import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.prudii.mail.data.MailRow
 import kotlinx.coroutines.flow.Flow
 
@@ -258,6 +260,34 @@ interface MailDao {
 
     @Query("UPDATE mails SET scamLevel = NULL, scamReasons = '[]' WHERE lower(trim(fromAddress)) = :address")
     suspend fun resetScam(address: String)
+
+    /**
+     * The senders of mails outside spam, trash, sent and drafts that were not flagged, whose address or name matches [like]
+     * (a LIKE pattern with `\` as escape). The name is the one of the newest mail.
+     */
+    @Query(
+        "SELECT lower(trim(m.fromAddress)) AS address, m.fromName AS name, COUNT(*) AS mails, MAX(m.receivedAt) AS lastAt " +
+            "FROM mails m JOIN folders f ON f.id = m.folderId WHERE f.role NOT IN ('SPAM', 'TRASH', 'SENT', 'DRAFTS') AND trim(m.fromAddress) <> '' " +
+            "AND (m.fromAddress LIKE :like ESCAPE '\\' OR m.fromName LIKE :like ESCAPE '\\') " +
+            "AND (m.scamLevel IS NULL OR m.scamLevel NOT IN ('caution', 'warning')) AND " + VISIBLE_M + " GROUP BY address",
+    )
+    suspend fun suggestSenders(like: String): List<SuggestSender>
+
+    /** The addresses the user's sent mails came from. */
+    @Query("SELECT DISTINCT lower(trim(m.fromAddress)) FROM mails m JOIN folders f ON f.id = m.folderId WHERE f.role = 'SENT'")
+    suspend fun sentSenders(): List<String>
+
+    /** Sent mails whose recipients match one of the LIKE patterns bound in [query] (built by `RecipientSuggestions`). */
+    @RawQuery
+    suspend fun sentTo(query: SupportSQLiteQuery): List<SentHit>
+}
+
+data class SuggestSender(val address: String, val name: String, val mails: Int, val lastAt: Long) {
+    override fun toString() = "SuggestSender(redacted)"
+}
+
+data class SentHit(val recipients: String, val at: Long) {
+    override fun toString() = "SentHit(redacted)"
 }
 
 data class SenderCount(val address: String, val mails: Int) {

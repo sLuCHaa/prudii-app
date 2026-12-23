@@ -155,14 +155,14 @@ private fun Form(model: ComposeViewModel, ui: ComposeUi.Editing) {
                 FromRow(ui, model::setAccount)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(verticalAlignment = Alignment.Top) {
-                    Field(ComposeField.TO, stringResource(R.string.compose_to), form.to, ui.focus, model, model::setTo, Modifier.weight(1f), email = true)
+                    Recipients(ComposeField.TO, stringResource(R.string.compose_to), form.to, ui.focus, model, model::setTo, Modifier.weight(1f))
                     if (!form.showCopies) {
                         TextButton(model::showCopies, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.compose_cc_bcc)) }
                     }
                 }
                 if (form.showCopies) {
-                    Field(ComposeField.CC, stringResource(R.string.compose_cc), form.cc, ui.focus, model, model::setCc, Modifier.fillMaxWidth(), email = true)
-                    Field(ComposeField.BCC, stringResource(R.string.compose_bcc), form.bcc, ui.focus, model, model::setBcc, Modifier.fillMaxWidth(), email = true)
+                    Recipients(ComposeField.CC, stringResource(R.string.compose_cc), form.cc, ui.focus, model, model::setCc, Modifier.fillMaxWidth())
+                    Recipients(ComposeField.BCC, stringResource(R.string.compose_bcc), form.bcc, ui.focus, model, model::setBcc, Modifier.fillMaxWidth())
                 }
                 Field(ComposeField.SUBJECT, stringResource(R.string.compose_subject), form.subject, ui.focus, model, model::setSubject, Modifier.fillMaxWidth())
                 Field(
@@ -174,6 +174,22 @@ private fun Form(model: ComposeViewModel, ui: ComposeUi.Editing) {
         }
         ui.notice?.let { NoticeBar(it, model::dismissNotice, Modifier.align(Alignment.BottomCenter).padding(16.dp)) }
     }
+}
+
+@Composable
+private fun Recipients(
+    field: ComposeField,
+    label: String,
+    value: TextFieldValue,
+    focus: ComposeField?,
+    model: ComposeViewModel,
+    onChange: (TextFieldValue) -> Unit,
+    modifier: Modifier,
+) {
+    RecipientField(
+        label = label, value = value.text, onValueChange = { onChange(TextFieldValue(it)) }, suggest = model::suggest,
+        tag = "field-${field.name}", modifier = modifier, focusOnStart = focus == field, onFocused = { model.focused(field) },
+    )
 }
 
 @Composable

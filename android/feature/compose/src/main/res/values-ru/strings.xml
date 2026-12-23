@@ -33,4 +33,10 @@
     <string name="compose_draft_saved">Черновик сохранён</string>
     <string name="compose_account_gone">Учётная запись удалена, её черновик тоже</string>
     <string name="compose_draft_gone">Этого черновика больше нет</string>
+    <string name="compose_recipient_reason_at">В адресе нет @</string>
+    <string name="compose_recipient_reason_form">Это недопустимый адрес</string>
+    <string name="compose_recipient_remove">Удалить</string>
+    <string name="compose_recipient_chip_invalid">%1$s, недопустимо: %2$s</string>
+    <string name="compose_recipient_selected">Выбрано</string>
+    <string name="compose_recipient_edit">Изменить</string>
 </resources>
