@@ -50,12 +50,18 @@ class BackupArchive private constructor(
     fun json(name: String): JSONArray? {
         val entry = names[name] ?: return null
         val budget = MAX_JSON_TOTAL - jsonBytes
-        val bytes = bounded(entry, minOf(MAX_JSON_FILE, budget)).use { it.readBytes() }
+        val bytes = try {
+            bounded(entry, minOf(MAX_JSON_FILE, budget)).use { it.readBytes() }
+        } catch (_: IOException) {
+            throw BackupException(BackupException.Kind.DAMAGED, "$name cannot be unpacked")
+        }
         jsonBytes += bytes.size
         return try {
             JSONArray(String(bytes, Charsets.UTF_8))
         } catch (_: JSONException) {
             throw BackupException(BackupException.Kind.DAMAGED, "$name is not valid JSON")
+        } catch (_: StackOverflowError) {
+            throw BackupException(BackupException.Kind.DAMAGED, "$name is nested too deeply")
         }
     }
 
@@ -110,9 +116,10 @@ class BackupArchive private constructor(
             try {
                 val names = LinkedHashMap<String, java.util.zip.ZipEntry>()
                 val all = zip.entries()
+                var count = 0
                 while (all.hasMoreElements()) {
                     val entry = all.nextElement()
-                    if (names.size >= MAX_ENTRIES) throw BackupException(BackupException.Kind.TOO_BIG, "too many entries")
+                    if (++count > MAX_ENTRIES) throw BackupException(BackupException.Kind.TOO_BIG, "too many entries")
                     if (entry.isDirectory) continue
                     if (!isSafe(entry.name)) throw BackupException(BackupException.Kind.UNSAFE, "unsafe entry name")
                     names[entry.name] = entry
@@ -136,6 +143,8 @@ class BackupArchive private constructor(
         val obj = try {
             JSONObject(text)
         } catch (_: JSONException) {
+            throw BackupException(BackupException.Kind.NOT_A_BACKUP)
+        } catch (_: StackOverflowError) {
             throw BackupException(BackupException.Kind.NOT_A_BACKUP)
         }
         val version = obj.optInt("version", -1)

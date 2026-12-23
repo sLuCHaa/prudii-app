@@ -105,9 +105,12 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
 
     /** Copies the chosen file to [cache], then reads it. [open] gives the stream of the file the user chose. */
     fun chooseBackup(cache: File, open: () -> InputStream?) {
-        importJob?.cancel()
+        val before = importJob
+        before?.cancel()
         importJob = viewModelScope.launch {
             importUi.value = ImportUi.Reading
+            // An import that was backed out of cleans up the same file first.
+            before?.join()
             try {
                 withContext(Dispatchers.IO) {
                     copy = cache
@@ -116,6 +119,7 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
                 }
                 read(null)
             } catch (e: CancellationException) {
+                cache.delete() // written after cancelImport() had looked for it
                 throw e
             } catch (_: IOException) {
                 fail(null)

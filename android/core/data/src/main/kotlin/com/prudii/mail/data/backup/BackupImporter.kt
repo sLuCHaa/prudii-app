@@ -2,8 +2,9 @@ package com.prudii.mail.data.backup
 
 import com.prudii.mail.data.AccountKind
 import java.io.File
-import java.util.Arrays
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,8 +31,23 @@ fun kindOf(account: JSONObject): AccountKind {
 class BackupImporter(private val known: KnownAccounts = KnownAccounts { _, _ -> false }) {
     /** What `apply` (8B) needs: the file and the passwords, never part of [ImportPreview]. */
     class Pending(val file: File, val preview: ImportPreview, internal val secrets: List<StoredSecret>) {
-        /** The password of a backup account, as a copy; null if the backup has none for it. */
-        fun passwordOf(accountId: String): String? = secrets.firstOrNull { it.accountId == accountId }?.secret?.let { String(it) }
+        private var wiped = false
+
+        /**
+         * The password of a backup account, as a copy; null if the backup has none for it.
+         * @throws CancellationException after [wipe]: the import was cancelled.
+         */
+        @Synchronized
+        fun passwordOf(accountId: String): String? {
+            if (wiped) throw CancellationException("import cancelled")
+            return secrets.firstOrNull { it.accountId == accountId }?.secret?.let { String(it) }
+        }
+
+        @Synchronized
+        internal fun wipe() {
+            wiped = true
+            secrets.forEach { it.wipe() }
+        }
     }
 
     @Volatile
@@ -39,11 +55,31 @@ class BackupImporter(private val known: KnownAccounts = KnownAccounts { _, _ -> 
         private set
 
     /** @throws BackupException; nothing is kept then. */
-    suspend fun read(file: File, passphrase: CharArray?): ImportPreview = withContext(Dispatchers.IO) {
+    suspend fun read(file: File, passphrase: CharArray?): ImportPreview {
         cancel()
+        var mine: Pending? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                val found = readPending(file, passphrase)
+                mine = found
+                ensureActive()
+                pending = found
+                found.preview
+            }
+        } catch (e: Throwable) {
+            // Also when the caller was cancelled just as the reading ended.
+            mine?.let {
+                it.wipe()
+                if (pending === it) pending = null
+            }
+            throw e
+        }
+    }
+
+    private suspend fun readPending(file: File, passphrase: CharArray?): Pending {
         var secrets = emptyList<StoredSecret>()
         try {
-            BackupArchive.open(file).use { archive ->
+            return BackupArchive.open(file).use { archive ->
                 val hasCredentials = "credentials.enc" in archive.entries("credentials.enc")
                 if (hasCredentials) {
                     if (passphrase == null || passphrase.isEmpty()) {
@@ -53,14 +89,14 @@ class BackupImporter(private val known: KnownAccounts = KnownAccounts { _, _ -> 
                         val bytes = s.readBytes(MAX_CREDENTIALS)
                         String(bytes, Charsets.UTF_8)
                     }
-                    secrets = BackupCrypto.decrypt(text, passphrase).filter { it.kind == null }
+                    val (accounts, others) = BackupCrypto.decrypt(text, passphrase).partition { it.kind == null }
+                    others.forEach { it.wipe() }
+                    secrets = accounts
                 }
-                val preview = preview(archive, hasCredentials, secrets)
-                pending = Pending(file, preview, secrets)
-                preview
+                Pending(file, preview(archive, hasCredentials, secrets), secrets)
             }
         } catch (e: Throwable) {
-            secrets.forEach { Arrays.fill(it.secret, '\u0000') }
+            secrets.forEach { it.wipe() }
             throw e
         }
     }
@@ -73,7 +109,7 @@ class BackupImporter(private val known: KnownAccounts = KnownAccounts { _, _ -> 
 
     /** Forgets the passwords. Call after `apply` and when the user backs out. */
     fun cancel() {
-        pending?.secrets?.forEach { Arrays.fill(it.secret, '\u0000') }
+        pending?.wipe()
         pending = null
     }
 
@@ -83,12 +119,14 @@ class BackupImporter(private val known: KnownAccounts = KnownAccounts { _, _ -> 
         val sources = archive.entries("mail_sources/").map { it.removePrefix("mail_sources/").removeSuffix(".eml") }.toSet()
         val withPassword = secrets.map { it.accountId }.toSet()
         val seen = HashSet<String>()
+        val ids = HashSet<String>()
         val list = ArrayList<ImportAccount>()
         for (i in 0 until accounts.length()) {
             val a = accounts.optJSONObject(i) ?: continue
             val id = a.optString("id")
             val address = a.optString("email")
-            if (id.isEmpty() || address.isEmpty()) continue
+            // Passwords and mails are keyed by the ID, so it counts only once.
+            if (id.isEmpty() || address.isEmpty() || !ids.add(id)) continue
             val kind = kindOf(a)
             val host = a.optString("imap_host")
             val key = address.lowercase() + "|" + host.lowercase()

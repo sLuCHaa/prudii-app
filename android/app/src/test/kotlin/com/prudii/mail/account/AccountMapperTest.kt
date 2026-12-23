@@ -114,4 +114,18 @@ class AccountMapperTest {
         assertEquals(AccountKind.OUTLOOK, r[1].account.server.kind)
         assertNull(r[1].account.smtp)
     }
+
+    @Test fun oddIdIsReplaced() {
+        for (odd in listOf("a/b", "..", "a\\b", "x".repeat(65))) {
+            val m = map(account(odd)).single()
+            assertEquals(odd, m.backupId)
+            assertTrue(m.account.id, Regex("[0-9a-f-]{36}").matches(m.account.id))
+        }
+        assertEquals("acc-1_a", map(account("acc-1_a")).single().account.id)
+    }
+
+    @Test fun repeatedIdCountsOnce() {
+        val r = map(account("1"), account("1", "b@example.com"))
+        assertEquals("a@example.com", r.single().account.address)
+    }
 }

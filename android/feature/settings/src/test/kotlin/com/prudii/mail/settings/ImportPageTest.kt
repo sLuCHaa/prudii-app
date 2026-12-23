@@ -31,6 +31,8 @@ import com.prudii.mail.ui.Palette
 import com.prudii.mail.ui.PrudiiTheme
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -332,5 +334,33 @@ class ImportPageTest {
                 }
             }
         }
+    }
+
+    /** The user backs out while the file is still being copied, and picks one again. */
+    @Test
+    fun copyThatWasBackedOutOfDoesNotStay() {
+        val model = model()
+        val cache = File(tmp.root, "import.zip")
+        val opened = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        model.chooseBackup(cache) { opened.countDown(); go.await(5, TimeUnit.SECONDS); ByteArrayInputStream(byteArrayOf(9)) }
+        assertTrue(opened.await(5, TimeUnit.SECONDS))
+        model.cancelImport()
+        choose(model, cache)
+        Thread.sleep(300) // time in which the second copy must not start
+        go.countDown()
+        until("the second file is asked for") { model.import.value is ImportUi.Password }
+        Thread.sleep(300)
+        assertEquals(3L, cache.length())
+        model.cancelImport()
+        assertFalse(cache.exists())
+    }
+
+    @Test
+    fun leftOverCopyIsSwept() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = File(context.cacheDir, IMPORT_CACHE_NAME).apply { writeText("x") }
+        clearImportCache(context)
+        assertFalse(file.exists())
     }
 }

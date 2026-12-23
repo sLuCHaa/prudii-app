@@ -10,7 +10,12 @@ import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -158,4 +163,61 @@ class ImportBridgeTest : ProtoTestBase() {
     }
 
     private fun filesBelow(root: File): Set<File> = root.walkTopDown().filter { it.isFile }.toSet()
+
+    private fun uidl(uidl: String, mail: String, state: String = "stored", account: String = "acc-pop3") =
+        """{"account_id":"$account","uidl":"$uidl","mail_id":"$mail","state":"$state","local_deleted_at":null}"""
+
+    @Test fun mailThatOnlyThePcHasComesAlong() {
+        val uidls = "[" + uidl("u1", "mail-1", "server_deleted") + "," + uidl("u2", "mail-2") + "]"
+        val r = applyAll(backup(mapOf("pop3_uidls.json" to uidls.toByteArray())))
+        assertEquals(2, r.pop3Mails)
+        val rows = runBlocking { sync.mail.db.pop3MailDao().forAccount("acc-pop3") }
+        assertTrue(rows.all { it.state == Pop3State.STORED && it.mailId != null })
+    }
+
+    @Test fun mailThatCannotBeUnpackedIsSkipped() {
+        // 10 MiB of one letter: packed far smaller than the archive allows.
+        val r = applyAll(backup(mapOf("mail_sources/mail-1.eml" to ByteArray(10 shl 20) { 'a'.code.toByte() })))
+        assertEquals(4, r.imported.size)
+        assertEquals(1, r.skipped)
+        assertEquals(1, r.pop3Mails)
+    }
+
+    @Test fun bigMailListIsReadOnceForAllAccounts() {
+        val pop = JSONArray(String(ZipFile(File(dir, "desktop-min.zip")).use { z -> z.getInputStream(z.getEntry("accounts.json")).readBytes() }))
+            .let { a -> (0 until a.length()).map(a::getJSONObject).first { it.getString("id") == "acc-pop3" } }
+        val accounts = JSONArray()
+        for (i in 1..3) accounts.put(JSONObject(pop.toString()).put("id", "p$i").put("email", "p$i@example.test"))
+        // 25 MiB, hardly packed: preview and import together stay under the limit only if each reads it once.
+        val noise = java.util.Random(1).let { r -> String(CharArray(25 shl 20) { 'a' + r.nextInt(26) }) }
+        val uidls = "[" + uidl("u1", "mail-1", account = "p3") + ",\"" + noise + "\"]"
+        val r = applyAll(backup(mapOf("accounts.json" to accounts.toString().toByteArray(), "pop3_uidls.json" to uidls.toByteArray())))
+        assertEquals(listOf("p1", "p2", "p3"), r.imported)
+        assertEquals(1, r.pop3Mails)
+    }
+
+    @Test fun cancelStopsWithWholeAccountsOnly() {
+        val saved = ArrayList<String>()
+        val host = sync.importBridge(saved = { saved += it })
+        runBlocking {
+            val preview = host.read(backup(), phrase)
+            val job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
+                host.apply(ImportSelection(preview.accounts.map { it.id }.toSet(), true))
+            }
+            // The user backs out while the first account is being written.
+            sync.logins.stepDone = { if (it == "marked") { job.cancel(); host.cancel() } }
+            try {
+                job.start()
+                job.join()
+            } finally {
+                sync.logins.stepDone = {}
+            }
+            assertTrue(job.isCancelled)
+        }
+        assertEquals(listOf("acc-imap"), sync.currentState().accounts.map { it.account.id })
+        assertEquals("Geheim-IMAP-äö-1", runBlocking { sync.logins.password("acc-imap") })
+        assertEquals("Anna", sync.settings.sender("acc-imap").name)
+        assertEquals(listOf("acc-imap"), saved)
+        assertNull(host.progress.value)
+    }
 }

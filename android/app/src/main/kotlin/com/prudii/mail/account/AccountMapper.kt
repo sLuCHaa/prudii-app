@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /**
  * One account of a desktop backup as it would stand on the phone. [backupId] is the ID in the backup (passwords and
- * UIDL rows are keyed by it); [account] has its own, new ID if the backup's ID is taken. [smtpDropped]: the desktop
+ * UIDL rows are keyed by it); [account] has its own, new ID if the backup's ID is taken or odd. [smtpDropped]: the desktop
  * sent without TLS, which the phone refuses: "set up sending again".
  */
 class MappedAccount(
@@ -31,6 +31,9 @@ class MappedAccount(
 ) {
     override fun toString() = "MappedAccount(redacted)"
 }
+
+/** Account IDs become folder names. */
+private val PLAIN_ID = Regex("[A-Za-z0-9_-]{1,64}")
 
 private const val GMAIL_IMAP_HOST = "imap.gmail.com"
 
@@ -46,10 +49,12 @@ fun mapAccounts(accounts: JSONArray, existing: List<MailAccount>, signatures: JS
     }
     val taken = existing.mapTo(HashSet()) { it.id }
     val seen = existing.mapTo(HashSet()) { key(it.address.ifBlank { it.server.user }, it.server.host) }
+    val ids = HashSet<String>()
     val result = ArrayList<MappedAccount>()
     for (i in 0 until accounts.length()) {
         val json = accounts.optJSONObject(i) ?: continue
         if (json.optString("id").isEmpty() || json.optString("email").isEmpty()) continue
+        if (!ids.add(json.getString("id"))) continue // as in the preview
         val mapped = mapAccount(json, taken, bySignature)
         val duplicate = !seen.add(key(mapped.account.address, mapped.account.server.host))
         taken += mapped.account.id
@@ -62,12 +67,12 @@ fun mapAccounts(accounts: JSONArray, existing: List<MailAccount>, signatures: JS
 
 private fun key(address: String, host: String) = address.trim().lowercase() + "|" + host.trim().lowercase()
 
-/** [takenIds]: IDs on the phone; a backup ID among them gets a new one. */
+/** [takenIds]: IDs on the phone; a backup ID among them, or one that is no [PLAIN_ID], gets a new one. */
 fun mapAccount(json: JSONObject, takenIds: Set<String>, signatures: Map<String, JSONObject>): MappedAccount {
     val backupId = json.getString("id")
     val address = json.getString("email").trim()
     val kind = kindOf(json)
-    val id = if (backupId in takenIds) UUID.randomUUID().toString() else backupId
+    val id = if (backupId in takenIds || !PLAIN_ID.matches(backupId)) UUID.randomUUID().toString() else backupId
     val pop3 = kind == AccountKind.POP3
     val host = when (kind) {
         AccountKind.GMAIL -> GMAIL_IMAP_HOST

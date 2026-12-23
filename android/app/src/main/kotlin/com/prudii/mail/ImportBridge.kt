@@ -8,6 +8,7 @@ import com.prudii.mail.account.SaveResult
 import com.prudii.mail.account.mapAccounts
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.backup.BackupArchive
+import com.prudii.mail.data.backup.BackupException
 import com.prudii.mail.data.backup.BackupImporter
 import com.prudii.mail.data.backup.ImportPreview
 import com.prudii.mail.data.backup.ImportProgress
@@ -24,9 +25,15 @@ import com.prudii.mail.sync.SyncPauseStore
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
 
 /** A mail source over this size is left out: the POP3 fetch takes the same care with big mails. */
 internal const val MAX_IMPORT_MAIL_BYTES = 25L * 1024 * 1024
@@ -74,43 +81,55 @@ internal class ImportBridge(
         try {
             importer.withArchive { archive ->
                 val chosen = mapAccounts(
-                    archive.json("accounts.json") ?: org.json.JSONArray(), accounts.accounts.value, archive.json("signatures.json"),
+                    archive.json("accounts.json") ?: JSONArray(), accounts.accounts.value, archive.json("signatures.json"),
                 ).filter { it.backupId in selection.accountIds && !it.alreadyHere }
                 failed += selection.accountIds - chosen.map { it.backupId }.toSet()
+                // Read once: every reading counts against the archive's JSON limit.
+                val uidls = if (selection.withPop3Mails && chosen.any { it.pop3Source }) archive.json("pop3_uidls.json") else null
+                val sources = if (uidls == null) emptySet() else archive.entries("mail_sources/").toSet()
                 var done = 0
                 val total = chosen.size + if (selection.withPop3Mails) chosen.sumOf { c -> pending.preview.accounts.firstOrNull { it.id == c.backupId }?.pop3Mails ?: 0 } else 0
                 state.value = ImportProgress(0, total)
                 for (mapped in chosen) {
+                    currentCoroutineContext().ensureActive()
                     val id = mapped.account.id
                     val kind = mapped.account.server.kind
                     val password = if (kind == AccountKind.GMAIL || kind == AccountKind.OUTLOOK) null else pending.passwordOf(mapped.backupId)
-                    val result = try {
-                        logins.add(mapped.account, password)
-                    } catch (e: RuntimeException) {
-                        Log.w(TAG, "Account not added: ${e.javaClass.simpleName}")
-                        SaveResult.FAILED
+                    val needs = password == null
+                    // Not cancelled halfway: the account comes with its sender and, without a login, its pause.
+                    val result = withContext(NonCancellable) {
+                        val added = try {
+                            logins.add(mapped.account, password)
+                        } catch (e: RuntimeException) {
+                            Log.w(TAG, "Account not added: ${e.javaClass.simpleName}")
+                            SaveResult.FAILED
+                        }
+                        if (added == SaveResult.SAVED) {
+                            settings.setSender(id, mapped.sender)
+                            // Without a login the planner must not try it again and again: the pause says so.
+                            if (needs) pauses.loginRejected(id, pauses.loginVersion(id))
+                        }
+                        added
                     }
                     if (result != SaveResult.SAVED) {
                         failed += mapped.backupId
                         continue
                     }
                     imported += id
-                    settings.setSender(id, mapped.sender)
-                    val needs = password == null
-                    if (needs) {
-                        // Without a login the planner must not try it again and again: the pause says so.
-                        pauses.loginRejected(id, pauses.loginVersion(id))
-                        needSignIn += id
-                    }
+                    if (needs) needSignIn += id
                     done++
                     state.value = ImportProgress(done, total)
-                    if (selection.withPop3Mails && mapped.pop3Source) {
-                        val r = importMails(archive, mapped) { n -> state.value = ImportProgress(done + n, total) }
-                        mails += r.first
-                        skipped += r.second
-                        done += r.third
+                    try {
+                        if (uidls != null && mapped.pop3Source) {
+                            val r = importMails(archive, uidls, sources, mapped) { n -> state.value = ImportProgress(done + n, total) }
+                            mails += r.first
+                            skipped += r.second
+                            done += r.third
+                        }
+                    } finally {
+                        // The account is in, even if its mails were stopped.
+                        if (!needs) saved(id)
                     }
-                    if (!needs) saved(id)
                 }
             }
         } finally {
@@ -121,11 +140,11 @@ internal class ImportBridge(
     }
 
     /** Returns stored, skipped and rows seen. Marks and mails that are there already stay as they are. */
-    private suspend fun importMails(archive: BackupArchive, mapped: MappedAccount, step: (Int) -> Unit): Triple<Int, Int, Int> {
+    private suspend fun importMails(
+        archive: BackupArchive, rows: JSONArray, sources: Set<String>, mapped: MappedAccount, step: (Int) -> Unit,
+    ): Triple<Int, Int, Int> {
         val id = mapped.account.id
         val dao = db.pop3MailDao()
-        val rows = archive.json("pop3_uidls.json") ?: return Triple(0, 0, 0)
-        val sources = archive.entries("mail_sources/").toSet()
         val known = dao.forAccount(id)
         val uidls = known.mapNotNullTo(HashSet()) { it.uidl }
         val hashes = known.mapNotNullTo(HashSet()) { it.sha256 }
@@ -134,6 +153,7 @@ internal class ImportBridge(
         var skipped = 0
         var seen = 0
         for (i in 0 until rows.length()) {
+            currentCoroutineContext().ensureActive()
             val row = rows.optJSONObject(i) ?: continue
             if (row.optString("account_id") != mapped.backupId) continue
             seen++
@@ -141,10 +161,10 @@ internal class ImportBridge(
             val uidl = row.optString("uidl")
             if (uidl.isEmpty() || uidl in uidls) continue
             val source = "mail_sources/" + row.optString("mail_id") + ".eml"
-            val has = source in sources
-            val gone = row.optString("state") == "server_deleted" ||
-                (row.optString("local_deleted_at").let { it.isNotEmpty() && it != "null" } && !has)
-            if (gone) {
+            if (source !in sources) {
+                val gone = row.optString("state") == "server_deleted" ||
+                    row.optString("local_deleted_at").let { it.isNotEmpty() && it != "null" }
+                if (!gone) continue
                 // The marker keeps the fetch from bringing the mail back.
                 dao.insert(
                     Pop3MailEntity(
@@ -155,7 +175,7 @@ internal class ImportBridge(
                 uidls += uidl
                 continue
             }
-            if (!has) continue
+            // A source means that the PC still has the mail, even if it is gone from the server.
             val name = UUID.randomUUID().toString()
             val file = try {
                 pop3.files.write(id, "$name.eml") { out ->
@@ -174,20 +194,33 @@ internal class ImportBridge(
             } catch (_: IOException) {
                 skipped++
                 continue
-            }
-            val mail = parseRawMail(pop3.files.file(id, file.name), name, clock())
-            if (file.sha256 in hashes || (mail.messageId != null && mail.messageId in messageIds)) {
-                pop3.files.delete(id, file.name)
+            } catch (_: BackupException) {
+                skipped++
                 continue
             }
-            try {
-                pop3.save(
-                    Pop3MailEntity(
-                        accountId = id, uidl = uidl, mailId = null, messageId = null, date = null, source = null, sha256 = null,
-                        state = Pop3State.STORED, quiet = true, matched = false, fetchedAt = null,
-                    ),
-                    file, mail, Pop3State.STORED, announce = false,
-                )
+            val mail = try {
+                val mail = parseRawMail(pop3.files.file(id, file.name), name, clock())
+                if (file.sha256 in hashes || (mail.messageId != null && mail.messageId in messageIds)) {
+                    pop3.files.delete(id, file.name)
+                    continue
+                }
+                // Not cancelled halfway: the row and its file belong together.
+                withContext(NonCancellable) {
+                    pop3.save(
+                        Pop3MailEntity(
+                            accountId = id, uidl = uidl, mailId = null, messageId = null, date = null, source = null, sha256 = null,
+                            state = Pop3State.STORED, quiet = true, matched = false, fetchedAt = null,
+                        ),
+                        file, mail, Pop3State.STORED, announce = false,
+                    )
+                }
+                mail
+            } catch (e: CancellationException) {
+                // The row may be in already; without it the file is a leftover.
+                withContext(NonCancellable) {
+                    if (dao.forAccount(id).none { it.uidl == uidl }) pop3.files.delete(id, file.name)
+                }
+                throw e
             } catch (e: Exception) {
                 pop3.files.delete(id, file.name)
                 Log.w(TAG, "Mail not stored: ${e.javaClass.simpleName}")

@@ -2,6 +2,10 @@ package com.prudii.mail.data.backup
 
 import com.prudii.mail.data.AccountKind
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,5 +106,32 @@ class BackupImporterReadTest {
         val f = zipOf(File(tmp.root, "dup.zip"), mapOf("manifest.json" to manifest.b(), "accounts.json" to twice.b()))
         val p = read(f, known = { address, _ -> address == "c@x.example" })
         assertEquals(listOf(false, true, true), p.accounts.map { it.alreadyHere })
+    }
+
+    @Test fun cancelledImportGivesNoPassword() {
+        val importer = BackupImporter()
+        runBlocking { importer.read(backup(true), pass) }
+        val pending = importer.pending!!
+        assertEquals("Geheim-POP3-2", pending.passwordOf("acc-pop3"))
+        importer.cancel()
+        assertThrows(CancellationException::class.java) { pending.passwordOf("acc-pop3") }
+    }
+
+    @Test fun readingThatIsCancelledKeepsNothing() {
+        lateinit var job: Job
+        // Cancelled in the last part of the reading, after the passwords were decrypted.
+        val importer = BackupImporter { _, _ -> job.cancel(); false }
+        runBlocking {
+            job = launch(start = CoroutineStart.LAZY) { importer.read(backup(true), pass) }
+            job.join()
+        }
+        assertTrue(job.isCancelled)
+        assertNull(importer.pending)
+    }
+
+    @Test fun repeatedIdCountsOnce() {
+        val twice = """[{"id":"a","email":"a@x.example","imap_host":"h"},{"id":"a","email":"b@x.example","imap_host":"i"}]"""
+        val p = read(zipOf(File(tmp.root, "ids.zip"), mapOf("manifest.json" to GOOD_MANIFEST.b(), "accounts.json" to twice.b())))
+        assertEquals("a@x.example", p.accounts.single().address)
     }
 }

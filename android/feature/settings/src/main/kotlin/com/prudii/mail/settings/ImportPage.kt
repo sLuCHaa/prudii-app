@@ -49,6 +49,11 @@ import java.io.File
 /** Where the copy of the chosen backup lives while the import runs; always deleted afterwards. */
 internal const val IMPORT_CACHE_NAME = "import.zip"
 
+/** Removes the copy of a backup that a stopped run left in the cache. */
+fun clearImportCache(context: android.content.Context) {
+    File(context.cacheDir, IMPORT_CACHE_NAME).delete()
+}
+
 @Composable
 fun ImportRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current

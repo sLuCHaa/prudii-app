@@ -74,4 +74,9 @@ class BackupCryptoTest {
         assertFalse(text.contains("falsches-passwort"))
         assertFalse(text.contains(secretText))
     }
+
+    @Test fun emptySaltIsDamaged() {
+        assertEquals(BackupException.Kind.DAMAGED, kind(changed { it.put("salt", "") }))
+        assertEquals(BackupException.Kind.DAMAGED, kind(changed { it.remove("salt") }))
+    }
 }
