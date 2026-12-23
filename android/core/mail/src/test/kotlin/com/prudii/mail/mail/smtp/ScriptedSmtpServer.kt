@@ -1,0 +1,128 @@
+package com.prudii.mail.mail.smtp
+
+import com.prudii.mail.data.MailSecurity
+import com.prudii.mail.mail.imap.TestTls
+import java.io.BufferedReader
+import java.io.IOException
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+
+/** Answers with exactly the lines a test wants. Records what the client sent. */
+internal class ScriptedSmtpServer(
+    private val security: MailSecurity = MailSecurity.TLS,
+    private val greeting: String = "220 example.test ready",
+    /** The lines after the host name in the answer to EHLO, before TLS. */
+    private val capabilities: List<String> =
+        if (security == MailSecurity.TLS) listOf("AUTH PLAIN LOGIN") else listOf("STARTTLS"),
+    /** The same, after STARTTLS. */
+    private val capabilitiesAfterTls: List<String> = listOf("AUTH PLAIN LOGIN"),
+    private val starttlsReply: String = "220 go ahead",
+    /** Sent in plain text in the same packet as the STARTTLS reply. */
+    private val injected: String = "",
+    /** The last answer of every login. */
+    private val authReply: String = "235 2.7.0 accepted",
+    /** XOAUTH2: the server first sends this, expects an empty line and then sends [authReply]. */
+    private val oauthChallenge: String? = null,
+    /** Answers EHLO with lines that never end. */
+    private val floodOnEhlo: Boolean = false,
+) : AutoCloseable {
+    private val server =
+        if (security == MailSecurity.TLS) TestTls.serverSocket() else ServerSocket(0)
+    private val sockets = CopyOnWriteArrayList<Socket>()
+
+    /** Every line the clients sent. */
+    val commands = CopyOnWriteArrayList<String>()
+
+    /** The lines that arrived before TLS was on. */
+    val plainCommands = CopyOnWriteArrayList<String>()
+    val clientsGone = AtomicInteger()
+    val port get() = server.localPort
+
+    init {
+        thread(isDaemon = true) {
+            try {
+                while (true) {
+                    val socket = server.accept()
+                    sockets += socket
+                    thread(isDaemon = true) { serve(socket) }
+                }
+            } catch (_: IOException) {
+                // closed
+            }
+        }
+    }
+
+    private class Connection(socket: Socket) {
+        val reader: BufferedReader = socket.getInputStream().bufferedReader()
+        private val output = socket.getOutputStream()
+
+        fun send(text: String) {
+            output.write("$text\r\n".toByteArray())
+            output.flush()
+        }
+
+        fun sendMultiline(lines: List<String>) =
+            send(lines.mapIndexed { i, line -> (if (i == lines.lastIndex) "250 " else "250-") + line }.joinToString("\r\n"))
+    }
+
+    private fun serve(socket: Socket) {
+        try {
+            var connection = Connection(socket)
+            var secure = security == MailSecurity.TLS
+            connection.send(greeting)
+            while (true) {
+                val line = connection.reader.readLine() ?: break
+                commands += line
+                if (!secure) plainCommands += line
+                when {
+                    line.startsWith("EHLO") -> when {
+                        floodOnEhlo -> while (true) connection.send("250-more")
+                        else -> connection.sendMultiline(
+                            listOf("example.test") + if (secure && security == MailSecurity.STARTTLS) capabilitiesAfterTls else capabilities,
+                        )
+                    }
+                    line == "STARTTLS" -> {
+                        connection.send(starttlsReply + if (injected.isEmpty()) "" else "\r\n$injected")
+                        if (starttlsReply.startsWith("220")) {
+                            connection = Connection(TestTls.upgrade(socket))
+                            secure = true
+                        }
+                    }
+                    line == "AUTH LOGIN" -> {
+                        connection.send("334 VXNlcm5hbWU6")
+                        connection.reader.readLine()?.let { commands += it }
+                        connection.send("334 UGFzc3dvcmQ6")
+                        connection.reader.readLine()?.let { commands += it }
+                        connection.send(authReply)
+                    }
+                    line.startsWith("AUTH XOAUTH2") && oauthChallenge != null -> {
+                        connection.send(oauthChallenge)
+                        connection.reader.readLine()?.let { commands += it }
+                        connection.send(authReply)
+                    }
+                    line.startsWith("AUTH ") -> connection.send(authReply)
+                    line == "QUIT" -> {
+                        connection.send("221 bye")
+                        break
+                    }
+                    else -> connection.send("502 not implemented")
+                }
+            }
+        } catch (_: IOException) {
+            // the client is gone
+        }
+        clientsGone.incrementAndGet()
+        try {
+            socket.close()
+        } catch (_: IOException) {
+        }
+    }
+
+    override fun close() {
+        server.close()
+        sockets.forEach { it.close() }
+    }
+}

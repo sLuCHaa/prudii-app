@@ -15,6 +15,7 @@ import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.mail.pop3.ScriptedPop3Server
 import com.prudii.mail.mail.pop3.SocketPop3Client
+import com.prudii.mail.mail.smtp.SocketSmtpClient
 import java.net.ServerSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +41,7 @@ class AccountCheckTest {
     private val check = checkWith(TestTls.clientSockets)
 
     private fun checkWith(tls: SSLSocketFactory) =
-        AccountCheck(AngusImapClient(tls, ImapTimeouts()) { System.nanoTime() / 1_000_000 }, SocketPop3Client(tls))
+        AccountCheck(AngusImapClient(tls, ImapTimeouts()) { System.nanoTime() / 1_000_000 }, SocketPop3Client(tls), SocketSmtpClient(tls))
 
     @After
     fun closeServers() = closeables.forEach { it.close() }

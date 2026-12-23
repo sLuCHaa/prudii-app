@@ -10,6 +10,8 @@ import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
+import com.prudii.mail.mail.smtp.SmtpClient
+import com.prudii.mail.mail.smtp.SmtpConfig
 
 sealed interface CheckResult {
     data object Ok : CheckResult
@@ -28,7 +30,13 @@ sealed interface CheckResult {
 }
 
 /** One login with the given data, changing nothing on the server. Never logs and never keeps a reply. */
-class AccountCheck(private val imap: ImapClient, private val pop3: Pop3Client) {
+class AccountCheck(
+    private val imap: ImapClient,
+    private val pop3: Pop3Client,
+    private val smtp: SmtpClient,
+) {
+    suspend fun outgoing(config: SmtpConfig): CheckResult = smtp.check(config)
+
     suspend fun incoming(config: ImapConfig): CheckResult = try {
         imap.inboxState(config)
         CheckResult.Ok
