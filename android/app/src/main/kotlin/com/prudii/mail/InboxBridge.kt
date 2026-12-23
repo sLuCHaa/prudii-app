@@ -25,16 +25,16 @@ internal class InboxBridge(
     private val sync: AppSync,
     online: Flow<Boolean>,
     scope: CoroutineScope,
-    private val showAccounts: () -> Unit,
+    private val targets: AccountTargets,
 ) : InboxHost {
     /** Worked out once for all who watch, and only while somebody does. */
     override val states: Flow<HostState> = combine(sync.states, online, ::hostState).distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
     override fun fetchAll() = sync.currentState().accounts.forEach { sync.fetch(it.account.id) }
-    override fun signInAgain(accountId: String) = showAccounts()
-    override fun fixPause() = showAccounts()
-    override fun openAccounts() = showAccounts()
+    override fun signInAgain(accountId: String) = targets.signInAgain(accountId)
+    override fun fixPause() = targets.fixPause()
+    override fun openAccounts() = targets.openAccounts()
     override suspend fun openFolder(folderId: Long) = sync.mail.openFolder(folderId)
     override suspend fun openAll(role: FolderRole) = sync.mail.openAll(role)
     override suspend fun loadOlder(scope: MailScope): OlderResult = sync.mail.loadOlder(scope)

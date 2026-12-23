@@ -94,6 +94,8 @@ android {
         debug {
             applicationIdSuffix = if (lokal) ".debug.lokal" else ".debug"
             buildConfigField("String", "LOKAL_GRAPH", "\"${lokalGraph ?: ""}\"")
+            // The log of the 24 h test is shared from here; it is not part of the release.
+            buildConfigField("boolean", "DIAGNOSTICS", "true")
             if (lokal) {
                 manifestPlaceholders["networkConfig"] =
                     if (lokalCa != null) "@xml/network_security_config_lokal" else "@xml/network_security_config"
@@ -102,6 +104,7 @@ android {
         }
         release {
             buildConfigField("String", "LOKAL_GRAPH", "\"\"")
+            buildConfigField("boolean", "DIAGNOSTICS", "false")
         }
         // No signingConfig for release: an unsigned APK beats one signed with a debug key.
     }

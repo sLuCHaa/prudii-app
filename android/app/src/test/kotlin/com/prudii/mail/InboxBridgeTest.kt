@@ -1,5 +1,6 @@
 package com.prudii.mail
 
+import androidx.lifecycle.SavedStateHandle
 import com.prudii.mail.account.FetchOutcome
 import android.net.ConnectivityManager
 import com.prudii.mail.data.AccountKind
@@ -43,11 +44,27 @@ class LosingNetwork : ShadowConnectivityManager() {
     }
 }
 
+internal class RecordedTargets : AccountTargets {
+    val seen = mutableListOf<String>()
+
+    override fun openAccounts() {
+        seen += "list"
+    }
+
+    override fun signInAgain(accountId: String) {
+        seen += "sign:$accountId"
+    }
+
+    override fun fixPause() {
+        seen += "device"
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class InboxBridgeTest : ProtoTestBase() {
     private val online = MutableStateFlow(true)
-    private var accountScreens = 0
-    private val bridge by lazy { InboxBridge(sync, online, CoroutineScope(Dispatchers.Unconfined)) { accountScreens++ } }
+    private val targets = RecordedTargets()
+    private val bridge by lazy { InboxBridge(sync, online, CoroutineScope(Dispatchers.Unconfined), targets) }
 
     private fun now() = runBlocking { bridge.states.first() }
 
@@ -71,7 +88,7 @@ class InboxBridgeTest : ProtoTestBase() {
         addAccount("a")
         assertEquals(mapOf("a" to app.now), now().needsLogin)
         bridge.signInAgain("a")
-        assertEquals(1, accountScreens)
+        assertEquals(listOf("sign:a"), targets.seen)
     }
 
     @Test
@@ -102,9 +119,30 @@ class InboxBridgeTest : ProtoTestBase() {
         sync.returnedToApp()
         assertEquals(from..app.now, now().pause)
         bridge.fixPause()
-        assertEquals(1, accountScreens)
+        assertEquals(listOf("device"), targets.seen)
         sync.samsungStepDone()
         assertNull(now().pause)
+    }
+
+    @Test
+    fun threeWaysIn() {
+        addAccount("a")
+        val screens = MainViewModel(SavedStateHandle())
+        val real = InboxBridge(sync, online, CoroutineScope(Dispatchers.Unconfined), screens)
+        real.openAccounts()
+        assertEquals(true to null, screens.accountsOpen.value to screens.signAgainOf.value)
+        screens.closeAccounts()
+        real.signInAgain("a")
+        assertEquals(true to "a", screens.accountsOpen.value to screens.signAgainOf.value)
+        screens.closeAccounts()
+        assertEquals(false, screens.accountsOpen.value)
+        real.fixPause()
+        assertEquals(true to null, screens.accountsOpen.value to screens.signAgainOf.value)
+        assertEquals("every way is a new page", 3, screens.accountsSession)
+        // The notification and the app name the same target.
+        val restored = MainViewModel(SavedStateHandle(mapOf("accounts" to true)))
+        restored.signInAgain("a")
+        assertEquals("a", restored.signAgainOf.value)
     }
 
     @Test
@@ -150,7 +188,7 @@ class InboxBridgeTest : ProtoTestBase() {
                 ended++
             }
         }
-        val bridge = InboxBridge(sync, counted, CoroutineScope(Dispatchers.Unconfined)) {}
+        val bridge = InboxBridge(sync, counted, CoroutineScope(Dispatchers.Unconfined), RecordedTargets())
         val seen = List(2) { mutableListOf<Boolean>() }
         val watchers = seen.map { states -> launch { bridge.states.collect { states += it.online } } }
         online.value = false

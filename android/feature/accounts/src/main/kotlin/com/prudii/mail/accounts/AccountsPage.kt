@@ -64,6 +64,8 @@ fun AccountsRoute(
     onClose: () -> Unit,
     onWelcome: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Below the device area of the list; the app puts the test log here in the debug build. */
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
@@ -96,7 +98,7 @@ fun AccountsRoute(
     }
     val list = accounts ?: return Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
     val listPane: @Composable (Modifier) -> Unit = {
-        AccountsList(list, device, state.id, settings, viewModel, onAdd, onClose = onClose, modifier = it)
+        AccountsList(list, device, state.id, settings, viewModel, onAdd, onClose = onClose, footer = footer, modifier = it)
     }
     val detail: @Composable (Modifier) -> Unit = {
         AccountDetail(state, current, viewModel, wide = isWide(), modifier = it)
@@ -142,6 +144,7 @@ private fun AccountsList(
     model: AccountsViewModel,
     onAdd: () -> Unit,
     onClose: () -> Unit,
+    footer: (@Composable () -> Unit)?,
     modifier: Modifier,
 ) {
     SetupScaffold(title = stringResource(R.string.accounts_title), step = null, onBack = onClose, modifier = modifier) {
@@ -150,6 +153,7 @@ private fun AccountsList(
             Text(stringResource(R.string.add_account))
         }
         if (device != null) DeviceSection(device, settings, model)
+        footer?.invoke()
     }
 }
 

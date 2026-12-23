@@ -100,11 +100,14 @@ internal fun ServersForm.changesMailbox(account: AccountUi): Boolean =
 
 private const val PAGE = "page"
 private const val ID = "id"
+private const val DIRECT = "direct"
 const val NAME_MAX = 60
 
 class AccountsViewModel(
     private val host: AccountsHost,
     private val saved: SavedStateHandle,
+    /** Opens "Sign in again" of this account at the start, as the notification does; "back" then leaves the screen. */
+    signAgainFor: String? = null,
 ) : ViewModel() {
     private val list = MutableStateFlow<List<AccountUi>?>(null)
 
@@ -128,7 +131,12 @@ class AccountsViewModel(
     init {
         val page = saved.get<String>(PAGE)?.let { runCatching { AccountsPage.valueOf(it) }.getOrNull() }
         val id = saved.get<String>(ID)
-        if (page != null && id != null) _state.value = AccountsState(page = page, id = id)
+        if (page != null && id != null) {
+            _state.value = AccountsState(page = page, id = id)
+        } else if (signAgainFor != null) {
+            set(AccountsState(AccountsPage.SIGN_AGAIN, signAgainFor))
+            saved[DIRECT] = true
+        }
         viewModelScope.launch { host.accounts.collect(::onAccounts) }
         viewModelScope.launch { host.device.collect { _device.value = it } }
     }
@@ -152,6 +160,8 @@ class AccountsViewModel(
     private fun nameOf(account: AccountUi) = if (account.title == account.address) "" else account.title
 
     private fun set(state: AccountsState) {
+        // Any later move is no longer "straight in".
+        if (state.page != AccountsPage.SIGN_AGAIN) saved[DIRECT] = false
         _state.value = state
         saved[PAGE] = state.page.name
         saved[ID] = state.id
@@ -181,6 +191,8 @@ class AccountsViewModel(
             AccountsPage.SIGN_AGAIN, AccountsPage.SERVERS -> {
                 job?.cancel()
                 job = null
+                // Came straight to this page: the way back is where the user was.
+                if (_state.value.page == AccountsPage.SIGN_AGAIN && saved.get<Boolean>(DIRECT) == true) return false
                 change { it.cleared(AccountsPage.ACCOUNT) }
             }
         }

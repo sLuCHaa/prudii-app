@@ -21,11 +21,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.prudii.mail.accounts.AccountsRoute
+import com.prudii.mail.accounts.AccountsViewModel
 import com.prudii.mail.accounts.SetupRoute
 import com.prudii.mail.accounts.SetupViewModel
 import com.prudii.mail.inbox.InboxViewModel
 import com.prudii.mail.inbox.MailLayout
-import com.prudii.mail.proto.ProtoRoute
+import com.prudii.mail.proto.diagnosticsFooter
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,12 +65,21 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private val accountsFactory by lazy {
+        viewModelFactory {
+            initializer {
+                AccountsViewModel(
+                    AccountsBridge(sync, onlineStates(applicationContext)), createSavedStateHandle(), screens.signAgainOf.value,
+                )
+            }
+        }
+    }
     private val inbox by viewModels<InboxViewModel> {
         viewModelFactory {
             initializer {
                 // Not on the main thread: every state reads the settings and asks the system.
                 val scope = CoroutineScope(Dispatchers.Default)
-                val bridge = InboxBridge(sync, onlineStates(applicationContext), scope, screens::openAccounts)
+                val bridge = InboxBridge(sync, onlineStates(applicationContext), scope, screens)
                 InboxViewModel(sync.mail.repository, sync.mail.actions, bridge, createSavedStateHandle())
                     .apply { addCloseable { scope.cancel() } }
             }
@@ -97,9 +108,10 @@ class MainActivity : ComponentActivity() {
         showAccountsIfAsked(intent)
     }
 
-    /** The notification names an account, but every id, even an unknown one, leads to the list of accounts. */
+    /** The notification names an account: "Sign in again" of it. An unknown id leads to the list of accounts. */
     private fun showAccountsIfAsked(intent: Intent?) {
-        if (intent?.hasExtra(EXTRA_OPEN_ACCOUNT) == true) screens.openAccounts()
+        val id = intent?.getStringExtra(EXTRA_OPEN_ACCOUNT)
+        if (id != null) screens.signInAgain(id) else if (intent?.hasExtra(EXTRA_OPEN_ACCOUNT) == true) screens.openAccounts()
     }
 
     @Composable
@@ -114,13 +126,25 @@ class MainActivity : ComponentActivity() {
             BackHandler(onBack = close)
             SetupRoute(setup, onClose = close, settings = remember { AppDeviceSettings(this@MainActivity) })
         } else if (accountsOpen) {
-            BackHandler(onBack = screens::closeAccounts)
-            ProtoRoute(sync, onAdd = screens::openSetup)
+            val model = ViewModelProvider(this, accountsFactory)["accounts${screens.accountsSession}", AccountsViewModel::class.java]
+            AccountsRoute(
+                model,
+                settings = remember { AppDeviceSettings(this@MainActivity) },
+                onAdd = screens::openSetup,
+                onClose = screens::closeAccounts,
+                onWelcome = {
+                    screens.closeAccounts()
+                    screens.openSetup()
+                },
+                footer = remember { diagnosticsFooter { shareLog() } },
+            )
         } else {
             // The list is at the same place when the user comes back.
             places.SaveableStateProvider("inbox") { MailLayout(inbox) }
         }
     }
+
+    private suspend fun shareLog(): Boolean = applicationContext.shareCsv(sync.exportLog())
 
     // Not onStart: the battery dialog only pauses the activity.
     override fun onResume() {
