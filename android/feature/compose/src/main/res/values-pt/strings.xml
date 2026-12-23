@@ -25,6 +25,7 @@
     <string name="compose_file_loading">A carregar</string>
     <string name="compose_file_failed">Não foi possível carregar</string>
     <string name="compose_notice_save">Não foi possível guardar o rascunho</string>
+    <string name="compose_notice_discard">Não foi possível descartar o rascunho</string>
     <string name="compose_notice_large">Todos os ficheiros juntos podem ter 25 MB no máximo</string>
     <string name="compose_notice_space">Sem espaço suficiente no dispositivo</string>
     <string name="compose_notice_unreadable">Não foi possível ler este ficheiro</string>

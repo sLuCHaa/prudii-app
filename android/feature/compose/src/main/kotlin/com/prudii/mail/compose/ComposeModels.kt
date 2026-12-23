@@ -36,7 +36,7 @@ enum class ComposeField { FROM, TO, CC, BCC, SUBJECT, BODY }
 /** Why the screen goes away; the activity tells the user. */
 enum class ComposeClosed { EMPTY, KEPT, DISCARDED, ACCOUNT_GONE, GONE }
 
-enum class ComposeNotice { SAVE_FAILED, TOO_LARGE, NO_SPACE, UNREADABLE }
+enum class ComposeNotice { SAVE_FAILED, DISCARD_FAILED, TOO_LARGE, NO_SPACE, UNREADABLE }
 
 /** The fields as the user sees them. Addresses are text until they are saved. */
 data class ComposeForm(

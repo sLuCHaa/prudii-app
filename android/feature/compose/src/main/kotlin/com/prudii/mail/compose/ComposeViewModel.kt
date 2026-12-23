@@ -72,8 +72,9 @@ class ComposeViewModel(
         }
         val form = (current as? ComposeUi.Editing)?.form
         val account = form?.accountId ?: draft.draft.accountId
+        // After a restart the list may be empty for a moment: wait. A list that lacks the draft's account means it is gone.
+        if (accounts.isEmpty()) return
         if (accounts.none { it.id == draft.draft.accountId }) {
-            // The list may be empty for a moment; a draft whose account is not in it cannot be sent from.
             finish(ComposeClosed.ACCOUNT_GONE)
             return
         }
@@ -210,7 +211,7 @@ class ComposeViewModel(
                 throw e
             } catch (e: Exception) {
                 leaving = false
-                state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.SAVE_FAILED) else it }
+                state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.DISCARD_FAILED) else it }
                 return@launch
             }
             leaving = false

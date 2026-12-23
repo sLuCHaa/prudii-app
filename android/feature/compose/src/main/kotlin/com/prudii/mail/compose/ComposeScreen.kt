@@ -59,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -217,7 +218,10 @@ private fun FromRow(ui: ComposeUi.Editing, onPick: (String) -> Unit) {
     Box {
         Row(
             Modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = 16.dp, vertical = 12.dp)
-                .semantics(mergeDescendants = true) { contentDescription = pick },
+                .semantics(mergeDescendants = true) {
+                    contentDescription = pick
+                    chosen?.let { stateDescription = it.address }
+                },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -288,6 +292,7 @@ private fun NoticeBar(notice: ComposeNotice, onDismiss: () -> Unit, modifier: Mo
     val text = stringResource(
         when (notice) {
             ComposeNotice.SAVE_FAILED -> R.string.compose_notice_save
+            ComposeNotice.DISCARD_FAILED -> R.string.compose_notice_discard
             ComposeNotice.TOO_LARGE -> R.string.compose_notice_large
             ComposeNotice.NO_SPACE -> R.string.compose_notice_space
             ComposeNotice.UNREADABLE -> R.string.compose_notice_unreadable

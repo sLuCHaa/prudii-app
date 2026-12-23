@@ -25,6 +25,7 @@
     <string name="compose_file_loading">Cargando</string>
     <string name="compose_file_failed">No se pudo cargar</string>
     <string name="compose_notice_save">No se pudo guardar el borrador</string>
+    <string name="compose_notice_discard">No se pudo descartar el borrador</string>
     <string name="compose_notice_large">Todos los archivos juntos pueden pesar 25 MB como máximo</string>
     <string name="compose_notice_space">No hay suficiente espacio en el dispositivo</string>
     <string name="compose_notice_unreadable">No se pudo leer este archivo</string>

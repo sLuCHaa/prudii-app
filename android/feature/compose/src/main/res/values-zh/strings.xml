@@ -25,6 +25,7 @@
     <string name="compose_file_loading">正在加载</string>
     <string name="compose_file_failed">无法加载</string>
     <string name="compose_notice_save">无法保存草稿</string>
+    <string name="compose_notice_discard">无法丢弃草稿</string>
     <string name="compose_notice_large">所有文件合计最多 25 MB</string>
     <string name="compose_notice_space">设备存储空间不足</string>
     <string name="compose_notice_unreadable">无法读取此文件</string>

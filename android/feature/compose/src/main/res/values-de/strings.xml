@@ -25,6 +25,7 @@
     <string name="compose_file_loading">Wird geladen</string>
     <string name="compose_file_failed">Konnte nicht geladen werden</string>
     <string name="compose_notice_save">Entwurf konnte nicht gespeichert werden</string>
+    <string name="compose_notice_discard">Entwurf konnte nicht verworfen werden</string>
     <string name="compose_notice_large">Alle Dateien zusammen dürfen höchstens 25 MB groß sein</string>
     <string name="compose_notice_space">Nicht genug Speicher auf dem Gerät</string>
     <string name="compose_notice_unreadable">Diese Datei konnte nicht gelesen werden</string>

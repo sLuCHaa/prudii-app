@@ -26,6 +26,7 @@ class FakeComposeHost(draft: DraftEntity? = blankDraft(), accounts: List<SenderA
     var failSaves = 0
     var saveAnswer = true
     var discarded = 0
+    var failDiscard = false
     var added: AddResult = AddResult.Added(1)
 
     override fun draft(id: Long): Flow<DraftWithFiles?> = stored.map { if (it?.draft?.id == id) it else null }
@@ -37,7 +38,7 @@ class FakeComposeHost(draft: DraftEntity? = blankDraft(), accounts: List<SenderA
         stored.value = stored.value?.copy(draft = draft)
         return true
     }
-    override suspend fun discard(draftId: Long) { discarded++; stored.value = null }
+    override suspend fun discard(draftId: Long) { if (failDiscard) error("disk"); discarded++; stored.value = null }
     override suspend fun suggestions(typed: String): List<Recipient> = emptyList()
     override suspend fun addFile(draftId: Long, uri: Uri): AddResult = added
     override suspend fun removeFile(fileId: Long) = Unit

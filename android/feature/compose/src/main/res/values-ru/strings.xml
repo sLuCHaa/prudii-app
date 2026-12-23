@@ -25,6 +25,7 @@
     <string name="compose_file_loading">Загрузка</string>
     <string name="compose_file_failed">Не удалось загрузить</string>
     <string name="compose_notice_save">Не удалось сохранить черновик</string>
+    <string name="compose_notice_discard">Не удалось удалить черновик</string>
     <string name="compose_notice_large">Все файлы вместе не могут быть больше 25 МБ</string>
     <string name="compose_notice_space">На устройстве не хватает места</string>
     <string name="compose_notice_unreadable">Не удалось прочитать этот файл</string>

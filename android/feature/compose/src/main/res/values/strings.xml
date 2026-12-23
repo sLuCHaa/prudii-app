@@ -25,6 +25,7 @@
     <string name="compose_file_loading">Loading</string>
     <string name="compose_file_failed">Could not be loaded</string>
     <string name="compose_notice_save">The draft could not be saved</string>
+    <string name="compose_notice_discard">The draft could not be discarded</string>
     <string name="compose_notice_large">All files together may be 25 MB at most</string>
     <string name="compose_notice_space">Not enough storage on this device</string>
     <string name="compose_notice_unreadable">This file could not be read</string>

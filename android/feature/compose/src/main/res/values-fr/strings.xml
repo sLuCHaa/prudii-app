@@ -25,6 +25,7 @@
     <string name="compose_file_loading">Chargement</string>
     <string name="compose_file_failed">Chargement impossible</string>
     <string name="compose_notice_save">Le brouillon n’a pas pu être enregistré</string>
+    <string name="compose_notice_discard">Le brouillon n’a pas pu être supprimé</string>
     <string name="compose_notice_large">Tous les fichiers ensemble ne doivent pas dépasser 25 Mo</string>
     <string name="compose_notice_space">Espace insuffisant sur l’appareil</string>
     <string name="compose_notice_unreadable">Ce fichier n’a pas pu être lu</string>

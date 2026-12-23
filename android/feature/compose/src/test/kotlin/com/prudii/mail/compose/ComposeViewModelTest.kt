@@ -161,6 +161,27 @@ class ComposeViewModelTest {
         assertEquals("Wichtig", host.stored.value!!.draft.text)
     }
 
+    @Test fun anEmptyAccountListAtFirstKeepsTheScreen() = runTest(dispatcher) {
+        val h = FakeComposeHost(accounts = emptyList())
+        val m = model(h = h)
+        assertTrue(closed.isEmpty())
+        h.accountList.value = listOf(ACCOUNT_A, ACCOUNT_B)
+        runCurrent()
+        assertTrue(closed.isEmpty())
+        assertEquals("a", m.editing().form.accountId)
+        assertEquals(2, m.editing().accounts.size)
+    }
+
+    @Test fun aFailingDiscardHasItsOwnNotice() = runTest(dispatcher) {
+        host.failDiscard = true
+        val m = model()
+        m.setBody(text("Hallo"))
+        m.discard()
+        runCurrent()
+        assertEquals(ComposeNotice.DISCARD_FAILED, m.editing().notice)
+        assertTrue(closed.isEmpty())
+    }
+
     @Test fun accountGone() = runTest(dispatcher) {
         val m = model()
         m.setBody(text("Hallo"))

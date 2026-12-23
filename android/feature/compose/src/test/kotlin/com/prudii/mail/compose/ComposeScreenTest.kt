@@ -131,8 +131,9 @@ class ComposeScreenTest {
         assertEquals(TextRange(3), ui.form.body.selection)
         assertEquals(ComposeField.BODY, ui.focus)
         compose.onNodeWithTag("field-BODY").assertTextContainsInput("Hallo Welt")
-        // No second draft appeared.
-        assertEquals(1, host.stored.value!!.draft.id)
+        // The turn stopped the screen: what was typed is stored, in the same draft.
+        assertEquals("Hallo Welt", host.stored.value!!.draft.text)
+        assertTrue(host.saves.all { it.id == 1L })
     }
 
     @Test @Config(qualifiers = PHONE) fun discardAsksFirst() {
@@ -167,6 +168,12 @@ class ComposeScreenTest {
         compose.onNodeWithText("Arbeit").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("arbeit@example.test").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun fromRowSaysWhichAccountIsChosen() {
+        show()
+        val node = compose.onNode(androidx.compose.ui.test.hasStateDescription("ich@example.test")).fetchSemanticsNode()
+        assertEquals("ich@example.test", node.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription])
     }
 
     @Test @Config(qualifiers = PHONE) fun saveFailureIsTold() {
