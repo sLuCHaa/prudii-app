@@ -30,6 +30,10 @@ interface Pop3MailDao {
     @Query("UPDATE pop3_mails SET uidl = NULL WHERE accountId = :accountId")
     suspend fun forgetUidls(accountId: String)
 
+    /** Every entry of the account; the account row stays. */
+    @Query("DELETE FROM pop3_mails WHERE accountId = :accountId")
+    suspend fun deleteAll(accountId: String)
+
     /** Entries that only wait for a fetch from the old server. */
     @Query("DELETE FROM pop3_mails WHERE accountId = :accountId AND state IN ('OPEN', 'OLDER')")
     suspend fun deleteUnfetched(accountId: String)

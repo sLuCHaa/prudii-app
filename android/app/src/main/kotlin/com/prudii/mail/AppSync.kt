@@ -160,7 +160,7 @@ class AppSync(
         google = GoogleAuth(googleApi),
         microsoft = microsoft,
     )
-    private val logins = AccountLogins(
+    internal val logins = AccountLogins(
         accounts, CredentialStore(context), pauses, pop3States, graphStates, bell, tokens, microsoft,
     )
     private val locks = AccountLocks()
@@ -492,15 +492,44 @@ class AppSync(
         askForImap(id, activity)
     }
 
-    fun delete(id: String) = change {
+    fun delete(id: String) = change { deleteNow(id) }
+
+    /** The account and its ID go in one write; what is left is finished at the next start if this stops. */
+    internal suspend fun deleteNow(id: String) {
         logins.delete(id)
+        removeRest(id)
+        logins.finished(id)
+        syncer.report(id, null)
+    }
+
+    /** Files and rows of an account that is gone. */
+    private suspend fun removeRest(id: String) {
         // Under the lock of the account: a fetch that is still on has ended before the rows go.
         locks.withAccount(id) {
-            // The files first: nothing would sweep them once the account is gone.
             pop3Files.deleteAccount(id)
+            logins.stepDone("files")
             mirrorGate.delete(id)
+            logins.stepDone("rows")
         }
-        syncer.report(id, null)
+    }
+
+    /**
+     * At the start of the process, before the first fetch: ends the adding and deleting that a stop interrupted. Only
+     * IDs that were marked are cleaned up. A missing account is never a reason: an account list that cannot be read
+     * must not cost any mail.
+     */
+    suspend fun finishLeftovers() {
+        if (!accounts.readable) return
+        for ((id, loginId) in accounts.unfinished) {
+            guarded("Leftovers") {
+                // Found in the list: the adding was written whole, only the mark is left.
+                if (accounts.find(id) == null) {
+                    logins.dropSecrets(id, loginId)
+                    removeRest(id)
+                }
+                logins.finished(id)
+            }
+        }
     }
 
     fun setMode(id: String, mode: SyncMode) = change { accounts.setMode(id, mode) }

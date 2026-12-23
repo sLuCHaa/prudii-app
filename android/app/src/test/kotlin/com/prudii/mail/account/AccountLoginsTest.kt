@@ -60,4 +60,35 @@ class AccountLoginsTest : ProtoTestBase() {
         auth.token()
         assertEquals(1, tokenAsks)
     }
+
+    private val anna = MailAccount("n", IMAP, "anna@example.test")
+
+    @Test
+    fun addTwice() = runTest {
+        assertEquals(SaveResult.SAVED, logins.add(anna, PASSWORD))
+        assertEquals(SaveResult.SAVED, logins.add(anna, "other"))
+
+        assertEquals(1, accounts.accounts.value.size)
+        assertEquals(PASSWORD, secrets.load("n"))
+        assertTrue(accounts.unfinished.isEmpty())
+    }
+
+    @Test
+    fun keystoreBusy() = runTest {
+        FakeAndroidKeyStore.broken = true
+        assertEquals(SaveResult.FAILED, logins.add(anna, PASSWORD))
+        assertNull(accounts.find("n"))
+        assertTrue(accounts.unfinished.isEmpty())
+
+        FakeAndroidKeyStore.broken = false
+        assertEquals(SaveResult.SAVED, logins.save("o", IMAP, PASSWORD))
+        FakeAndroidKeyStore.broken = true
+        // Keeping the password needs it to be read; a new one needs the key.
+        assertEquals(SaveResult.FAILED, logins.save("o", IMAP.copy(port = 143), ""))
+        assertEquals(SaveResult.FAILED, logins.save("o", IMAP.copy(port = 143), "new"))
+        FakeAndroidKeyStore.broken = false
+
+        assertEquals(PASSWORD, secrets.load("o"))
+        assertEquals(993, accounts.find("o")!!.server.port)
+    }
 }

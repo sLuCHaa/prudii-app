@@ -25,6 +25,8 @@ open class PrudiiApp : Application(), SyncCoreProvider {
     override fun onCreate() {
         super.onCreate()
         sync = createSync()
+        // Before the first fetch: an adding or deleting that a stop interrupted is finished first.
+        runBlocking { sync.finishLeftovers() }
         // Blocks for a few small files: an alarm that started this process fetches right after
         // onCreate, and then the gap would be gone.
         runBlocking { sync.noticePause() }

@@ -3,6 +3,12 @@ package com.prudii.mail
 import com.prudii.mail.account.*
 import com.prudii.mail.proto.*
 import android.content.Context
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.CredentialStore
+import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.db.AccountEntity
+import com.prudii.mail.data.db.Pop3MailEntity
+import com.prudii.mail.data.db.Pop3State
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.OpReason
@@ -564,5 +570,102 @@ class AppSyncTest : ProtoTestBase() {
         linked.fetch("a")
 
         assertEquals("the first fetch went on while only the link changed", 4, fake.synced.size)
+    }
+
+    private class Crash : Error()
+
+    /** Stops the work in the process after [step], as a killed process would. */
+    private fun crashAfter(step: String, work: suspend () -> Unit) {
+        sync.logins.stepDone = { if (it == step) throw Crash() }
+        try {
+            runBlocking { work() }
+        } catch (_: Crash) {
+            // The process is gone.
+        } finally {
+            sync.logins.stepDone = {}
+        }
+    }
+
+    private fun restart(): AppSync = app.createSync().also { runBlocking { it.finishLeftovers() } }
+
+    private fun pop3Dir(id: String) = File(app.filesDir, "pop3/$id")
+
+    private fun rows(id: String) = runBlocking {
+        val db = sync.mail.db
+        Triple(
+            db.accountDao().accounts().count { it.id == id },
+            db.pop3MailDao().forAccount(id).size,
+            db.folderDao().folders(id).size,
+        )
+    }
+
+    private fun pop3Row(id: String) = Pop3MailEntity(
+        accountId = id, uidl = "u", mailId = null, messageId = null, date = null, source = null, sha256 = null,
+        state = Pop3State.OPEN, quiet = false, matched = false, fetchedAt = null,
+    )
+
+    @Test
+    fun crashWhileAdding() {
+        for (step in listOf("marked", "password", "written")) {
+            val id = "n-$step"
+            crashAfter(step) { sync.logins.add(MailAccount(id, IMAP, "anna@example.test"), PASSWORD) }
+
+            val next = restart()
+
+            val known = next.currentState().accounts.any { it.account.id == id }
+            if (known) assertEquals(step, PASSWORD, CredentialStore(app).load(id)) else assertNull(step, secret(id))
+            assertEquals(step, step == "written", known)
+            assertTrue(step, MailAccountStore(app).unfinished.isEmpty())
+        }
+    }
+
+    @Test
+    fun crashWhileDeleting() {
+        for (step in listOf("removed", "password", "state", "files", "rows")) {
+            val id = "d-$step"
+            app.pop3.answer = { Pop3Listing.Uidls(emptyList(), null) }
+            addAccount(id, POP3)
+            pop3Dir(id).apply { mkdirs() }.resolve("mail.eml").writeText("x")
+            runBlocking { sync.mail.db.pop3MailDao().insert(pop3Row(id)) }
+
+            crashAfter(step) { sync.deleteNow(id) }
+            val next = restart()
+
+            assertNull(step, next.currentState().accounts.find { it.account.id == id })
+            assertNull(step, secret(id))
+            assertEquals(step, Triple(0, 0, 0), rows(id))
+            assertFalse(step, pop3Dir(id).exists())
+            assertTrue(step, MailAccountStore(app).unfinished.isEmpty())
+        }
+    }
+
+    @Test
+    fun damagedList() {
+        addAccount("a")
+        pop3Dir("a").apply { mkdirs() }.resolve("mail.eml").writeText("x")
+        val before = rows("a")
+        app.getSharedPreferences("proto-accounts", Context.MODE_PRIVATE).edit().putString("accounts", "{kaputt").commit()
+
+        restart()
+
+        assertEquals(before, rows("a"))
+        assertTrue(pop3Dir("a").resolve("mail.eml").exists())
+        assertTrue(secret("a") != null)
+    }
+
+    @Test
+    fun resetClearsPop3Rows() {
+        runBlocking {
+            val db = sync.mail.db
+            for ((i, id) in listOf("a", "b").withIndex()) {
+                db.accountDao().insertAccount(AccountEntity(id, AccountKind.POP3, id, 0, i))
+                db.pop3MailDao().insert(pop3Row(id))
+            }
+
+            MailStore(db).resetAccount("a")
+
+            assertEquals(0, db.pop3MailDao().forAccount("a").size)
+            assertEquals(1, db.pop3MailDao().forAccount("b").size)
+        }
     }
 }

@@ -73,9 +73,20 @@ data class MailAccount(
  */
 class MailAccountStore(context: Context) : AccountStore {
     private val prefs = context.getSharedPreferences("proto-accounts", Context.MODE_PRIVATE)
+    private var listReadable = true
     private val state = MutableStateFlow(read())
+    private val pending = MutableStateFlow(readPending())
 
     val accounts: StateFlow<List<MailAccount>> = state.asStateFlow()
+
+    /**
+     * IDs whose adding or deleting has begun but not ended, with the MSAL login if there is one. They are written
+     * together with the account list, so that a stop never separates the two.
+     */
+    val unfinished: Map<String, String?> get() = pending.value
+
+    /** False if the account list could not be read: then a missing account says nothing. */
+    val readable: Boolean get() = listReadable
 
     fun find(id: String): MailAccount? = state.value.find { it.id == id }
 
@@ -131,6 +142,32 @@ class MailAccountStore(context: Context) : AccountStore {
     /** Throws [IOException] if it cannot be written. */
     fun remove(id: String) = edit { accounts -> accounts.filterNot { it.id == id } }
 
+    /** Marks the adding of [id] as begun; the account is not in the list yet. Throws [IOException]. */
+    @Synchronized
+    fun beginAdd(id: String, loginId: String?) = commit(state.value, pending.value + (id to loginId))
+
+    /** Adds the account and strikes its ID in one write. Throws [IOException]. */
+    @Synchronized
+    fun finishAdd(account: MailAccount) =
+        commit(state.value.filterNot { it.id == account.id } + account, pending.value - account.id)
+
+    /** Removes the account and marks its deleting as begun in one write. Throws [IOException]. */
+    @Synchronized
+    fun beginRemove(id: String) =
+        commit(state.value.filterNot { it.id == id }, pending.value + (id to find(id)?.server?.loginId))
+
+    /** The adding or deleting of [id] has ended. Throws [IOException]. */
+    @Synchronized
+    fun finished(id: String) {
+        if (id in pending.value) commit(state.value, pending.value - id)
+    }
+
+    private fun commit(accounts: List<MailAccount>, open: Map<String, String?>) {
+        if (!write(accounts, open)) throw IOException("accounts not written")
+        state.value = accounts
+        pending.value = open
+    }
+
     override suspend fun schedules() = state.value.map { it.schedule() }
 
     override suspend fun markRun(id: String, at: Long) = keep(id) { it.copy(lastRunAt = at) }
@@ -156,9 +193,21 @@ class MailAccountStore(context: Context) : AccountStore {
 
     // commit, not apply: a run must be on disk before the process may end.
     @SuppressLint("ApplySharedPref", "UseKtx")
-    private fun write(accounts: List<MailAccount>): Boolean {
+    private fun write(accounts: List<MailAccount>, open: Map<String, String?> = pending.value): Boolean {
         val json = JSONArray(accounts.map { it.toJson() })
-        return prefs.edit().putString("accounts", json.toString()).commit()
+        val begun = JSONArray(open.map { (id, login) -> JSONObject().put("id", id).put("loginId", login) })
+        return prefs.edit().putString("accounts", json.toString()).putString("unfinished", begun.toString()).commit()
+    }
+
+    private fun readPending(): Map<String, String?> = try {
+        val json = JSONArray(prefs.getString("unfinished", null) ?: "[]")
+        (0 until json.length()).associate {
+            val entry = json.getJSONObject(it)
+            entry.getString("id") to (if (entry.has("loginId")) entry.getString("loginId") else null)
+        }
+    } catch (e: JSONException) {
+        Log.w(TAG, "Unfinished not readable: ${e.javaClass.simpleName}")
+        emptyMap()
     }
 
     private fun read(): List<MailAccount> = try {
@@ -166,6 +215,7 @@ class MailAccountStore(context: Context) : AccountStore {
         (0 until json.length()).mapNotNull { fromJson(json.getJSONObject(it)) }
     } catch (e: JSONException) {
         Log.w(TAG, "Accounts not readable: ${e.javaClass.simpleName}")
+        listReadable = false
         emptyList()
     }
 }

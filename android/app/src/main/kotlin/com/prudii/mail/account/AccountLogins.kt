@@ -49,6 +49,9 @@ class AccountLogins(
 ) {
     private val lock = Mutex()
 
+    /** Called after each step of adding and deleting; tests stop the work here, as a killed process would. */
+    internal var stepDone: (String) -> Unit = {}
+
     /**
      * Null without an account or a usable password. Throws [CredentialsUnavailableException]
      * if the password may be readable later.
@@ -120,6 +123,47 @@ class AccountLogins(
             SaveResult.SAVED
         }
 
+    /**
+     * Adds a new account; [password] is null for a sign-in with Google or Microsoft. The ID is marked first, so that a
+     * stop leaves either a whole account or an ID that the next start cleans up. An account that exists already is
+     * left as it is.
+     */
+    suspend fun add(account: MailAccount, password: String?): SaveResult = lock.withLock {
+        val id = account.id
+        if (accounts.find(id) != null) return SaveResult.SAVED
+        val loginId = account.server.loginId
+        try {
+            // The Keystore's part comes first: if it fails, nothing has changed.
+            val secret = password?.let { secrets.encrypt(id, it) }
+            accounts.beginAdd(id, loginId)
+            stepDone("marked")
+            if (secret != null) secrets.save(secret)
+            stepDone("password")
+            accounts.finishAdd(account)
+            stepDone("written")
+        } catch (_: CredentialsUnavailableException) {
+            return undoAdd(id, loginId)
+        } catch (_: CredentialsNotSavedException) {
+            return undoAdd(id, loginId)
+        } catch (_: IOException) {
+            return undoAdd(id, loginId)
+        }
+        SaveResult.SAVED
+    }
+
+    private suspend fun undoAdd(id: String, loginId: String?): SaveResult {
+        try {
+            if (id in accounts.unfinished) {
+                secrets.delete(id)
+                accounts.finished(id)
+            }
+        } catch (_: Exception) {
+            // The ID stays marked: the next start cleans up.
+        }
+        loginId?.let { release(it) }
+        return SaveResult.FAILED
+    }
+
     /** Only the POP3 rule changed: no new login, so nothing of the old one is given up. */
     suspend fun saveRule(id: String, rule: Pop3Rule): SaveResult = lock.withLock {
         try {
@@ -162,14 +206,28 @@ class AccountLogins(
         SaveResult.SAVED
     }
 
+    /**
+     * Removes the account and marks its ID in one write, then drops the secrets and states. Files and rows are the
+     * caller's; it ends with [finished]. A stop in between is finished at the next start.
+     */
     suspend fun delete(id: String) = lock.withLock {
-        val loginId = accounts.find(id)?.server?.loginId
+        accounts.beginRemove(id)
+        stepDone("removed")
+        dropSecrets(id, accounts.unfinished[id])
+    }
+
+    /** What belongs to an account that is gone: password, login, pauses and probe state. */
+    suspend fun dropSecrets(id: String, loginId: String?) {
         secrets.delete(id)
-        accounts.remove(id)
+        stepDone("password")
         pauses.loginChanged(id)
         forgetState(id)
         if (loginId != null) release(loginId)
+        stepDone("state")
     }
+
+    /** The adding or deleting of the account has ended. */
+    suspend fun finished(id: String) = lock.withLock { accounts.finished(id) }
 
     /** For a login that was signed in but not used (another account, or a failed ask). */
     suspend fun forgetLogin(loginId: String) = lock.withLock { release(loginId) }
