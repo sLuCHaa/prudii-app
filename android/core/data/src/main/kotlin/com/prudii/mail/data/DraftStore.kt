@@ -261,4 +261,4 @@ class DraftStore(private val db: AppDatabase, private val root: File, private va
 
 }
 
-private fun IOException.looksFull() = message.orEmpty().let { it.contains("ENOSPC") || it.contains("No space", ignoreCase = true) }
+fun IOException.looksFull() = message.orEmpty().let { it.contains("ENOSPC") || it.contains("No space", ignoreCase = true) }

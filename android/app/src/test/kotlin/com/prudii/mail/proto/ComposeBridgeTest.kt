@@ -16,9 +16,11 @@ import com.prudii.mail.data.MAX_FILES_BYTES
 import com.prudii.mail.data.db.DraftEntity
 import com.prudii.mail.data.db.DraftKind
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,7 +48,11 @@ class PickedProvider : ContentProvider() {
 class ComposeBridgeTest : ProtoTestBase() {
     @get:Rule val tmp = TemporaryFolder()
 
-    private fun bridge(): Pair<ComposeBridge, Long> {
+    private val bridge get() = ComposeBridge(app, sync)
+
+    private fun senderOf(id: Long) = runBlocking { sync.drafts.draft(id).first()!!.draft.accountId }
+
+    private fun bridgeAndDraft(): Pair<ComposeBridge, Long> {
         Robolectric.buildContentProvider(PickedProvider::class.java).create("example.test")
         addAccount("a")
         val draft = runBlocking {
@@ -84,7 +90,7 @@ class ComposeBridgeTest : ProtoTestBase() {
     private fun rows(draft: Long) = runBlocking { sync.mail.db.draftDao().files(draft) }
 
     @Test fun pictureIsShrunkAndKeepsTheOriginal() {
-        val (bridge, draft) = bridge()
+        val (bridge, draft) = bridgeAndDraft()
         val file = picture(3000, 2000, gps = true)
         val result = runBlocking { bridge.addFile(draft, picked(file, "image/jpeg")) }
         assertTrue("$result", result is AddResult.Added)
@@ -95,7 +101,7 @@ class ComposeBridgeTest : ProtoTestBase() {
     }
 
     @Test fun limitCountsAfterShrinking() {
-        val (bridge, draft) = bridge()
+        val (bridge, draft) = bridgeAndDraft()
         val file = picture(3000, 2000, gps = false, junk = 30L shl 20)
         assertTrue(file.length() > MAX_FILES_BYTES)
         val result = runBlocking { bridge.addFile(draft, picked(file, "image/jpeg")) }
@@ -104,7 +110,7 @@ class ComposeBridgeTest : ProtoTestBase() {
     }
 
     @Test fun bigPlainFileIsTooLarge() {
-        val (bridge, draft) = bridge()
+        val (bridge, draft) = bridgeAndDraft()
         val file = tmp.newFile("big.bin").also { java.io.RandomAccessFile(it, "rw").use { f -> f.setLength(26L shl 20) } }
         assertEquals(AddResult.TooLarge, runBlocking { bridge.addFile(draft, picked(file, "application/octet-stream")) })
         assertTrue(rows(draft).isEmpty())
@@ -112,7 +118,7 @@ class ComposeBridgeTest : ProtoTestBase() {
     }
 
     @Test fun missingSourceIsUnreadable() {
-        val (bridge, draft) = bridge()
+        val (bridge, draft) = bridgeAndDraft()
         val gone = Uri.parse("content://example.test/none.bin")
         assertEquals(AddResult.Unreadable, runBlocking { bridge.addFile(draft, gone) })
     }
@@ -122,5 +128,75 @@ class ComposeBridgeTest : ProtoTestBase() {
         File(dir, "left-over").writeText("x")
         clearComposeCache(app)
         assertFalse(dir.exists())
+    }
+
+    @Test fun chosenAccountIsTheSender() {
+        addAccount("a")
+        addAccount("b", IMAP.copy(user = "b@example.test"))
+        assertEquals("b", senderOf(runBlocking { bridge.newDraft("b") }!!))
+    }
+
+    @Test fun withoutChoiceTheLastUsedOneIsTheSender() = runBlocking {
+        addAccount("a")
+        addAccount("b", IMAP.copy(user = "b@example.test"))
+        val first = bridge.newDraft("b")!!
+        val saved = sync.drafts.draft(first).first()!!.draft
+        assertTrue(bridge.save(saved))
+        assertEquals("b", senderOf(bridge.newDraft(null)!!))
+    }
+
+    @Test fun withoutChoiceAndHistoryTheFirstIsTheSender() = runBlocking {
+        addAccount("a")
+        addAccount("b", IMAP.copy(user = "b@example.test"))
+        assertEquals("a", senderOf(bridge.newDraft(null)!!))
+    }
+
+    @Test fun noAccountNoDraft() = runBlocking {
+        assertNull(bridge.newDraft(null))
+    }
+
+    @Test fun anAccountWithoutSmtpCannotSend() = runBlocking {
+        addAccount("a")
+        val list = bridge.accounts().first()
+        assertEquals(1, list.size)
+        assertFalse(list.single().canSend)
+    }
+
+    @Test fun theChosenSenderIsKept() = runBlocking {
+        addAccount("a")
+        addAccount("b", IMAP.copy(user = "b@example.test"))
+        val id = bridge.newDraft("a")!!
+        assertTrue(bridge.save(sync.drafts.draft(id).first()!!.draft.copy(accountId = "b")))
+        assertEquals("b", senderOf(id))
+    }
+
+    @Test fun cutOffPictureWithLocationGoesWithoutIt() {
+        val (bridge, draft) = bridgeAndDraft()
+        val file = picture(1200, 900, gps = true)
+        val cut = tmp.newFile("cut.jpg").also { it.writeBytes(file.readBytes().let { b -> b.copyOf(b.size / 2) }) }
+        val result = runBlocking { bridge.addFile(draft, picked(cut, "image/jpeg")) }
+        assertTrue("$result", result is AddResult.Added)
+        assertTrue(rows(draft).single().locationRemoved)
+    }
+
+    @Test fun pictureWithTheWrongTypeIsCleanedToo() {
+        val (bridge, draft) = bridgeAndDraft()
+        val result = runBlocking { bridge.addFile(draft, picked(picture(3000, 2000, gps = true), "application/octet-stream")) }
+        assertTrue("$result", result is AddResult.Added)
+        assertEquals("image/jpeg", rows(draft).single().mime)
+        assertTrue(rows(draft).single().locationRemoved)
+    }
+
+    @Test fun pictureThatCannotBeCleanedIsNotAttached() {
+        val (bridge, draft) = bridgeAndDraft()
+        val webp = tmp.newFile("x.webp").also { it.writeBytes("RIFF".toByteArray() + byteArrayOf(40, 0, 0, 0) + "WEBPVP8 ".toByteArray() + ByteArray(40) { 3 }) }
+        assertEquals(AddResult.Unreadable, runBlocking { bridge.addFile(draft, picked(webp, "image/webp")) })
+        assertTrue(rows(draft).isEmpty())
+    }
+
+    @Test fun namesAreCleaned() {
+        assertEquals("ab.jpg", com.prudii.mail.cleanName("a\u0000/b\n.jpg"))
+        assertEquals("file", com.prudii.mail.cleanName(" / "))
+        assertEquals(120, com.prudii.mail.cleanName("x".repeat(500)).length)
     }
 }

@@ -31,16 +31,19 @@ private const val SHRINK_QUALITY = 85
 private const val FULL_QUALITY = 92
 
 /** A converted picture (WebP, HEIC) that is not shrunk is still read in no more than this on its long edge. */
-private const val CONVERT_EDGE_CAP = 4096
+private const val CONVERT_EDGE_CAP = 3072
+
+/** No read of a picture decodes more pixels than this (64 MB at 4 bytes), whatever the plan says. */
+private const val MAX_DECODE_PIXELS = 16_000_000L
 
 internal data class ImagePlan(val reencode: Boolean, val maxEdge: Int, val outputMime: String, val quality: Int)
 
 internal fun planImage(mime: String, size: Long, width: Int, height: Int, orientation: Int): ImagePlan? {
     val longEdge = max(width, height)
-    val tooBig = longEdge > SHRINK_EDGE || size > SHRINK_BYTES
+    val tooBig = longEdge >= SHRINK_EDGE || size >= SHRINK_BYTES
     return when (mime) {
         "image/png" -> {
-            val reencode = longEdge > SHRINK_EDGE
+            val reencode = longEdge >= SHRINK_EDGE
             ImagePlan(reencode, if (reencode) TARGET_EDGE else Int.MAX_VALUE, "image/png", FULL_QUALITY)
         }
         "image/jpeg" ->
@@ -59,69 +62,111 @@ internal fun sampleSizeFor(longEdge: Int, target: Int): Int {
     return s
 }
 
-/** Null: not a picture we can read; it is attached as it is. */
+/** A picture that is of a known kind but cannot be cleaned of its location. It is never attached as it is. */
+class UncleanImage : Exception()
+
+private val HANDLED = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")
+private val HEIC_BRANDS = setOf("heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1")
+
+/** The kind by the first bytes, so that a wrong or missing type of the provider does not let a picture through. */
+private fun sniff(file: File): String? {
+    val head = ByteArray(16)
+    val n = try {
+        file.inputStream().use { it.read(head) }
+    } catch (e: IOException) {
+        return null
+    }
+    fun at(i: Int, s: String) = n >= i + s.length && s.indices.all { head[i + it].toInt() == s[it].code }
+    return when {
+        n >= 3 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() && head[2] == 0xFF.toByte() -> "image/jpeg"
+        n >= 8 && PNG_SIGNATURE.indices.all { head[it] == PNG_SIGNATURE[it] } -> "image/png"
+        at(0, "RIFF") && at(8, "WEBP") -> "image/webp"
+        at(4, "ftyp") && n >= 12 && String(head, 8, 4, Charsets.ISO_8859_1) in HEIC_BRANDS -> "image/heic"
+        at(0, "GIF8") -> "image/gif"
+        else -> null
+    }
+}
+
+private fun typeOf(source: File, mime: String): String? = (sniff(source) ?: mime).takeIf { it in HANDLED }
+
+/**
+ * Null: not a picture of a kind that can hold a location (or a GIF); it is attached as it is.
+ * Throws [UncleanImage]: a picture that could not be cleaned or read; it must not be attached.
+ */
 suspend fun prepareImage(source: File, name: String, mime: String, shrink: Boolean, folder: File): PreparedImage? =
     withContext(Dispatchers.IO) {
+        val type = typeOf(source, normalize(mime)) ?: return@withContext null
         try {
-            prepare(source, name, normalize(mime), shrink, folder)
+            prepare(source, name, type, shrink, folder)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: UncleanImage) {
+            throw e
         } catch (e: Exception) {
-            null
+            throw UncleanImage()
         } catch (e: OutOfMemoryError) {
-            null
+            throw UncleanImage()
         }
     }
 
 private fun normalize(mime: String): String = mime.lowercase().substringBefore(';').trim().let { if (it == "image/jpg") "image/jpeg" else it }
 
-private fun prepare(source: File, name: String, type: String, shrink: Boolean, folder: File): PreparedImage? {
-    if (type !in setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")) return null
+private fun prepare(source: File, name: String, type: String, shrink: Boolean, folder: File): PreparedImage {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(source.path, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val readable = bounds.outWidth > 0 && bounds.outHeight > 0
     val cleanable = type == "image/jpeg" || type == "image/png"
+    // A cleanable picture whose pixels cannot be read (cut off) is still stripped of its metadata, but not re-encoded.
+    if (!readable && !cleanable) throw UncleanImage()
     val orientation = if (type == "image/png") 1 else orientationOf(source)
-    var plan = planImage(type, source.length(), bounds.outWidth, bounds.outHeight, orientation) ?: return null
-    if (!shrink) {
-        // "Send original": the pixels stay; a converted format is read in at most [CONVERT_EDGE_CAP].
+    var plan = if (readable) planImage(type, source.length(), bounds.outWidth, bounds.outHeight, orientation) ?: throw UncleanImage()
+    else ImagePlan(false, Int.MAX_VALUE, type, FULL_QUALITY)
+    if (!shrink && readable) {
+        // "Send original": the pixels stay; a converted format is read in reduced, see [CONVERT_EDGE_CAP].
         plan = plan.copy(reencode = !cleanable, maxEdge = if (cleanable) Int.MAX_VALUE else CONVERT_EDGE_CAP, quality = FULL_QUALITY)
     }
     folder.mkdirs()
-    var located = false
     var sanitized: File? = null
-    if (cleanable) {
-        val target = File(folder, "${UUID.randomUUID()}.clean")
-        val result = if (type == "image/jpeg") sanitizeJpeg(source, target, orientation) else sanitizePng(source, target)
-        if (result == null) {
-            target.delete()
-            return null
+    var out: File? = null
+    try {
+        var located = false
+        if (cleanable) {
+            val target = File(folder, "${UUID.randomUUID()}.clean")
+            sanitized = target
+            val result = (if (type == "image/jpeg") sanitizeJpeg(source, target, orientation) else sanitizePng(source, target)) ?: throw UncleanImage()
+            located = result.hadLocation
         }
-        sanitized = target
-        located = result.hadLocation
-    }
-    if (!located) located = hasLocation(source)
-    if (!plan.reencode) return PreparedImage(sanitized!!, type, name, located, shrunk = false)
+        if (!located) located = hasLocation(source)
+        if (!plan.reencode) return PreparedImage(sanitized!!, type, name, located, shrunk = false)
 
-    val out = File(folder, "${UUID.randomUUID()}.out")
-    val scaled = try {
-        reencode(source, out, plan, bounds.outWidth, bounds.outHeight, orientation)
-    } catch (e: OutOfMemoryError) {
-        null
-    } catch (e: IOException) {
-        null
+        val converted = File(folder, "${UUID.randomUUID()}.out")
+        out = converted
+        val scaled = try {
+            reencode(source, converted, plan, bounds.outWidth, bounds.outHeight, orientation)
+        } catch (e: OutOfMemoryError) {
+            null
+        } catch (e: IOException) {
+            null
+        }
+        if (scaled == null) {
+            // Converted formats carry their metadata inside; without the conversion they cannot go out.
+            return PreparedImage(sanitized ?: throw UncleanImage(), type, name, located, shrunk = false).also { out = null; converted.delete() }
+        }
+        if (sanitized != null && converted.length() >= sanitized.length()) {
+            val keep = sanitized
+            converted.delete(); out = null
+            return PreparedImage(keep, type, name, located, shrunk = false)
+        }
+        sanitized?.delete(); sanitized = null
+        val outName = if (type == "image/jpeg" || plan.outputMime != "image/jpeg") name else renamedToJpg(name)
+        out = null
+        // Re-encoded at a lower quality counts as shrunk, so that the original stays on offer.
+        return PreparedImage(converted, plan.outputMime, outName, located, shrunk = scaled || (cleanable && shrink))
+    } catch (t: Throwable) {
+        sanitized?.delete()
+        out?.delete()
+        throw t
     }
-    if (scaled == null) {
-        out.delete()
-        return sanitized?.let { PreparedImage(it, type, name, located, shrunk = false) }
-    }
-    if (sanitized != null && out.length() >= sanitized.length()) {
-        out.delete()
-        return PreparedImage(sanitized, type, name, located, shrunk = false)
-    }
-    sanitized?.delete()
-    val outName = if (type == "image/jpeg" || plan.outputMime != "image/jpeg") name else renamedToJpg(name)
-    return PreparedImage(out, plan.outputMime, outName, located, shrunk = scaled)
 }
 
 private fun renamedToJpg(name: String): String {
@@ -155,7 +200,8 @@ private fun hasLocation(file: File): Boolean = try {
 private fun reencode(source: File, out: File, plan: ImagePlan, width: Int, height: Int, orientation: Int): Boolean? {
     val longEdge = max(width, height)
     val target = plan.maxEdge
-    val sample = if (target == Int.MAX_VALUE) 1 else sampleSizeFor(longEdge, target)
+    var sample = if (target == Int.MAX_VALUE) 1 else sampleSizeFor(longEdge, target)
+    while (width.toLong() / sample * (height.toLong() / sample) > MAX_DECODE_PIXELS) sample *= 2
     val options = BitmapFactory.Options().apply { inSampleSize = sample }
     var bitmap = BitmapFactory.decodeFile(source.path, options) ?: return null
     val reduced = target != Int.MAX_VALUE && longEdge > target
@@ -163,7 +209,8 @@ private fun reencode(source: File, out: File, plan: ImagePlan, width: Int, heigh
         val factor = target.toDouble() / longEdge
         val w = max(1, (width * factor).roundToInt())
         val h = max(1, (height * factor).roundToInt())
-        if (bitmap.width != w || bitmap.height != h) {
+        // After a pixel-limited read the picture may already be smaller than the target; it is not enlarged.
+        if (bitmap.width > w || bitmap.height > h) {
             val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
             if (scaled !== bitmap) bitmap.recycle()
             bitmap = scaled
@@ -243,38 +290,41 @@ private fun orientationSegment(orientation: Int): ByteArray = byteArrayOf(
     0, 0, 0, 0,
 )
 
-/** Null: not a picture whose parts are all known; the caller then attaches the file as it is. */
+/**
+ * Keeps what renders the picture and drops everything else, so that a location can never slip through.
+ * Best effort: a cut-off file, an unknown marker or a wrong length does not stop it; what cannot be understood is left out.
+ * Null only if the file is not a JPEG at all.
+ */
 internal fun sanitizeJpeg(source: File, target: File, orientation: Int): Sanitized? = mapped(source) { b ->
     if (b.limit() < 4 || b.u8(0) != 0xFF || b.u8(1) != SOI) return@mapped null
     var pending: ByteArray? = if (orientation in 2..8) orientationSegment(orientation) else null
     var location = false
-    var scans = 0
     var at = 2
     FileChannelOut(target).use { out ->
         out.put(b, 0, 2)
         fun flushOrientation() { pending?.let { out.put(it); pending = null } }
         while (at + 2 <= b.limit()) {
-            if (b.u8(at) != 0xFF) return@mapped null
+            if (b.u8(at) != 0xFF) break
             val marker = b.u8(at + 1)
             if (marker == 0xFF) { at++; continue }
-            if (marker == EOI) {
-                if (scans == 0) return@mapped null
-                flushOrientation()
-                out.put(b, at, 2)
-                return@mapped Sanitized(location)
-            }
-            if (at + 4 > b.limit()) return@mapped null
+            if (marker == EOI) break
+            // Markers without a length: padding, TEM, restart markers and a second start.
+            if (marker == 0x00 || marker == 0x01 || marker in 0xD0..0xD8) { at += 2; continue }
+            if (at + 4 > b.limit()) break
             val end = at + 2 + ((b.u8(at + 2) shl 8) or b.u8(at + 3))
-            if (end < at + 4 || end > b.limit()) return@mapped null
+            if (end < at + 4) break
+            val whole = end <= b.limit()
+            if (marker == APP1 && b.contains(at + 4, minOf(end, b.limit()), "GPSLatitude")) location = true
             if (marker == SOS) {
+                if (!whole) break
                 val stop = scanEnd(b, end)
-                if (stop < 0) return@mapped null
                 flushOrientation()
-                out.put(b, at, stop - at)
-                scans++
+                out.put(b, at, (if (stop < 0) b.limit() else stop) - at)
+                if (stop < 0) { at = b.limit(); break }
                 at = stop
                 continue
             }
+            if (!whole) break
             when {
                 marker in RENDER_MARKERS -> { flushOrientation(); out.put(b, at, end - at) }
                 marker == APP0 ->
@@ -285,14 +335,13 @@ internal fun sanitizeJpeg(source: File, target: File, orientation: Int): Sanitiz
                     }
                 marker == APP2 -> if (b.startsWith(at + 4, "ICC_PROFILE\u0000")) { flushOrientation(); out.put(b, at, end - at) }
                 marker == APP14 -> if (b.startsWith(at + 4, "Adobe")) { flushOrientation(); out.put(b, at, end - at) }
-                marker in APP0..APP15 || marker == COM -> {
-                    if (marker == APP1 && b.contains(at + 4, end, "GPSLatitude")) location = true
-                }
-                else -> return@mapped null
+                else -> Unit
             }
             at = end
         }
-        null
+        flushOrientation()
+        out.put(byteArrayOf(0xFF.toByte(), EOI.toByte()))
+        Sanitized(location)
     }
 }
 
@@ -316,13 +365,13 @@ internal fun sanitizePng(source: File, target: File): Sanitized? = mapped(source
         while (at + 12 <= b.limit()) {
             val length = b.getInt(at).toLong() and 0xFFFFFFFFL
             val end = at + 12L + length
-            if (end > b.limit()) return@mapped null
+            if (end > b.limit()) break
             val type = String(CharArray(4) { b.get(at + 4 + it).toInt().toChar() })
             if (type in PNG_KEPT) out.put(b, at, (end - at).toInt())
             if (type == "IEND") return@mapped Sanitized(false)
             at = end.toInt()
         }
-        null
+        Sanitized(false)
     }
 }
 

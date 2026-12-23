@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -171,12 +172,67 @@ class ImagePrepTest {
     }
 
     @Test fun brokenPicture() {
-        val full = jpeg(noise(1200, 900), gps = true).readBytes()
+        val full = jpeg(noise(1200, 900), gps = true, xmp = true).readBytes()
+        // Cut off: the header is still stripped, so the location does not go with it.
         val cut = tmp.newFile().also { it.writeBytes(full.copyOf(full.size / 2)) }
-        assertNull(prepare(cut))
+        val out = prepare(cut)!!
+        noLocation(out.file)
+        assertTrue(out.locationRemoved)
+        // Cut off inside the header: nothing left but the start, still no location.
+        val head = tmp.newFile().also { it.writeBytes(full.copyOf(200)) }
+        noLocation(prepare(head)!!.file)
+        // Not a picture at all, but said to be one: it is not attached.
         val bad = tmp.newFile().also { it.writeBytes(ByteArray(500) { 7 }) }
-        assertNull(prepare(bad))
-        assertNull(prepare(tmp.newFile(), "image/png"))
+        assertThrows(UncleanImage::class.java) { prepare(bad) }
+        assertThrows(UncleanImage::class.java) { prepare(tmp.newFile(), "image/png") }
+    }
+
+    @Test fun typeComesFromTheBytesToo() {
+        val source = jpeg(noise(1200, 900), gps = true, xmp = true)
+        val out = prepare(source, "application/octet-stream")!!
+        assertEquals("image/jpeg", out.mime)
+        noLocation(out.file)
+        val wrong = prepare(source, "image/png")!!
+        noLocation(wrong.file)
+    }
+
+    @Test fun unknownMarkersAreDroppedNotFatal() {
+        val bytes = jpeg(noise(600, 400), gps = true, xmp = true).readBytes()
+        // An unknown marker (0xF0) with a payload right after the start.
+        val odd = bytes.copyOfRange(0, 2) + byteArrayOf(0xFF.toByte(), 0xF0.toByte(), 0, 6, 1, 2, 3, 4) + bytes.copyOfRange(2, bytes.size)
+        val out = prepare(tmp.newFile().also { it.writeBytes(odd) })!!
+        noLocation(out.file)
+        assertNotNull(BitmapFactory.decodeFile(out.file.path))
+    }
+
+    @Test fun convertedPictureThatCannotBeConvertedIsNotAttached() {
+        val riff = "RIFF".toByteArray() + byteArrayOf(40, 0, 0, 0) + "WEBPVP8 ".toByteArray() + ByteArray(40) { 3 }
+        assertThrows(UncleanImage::class.java) { prepare(tmp.newFile().also { it.writeBytes(riff) }, "image/webp") }
+        val heic = byteArrayOf(0, 0, 0, 24) + "ftypheic".toByteArray() + ByteArray(40) { 3 }
+        assertThrows(UncleanImage::class.java) { prepare(tmp.newFile().also { it.writeBytes(heic) }, "application/octet-stream") }
+    }
+
+    @Test fun originalOfAConvertedPictureIsReadInReduced() {
+        val webp = tmp.newFile()
+        webp.outputStream().use { noise(5000, 3500).compress(Bitmap.CompressFormat.WEBP_LOSSY, 60, it) }
+        val out = prepare(webp, "image/webp", shrink = false, name = "a.webp")!!
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(out.file.path, o)
+        assertTrue("${o.outWidth}", o.outWidth.toLong() * o.outHeight <= 16_000_000L)
+        assertTrue(maxOf(o.outWidth, o.outHeight) <= 3072)
+    }
+
+    @Test fun thresholdsIncludeTheLimit() {
+        assertTrue(planImage("image/jpeg", 1000, 2560, 100, 1)!!.reencode)
+        assertTrue(!planImage("image/jpeg", 1000, 2559, 100, 1)!!.reencode)
+        assertTrue(planImage("image/jpeg", 1_572_864, 100, 100, 1)!!.reencode)
+        assertTrue(planImage("image/png", 1000, 2560, 100, 1)!!.reencode)
+    }
+
+    @Test fun reencodedJpegStaysShrunkSoTheOriginalStaysOnOffer() {
+        val big = jpeg(noise(1600, 1200), quality = 100, gps = true)
+        assertTrue(big.length() > 1_572_864)
+        assertTrue(prepare(big)!!.shrunk)
     }
 
     @Test fun hugePicture() {

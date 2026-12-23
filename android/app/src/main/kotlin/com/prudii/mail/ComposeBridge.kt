@@ -9,6 +9,7 @@ import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.AddResult
 import com.prudii.mail.data.DraftWithFiles
 import com.prudii.mail.data.QueueMail
+import com.prudii.mail.data.looksFull
 import com.prudii.mail.data.RecipientSuggestions
 import com.prudii.mail.data.db.ACCOUNT_COLORS
 import com.prudii.mail.data.db.DraftEntity
@@ -21,6 +22,10 @@ import java.io.OutputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -28,6 +33,13 @@ import kotlinx.coroutines.withContext
 
 internal const val COMPOSE_CACHE = "compose"
 private const val MAX_COPY_BYTES = 100L * 1024 * 1024
+private val busy = Semaphore(2)
+
+/** A name from outside is shown and stored: no control characters or slashes, not too long. */
+internal fun cleanName(raw: String): String {
+    val kept = raw.filter { !it.isISOControl() && it != '/' && it != '\\' }.trim()
+    return kept.take(120).trim().ifBlank { "file" }
+}
 
 /** Removes what a stopped run left in the cache: copies of picked files. */
 internal fun clearComposeCache(context: Context) {
@@ -58,7 +70,10 @@ internal class ComposeBridge(private val context: Context, private val sync: App
 
     override suspend fun suggestions(typed: String): List<Recipient> = recipients.suggest(typed)
 
-    override suspend fun addFile(draftId: Long, uri: Uri): AddResult {
+    // A multi-select must not read and re-encode many pictures at once.
+    override suspend fun addFile(draftId: Long, uri: Uri): AddResult = busy.withPermit { addOne(draftId, uri) }
+
+    private suspend fun addOne(draftId: Long, uri: Uri): AddResult {
         val name = nameOf(uri)
         val mime = try {
             context.contentResolver.getType(uri)
@@ -83,9 +98,18 @@ internal class ComposeBridge(private val context: Context, private val sync: App
                     null
                 }
             } ?: return AddResult.TooLarge
-            val img = prepareImage(copy, name, mime, shrink = true, folder = dir)?.also { if (it.file != copy) temps += it.file }
+            // A picture that cannot be cleaned of its location is never attached as it is.
+            val img = try {
+                prepareImage(copy, name, mime, shrink = true, folder = dir)?.also { if (it.file != copy) temps += it.file }
+            } catch (_: UncleanImage) {
+                return AddResult.Unreadable
+            }
             val original = if (img != null && img.shrunk) {
-                prepareImage(copy, name, mime, shrink = false, folder = dir)?.also { if (it.file != copy) temps += it.file }
+                try {
+                    prepareImage(copy, name, mime, shrink = false, folder = dir)?.also { if (it.file != copy) temps += it.file }
+                } catch (_: UncleanImage) {
+                    null
+                }
             } else {
                 null
             }
@@ -98,7 +122,7 @@ internal class ComposeBridge(private val context: Context, private val sync: App
             }
             return result
         } catch (e: IOException) {
-            return if (e.message?.contains("ENOSPC") == true || e.message?.contains("space", ignoreCase = true) == true) AddResult.NoSpace else AddResult.Unreadable
+            return if (e.looksFull()) AddResult.NoSpace else AddResult.Unreadable
         } catch (_: SecurityException) {
             return AddResult.Unreadable
         } finally {
@@ -108,10 +132,11 @@ internal class ComposeBridge(private val context: Context, private val sync: App
 
     private class TooBig : IOException()
 
-    private fun copyLimited(input: InputStream, out: OutputStream) {
+    private suspend fun copyLimited(input: InputStream, out: OutputStream) {
         val buffer = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
+            coroutineContext.ensureActive()
             val n = input.read(buffer)
             if (n < 0) return
             total += n
@@ -156,7 +181,7 @@ internal class ComposeBridge(private val context: Context, private val sync: App
         } catch (_: RuntimeException) {
             null
         }
-        return shown?.takeIf { it.isNotBlank() } ?: "file"
+        return cleanName(shown.orEmpty())
     }
 
     private fun senderOf(account: com.prudii.mail.account.MailAccount) = SenderAccount(
