@@ -43,7 +43,7 @@ private class LimitedStream(out: OutputStream, private val room: Long) : FilterO
     }
 
     private inline fun guarded(block: () -> Unit) {
-        try { block() } catch (e: LimitExceeded) { throw e } catch (e: IOException) { writeFailed = true; throw e }
+        try { block() } catch (e: LimitExceeded) { throw e } catch (e: IOException) { if (e.looksFull()) writeFailed = true; throw e }
     }
 
     override fun write(b: Int) { add(1); guarded { out.write(b) } }
@@ -149,23 +149,35 @@ class DraftStore(private val db: AppDatabase, private val root: File, private va
         val dir = dirOf(row.draftId)
         val copy = writeFile(dir, row.draftId, fileId, fill)
         if (copy.result != null) {
-            db.withTransaction { dao.file(fileId)?.let { dao.updateFile(it.copy(state = FileState.FAILED)) } }
+            db.withTransaction { markFailed(fileId) }
             return copy.result
         }
         var old: String? = null
-        val ok = db.withTransaction {
+        var result: AddResult = AddResult.Unreadable
+        db.withTransaction {
             val current = dao.file(fileId)
-            if (current == null || editable(current.draftId) == null) return@withTransaction false
+            if (current == null || editable(current.draftId) == null) return@withTransaction
+            if (dao.outgoingBytes(current.draftId, fileId) + copy.bytes > MAX_FILES_BYTES) {
+                markFailed(fileId)
+                result = AddResult.TooLarge
+                return@withTransaction
+            }
             old = current.file
             dao.updateFile(current.copy(file = copy.name, bytes = copy.bytes, state = FileState.READY))
-            true
+            result = AddResult.Added(fileId)
         }
-        if (!ok) {
+        if (result !is AddResult.Added) {
             File(dir, copy.name).delete()
-            return AddResult.Unreadable
+            return result
         }
         old?.let { File(dir, it).delete() }
-        return AddResult.Added(fileId)
+        return result
+    }
+
+    /** Only while the draft can still be changed. */
+    private suspend fun markFailed(fileId: Long) {
+        val row = dao.file(fileId) ?: return
+        if (editable(row.draftId) != null) dao.updateFile(row.copy(state = FileState.FAILED))
     }
 
     /** Changes the details of a file, not its content. */
@@ -247,5 +259,6 @@ class DraftStore(private val db: AppDatabase, private val root: File, private va
         }
     }
 
-    private fun IOException.looksFull() = message.orEmpty().let { it.contains("ENOSPC") || it.contains("No space", ignoreCase = true) }
 }
+
+private fun IOException.looksFull() = message.orEmpty().let { it.contains("ENOSPC") || it.contains("No space", ignoreCase = true) }

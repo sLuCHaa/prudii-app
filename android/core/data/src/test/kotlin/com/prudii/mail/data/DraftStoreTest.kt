@@ -165,6 +165,35 @@ class DraftStoreTest {
         assertEquals(1, filesOf(id).size)
     }
 
+    private suspend fun pendingRow(id: Long): Long = store.addPending(
+        id,
+        listOf(DraftFileEntity(draftId = id, name = "p", mime = "x/y", bytes = 0, file = null, originalFile = null, originalBytes = null,
+            useOriginal = false, locationRemoved = false, contentId = null, state = FileState.LOADING, source = null)),
+    ).single()
+
+    @Test fun fillFileChecksLimitAtTheEnd() = runBlocking {
+        val id = store.create(draft())
+        val row = pendingRow(id)
+        // Another file arrives while this one is being loaded.
+        val result = store.fillFile(row) { out ->
+            assertTrue(put(id, "other", 20 * 1024 * 1024) is AddResult.Added)
+            out.write(ByteArray(10 * 1024 * 1024))
+        }
+        assertEquals(AddResult.TooLarge, result)
+        assertEquals(FileState.FAILED, db.draftDao().file(row)!!.state)
+        assertNull(db.draftDao().file(row)!!.file)
+        assertEquals(1, filesOf(id).size)
+    }
+
+    @Test fun fillFileFailureOnQueuedDraftChangesNothing() = runBlocking {
+        val id = store.create(draft())
+        val row = pendingRow(id)
+        val result = store.fillFile(row) { queue(id); throw IOException("gone") }
+        assertEquals(AddResult.Unreadable, result)
+        assertEquals(FileState.LOADING, db.draftDao().file(row)!!.state)
+        assertEquals(0, filesOf(id).size)
+    }
+
     @Test fun strangeName() = runBlocking {
         val id = store.create(draft())
         put(id, "../../a/b.pdf", 4)
