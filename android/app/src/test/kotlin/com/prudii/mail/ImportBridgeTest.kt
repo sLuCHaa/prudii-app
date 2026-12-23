@@ -137,5 +137,25 @@ class ImportBridgeTest : ProtoTestBase() {
         assertEquals(1, r.pop3Mails)
     }
 
+    /** With the real "saved" step: each account is fetched once, those without a login not at all, and the first run is quiet. */
+    @Test fun importedAccountsAreSyncedOnce() {
+        exempt(true)
+        val real = sync.importBridge()
+        val r = runBlocking {
+            val preview = real.read(backup(), phrase)
+            real.apply(ImportSelection(preview.accounts.map { it.id }.toSet(), false))
+        }
+        assertEquals(setOf("acc-google", "acc-ms"), r.needSignIn.toSet())
+        assertEquals(1, app.imap.configs.size)
+        assertEquals(1, app.pop3.configs.size)
+        assertEquals(0, runBlocking { sync.mail.db.mailDao().unannouncedIds("acc-imap") }.size)
+        assertTrue(account("acc-google").needsLogin)
+        assertTrue(account("acc-ms").needsLogin)
+        // Coming back to the app does not fetch them again at once, and never the ones that wait for a login.
+        sync.returnedToApp()
+        assertEquals(1, app.imap.configs.size)
+        assertEquals(1, app.pop3.configs.size)
+    }
+
     private fun filesBelow(root: File): Set<File> = root.walkTopDown().filter { it.isFile }.toSet()
 }

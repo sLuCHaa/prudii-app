@@ -268,6 +268,34 @@ class ImportPageTest {
     }
 
     @Test
+    fun backDuringImportAsksFirst() {
+        val gate = kotlinx.coroutines.CompletableDeferred<ImportResult>()
+        val slow = object : ImportHost by importer {
+            override suspend fun apply(selection: ImportSelection): ImportResult = gate.await()
+        }
+        val model = SettingsViewModel(FakeHost(slow))
+        var left = 0
+        choose(model, File(tmp.root, "import.zip"))
+        until("password") { model.import.value is ImportUi.Password }
+        model.submitPassphrase("richtig".toCharArray())
+        until("preview") { model.import.value is ImportUi.Preview }
+        model.applyImport(ImportSelection(setOf("a"), false))
+        until("applying") { model.import.value == ImportUi.Applying }
+        rule.setContent { PrudiiTheme { ImportRoute(model, onBack = { left++ }) } }
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Stop the import?").assertIsDisplayed()
+        assertEquals(0, left)
+        rule.onNodeWithText("Go on").performClick()
+        assertEquals(0, left)
+        assertEquals(ImportUi.Applying, model.import.value)
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Stop").performClick()
+        assertEquals(1, left)
+    }
+
+    @Test
     fun darkText() {
         RuntimeEnvironment.setQualifiers("+night")
         rule.activityRule.scenario.recreate()
