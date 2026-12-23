@@ -296,7 +296,7 @@ Samsung sagt zu: Seit One UI 6 laufen Vordergrunddienste von Apps mit Ziel Andro
 - Schlüsseldateien und Passwörter kommen nie ins Repo. **Das Repo ist öffentlich.**
 - Alle Texte in den 7 Sprachen en, de, es, fr, pt, ru, zh. Ausnahme: Der Testbildschirm der Etappen 1 und 2 ist nur deutsch.
 - Test zuerst, dann Code. Ein Commit je Aufgabe. Push erst am Ende der Etappe.
-- **Etappen 2 bis 8:** Vor dem Bauen schreibt ein Plan-Worker `docs/android/etappe-N.md` mit Einzelschritten. Ziel, Schnittstellen, Tests und Abnahme von hier gelten dabei fest. So fließen die Messwerte aus Etappe 2 ein. Ausnahme: Die Baupläne für Etappe 5 und 6 stehen in dieser Datei, Abschnitt 7 und 8.
+- **Etappen 2 bis 8:** Vor dem Bauen schreibt ein Plan-Worker `docs/android/etappe-N.md` mit Einzelschritten. Ziel, Schnittstellen, Tests und Abnahme von hier gelten dabei fest. So fließen die Messwerte aus Etappe 2 ein. Ausnahme: Die Baupläne für Etappe 5 bis 7 stehen in dieser Datei, Abschnitte 7 bis 9.
 
 ### 4.4 Worauf Prüfer besonders achten
 
@@ -733,6 +733,8 @@ class OutlookProbe : MailSyncer
 **Abnahme:** 50.000 Mails scrollen flüssig auf beiden Geräten, TalkBack und Tastatur bedienen Liste und Leser, alle 7 Sprachen sind vollständig.
 
 ### Etappe 7: Schreiben und Postausgang
+
+**Bauplan mit Einzelschritten: Abschnitt 9.**
 
 **Ziel:** Mails gehen genau einmal hinaus, auch bei schlechtem Netz.
 
@@ -2250,6 +2252,844 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ---
 
+## 9. Bauplan Etappe 7: Schreiben und Postausgang
+
+> **Für Worker:** PFLICHT: Skill `superpowers:subagent-driven-development`, eine Aufgabe nach der anderen, je Aufgabe ein frischer Teil-Agent. Haken (`- [ ]`) zeigen den Stand. Lies nur 9.1 bis 9.5, deinen Worker-Abschnitt und den „Stand Etappe 7“ (9.7). Der Rest dieser Datei ist nicht nötig.
+
+**Ziel:** Mails lassen sich auf Handy und Tablet schreiben, beantworten und weiterleiten. Jede geht genau einmal hinaus, auch bei schlechtem Netz.
+
+**Aufbau:** Der Entwurf liegt vom ersten Buchstaben an in der Datenbank. „Senden“ schreibt die fertige Mail als Datei und legt eine Zeile in den Postausgang (`outbox`). Ab da ändert sich weder ihr Inhalt noch ihre Message-ID. Nur `OutboxWorker` sendet. Er vermerkt in der Datenbank den Moment, ab dem die Mail beim Server sein kann. Geht danach die Antwort verloren, sucht die App in „Gesendet“ und fragt sonst den Nutzer.
+
+**Technik:** Neu ist nur `androidx.exifinterface`, sonst wie Etappe 6. Senden läuft über den vorhandenen `CancellableSocket` (SMTP) und OkHttp (Graph).
+
+**Grundlage:** „Etappe 7“ in Abschnitt 4, die Regeln in 4.3, das Tablet in 4.5 und `docs/android/mockups.html`: Antwort-Knöpfe Zeile 339-342, Offline-Hinweis 317-322, Verfassen 356-369, Postausgang 370-371, Signatur 415 und 424-425, Tablet 443-449, Weiterleiten mit Anhängen im Abschnitt „Tablet“.
+
+### 9.1 Was der Besitzer liefert
+
+**Zum Bauen und Prüfen nichts.** Die Fragen in 9.6 haben Vorgaben. Google- und Microsoft-Konten müssen sich nicht neu anmelden, die Freigaben zum Senden sind schon dabei.
+
+| Worker | Aufgaben | Ergebnis |
+|---|---|---|
+| **7A** Daten | 1 bis 4 | Schema 5, Entwürfe, fertige Mail als Datei, Zustände des Postausgangs |
+| **7B** Versandwege | 5 bis 7 | SMTP, Graph, Suche und Kopie in „Gesendet“ |
+| **7C** Postausgang | 8 bis 10 | Versand im Hintergrund, Meldungen, Konto löschen |
+| **7D** Verfassen | 11 bis 14 | Schreiben, Empfänger, Anhänge, Senden mit „Rückgängig“ |
+| **7E** Antworten und Listen | 15 bis 18 | Antworten, Signatur, Postausgang, Öffnen aus anderen Apps |
+| **7F** Gerätetest | 19 und 20 | Lauf im Emulator, 20 Mails je Kontoart |
+
+**Für die Abnahme:** Der Besitzer schreibt mit je einem echten Konto jeder Art 20 Mails im Flugmodus an ein eigenes Postfach und schaltet das Netz ein. Genau 20 kommen an.
+
+### 9.2 Regeln für alle Aufgaben
+
+- Pfade: `DATA` = `android/core/data/src/main/kotlin/com/prudii/mail/data`, `MAIL` = `android/core/mail/src/main/kotlin/com/prudii/mail/mail`, `SYNC` = `android/core/sync/src/main/kotlin/com/prudii/mail/sync`, `RULES` = `android/core/rules/src/main/kotlin/com/prudii/mail/rules`, `APP` = `android/app/src/main/kotlin/com/prudii/mail`, `INBOX` = `android/feature/inbox/src/main/kotlin/com/prudii/mail/inbox`, `READ` = `android/feature/reader/src/main/kotlin/com/prudii/mail/reader`, `SET` = `android/feature/settings/src/main/kotlin/com/prudii/mail/settings`, `ACC` = `android/feature/accounts/src/main/kotlin/com/prudii/mail/accounts`. Neu: `COMP` = `android/feature/compose/src/main/kotlin/com/prudii/mail/compose`.
+- **Im Zweifel nicht senden.** Eine Mail in `SENDING` mit `handedOver = true` geht nie von selbst zurück nach `QUEUED`. Ausnahme: Der Server hat sie ausdrücklich abgelehnt. Sonst darf nur der Nutzer sie erneut senden.
+- **Kein stiller Verlust.** Entwürfe und Mails im Postausgang verschwinden nur, wenn der Nutzer sie verwirft, sein Konto löscht oder der Versand samt Kopie fertig ist. Leere Entwürfe zählen nicht.
+- **Vorhandene Konten und Mails werden nie gelöscht.** App-ID, Signatur, Keystore-Schlüssel und die Namen aller Einstellungsdateien bleiben. Nie `adb uninstall`, `pm clear` oder „Daten löschen“ bei `com.prudii.mail.debug`. Nur `com.prudii.mail.debug.lokal` darf entfernt werden.
+- Datenbank: Schema 5 entsteht **einmal**, in Aufgabe 1. Nie `fallbackToDestructiveMigration`.
+- Zugangsdaten, Adressen, Betreffs, Dateinamen, Links und Mailinhalte stehen nie in Logs, Ausnahmetexten, Meldungen in der Leiste oder Einstellungen (Ausnahme: Signatur und Absendername, Aufgabe 16). Das gilt auch für Serverantworten beim Senden. `toString()` neuer Klassen mit solchen Werten gibt `…(redacted)` zurück. Neue Log-Wörter kommen in `SyncWord.all`.
+- Das Repo ist öffentlich: keine Adressen, keine Kontodaten, keine Beschreibung von Sicherheitsschwächen, auch nicht in Commits oder im „Stand“. Solche Befunde gehen nur an den Koordinator. In Tests nur `example.test`.
+- **Bauen und Testen schickt nie eine echte Mail.** Nur `ScriptedSmtpServer`, MockWebServer, GreenMail und die Testserver auf 127.0.0.1.
+- Texte in 7 Sprachen (`values` = en, `values-de/-es/-fr/-pt/-ru/-zh`). Deutsche Texte stehen in den Mockups, Begriffe in `src/locales/*.json`.
+- Jeder neue Bildschirm wird bei 400, 700, 1000 und 1280 dp, mit Schriftgröße 200 % und im dunklen Design getestet (Vorlagen: `LayoutTest`, `StringsTest`, `DarkTextTest`). Jede Fläche zum Tippen hat einen Namen für TalkBack.
+- Versionen nur in `android/gradle/libs.versions.toml`. Neues Modul nach dem Muster `android/feature/reader/build.gradle.kts`.
+- Tests mit `ScriptedImapServer` oder `ScriptedPop3Server` brauchen `@RunWith(RobolectricTestRunner::class)`.
+- Test zuerst. Jeder neue Test war einmal rot, möglichst als falsches Verhalten und nicht nur als Kompilierfehler. **Prüfung** am Ende jeder Aufgabe, in `android/`: `./gradlew testDebugUnitTest lintDebug`, erwartet `BUILD SUCCESSFUL`.
+- Mindestens ein lokaler Commit je Aufgabe. **Kein Push.**
+- Modell: Sonnet, medium. Für die unabhängige Prüfung von 7B und 7C darf der Koordinator Opus nehmen (`OPUS-GRUND: genau-einmal-Versand`).
+
+### 9.3 Was schon geklärt ist
+
+Stand `8d79368`. Nicht noch einmal suchen.
+
+- **SMTP:** `MAIL/smtp/SmtpClient.kt` kann verbinden, STARTTLS und sich anmelden (`SocketSmtpClient.check`), aber nicht senden. `ehlo()` merkt sich nur die Namen der Fähigkeiten, der Wert von `SIZE` fällt weg. Testhilfe: `ScriptedSmtpServer` (Tests von `core/mail`).
+- **Zugang:** `AccountLogins` hat `imap(id)`, `pop3(id)` und `password(id)`, aber kein `smtp(id)`. Wie `SmtpConfig` aus dem Konto entsteht, zeigt `APP/account/AccountSetup.kt:239`. `MailAccount.smtp` ist bei Outlook `null`, sonst meist gesetzt.
+- **Freigaben:** Microsoft hat `Mail.ReadWrite` und `Mail.Send` (`MicrosoftAuth.kt:6`), Google `https://mail.google.com/`.
+- **IMAP:** `ImapMailbox.uidsByMessageId(messageId)` sucht im geöffneten Ordner. `APPEND` fehlt. `ImapActions.move` zeigt das Muster „erst im Ziel nach der Message-ID suchen“.
+- **Graph:** `GraphCalls.call` erneuert das Token einmal nach 401. Jede Anfrage verlangt schon unveränderliche IDs (`Prefer: IdType="ImmutableId"`). Der private Aufruf `send(…)` kann nur JSON. OkHttp wiederholt Anfragen nach manchen Verbindungsfehlern von selbst (`retryOnConnectionFailure`), das ist nicht abgeschaltet.
+- **Microsoft-Doku, geprüft:** Ein Entwurf entsteht aus MIME mit `POST /me/messages`, `Content-Type: text/plain`, Inhalt in Base64, höchstens 4 MB. `POST /me/messages/{id}/send` hat keinen Inhalt und antwortet mit 202 („angenommen“, nicht „zugestellt“). Mit unveränderlicher ID ist die Mail in „Gesendet“ unter **derselben ID** zu finden, manchmal erst nach einer Weile.
+- **Je Mail gespeichert:** `messageId`, `replyTo`, `headers` und `threadKey` (Schema 4). `NewMail.inReplyTo` und `references` kommen an, werden aber nicht gespeichert. `recipients` ist ein Text aus An und Cc zusammen, mit `, ` getrennt und ohne Namen.
+- **POP3:** `LOCAL_FOLDERS` in `Pop3Store.kt` kennt Posteingang, Archiv und Papierkorb. `Pop3Files.sweep` löscht Quellen ohne Zeile in `pop3_mails`. `uidl` darf dort `null` sein.
+- **Anhänge laden:** `APP/PartCache.kt` `get(mailId, part)` liefert Teile einer Mail bei allen Kontoarten, `shareName` macht Namen sicher.
+- **Muster für Warteschlangen:** `SYNC/PendingOpRunner.kt` (`markStarted` vor der Anfrage, `UNDO_MILLIS = 5_000`, `MAX_ATTEMPTS = 10`), `WatchdogWorker`, `INBOX/MailNotice.kt` (Leiste mit „Rückgängig“).
+- **Belegt:** Meldungs-IDs 1 bis 3, Kanäle `sync`, `instant`, `login`, `mail:<id>`.
+- **Bildschirme:** `APP/MailNavigation.kt` (`sealed interface Screen`, gespeicherter Stapel). Einen Knopf zum Verfassen gibt es noch nirgends. Tasten fängt `MailLayout` ab (`onPreviewKeyEvent`, dort liegt Strg+F).
+- **`MailAccount.displayName` ist der Titel des Kontos in den Listen**, nicht der Name, den Empfänger sehen. Signatur und Absendername gibt es nicht. `AppSettings.forget(accountId)` räumt beim Löschen eines Kontos auf.
+- **Konto löschen:** `AppSync.deleteNow` und `removeRest`; `waitingActions(id)` zählt, was vorher noch wartet.
+- **Vorlagen am PC:** Aufbau der Mail `src-tauri/src/smtp/mod.rs`, Bilder `src/lib/imagePrep.ts` und `imageMetadata.ts`, Bezug `src/components/compose/threading.ts`, fehlender Anhang `attachmentReminder.ts`, Adressen `sendChecks.ts`, Fehlertexte `sendError.ts`, `mailto:` in `src/lib`. **Nicht übernehmen:** Der PC wiederholt Graph- und Gmail-Anfragen beim Senden von selbst (`outlook/api.rs:719`, `gmail/api.rs:632`).
+- **Aus Etappe 6:** Der Gerätetest 6F (Aufgaben 20 und 21) steht nicht als erledigt in 8.7, `testimap.py` und die Beispielmails fehlen. Der Rust-Job der CI von PR #62 war grün.
+
+### 9.4 Entscheidungen
+
+1. **Zwei Tabellen:** `drafts` hält den Inhalt, `outbox` nur den Versand. Eine Mail im Postausgang ist ein Entwurf mit einer Zeile in `outbox`. „Rückgängig“ und „Bearbeiten“ löschen diese Zeile, der Entwurf ist wieder da.
+2. **Die fertige Mail entsteht beim Einreihen** als Datei `filesDir/outbox/<uuid>.eml`. Alle Versuche senden dieselben Bytes. Datum und Message-ID (`<uuid@domain-des-absenders>`) stehen damit fest.
+3. **`handedOver` trennt sicher von unsicher.** Die Marke steht in der Datenbank, bevor der letzte Schritt beginnt: bei SMTP vor dem abschließenden Punkt, bei Graph vor `/send`. Ein Abbruch ohne Marke heißt „nicht gesendet“, die Mail wartet weiter. Ein Abbruch mit Marke heißt `UNCERTAIN`.
+4. **Senden bei Outlook in zwei Schritten:** Entwurf anlegen, ID speichern, dann `/send` genau einmal. Ist die Mail als MIME größer als 3 MB, kommen die Anhänge einzeln an den Entwurf. `sendMail` wird nicht benutzt, weil danach keine ID bekannt wäre.
+5. **`UNCERTAIN` klärt die App selbst nur in eine Richtung:** In „Gesendet“ gefunden → `SENT`. Nicht gefunden beweist nichts, dann fragt sie nach drei Blicken (10 s, 1 min, 5 min). POP3 fragt sofort. Auch ein Outlook-Entwurf, der noch als Entwurf dasteht, gilt nicht als Beweis.
+6. **„Erneut senden“** schaut zuerst noch einmal in „Gesendet“ und behält Message-ID und Outlook-Entwurf.
+7. **Nur `OutboxWorker` sendet**, nie der Bildschirm. Der Auslöser „jetzt“ wird nie ersetzt, denn das bräche einen laufenden Versand ab. Der Auslöser „später“ sendet nicht selbst, er stößt nur „jetzt“ an.
+8. **Beanspruchen in der Datenbank:** `UPDATE … WHERE id = ? AND state = 'QUEUED'` ist die Sicherung gegen zwei Worker. Je Konto läuft ein Versand nach dem anderen, Konten laufen nebeneinander. Das Senden hält die Sperre des Abrufs (`AccountLocks`) nicht, sonst stünde der Abruf bei großen Anhängen minutenlang.
+9. **Kopie in „Gesendet“** ist ein eigener Schritt nach `SENT`. Scheitert er, wird nur er wiederholt. IMAP: suchen, dann `APPEND`. Gmail und Outlook: nichts. POP3: Ordner „Gesendet“ auf dem Gerät.
+10. **Anmeldung abgelehnt:** ein Versuch, dann stehen alle wartenden Mails des Kontos auf `FAILED` mit dem Grund `LOGIN`. So sperrt kein Anbieter das Konto wegen vieler Fehlversuche. Den Abruf hält das nicht an.
+11. **Lehnt der Server einen Empfänger ab, geht die Mail an niemanden.** Sonst wüsste der Nutzer nicht, wer sie hat.
+12. **Geschrieben wird reiner Text.** Neue Mails gehen als `text/plain` hinaus. Antworten und Weiterleitungen mit HTML-Original gehen als Text und HTML hinaus, mit gesäubertem Zitat und ohne Bilder von fremden Servern.
+13. **Entwürfe bleiben auf dem Gerät** (siehe 9.6). Angehängte Dateien kopiert die App sofort zu sich, weil fremde Freigaben verfallen.
+14. **Bilder wie am PC:** Verkleinert wird ab 2560 Pixeln langer Kante oder 1,5 MB, auf 2048 Pixel, JPEG-Qualität 85. Der Aufnahmeort wird immer entfernt, auch bei „Original senden“. Steht „Standort entfernt“ da, war einer drin und ist weg. Videos bleiben unverändert und tragen den Hinweis „Kann den Aufnahmeort enthalten“.
+15. **Grenze 25 MB** für alle Dateien zusammen. Nennt der SMTP-Server eine kleinere Grenze, gilt sie beim Senden.
+16. **„Nur im WLAN“ bremst das Senden nicht.** Es ist eine eigene Aktion (8.4, Punkt 14).
+17. **Nicht hier:** formatierter Text, Bilder im Text, Entwürfe auf dem Server, vorhandene Server-Entwürfe bearbeiten, Vorlagen, später senden, Lesebestätigung, KI-Hilfen, Adressbuch des Geräts.
+
+#### Worauf Prüfer besonders achten
+
+1. **Doppeltes Tippen auf „Senden“, oder Strg+Eingabe und Tippen zugleich:** eine Mail (Aufgaben 4 und 14).
+2. **Uhr des Geräts wird umgestellt, während Mails warten:** Sie gehen trotzdem hinaus, spätestens beim nächsten Lauf (Aufgabe 4).
+3. **Mail an die eigene Adresse, vor allem bei POP3:** Sie kommt im Posteingang an, die Kopie in „Gesendet“ bleibt daneben stehen (Aufgabe 7).
+4. **Speicher voll beim Anhängen oder Einreihen:** klare Meldung, der Entwurf bleibt, keine halbe Datei wird gesendet (Aufgaben 2 und 4).
+5. **Antwort auf eine sehr lange Mail:** Der Entwurf lässt sich öffnen, das Schreiben bleibt flüssig, zu lange Zitate werden gekürzt (Aufgabe 15).
+
+### 9.5 Ablauf, Push und PR
+
+- Die Worker 7A bis 7F arbeiten **nacheinander** auf `sLuCHaa/android-etappe7`, frisch von `origin/main`. Ein Branch, ein PR. Die Übergabe läuft über lokale Commits und 9.7. Je Worker ist es ein frischer Worker mit `ART: bau` und `PLAN: docs/android/plan.md`.
+- Jeder Worker lässt am Ende seinen Teil von einem frischen Teil-Agenten prüfen und trägt Commits, Abweichungen und offene Punkte in 9.7 ein. Danach `worker_done`.
+- Jeder Zwischenstand ist lauffähig. Bis Aufgabe 14 kann niemand eine Mail einreihen, der Postausgang ist also bis dahin leer.
+- 7A bis 7E laufen auf jedem Rechner, 7F auf dem mit dem Emulator. Bei einem Rechnerwechsel gibt der Koordinator vorher einen Push frei.
+- Push erst nach 7F, wenn die lokalen Prüfungen grün sind. Danach `gh pr merge --auto --merge` und eine Wache, kein Warten auf die CI.
+
+---
+
+### Worker 7A: Daten
+
+`ART: bau`, Sonnet, medium. Aufgaben 1 bis 4.
+
+#### Aufgabe 1: Schema 5
+
+**Dateien:** Neu: `RULES/Recipients.kt`, `DATA/db/{DraftEntity,DraftDao,OutboxEntity,OutboxDao}.kt`, `android/core/data/schemas/…/5.json` (entsteht beim Bauen). Ändern: `DATA/db/{AppDatabase,MailEntity}.kt`, `Converters`, `DATA/MailStore.kt`. Test: der vorhandene Migrationstest, `MailStoreTest`.
+
+**Liefert:**
+```kotlin
+// RULES/Recipients.kt, used by all modules
+data class Recipient(val address: String, val name: String = "")
+
+// DATA/db
+enum class DraftKind { NEW, REPLY, REPLY_ALL, FORWARD }
+
+data class DraftEntity(                       // table drafts
+    val id: Long = 0, val accountId: String,  // FK accounts, CASCADE
+    val kind: DraftKind, val originalId: Long?,   // no FK: the original may go
+    val inReplyTo: String?, val references: List<String>,
+    val to: List<Recipient>, val cc: List<Recipient>, val bcc: List<Recipient>,
+    val subject: String, val text: String,
+    val quoteText: String?, val quoteHtml: String?,
+    val createdAt: Long, val updatedAt: Long,
+)
+
+enum class FileState { LOADING, READY, FAILED }
+data class DraftFileEntity(                   // table draft_files, FK drafts, CASCADE
+    val id: Long = 0, val draftId: Long, val name: String, val mime: String,
+    val bytes: Long, val file: String?,       // name below filesDir/drafts/<draftId>/
+    val originalFile: String?, val originalBytes: Long?, val useOriginal: Boolean,
+    val locationRemoved: Boolean, val contentId: String?,
+    val state: FileState, val source: AttachmentInfo?,   // still to be loaded from originalId
+)
+
+enum class OutboxState { QUEUED, SENDING, SENT, UNCERTAIN, FAILED }
+enum class OutboxReason { LOGIN, NO_SERVER, RECIPIENT, TOO_LARGE, REJECTED, TOO_SLOW, NO_ANSWER, COPY }
+data class OutboxEntity(                      // table outbox
+    val id: Long = 0, val accountId: String,  // FK accounts, CASCADE
+    val draftId: Long,                        // unique, FK drafts, NO_ACTION
+    val messageId: String,                    // unique
+    val source: String,                       // name below filesDir/outbox/
+    val state: OutboxState, val owner: String?, val handedOver: Boolean,
+    val attempts: Int, val checks: Int, val notBefore: Long, val reason: OutboxReason?,
+    val remoteId: String?, val remoteReady: Boolean,   // Outlook draft
+    val filed: Boolean, val queuedAt: Long, val changedAt: Long,
+)
+/** Outlook drafts that are no longer needed. */
+data class OutboxCleanupEntity(val accountId: String, val remoteId: String)   // table outbox_cleanup, both are the key
+
+// MailEntity gets:
+val inReplyTo: String?, val references: List<String>
+```
+Spaltennamen, die in SQL reserviert sind (`to`, `references`), bekommen ein `@ColumnInfo`. `NO_ACTION` ist Absicht: Ein Entwurf mit einer Zeile im Postausgang lässt sich nicht löschen, beim Löschen des Kontos gehen beide im selben Vorgang.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `migrate4To5`: Schema 4 mit je einer Mail aller vier Arten, HTML, Anhang, wartender Aktion und `pop3_mails` → alles unverändert, `inReplyTo = null`, `references` leer, die drei Entwurfs- und Postausgangs-Tabellen und `outbox_cleanup` leer, Volltext findet die Mails noch. Auch der Weg 1 → 5 läuft.
+  - `referencesStored`: Mail mit `In-Reply-To` und drei `References` über `putPage` → beide Felder gleich und in Reihenfolge. Ein `partial`-Eintrag von Outlook ändert sie nicht.
+  - `queuedDraftStays`: Entwurf mit Zeile in `outbox` löschen → Fehler, beide noch da. Konto löschen → Entwurf, Dateien-Zeilen, Postausgang und `outbox_cleanup` weg.
+  - `redacted`: `toString()` von Entwurf, Datei, Empfänger und Postausgang enthält keinen der Werte.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): store drafts and the outbox`
+
+#### Aufgabe 2: Entwürfe speichern
+
+**Dateien:** Neu: `DATA/DraftStore.kt`. Test: `DraftStoreTest`.
+
+**Liefert:**
+```kotlin
+class DraftStore(db: AppDatabase, root: File /* filesDir/drafts */, clock: () -> Long) {
+    suspend fun create(draft: DraftEntity): Long
+    fun draft(id: Long): Flow<DraftWithFiles?>
+    /** Without those in the outbox, newest first. */
+    fun openDrafts(): Flow<List<DraftWithFiles>>
+    /** False: it is in the outbox or gone; nothing was changed. */
+    suspend fun save(draft: DraftEntity): Boolean
+    suspend fun addFile(draftId: Long, name: String, mime: String, original: File? = null, fill: suspend (OutputStream) -> Unit): AddResult
+    /** Rows in LOADING, for files that come from the original mail. */
+    suspend fun addPending(draftId: Long, files: List<DraftFileEntity>): List<Long>
+    /** READY afterwards, FAILED if it did not work. */
+    suspend fun fillFile(fileId: Long, fill: suspend (OutputStream) -> Unit): AddResult
+    /** Changes the details of a file, not its content. */
+    suspend fun setFile(file: DraftFileEntity): Boolean
+    suspend fun removeFile(fileId: Long)
+    suspend fun discard(draftId: Long): Boolean
+    /** Files without a row, older than one hour. */
+    suspend fun sweep()
+}
+data class DraftWithFiles(val draft: DraftEntity, val files: List<DraftFileEntity>)
+sealed interface AddResult {
+    data class Added(val fileId: Long) : AddResult
+    data object TooLarge : AddResult
+    data object NoSpace : AddResult
+    data object Unreadable : AddResult
+}
+const val MAX_FILES_BYTES = 25L * 1024 * 1024
+```
+`addFile` schreibt in `<uuid>.part`, benennt um und legt erst dann die Zeile an. Es bricht ab, sobald die Summe des Entwurfs über `MAX_FILES_BYTES` steigt. Dateinamen auf dem Gerät sind immer eine UUID, der Name der Datei steht nur in der Datenbank. `original` ist das unverkleinerte Bild, es wandert mit in den Ordner. Gezählt wird immer die Datei, die hinausgeht. `save` kürzt den Text nicht.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `survivesRestart`: speichern, Datenbank schließen und neu öffnen → Text, Empfänger mit Namen, Betreff und Datei gleich.
+  - `limit`: 24 MB liegen an, 2 MB kommen dazu → `TooLarge`, keine Zeile, keine Datei. Eine Quelle ohne bekannte Größe, die nie endet → bricht nach der Grenze ab.
+  - `diskFull`: `fill` wirft mitten drin `IOException` wegen vollem Speicher → `NoSpace`, keine `.part`-Datei bleibt, der Entwurf ist unverändert.
+  - `queuedIsReadOnly`: Entwurf im Postausgang → `save`, `removeFile` und `discard` ändern nichts.
+  - `discardCleans`: verwerfen → Zeilen und Ordner weg, die Dateien anderer Entwürfe bleiben.
+  - `pendingFiles`: `addPending`, Datenbank neu öffnen → `LOADING` steht noch da. `fillFile` klappt → `READY`, wirft → `FAILED`, der Entwurf bleibt.
+  - `strangeName`: Name `../../a/b.pdf` → Datei liegt im Ordner des Entwurfs.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): keep drafts on the device`
+
+#### Aufgabe 3: Die fertige Mail bauen
+
+**Dateien:** Neu: `MAIL/send/MimeBuilder.kt`. Ändern: `RULES/Recipients.kt`. `core/rules` bleibt ohne Android. Test: `MimeBuilderTest`, `RecipientsTest`.
+
+**Liefert:**
+```kotlin
+// RULES/Recipients.kt
+/** Splits at commas, semicolons and line breaks outside quotes and angle brackets. */
+fun parseAddresses(input: String): List<Recipient>
+/** Address with an ASCII domain, or null if nobody could get mail there. */
+fun usableAddress(address: String): String?
+
+// MAIL/send/MimeBuilder.kt
+data class ComposedMail(
+    val messageId: String, val date: Long, val from: Recipient,
+    val to: List<Recipient>, val cc: List<Recipient>, val bcc: List<Recipient>,
+    val subject: String, val inReplyTo: String?, val references: List<String>,
+    val text: String, val html: String?, val files: List<ComposedFile>,
+)
+data class ComposedFile(val file: File, val name: String, val mime: String, val contentId: String?)
+fun newMessageId(fromAddress: String): String          // "<uuid@domain>"
+object MimeBuilder {
+    /** [withBcc] only for Outlook, which reads the recipients from the mail itself. */
+    fun write(mail: ComposedMail, withBcc: Boolean, withFiles: Boolean, out: OutputStream)
+}
+```
+Aufbau wie `src-tauri/src/smtp/mod.rs`: `mixed` → `alternative`(Text, `related`(HTML, Bilder mit `contentId`)) → Anhänge. Unnötige Ebenen fallen weg. Texte sind `quoted-printable` oder `base64`, die ganze Mail ist ASCII mit CRLF. `X-Prudii-Id` trägt die UUID der Message-ID, nur bei `withBcc = true`. Keine Angabe zu Gerät, App-Version oder Rechnername. Die Dateien werden beim Schreiben gelesen, nie ganz in den Speicher.
+
+`usableAddress` prüft mit `^[^\s@]+@[^\s@]+\.[^\s@]+$` wie der PC, wandelt die Domain mit `java.net.IDN` um und lehnt Zeichen außerhalb von ASCII vor dem `@` ab.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `sameBytesParsedBack`: Mail mit Umlauten, Emoji, chinesischem Betreff, zwei Anhängen (Name `Übersicht – März.pdf`) und Cc → `parseRawMail` liefert Betreff, Text, Namen und Größen gleich.
+  - `noHiddenRecipients`: `withBcc = false` → die Adresse steht nirgends in den Bytes. `withBcc = true` → genau einmal in `Bcc`.
+  - `headerInjection`: Betreff, Name des Empfängers und Dateiname mit `\r\nBcc: x@example.test` → keine neue Kopfzeile.
+  - `threading`: `In-Reply-To` und 40 `References` → gefaltet, keine Zeile über 998 Zeichen, Reihenfolge gleich.
+  - `noDeviceTraces`: Kopfzeilen sind genau `Message-ID`, `Date`, `From`, `To`, `Cc`, `Subject`, `In-Reply-To`, `References`, `MIME-Version` und die des Aufbaus. Rechts vom `@` der Message-ID steht die Domain des Absenders.
+  - `plainOnly`: ohne HTML und ohne Dateien → eine einzige Ebene `text/plain; charset=utf-8`.
+  - `bigFile`: 20 MB Anhang bei 64 MB Heap → läuft durch.
+  - `parse`: `"Klein, Mara" <mara@example.test>; b@example.test` + Zeilenumbruch + `c@example.test` → drei Adressen, erster Name `Klein, Mara`. `müller@example.test`, `a@b`, `a b@example.test` → `usableAddress` ist `null`. `a@münchen.example.test` → Domain in ASCII.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): build outgoing mails`
+
+#### Aufgabe 4: Zustände des Postausgangs
+
+**Dateien:** Neu: `DATA/OutboxStore.kt`. Ändern: `DATA/db/OutboxDao.kt`. Test: `OutboxStoreTest`.
+
+**Liefert:**
+```kotlin
+class OutboxStore(db: AppDatabase, root: File /* filesDir/outbox */, drafts: File, clock: () -> Long, val owner: String /* new for every process */) {
+    /** [write] fills the mail file. The row exists only after the file is complete. */
+    suspend fun queue(draftId: Long, messageId: String, delayMillis: Long, write: suspend (File) -> Unit): QueueMail
+    /** Undo and edit. Only QUEUED with handedOver = false, or FAILED. True: it is a draft again. */
+    suspend fun backToDraft(id: Long): Boolean
+    /** QUEUED, FAILED or UNCERTAIN, never while SENDING. Deletes mail, draft and files. */
+    suspend fun discard(id: Long): Boolean
+    suspend fun claimNext(accountId: String): OutboxEntity?
+    suspend fun setRemote(id: Long, remoteId: String?, ready: Boolean)
+    /** Throws if the row is not ours any more. */
+    suspend fun handOver(id: Long)
+    suspend fun sent(id: Long, filed: Boolean)
+    /** [canLook] false: checks = MAX_CHECKS, the user is asked at once. */
+    suspend fun unclear(id: Long, canLook: Boolean)
+    /** SENDING -> QUEUED, handedOver = false: the server certainly did not take it. */
+    suspend fun later(id: Long, notBefore: Long, reason: OutboxReason?, countAttempt: Boolean)
+    suspend fun failed(id: Long, reason: OutboxReason)
+    /** All waiting mails of the account and the one we hold: FAILED with LOGIN. QUEUED with handedOver: UNCERTAIN. */
+    suspend fun loginRefused(accountId: String)
+    /** Signed in again: FAILED with LOGIN goes back to QUEUED. */
+    suspend fun loginBack(accountId: String)
+    /** The user wants it sent again: QUEUED; after UNCERTAIN handedOver stays true, so the run looks first. */
+    suspend fun resend(id: Long): Boolean
+    /** After resend: looked again, it is not in Sent. Only while SENDING and ours. */
+    suspend fun clearHandOver(id: Long)
+    /** The user says it has arrived: SENT, the copy is still to be filed. */
+    suspend fun arrived(id: Long): Boolean
+    /** Looked for it. [count] false: could not look. */
+    suspend fun checked(id: Long, notBefore: Long, count: Boolean)
+    suspend fun copyLater(id: Long, notBefore: Long)
+    suspend fun copyFailed(id: Long)     // stays SENT, reason COPY
+    suspend fun retryCopy(id: Long)
+    suspend fun filed(id: Long)          // removes row, mail file, draft and its files
+    /** SENDING of another owner: handedOver ? UNCERTAIN : QUEUED. */
+    suspend fun recover()
+    fun all(): Flow<List<OutboxItem>>
+    /** Everything the runner has to do next, and when. Null: nothing. */
+    suspend fun nextWork(): Long?
+    suspend fun isSending(): Boolean     // for the updater in stage 8
+    suspend fun sweep()                  // files without a row, older than one hour
+}
+data class OutboxItem(val mail: OutboxEntity, val recipients: List<Recipient>, val subject: String, val bytes: Long)
+/** UNCERTAIN, and checks == MAX_CHECKS or unclear for 15 minutes. */
+fun OutboxItem.asks(now: Long): Boolean
+const val MAX_CHECKS = 3
+sealed interface QueueMail { data class Queued(val id: Long) : QueueMail; data object AlreadyQueued : QueueMail; data object NoSpace : QueueMail; data object DraftGone : QueueMail }
+const val MAX_WAIT_MILLIS = 60 * 60 * 1000L
+```
+`claimNext` nimmt die älteste fällige Zeile: `notBefore <= now` **oder** `notBefore > now + MAX_WAIT_MILLIS` (die Uhr wurde zurückgestellt). Jede Änderung prüft in ihrem `WHERE` den erwarteten Zustand und bei `SENDING` auch `owner`. `backToDraft` und `discard` legen eine vorhandene `remoteId` in `outbox_cleanup`. `sent`, `arrived` und `resend` setzen `attempts` auf 0. `nextWork` übergeht Mails, die nur noch auf den Nutzer warten.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `claimedOnce`: 20 gleichzeitige `claimNext` für eine Zeile, auch über zwei `OutboxStore` mit verschiedenem `owner` → genau einer bekommt sie.
+  - `queuedOnce`: zweimal `queue` für denselben Entwurf zugleich → eine Zeile, eine Datei, einmal `AlreadyQueued`.
+  - `undoOrSend`: `backToDraft` und `claimNext` zugleich, 200 Durchläufe → nie beides erfolgreich.
+  - `crashBefore`, `crashAfter`: `SENDING` ohne und mit `handedOver`, neuer `owner`, `recover` → `QUEUED` beziehungsweise `UNCERTAIN`. Zeilen des eigenen `owner` bleiben.
+  - `neverBackByItself`: für jeden Zustand mit `handedOver = true` jede Methode außer `resend` und `later` aufrufen → nie `QUEUED`. `later` wirkt nur bei `SENDING` mit eigenem `owner`.
+  - `loginBothWays`: je eine Zeile `QUEUED`, eigene `SENDING`, `QUEUED` mit `handedOver`, dazu ein zweites Konto → `loginRefused` ergibt `FAILED(LOGIN)`, `FAILED(LOGIN)`, `UNCERTAIN`, unverändert. `loginBack` → nur die beiden ersten wieder `QUEUED`.
+  - `clockSetBack`: `notBefore` liegt 3 Stunden voraus → fällig. 30 Minuten voraus → nicht fällig.
+  - `halfFile`: `write` wirft wegen vollem Speicher → `NoSpace`, keine Zeile, keine Datei, der Entwurf lässt sich weiter bearbeiten.
+  - `filedCleans`: → Zeile, `.eml`, Entwurf und Dateien weg.
+  - `outlookDraftRemembered`: Zeile mit `remoteId`, `backToDraft` → Eintrag in `outbox_cleanup`.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7A, 9.7 ergänzen. Commit: `feat(android): outbox states`
+
+---
+
+### Worker 7B: Versandwege
+
+`ART: bau`, Sonnet, medium. Aufgaben 5 bis 7. Nichts davon ist schon mit der App verdrahtet.
+
+#### Aufgabe 5: SMTP
+
+**Dateien:** Neu: `MAIL/send/{MailSender,SmtpSender}.kt`. Ändern: `MAIL/smtp/SmtpClient.kt` (Verbindung und Anmeldung gemeinsam nutzen, `SIZE` merken). Test: `SmtpSenderTest`, `ScriptedSmtpServer` (kann an jeder Stelle abbrechen, schweigen oder ablehnen und merkt sich angenommene Mails).
+
+**Liefert:**
+```kotlin
+class OutgoingMail(
+    val accountId: String, val messageId: String, val from: String,
+    val recipients: List<String>,        // envelope: to, cc and bcc, each once
+    val bcc: List<String>,
+    val source: File, val files: List<ComposedFile>,
+    /** Writes the mail without files, for large Outlook mails. */
+    val writeSlim: (OutputStream) -> Unit,
+    val remoteId: String?, val remoteReady: Boolean,
+)
+interface SendSteps {
+    suspend fun remote(id: String?, ready: Boolean)
+    /** Must return before the mail can reach the server. */
+    suspend fun handOver()
+}
+sealed interface SendResult {
+    data object Sent : SendResult
+    /** Handed over, but no answer. */
+    data object Unclear : SendResult
+    /** Certainly not sent; another try may work. Offline does not count as an attempt. */
+    data class Later(val offline: Boolean, val notBefore: Long? = null) : SendResult
+    data class Refused(val reason: OutboxReason) : SendResult
+    data object NeedsLogin : SendResult
+}
+interface MailSender { suspend fun send(mail: OutgoingMail, messageId: String, steps: SendSteps): SendResult }
+class SmtpSender(login: suspend (accountId: String) -> SmtpConfig?, …) : MailSender
+```
+`steps` ergänzt die Schnittstelle aus Abschnitt 4, weil sonst niemand den Moment der Übergabe speichern könnte.
+
+| Moment | Ergebnis |
+|---|---|
+| Kein `SmtpConfig` | `Refused(NO_SERVER)` |
+| Keine Verbindung, TLS-Fehler, Abbruch oder Fehler von `handOver()` vor dem abschließenden Punkt | `Later`, Verbindung schließen, Punkt nie senden |
+| Anmeldung 5xx | `NeedsLogin`, genau ein Versuch (bei OAuth nach einmal erneuertem Token) |
+| Größe über `SIZE` | `Refused(TOO_LARGE)`, ohne `MAIL FROM` |
+| `RCPT` 5xx bei einem Empfänger | `RSET`, `Refused(RECIPIENT)`, kein `DATA` |
+| Antwort nach dem Punkt: 250 / 4xx / 5xx | `Sent` / `Later` / `Refused`: 552 und 523 → `TOO_LARGE`, 550, 553 → `RECIPIENT`, sonst `REJECTED` |
+| 4xx an anderer Stelle | `Later` |
+| Nach dem Punkt: Abbruch, Zeitlimit, unlesbare Antwort, Abbruch der Coroutine | `Unclear` |
+
+Zeilen, die mit einem Punkt beginnen, bekommen einen zweiten. Auf die Antwort nach dem Punkt wartet die App 5 Minuten, sonst gelten die Zeiten von `SocketSmtpClient`. Ein Fehler bei `QUIT` ändert nichts.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `cutEverywhere`: Der Server bricht nacheinander nach jedem Befehl, mitten in `DATA` und nach dem Punkt ab → bis vor den Punkt `Later` und der Server hat nichts angenommen, danach `Unclear`.
+  - `markBeforeDot`: In dem Moment, in dem `handOver` läuft, hat der Server den abschließenden Punkt noch nicht gesehen. Wirft `handOver`, sieht er ihn nie.
+  - `cancelled`: Coroutine vor dem Punkt abgebrochen → `CancellationException`, nichts angenommen. Nach dem Punkt → `Unclear` kommt trotz Abbruch beim Aufrufer an.
+  - `answers`: jede Zeile der Tabelle.
+  - `oneBadRecipient`: drei Empfänger, der zweite 550 → `Refused(RECIPIENT)`, kein `DATA`.
+  - `dots`: Text mit Zeilen `.` und `..x` → kommt gleich an.
+  - `envelope`: Bcc steht in `RCPT TO`, nicht in den Daten. Dieselbe Adresse in An und Cc → ein `RCPT`.
+  - `noSecretsInErrors`: Serverantwort mit einer Adresse → steht in keinem Ergebnis und keiner Ausnahme.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send over smtp`
+
+#### Aufgabe 6: Outlook über Graph
+
+**Dateien:** Neu: `MAIL/send/GraphSender.kt`. Ändern: `MAIL/graph/{GraphModels,GraphClient}.kt`, `android/core/mail/src/testFixtures/…/graph/FakeGraphMailbox.kt`. Test: `GraphSenderTest`, `GraphClientTest`.
+
+**Liefert:**
+```kotlin
+// GraphMailClient gets:
+suspend fun createDraft(token: String, mime: File): String            // immutable id
+suspend fun addFile(token: String, draftId: String, file: ComposedFile)
+/** Exactly one request, never repeated by OkHttp. */
+suspend fun sendDraft(token: String, draftId: String)
+/** Null: gone. */
+suspend fun draftState(token: String, id: String): DraftState?        // DraftState(isDraft: Boolean, folderId: String)
+suspend fun idsByMessageId(token: String, messageId: String): List<Pair<String, DraftState>>
+suspend fun idsByOwnHeader(token: String, value: String): List<String>    // last 50 in Sent Items
+class GraphSender(calls: GraphCalls, …) : MailSender
+const val MIME_LIMIT = 3_000_000L
+```
+Ablauf von `GraphSender.send`:
+1. `remoteReady` → `draftState`: noch Entwurf → weiter bei 4; kein Entwurf mehr → `Sent`; weg → `remote(null, false)` und weiter bei 3. Eine `remoteId` ohne `remoteReady` → diesen Entwurf löschen, `remote(null, false)`.
+2. Beim zweiten Versuch ohne `remoteId`: über `idsByMessageId` liegen gebliebene Entwürfe suchen und löschen (nur mit `isDraft = true`).
+3. Entwurf anlegen. `source` bis `MIME_LIMIT` als Ganzes, sonst `writeSlim` und jede Datei einzeln: unter 3 MB direkt, größere über eine Upload-Sitzung. Erst nach der letzten Datei `remote(id, true)`.
+4. `handOver()`, dann `sendDraft`.
+
+Alles vor Schritt 4 ergibt bei Netzfehlern und 5xx `Later`, bei 400 `Refused(REJECTED)`, bei 413 `Refused(TOO_LARGE)`, bei endgültigem 401 `NeedsLogin`, bei 429 `Later` mit der Zeit aus `Retry-After`. In Schritt 4: 202 → `Sent`; 429 → `Later`; 400, 403, 413 → `Refused`; **alles andere, auch 404, 5xx und der Abbruch der Coroutine, → `Unclear`**. Nach 401 erneuert `GraphCalls` das Token und fragt einmal neu, das ist sicher, weil 401 nichts gesendet hat.
+
+Die Adresse der Upload-Sitzung bekommt kein `Authorization`, muss HTTPS sein und steht nie in Logs. `Later` und `Refused` nach gesetztem `handOver` heben die Marke im `OutboxStore` wieder auf (`later`, `failed`), weil der Server die Mail ausdrücklich nicht genommen hat.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `lostAnswer`: MockWebServer nimmt `/send` an und trennt → `Unclear`, genau **eine** Anfrage. Dasselbe mit Trennen vor dem Lesen der Anfrage.
+  - `idBeforeSend`: Reihenfolge `createDraft`, `remote(id, true)`, `handOver`, `/send`.
+  - `smallAndLarge`: 2 MB → eine MIME-Anfrage in Base64. 10 MB in drei Dateien, eine davon 6 MB → MIME ohne Dateien, zwei direkte Anhänge, eine Upload-Sitzung mit richtigen Bereichen. Bcc ist in beiden Fällen dabei.
+  - `draftDeletedElsewhere`: `remoteReady`, der Entwurf ist am Server weg → neuer Entwurf, eine Mail. Er ist schon gesendet → `Sent` ohne `/send`.
+  - `appDiedWhileUploading`: `remoteId` ohne `remoteReady` → alter Entwurf gelöscht, neuer angelegt, eine Mail.
+  - `lostDraftAnswer`: Antwort auf `createDraft` verloren, zweiter Versuch → der erste Entwurf wird gefunden und gelöscht.
+  - `answers`: jede Antwort aus dem Absatz oben.
+  - `uploadWithoutToken`: Anfrage an die Sitzungs-Adresse ohne `Authorization`; Adresse mit `http://` → `Refused(REJECTED)`.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send outlook mails`
+
+#### Aufgabe 7: „Gesendet“: suchen und ablegen
+
+**Dateien:** Neu: `MAIL/send/{SentBox,ImapSentBox,GraphSentBox,Pop3SentBox}.kt`. Ändern: `MAIL/imap/{ImapMailbox,ImapSession}.kt` (`APPEND`), `MAIL/pop3/{Pop3Store,Pop3Syncer}.kt`. Test: `ImapSentBoxTest`, `GraphSentBoxTest`, `Pop3SentBoxTest`, `ImapMailboxTest`.
+
+**Liefert:**
+```kotlin
+enum class Lookup { FOUND, MISSING, UNKNOWN }          // UNKNOWN: offline or no login. No Sent folder: MISSING
+enum class Filed { DONE, LATER, NO_FOLDER }
+interface SentBox {
+    /** False: the kind has nothing to look at, so the app asks at once (POP3). */
+    val canLook: Boolean
+    suspend fun find(mail: OutgoingMail): Lookup
+    suspend fun file(mail: OutgoingMail): Filed
+}
+// ImapMailbox gets:
+suspend fun append(path: String, flags: Set<String>, receivedAt: Long, bytes: Long, write: (OutputStream) -> Unit)
+```
+
+| Art | `find` | `file` |
+|---|---|---|
+| IMAP | `uidsByMessageId` im Ordner mit der Rolle `SENT` | erst `find`; `FOUND` → `DONE`, sonst `APPEND` mit `\Seen` |
+| Gmail | wie IMAP | immer `DONE` |
+| Outlook | 1. `draftState(remoteId)`: `isDraft = false` → `FOUND`. 2. `idsByMessageId`, nur `isDraft = false`. 3. `idsByOwnHeader`. Noch Entwurf oder nichts → `MISSING` | immer `DONE` |
+| POP3 | – (`canLook = false`) | Quelle in `Pop3Files`, Mail im Ordner „Gesendet“ (gelesen), Zeile in `pop3_mails` mit `uidl = null`, `quiet = true` |
+
+`LOCAL_FOLDERS` bekommt `SENT`, vorhandene POP3-Konten erhalten den Ordner beim nächsten Abruf oder Ablegen. `Pop3SentBox.file` läuft unter `AccountLocks`, IMAP und Graph brauchen das nicht. Die abgelegte Kopie beginnt mit einer Zeile `Bcc`, wenn es verdeckte Empfänger gab: Der Absender soll sie später noch sehen. Die gesendete Datei bleibt dabei unverändert.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `oneCopy`: IMAP zweimal `file` → eine Mail in „Gesendet“, gelesen. Verbindung bricht nach `APPEND` vor der Antwort ab, danach wieder `file` → eine.
+  - `serverWasFaster`: Server hat die Mail schon abgelegt → kein `APPEND`.
+  - `gmailAndOutlookNoCopy`: keine schreibende Anfrage.
+  - `appendExactBytes`: Umlaute und 5 MB → der Server hat dieselben Bytes; Bcc steht nur in der Kopie.
+  - `sentFolderByRole`: Ordner heißt „Gesendete Objekte“ mit der Marke `\Sent` → gefunden. Kein solcher Ordner → `MISSING` beziehungsweise `NO_FOLDER`, sonst käme „Erneut senden“ nie weiter.
+  - `outlookFound`: gleiche ID, `isDraft = false` → `FOUND`. Message-ID geändert und ID weg, eigenes Kopfzeilenfeld da → `FOUND`. Noch Entwurf → `MISSING`.
+  - `pop3Copy`: Kopie im Ordner „Gesendet“, überlebt `Pop3Files.sweep` und drei Abrufe, Anhänge lassen sich öffnen.
+  - `pop3ToMyself`: Mail an die eigene Adresse → eine im Posteingang, eine in „Gesendet“. Auch wenn der Server danach neue UIDLs vergibt, verbindet die App die beiden nicht.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7B, 9.7 ergänzen. Commit: `feat(android): find and file sent mails`
+
+---
+
+### Worker 7C: Postausgang
+
+`ART: bau`, Sonnet, medium. Aufgaben 8 bis 10.
+
+#### Aufgabe 8: Der Versandlauf
+
+**Dateien:** Neu: `SYNC/OutboxRunner.kt`. Test: `OutboxRunnerTest`.
+
+**Liefert:**
+```kotlin
+class OutboxRunner(
+    store: OutboxStore,
+    sender: (accountId: String) -> MailSender?, sentBox: (accountId: String) -> SentBox?,
+    mail: suspend (OutboxEntity) -> OutgoingMail?, cleanup: suspend () -> Unit,
+    needsLogin: (accountId: String) -> Boolean, clock: () -> Long,
+) {
+    /** Until nothing is due. Returns when to run again, null: never. */
+    suspend fun run(): Long?
+}
+val RETRY_STEPS = listOf(1, 5, 15, 30, 60)      // minutes, then always 60
+val CHECK_STEPS = listOf(10, 60, 300)           // seconds
+const val MAX_SEND_ATTEMPTS = 10
+const val MAX_SLOW_ATTEMPTS = 3
+const val ATTEMPT_LIMIT_MILLIS = 8 * 60_000L     // until handOver
+```
+Ein Lauf:
+1. Einmal je Prozess `recover()`, vor dem ersten `claimNext`.
+2. Je Konto nacheinander, Konten nebeneinander: `claimNext`. Konten mit `needsLogin`: `loginRefused` ohne Versuch.
+3. Trägt die Zeile noch `handedOver` (nach „Erneut senden“), zuerst `find`: `FOUND` → `sent(filed = true)`, `UNKNOWN` → `unclear`, `MISSING` → `clearHandOver` und senden. Bei `canLook = false` gleich `clearHandOver` und senden.
+4. Senden mit `ATTEMPT_LIMIT_MILLIS`. `Sent` → `sent`, `Unclear` → `unclear`, `Refused` → `failed`, `NeedsLogin` → `loginRefused`. `Later` → `later`: offline ohne Zählung, sonst nach `RETRY_STEPS`, nach `MAX_SEND_ATTEMPTS` `failed(NO_ANSWER)`. Das Zeitlimit gilt nur bis `handOver` und ergibt `later` mit dem Grund `TOO_SLOW`; ist `attempts` dann `MAX_SLOW_ATTEMPTS` oder mehr, `failed(TOO_SLOW)`.
+5. `UNCERTAIN` mit weniger als `MAX_CHECKS` Blicken: `find` nach `CHECK_STEPS`. `UNKNOWN` zählt nicht als Blick. `FOUND` → `sent(filed = true)`. Bei `canLook = false` stattdessen `unclear(canLook = false)`.
+6. `SENT` ohne `filed`: `file`. `DONE` → `filed`. `LATER` → `copyLater` nach `RETRY_STEPS`, nach 10 Versuchen oder bei `NO_FOLDER` `copyFailed`.
+7. `cleanup` löscht die Entwürfe aus `outbox_cleanup` am Server, aber nur solche mit `isDraft = true`. 404 gilt als erledigt.
+
+Ergebnisse von `Sent` und `Unclear` werden mit `NonCancellable` gespeichert. Wann die App den Nutzer fragt, sagt `asks` (Aufgabe 4).
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `twoWorkers`: zwei `run()` zugleich, 20 Mails → der Server hat 20, jede Message-ID einmal.
+  - `killedAnywhere`: Prozess nach jedem Schritt aus Punkt 4 „beendet“ (neuer Runner, neuer `owner`) → der Server hat höchstens eine Mail; ist sie nicht dort, wartet sie oder die App fragt.
+  - `unclearThenFound`: Antwort verloren, der Server hat abgelegt → `SENT` beim ersten Blick, keine zweite Mail. Für IMAP, Gmail und Outlook.
+  - `unclearNotFound`: drei Blicke ohne Treffer → `asks`, danach 100 Läufe → keine weitere Mail.
+  - `pop3AsksAtOnce`: ohne Blick `asks`.
+  - `resendLooksFirst`: „Erneut senden“, die Mail liegt inzwischen in „Gesendet“ → keine zweite. Liegt sie nicht da → genau eine weitere mit derselben Message-ID. Ebenso bei POP3 und bei einem IMAP-Konto ohne Ordner „Gesendet“.
+  - `offline`: 50 Läufe ohne Netz → `attempts = 0`, `QUEUED`.
+  - `loginOnce`: 5 wartende Mails, Anmeldung abgelehnt → eine Anmeldung am Server, 5-mal `FAILED(LOGIN)`. Mails anderer Konten gehen hinaus.
+  - `slow`: Hochladen dauert länger als das Limit → dreimal, dann `FAILED(TOO_SLOW)`.
+  - `copyFails`: `file` schlägt dreimal fehl, dann klappt es → eine Mail am Server, eine Kopie.
+  - `keepsOrder`: drei Mails eines Kontos → Ankunft in der Reihenfolge des Einreihens.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): run the outbox`
+
+#### Aufgabe 9: Worker und Verdrahtung
+
+**Dateien:** Neu: `SYNC/OutboxWorker.kt`, `APP/OutboxBridge.kt`. Ändern: `SYNC/{SyncCore,SyncLog}.kt`, `APP/AppSync.kt`, `APP/account/AccountLogins.kt`, `APP/account/AccountSetup.kt`. Test: `OutboxWorkerTest`, `AccountLoginsTest`, `AppSyncTest`.
+
+**Liefert:**
+```kotlin
+class OutboxScheduler(context: Context) {
+    /** Unique work "outbox-now", APPEND_OR_REPLACE, needs a network. Never REPLACE. */
+    fun now(delayMillis: Long = 0)
+    /** Unique work "outbox-later", REPLACE. It sends nothing, it only calls now(). */
+    fun later(delayMillis: Long)
+}
+class OutboxWorker : CoroutineWorker        // runs OutboxRunner, then later(next - now)
+// AccountLogins
+suspend fun smtp(accountId: String): SmtpConfig?
+// OutboxBridge, in AppSync.outbox
+suspend fun queue(draftId: Long): QueueMail      // builds the mail, delay UNDO_MILLIS
+fun items(): Flow<List<OutboxItem>>
+suspend fun undo(id: Long): Boolean
+suspend fun resend(id: Long); suspend fun retryCopy(id: Long); suspend fun hide(id: Long); suspend fun arrived(id: Long); suspend fun discard(id: Long); suspend fun edit(id: Long): Long?
+suspend fun isSending(): Boolean
+```
+`smtp` und `AccountSetup` bauen `SmtpConfig` an derselben Stelle. `OutboxScheduler.now()` rufen auf: Einreihen, „Erneut senden“, App-Start, Netz wieder da (der vorhandene Netz-Rückruf in `AppSync`), nach neuer Anmeldung (vorher `loginBack`) und nach jedem Abruf, aber nur, wenn `nextWork()` etwas fällig meldet. Nach `SENT` holt die App bei IMAP, Gmail und Outlook den Ordner „Gesendet“ (`syncFolder`), damit die Mail dort erscheint. Neue Log-Wörter: `sent`, `send-unclear`, `send-refused`, `send-later`.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `neverCancelsItself`: während ein Versand läuft, `now()` und `later()` aufrufen → er läuft zu Ende.
+  - `laterDoesNotBlock`: eine Mail wartet 60 Minuten, eine neue kommt dazu → die neue geht gleich hinaus.
+  - `flightMode`: 20 Mails je Kontoart ohne Netz einreihen, Prozess beenden, neu starten, Netz an → der Server hat genau 20 je Art, der Postausgang ist leer.
+  - `undoInTime`: `queue`, nach 4 s `undo` → nichts gesendet, der Entwurf ist da. Nach dem Senden → `false`.
+  - `smtpLogin`: Passwort-Konto, App-Passwort bei Gmail, OAuth bei Gmail, Outlook → passender `SmtpConfig` beziehungsweise `null`. Gleiche Werte wie bei der Prüfung in der Einrichtung.
+  - `signedInAgain`: zwei Mails auf `FAILED(LOGIN)`, neu anmelden → beide gehen einmal hinaus.
+  - `wifiOnlyStillSends`: Konto mit „Nur im WLAN“ im Mobilnetz → gesendet.
+  - `logHasNoContent`: Protokoll nach Erfolg, Ablehnung und unklarem Ausgang → nur Wörter aus `SyncWord.all`.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): send in the background`
+
+#### Aufgabe 10: Meldung und Konto löschen
+
+**Dateien:** Neu: `APP/OutboxNotifier.kt`. Ändern: `APP/{AppSync,AppSettings}.kt`, die Lösch-Nachfrage in `ACC`. Test: `OutboxNotifierTest`, `AppSyncTest`.
+
+**Liefert:** Kanal `outbox`, Meldungs-ID 4 mit der Kennung `outbox:<accountId>`. Texte: „1 Mail wurde nicht gesendet“ und „Bei 1 Mail ist unklar, ob sie angekommen ist“, dazu der Name des Kontos, nie Empfänger oder Betreff. Sie erscheint, wenn die App nicht offen ist, einmal je Mail und Zustand, und öffnet den Postausgang. Ist nichts mehr offen, verschwindet sie.
+
+Konto löschen: Die Nachfrage nennt wartende Mails und Entwürfe zusammen mit den wartenden Aktionen. Das Löschen wartet einen laufenden Versand ab (höchstens 30 s, danach bricht es ihn ab; ob die Mail noch hinausging, ist dann offen) und entfernt dann Zeilen, `.eml`, Entwurfsordner und Meldung.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `onceEach`: `FAILED` und `asks` → je eine Meldung, der nächste Lauf meldet nicht noch einmal. Erledigt → weg.
+  - `noDetails`: Meldung enthält weder Adresse noch Betreff.
+  - `deleteAccount`: zwei Mails im Postausgang, ein Entwurf mit Datei → die Nachfrage nennt 3; danach sind Zeilen und Dateien weg, die eines zweiten Kontos bleiben.
+  - `deleteWhileSending`: Löschen während des Hochladens → kein Absturz, keine Zeile bleibt, es wird nichts neu eingereiht.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7C, 9.7 ergänzen. Commit: `feat(android): tell about unsent mails`
+
+---
+
+### Worker 7D: Verfassen
+
+`ART: bau`, Sonnet, medium. Aufgaben 11 bis 14.
+
+#### Aufgabe 11: Schreiben und Entwurf
+
+**Dateien:** Neu: `android/feature/compose/build.gradle.kts`, `COMP/{ComposeModels,ComposeViewModel,ComposeScreen}.kt`, `APP/ComposeBridge.kt`, `res/values*/strings.xml`. Ändern: `android/settings.gradle.kts`, `android/app/build.gradle.kts`, `APP/{MailNavigation,MainActivity}.kt`, `INBOX/{MailLayout,FolderRail}.kt`. Test: `ComposeViewModelTest`, `ComposeScreenTest`, `MailNavigationTest`, dazu `LayoutTest`, `StringsTest`, `DarkTextTest` im neuen Modul.
+
+**Liefert:**
+```kotlin
+interface ComposeHost {
+    fun draft(id: Long): Flow<DraftWithFiles?>
+    fun accounts(): Flow<List<SenderAccount>>          // id, address, title, color, canSend
+    suspend fun save(draft: DraftEntity): Boolean
+    suspend fun discard(draftId: Long)
+    suspend fun suggestions(typed: String): List<Recipient>
+    suspend fun addFile(draftId: Long, uri: Uri): AddResult
+    suspend fun removeFile(fileId: Long)
+    suspend fun useOriginal(fileId: Long, on: Boolean)
+    suspend fun send(draftId: Long): QueueMail
+}
+// MailNavigation
+data class Compose(val draftId: Long) : Screen
+data object Outbox : Screen
+data object Drafts : Screen
+```
+Der Bildschirm nach Mockup Zeile 356-357: Von (mit Farbe, wählbar), An, „Cc Bcc“, Betreff, Text; oben [Schließen], [Datei anhängen], [Senden] und der Stand „Gespeichert 14:35“. „Senden“ ist bis Aufgabe 14 ausgeschaltet. Textbreite höchstens 840 dp.
+
+Gespeichert wird 500 ms nach der letzten Änderung, sofort bei `onStop` und beim Schließen. `SavedStateHandle` enthält nur die Entwurfs-ID. Schließen mit Inhalt behält den Entwurf und zeigt „Entwurf gespeichert“. Ein leerer Entwurf (kein Empfänger, kein Betreff, keine Datei, Text leer oder nur Signatur) wird entfernt. „Entwurf verwerfen“ steht im Menü und fragt nach.
+
+Neu verfassen: runder Knopf im Posteingang, Knopf in der Leiste (Mockup Zeile 443), Strg+N. Absender ist das gerade gewählte Konto, bei „Alle“ das zuletzt benutzte, sonst das erste.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `killedAfterTyping`: tippen, 600 ms warten, Prozess neu → alles da. Tippen, sofort `onStop` → alles da.
+  - `rotation`: drehen mitten im Wort → Text, Cursor und Fokus gleich, kein zweiter Entwurf.
+  - `emptyIsRemoved`, `closedIsKept`: wie oben beschrieben.
+  - `saveFails`: `save` wirft → Hinweis „Entwurf konnte nicht gespeichert werden“, der Text bleibt stehen, der nächste Versuch läuft.
+  - `accountGone`: Konto wird gelöscht, während der Entwurf offen ist → der Bildschirm schließt sich mit Hinweis, kein Absturz.
+  - `encodeDecode`: neue Bildschirme überstehen einen Neustart; ein alter gespeicherter Stapel wird weiter gelesen.
+  - `ctrlN`: öffnet einen Entwurf, auch zweimal schnell hintereinander nur einen.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): write drafts`
+
+#### Aufgabe 12: Empfänger
+
+**Dateien:** Neu: `COMP/RecipientField.kt`, `DATA/RecipientSuggestions.kt`. Ändern: `DATA/db/MailDao.kt`. Test: `RecipientFieldTest`, `RecipientSuggestionsTest`.
+
+**Liefert:** `suspend fun suggest(typed: String, limit: Int = 8): List<Recipient>` aus den Mails aller Konten: Empfänger aus „Gesendet“ und Absender außerhalb von Spam, Papierkorb, Gesendet und Entwürfe, ohne eigene Adressen und ohne als Betrug markierte Mails. Reihenfolge: schon angeschrieben zuerst, dann Häufigkeit, dann zuletzt. Gesucht wird im Anfang jedes Namensteils und der Adresse. Der Treffer ist hervorgehoben (Mockup Zeile 364-365).
+
+Eine Adresse wird zum Chip bei Komma, Semikolon, Leerzeichen nach einer vollständigen Adresse, Eingabe, Wechsel des Felds und Einfügen (`parseAddresses`). Ungültige Chips sind rot und nennen den Grund. Rücktaste im leeren Feld markiert den letzten Chip, die zweite löscht ihn. Tippen auf einen Chip macht ihn wieder bearbeitbar.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `pasteList`: 30 Adressen aus einer Tabelle eingefügt → 30 Chips, Doppelte einmal.
+  - `half`: „mara“ getippt und Feld gewechselt → roter Chip, der Text geht nicht verloren.
+  - `ranking`: wie beschrieben; `%` und `_` in der Eingabe sind normale Zeichen.
+  - `fast`: 50.000 Mails → Vorschlag in unter 100 ms auf dem Testrechner, ohne den Hauptthread zu blockieren.
+  - `talkBack`: Chip nennt Name, Adresse, „ungültig“ und die Aktion „Entfernen“.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): recipients with suggestions`
+
+#### Aufgabe 13: Anhänge und Bilder
+
+**Dateien:** Neu: `COMP/{AttachSheet,FileRow}.kt`, `APP/ImagePrep.kt`. Ändern: `android/gradle/libs.versions.toml` (`androidx.exifinterface`, neueste stabile Version), `APP/ComposeBridge.kt`. Test: `ImagePrepTest`, `ComposeViewModelTest`.
+
+**Liefert:**
+```kotlin
+data class PreparedImage(val file: File, val mime: String, val name: String, val locationRemoved: Boolean, val shrunk: Boolean)
+/** Null: not a picture we can read; it is attached as it is. */
+suspend fun prepareImage(source: File, name: String, mime: String, shrink: Boolean, folder: File): PreparedImage?
+```
+Werte aus 9.4, Punkt 14, sonst die Regeln aus `planImage` in `src/lib/imagePrep.ts`: PNG bleibt PNG, WebP und HEIC werden JPEG. GIF bleibt unverändert. Bilder werden verkleinert eingelesen (`inSampleSize`), nie in voller Größe. Unverkleinerte JPEG verlieren nur ihre Angaben zum Ort (`GPS…`, XMP), das Bild selbst wird nicht neu gerechnet. Ist das verkleinerte Bild größer als vorher, gilt das unverkleinerte.
+
+Die App kopiert die Auswahl zuerst nach `cacheDir/compose` (höchstens 100 MB je Datei), bereitet Bilder vor und ruft dann `addFile`. Bei verkleinerten Bildern geht das bereinigte Original als `original` mit. Reste im Cache entfernt der nächste Start.
+
+Auswahl nach Mockup Zeile 362-363: „Foto oder Video“ (Photo Picker) und „Datei“ (`OpenMultipleDocuments`). Keine neue Berechtigung. Zeile je Datei nach 360-361: „verkleinert · 6,8 MB → 1,2 MB“, „Original senden“, „Standort entfernt“, „Wird geladen …“, „Datei ist zu groß (max. 25 MB)“, „Gesamt: 1,4 MB“.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `shrinks`: JPEG 4000 × 3000 mit 6 MB → lange Kante 2048, richtige Drehung bei allen 8 Ausrichtungen, keine Angaben zum Ort.
+  - `originalWithoutLocation`: „Original senden“ → gleiche Pixel, kein Ort, `locationRemoved = true`. Bild ohne Ort → `false`.
+  - `brokenPicture`: Datei endet mitten im Bild → als normale Datei angehängt, kein Absturz.
+  - `hugePicture`: 12000 × 9000 → kein `OutOfMemoryError`.
+  - `videoHint`: Video → unverändert, Hinweis sichtbar, nie „Standort entfernt“.
+  - `pickerSurvivesRotation`: Auswahl offen, drehen, Datei wählen → sie hängt am richtigen Entwurf.
+  - `sourceGone`: Cloud-Datei lässt sich nicht lesen → Zeile „Konnte nicht geladen werden“ mit [Entfernen] und [Erneut versuchen].
+  - `totalLimit`: Grenze gilt nach dem Verkleinern.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): attach files and pictures`
+
+#### Aufgabe 14: Senden und Rückgängig
+
+**Dateien:** Neu: `RULES/AttachmentReminder.kt`, `COMP/SendChecks.kt`. Ändern: `COMP/{ComposeViewModel,ComposeScreen}.kt`, `APP/{ComposeBridge,OutboxBridge,MainActivity}.kt`, `INBOX/MailNotice.kt`. Test: `AttachmentReminderTest`, `ComposeViewModelTest`, `SendFlowTest` (App).
+
+**Liefert:**
+```kotlin
+/** [text] without quote and signature. */
+fun mentionsAttachment(text: String): Boolean
+sealed interface SendBlocker { NoRecipient; BadRecipient(address); FileLoading; FileFailed; TooLarge; NoServer }   // as data classes and objects
+fun sendBlocker(draft: DraftWithFiles, account: SenderAccount): SendBlocker?
+```
+`mentionsAttachment` übernimmt Wortliste und Testfälle aus `attachmentReminder.ts` und `attachmentReminder.test.ts`. Trifft es zu und hängt keine Datei an, fragt die App „Anhang vergessen?“ (Mockup Zeile 366-367). Ein leerer Betreff hält nicht auf.
+
+Ablauf: Knopf sofort sperren → Entwurf speichern → `queue` mit 5 s Verzögerung → Bildschirm schließen → Leiste „Nachricht wird gesendet …“ mit „Rückgängig“ für 5 s. „Rückgängig“ öffnet den Entwurf wieder. Ohne Netz folgt „1 Mail im Postausgang. Sie geht raus, sobald du online bist.“ (Zeile 317-322). Strg+Eingabe sendet. Fehlt der Postausgangsserver, führt der Hinweis zur Kontoseite.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `doubleTap`: zweimal tippen, oder Strg+Eingabe und Tippen im selben Moment → eine Zeile im Postausgang.
+  - `undoBringsItBack`: → Entwurf offen mit Empfängern, Text und Dateien, der Server hat nichts.
+  - `undoTooLate`: Versand hat begonnen → Hinweis „Wird schon gesendet“, kein Entwurf doppelt.
+  - `latestTextIsSent`: tippen und sofort senden → das letzte Zeichen ist dabei.
+  - `blockers`: jeder Fall hält auf und nennt den Grund; der Entwurf bleibt offen.
+  - `noSpace`: `queue` gibt `NoSpace` → Meldung, der Entwurf bleibt offen, der Knopf geht wieder.
+  - `reminderCases`: die Fälle vom PC in 7 Sprachen; das Wort nur im Zitat oder in der Signatur → keine Frage.
+  - `leaveAppAfterSend`: Senden, App sofort schließen → nach 5 s gesendet.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7D, 9.7 ergänzen. Commit: `feat(android): send with undo`
+
+---
+
+### Worker 7E: Antworten und Listen
+
+`ART: bau`, Sonnet, medium. Aufgaben 15 bis 18.
+
+#### Aufgabe 15: Antworten und Weiterleiten
+
+**Dateien:** Neu: `RULES/ReplyRules.kt`, `APP/ReplyFactory.kt`. Ändern: `READ/{ReaderModels,ReaderScreen}.kt` samt Menü, `APP/{MainActivity,ComposeBridge}.kt`, `COMP/ComposeScreen.kt`. Test: `ReplyRulesTest`, `ReplyFactoryTest`, `ReaderScreenTest`, `ComposeScreenTest`.
+
+**Liefert:**
+```kotlin
+// RULES/ReplyRules.kt
+fun replySubject(subject: String): String        // never "Re: Re:", also after AW:, SV:, RE:
+fun forwardSubject(subject: String): String
+fun replyReferences(references: List<String>, inReplyTo: String?, messageId: String?): List<String>
+data class ReplyRecipients(val to: List<Recipient>, val cc: List<Recipient>)
+fun replyRecipients(all: Boolean, from: Recipient, replyTo: List<String>, recipients: List<String>, own: Set<String>): ReplyRecipients
+// APP/ReplyFactory.kt
+suspend fun create(mailId: Long, kind: DraftKind): Long?     // draft id; null: the mail is gone
+const val MAX_QUOTE_CHARS = 200_000
+```
+- **Empfänger:** An ist `replyTo`, sonst der Absender. „Allen antworten“ setzt alle übrigen Empfänger ins Cc, ohne eigene Adressen und ohne Doppelte. Bei einer eigenen gesendeten Mail sind es ihre Empfänger. „Allen antworten“ erscheint nur, wenn es mehr als einen anderen Beteiligten gibt.
+- **Absender** ist das Konto der Mail.
+- **Bezug** wie `threading.ts`. Alte Mails ohne gespeicherte `references` nehmen nur ihre Message-ID. Weiterleitungen tragen keinen Bezug.
+- **Zitat:** „Mara Klein schrieb um 14:28:“, bei älteren Mails mit Datum; beim Weiterleiten stehen Von, Datum, Betreff und An darüber. HTML kommt aus `HtmlSanitizer.clean(html, allowRemoteImages = false)`. Über `MAX_QUOTE_CHARS` wird nur der Text zitiert und gekürzt, mit dem Vermerk „Gekürzt“. Im Bildschirm ist das Zitat zugeklappt („Verlauf anzeigen“).
+- **Weiterleiten** nimmt Anhänge und eingebettete Bilder über `PartCache` mit, jede Datei einzeln entfernbar. Sie stehen über `addPending` sofort im Entwurf und laden mit `fillFile`, auch nach einem Neustart weiter. Beim Antworten bleiben Anhänge und Bilder weg.
+- **Knöpfe** nach Mockup Zeile 339-342, unten und im Menü. Tasten im Leser: R, A, F.
+- **Tablet:** quer ab 1000 dp bleibt die Mail links stehen, der Entwurf ist rechts. Sonst volle Breite, Zitat unten (Zeile 446-449).
+
+Beim Lesen einer alten Zeile (`complete = 0`) holt `MailContentLoader.complete` sie vorher; ohne Netz antwortet die App mit dem, was da ist.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `replyAll`: Absender, zwei An, zwei Cc, eigene Adresse in anderer Schreibweise → An 1, Cc 4 ohne die eigene. `Reply-To` gesetzt → ersetzt den Absender.
+  - `replyToOwn`: eigene Mail aus „Gesendet“ → An sind ihre Empfänger, nicht ich.
+  - `threads`: Antwort hat `In-Reply-To` und `References` in richtiger Reihenfolge; die gesendete Mail erscheint in derselben Unterhaltung.
+  - `subjects`: „AW: Termin“ → „Re: Termin“, „Termin“ → „Re: Termin“, „Fwd: X“ weiterleiten → „Fwd: X“.
+  - `hugeOriginal`: HTML mit 3 MB → Entwurf speichert, öffnet nach Neustart, Zitat gekürzt.
+  - `quoteIsClean`: Original mit Skript, Formular und externem Bild → nichts davon in der gesendeten Mail.
+  - `forwardFiles`: 2 Anhänge und ein eingebettetes Bild → alle drei kommen an, das Bild steht im Text. Offline → Zeile „Konnte nicht geladen werden“, Senden hält auf.
+  - `originalDeleted`: Original wird während des Schreibens gelöscht → Entwurf und Zitat bleiben, links steht ein Hinweis.
+  - `twoPanes`: 1280 × 800 → Mail links, Entwurf rechts; auf 800 × 1280 drehen → Text und Cursor bleiben.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): reply and forward`
+
+#### Aufgabe 16: Signatur und Absendername
+
+**Dateien:** Neu: `ACC/SignaturePage.kt`. Ändern: `APP/{AppSettings,AccountsBridge,ReplyFactory,ComposeBridge}.kt`, `ACC/{AccountPage,AccountsHost}.kt`. Test: `AppSettingsTest`, `SignaturePageTest`, `ComposeViewModelTest`.
+
+**Liefert:**
+```kotlin
+data class SenderSettings(val name: String = "", val signature: String = "", val onNew: Boolean = true, val onReply: Boolean = true)
+fun AppSettings.sender(accountId: String): SenderSettings        // keys sender_name:, signature:, signature_new:, signature_reply: + id
+fun AppSettings.setSender(accountId: String, settings: SenderSettings)
+```
+Seite nach Mockup Zeile 424-425, reiner Text bis 2000 Zeichen, dazu das Feld „Name beim Senden“. Es ist anfangs leer, dann steht nur die Adresse im Absender. Die Signatur steht nach einer Leerzeile unter dem Text und vor dem Zitat und lässt sich im Entwurf ändern. Wechselt der Absender, tauscht die App sie nur aus, wenn sie noch unverändert am Ende steht. `forget` löscht alle vier Werte.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `placement`: neue Mail, Antwort und Weiterleitung → Text, Signatur, Zitat in dieser Reihenfolge. Schalter aus → keine Signatur.
+  - `switchSender`: unveränderte Signatur → ausgetauscht; geänderte → bleibt; selbst geschriebener Text ändert sich nie.
+  - `onlySignatureIsEmpty`: Entwurf nur mit Signatur → gilt als leer.
+  - `senderName`: `Übung, Alex` → richtig in `From`, leer → nur die Adresse.
+  - `forgotten`: Konto gelöscht → alle vier Schlüssel weg.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): signature and sender name`
+
+#### Aufgabe 17: Postausgang und Entwürfe
+
+**Dateien:** Neu: `COMP/{OutboxScreen,DraftsScreen}.kt`. Ändern: `INBOX/{FolderMenu,FolderDrawer,FolderRail,InboxState}.kt`, `APP/{InboxBridge,OutboxBridge,MainActivity}.kt`. Test: `OutboxScreenTest`, `DraftsScreenTest`, `FolderMenuTest`.
+
+**Liefert:** „Postausgang (3)“ und „Entwürfe auf diesem Gerät (2)“ im Ordnermenü und in der Leiste, nur wenn etwas darin liegt. Beide gelten für alle Konten, jede Zeile zeigt die Farbe des Kontos.
+
+| Zustand | Text (Mockup 370-371) | Knöpfe |
+|---|---|---|
+| `QUEUED` (mit `handedOver` ohne „Bearbeiten“) | „Wartet auf eine Verbindung“, bei `attempts > 0` „Nächster Versuch 14:50“ | Bearbeiten, Löschen |
+| `SENDING` | „Wird gesendet …“ | – |
+| `UNCERTAIN`, noch kein `asks` | „Wird geprüft …“ | – |
+| `UNCERTAIN` mit `asks` | „Unklar, ob sie angekommen ist. Die Verbindung brach beim Senden ab.“ | Ist angekommen, Erneut senden, Löschen |
+| `FAILED` | „Senden fehlgeschlagen.“ und der Grund in einem Satz | Löschen, Bearbeiten; bei `LOGIN`, `NO_SERVER`, `TOO_SLOW`, `NO_ANSWER` auch Erneut senden, bei `LOGIN` und `NO_SERVER` auch Konto öffnen |
+| `SENT` mit `COPY` | „Gesendet. Die Kopie in „Gesendet“ fehlt.“ | Erneut ablegen, Ausblenden |
+
+„Erneut senden“ bei `UNCERTAIN` sagt vorher: „Kommt die Mail doppelt an, war sie schon angekommen.“ „Löschen“ fragt nach. „Ausblenden“ entfernt nur den Eintrag im Postausgang samt Entwurf. „Erneut ablegen“ ruft `retryCopy`, „Ausblenden“ `filed`. Im Posteingang erscheint ein Hinweis (`Banner`), solange eine Mail `FAILED` ist oder fragt.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `everyState`: jede Zeile der Tabelle mit Text und genau diesen Knöpfen, alle 8 Gründe haben einen eigenen Satz.
+  - `editFailed`: „Bearbeiten“ → Entwurf offen, Zeile weg; danach senden → neue Message-ID.
+  - `raceWithWorker`: „Bearbeiten“, während der Worker die Mail beansprucht → Hinweis „Wird schon gesendet“, kein Entwurf doppelt.
+  - `drafts`: Entwürfe neueste zuerst, Tippen öffnet, Löschen fragt nach; Mails im Postausgang fehlen hier.
+  - `hiddenWhenEmpty`: beide Einträge verschwinden mit der letzten Mail, ein offener Bildschirm zeigt dann einen ruhigen Hinweis.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): outbox and drafts pages`
+
+#### Aufgabe 18: Aus anderen Apps schreiben
+
+**Dateien:** Neu: `RULES/Mailto.kt`, `APP/ComposeIntents.kt`. Ändern: `android/app/src/main/AndroidManifest.xml`, `APP/MainActivity.kt`, der Weg für `mailto:` im Link-Blatt des Lesers. Test: `MailtoTest`, `ComposeIntentsTest`, `ManifestTest`.
+
+**Liefert:** `fun parseMailto(uri: String): MailtoParts?` mit `to`, `cc`, `bcc`, `subject`, `body`; andere Felder werden übergangen. Intent-Filter für `SENDTO` und `VIEW` mit `mailto:` sowie `SEND` und `SEND_MULTIPLE` mit `*/*`. Jeder Aufruf legt genau einen Entwurf an und öffnet ihn. Gesendet wird nie von selbst. Dateien nimmt die App nur als `content://` anderer Apps an. Ohne Konto öffnet sich die Einrichtung. Ein `mailto:` in einer Mail öffnet den eigenen Entwurf.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `mailto`: `mailto:a@example.test,b@example.test?subject=Gr%C3%BC%C3%9Fe&body=1%0A2&cc=c@example.test` → alle Teile richtig; `+` bleibt ein Plus; `attach=/data/x` wird übergangen; kaputte Prozentzeichen → kein Absturz.
+  - `once`: drehen oder aus „Letzte Apps“ zurückkehren → kein zweiter Entwurf.
+  - `sharedFiles`: drei Bilder → drei Anhänge, vorbereitet wie in Aufgabe 13. `file://` und Adressen des eigenen `FileProvider` → nicht angehängt, mit Hinweis.
+  - `sharedText`: `EXTRA_SUBJECT` und `EXTRA_TEXT` → Betreff und Text; Text über 200.000 Zeichen → gekürzt mit Hinweis.
+  - `noAccount`: → Einrichtung, kein Absturz.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 7E, 9.7 ergänzen. Commit: `feat(android): write from other apps`
+
+---
+
+### Worker 7F: Gerätetest
+
+`ART: bau`, Sonnet, medium. Aufgaben 19 und 20, auf dem Rechner mit dem Emulator. Nur `com.prudii.mail.debug.lokal` und Testserver auf 127.0.0.1.
+
+#### Aufgabe 19: Testserver, die annehmen und abbrechen
+
+**Dateien:** Ändern: `docs/android/messung/{testsmtp,testgraph,testpop3}.py` und ihre Tests. Neu, falls es das aus Etappe 6 noch nicht gibt: `docs/android/messung/testimap.py`.
+
+- [ ] `testsmtp.py`: `--accept <ordner>` legt angenommene Mails als Dateien ab (Vorgabe bleibt: nichts annehmen), `--cut before-dot|after-dot`, `--cut-every <n>`, `--refuse-rcpt <adresse>`, `--size <bytes>`. `testgraph.py`: Entwurf anlegen, Anhänge samt Upload-Sitzung, `/send`, dazu Abbruch vor oder nach dem Annehmen. `testpop3.py` und `testimap.py` können Mails aus dem Ordner von `--accept` ausliefern.
+- [ ] `testimap.py`: TLS, `APPEND`, `UID SEARCH HEADER`, Ordner mit `\Sent`. Vorher prüfen, ob GreenMail aus den Tests als eigener Server reicht; dann entfällt das Skript.
+- [ ] `zaehlen.py <ordner>`: Zahl der Mails, Zahl verschiedener Message-IDs, Liste der doppelten. Ausgabe ohne Adressen und Betreffs.
+- [ ] Je Skript ein Test. Commit: `test(android): local servers for sending`
+
+#### Aufgabe 20: Lauf auf dem Gerät
+
+Protokoll nach `.superpowers/sdd/etappe-7/geraet/ergebnis.md` (lokal). Lange Ausgaben liest ein Teil-Agent.
+
+- [ ] **Update:** APK von `8d79368` mit Konten und Mails, dann `adb install -r` der neuen → Konten, Mails, POP3-Quellen und wartende Aktionen da, keine neue Anmeldung.
+- [ ] **Abnahme im Kleinen:** je Kontoart (IMAP, POP3, Outlook über `LocalGraph`) 20 Mails im Flugmodus schreiben, `am kill`, Netz an → `zaehlen.py` meldet 20 Mails und 20 Message-IDs. Gmail läuft über denselben Weg wie IMAP und braucht für den echten Lauf ein echtes Konto.
+- [ ] **Abbrüche:** 20 Mails mit `--cut-every 3`, erst `before-dot`, dann `after-dot`; dasselbe bei Graph; dazu `am force-stop` und Flugmodus mitten im Hochladen von 20 MB → **nie eine doppelte Message-ID**, ohne dass jemand „Erneut senden“ getippt hat. Jede fehlende Mail steht im Postausgang.
+- [ ] **Schreiben:** drehen, geteilter Bildschirm, App beenden, Akku-Sparmodus, 400, 700, 1000 und 1280 dp, hell und dunkel, Schrift 200 %.
+- [ ] **Anhänge:** Foto mit Ort aus der Galerie, Datei aus einer Cloud-App, 25 MB gesamt, Speicher fast voll. Das angekommene Foto enthält keinen Ort.
+- [ ] **TalkBack und Tastatur:** eine Mail schreiben, beantworten und senden ohne Berühren. Strg+N, Strg+Eingabe, R, A, F.
+- [ ] **Aus Etappe 6 offen:** die Punkte aus Aufgabe 21 (8.5), falls 8.7 sie bis dahin nicht als erledigt nennt. Was nicht in den Lauf passt, kommt in 9.7.
+- [ ] Gefundene Fehler mit Test beheben. Lokal grün: `./gradlew testDebugUnitTest lintDebug assembleDebug` in `android/`. Was nicht ging, steht ehrlich in 9.7. Commit: `test(android): stage 7 on a device`
+- [ ] Danach den Branch pushen, PR öffnen, `gh pr merge --auto --merge`, Wache einrichten lassen, `worker_done`.
+
+---
+
+### 9.6 Offene Fragen an den Besitzer
+
+Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
+
+1. **Entwürfe auch auf dem Server?** Dann wären sie am PC zu sehen, ein angefangener Text läge aber bei jedem Speichern beim Anbieter, und zwei Geräte könnten sich überschreiben. Vorgabe: nur auf dem Gerät.
+2. **Name beim Senden:** Vorgabe ist ein eigenes, anfangs leeres Feld je Konto. Der Titel des Kontos („Arbeit“) wird nicht benutzt, sonst sähen ihn die Empfänger.
+3. **Videos mit Aufnahmeort:** Vorgabe: unverändert senden und darauf hinweisen. Entfernen bräuchte einen eigenen Umbau der Datei.
+4. **Ein Empfänger wird abgelehnt, die anderen nicht:** Vorgabe: Die Mail geht an niemanden, der Nutzer berichtigt sie.
+5. **Formatierter Text** (fett, Listen) wie am PC? Vorgabe: später.
+
+### 9.7 Stand Etappe 7
+
+**23.12.2026: geplant, nichts gebaut.** Grundlage ist `8d79368`. Der nächste Schritt ist Worker 7A, Aufgabe 1, auf dem neuen Branch `sLuCHaa/android-etappe7`.
+
+**Schon ausgewertet, nicht noch einmal lesen:** Etappe 6 samt 8.7, die Mockups (Zeilen in 9 und in den Aufgaben), der Android-Code (9.3), die PC-Vorlagen zum Schreiben und Senden, die Microsoft-Doku zu Entwürfen, Senden und unveränderlichen IDs.
+
+**Nicht geprüft, beim Bauen klären:**
+- Ob Graph die eigene Message-ID aus dem MIME beim Senden behält, auch bei privaten Outlook-Konten (Aufgabe 6). Die ID des Entwurfs und `X-Prudii-Id` sind die Absicherung. Sicher ist das erst mit einem echten Konto.
+- Ob `X-Prudii-Id` in `internetMessageHeaders` der gesendeten Mail zurückkommt (Aufgabe 7).
+- Wie die Upload-Sitzung für Anhänge genau aussieht: Größe der Stücke, `isInline`, Content-ID (Aufgabe 6). Vor dem Bauen die Seite „Attach large files to Outlook messages“ bei Microsoft lesen.
+- Ob der Photo Picker den Aufnahmeort selbst schon entfernt (Aufgabe 13). Dann war für die App keiner drin, und „Standort entfernt“ bleibt weg.
+- Ob `ExifInterface` XMP in JPEG vollständig entfernt (Aufgabe 13). Sonst gilt das Verfahren aus `src/lib/imageMetadata.ts`.
+- Wie schnell WorkManager nach dem Flugmodus anläuft (Aufgabe 20). Dauert es im offenen Zustand über 30 s, stößt der Netz-Rückruf in `AppSync` den Worker an.
+
+---
+
 ## Quellen
 
 - [Q1] Doze und Akku-Ausnahme: https://developer.android.com/training/monitoring-device-state/doze-standby
@@ -2283,6 +3123,8 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 ---
 
 ## Stand
+
+**23.12.2026, Etappe 7 geplant:** Der Bauplan steht in Abschnitt 9, sein Stand in 9.7. Etappe 6 ist auf `main` (PR #62), ihr Gerätetest 6F steht noch aus.
 
 **23.12.2026, Etappe 6 geplant:** Der Bauplan steht in Abschnitt 8, sein Stand in 8.7. Etappe 5 ist auf `main` (PR #61).
 
