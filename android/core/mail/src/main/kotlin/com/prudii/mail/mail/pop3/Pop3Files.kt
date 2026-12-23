@@ -79,6 +79,16 @@ class Pop3Files(private val root: File) {
         }
     }
 
+    fun file(accountId: String, name: String): File {
+        checkName(name)
+        return File(dir(accountId), name)
+    }
+
+    /** A file that no row refers to (yet). */
+    fun delete(accountId: String, name: String) {
+        file(accountId, name).delete()
+    }
+
     fun deleteAccount(accountId: String) {
         dir(accountId).deleteRecursively()
     }

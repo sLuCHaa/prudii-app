@@ -20,7 +20,7 @@ private val LOCAL_FOLDERS = listOf(
 class Pop3Store(
     private val db: AppDatabase,
     private val store: MailStore,
-    private val files: Pop3Files,
+    val files: Pop3Files,
     private val clock: () -> Long,
 ) {
     /** Creates inbox, archive and trash once. */
@@ -33,7 +33,9 @@ class Pop3Store(
     }
 
     /** The mail row and the state of [item] change together, or not at all. Returns the id of the mail row. */
-    suspend fun save(item: Pop3MailEntity, file: StoredFile, mail: NewMail): Long = db.withTransaction {
+    suspend fun save(
+        item: Pop3MailEntity, file: StoredFile, mail: NewMail, state: Pop3State = Pop3State.STORED,
+    ): Long = db.withTransaction {
         val inbox = folders(item.accountId).getValue(FolderRole.INBOX)
         val created = store.putPage(inbox, listOf(mail))
         val mailId = created.firstOrNull() ?: checkNotNull(db.mailDao().byRemote(inbox.id, mail.remoteId)).id
@@ -42,7 +44,7 @@ class Pop3Store(
         val id = item.id.takeIf { it != 0L } ?: item.uidl?.let { dao.byUidl(item.accountId, it)?.id } ?: 0L
         val stored = item.copy(
             id = id, mailId = mailId, messageId = mail.messageId, date = mail.receivedAt, source = file.name,
-            sha256 = file.sha256, state = Pop3State.STORED, fetchedAt = clock(),
+            sha256 = file.sha256, state = state, fetchedAt = clock(),
         )
         if (id == 0L) dao.insert(stored) else dao.update(stored)
         mailId

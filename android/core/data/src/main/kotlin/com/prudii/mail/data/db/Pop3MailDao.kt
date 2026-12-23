@@ -18,6 +18,9 @@ interface Pop3MailDao {
     @Query("SELECT COUNT(*) FROM pop3_mails WHERE accountId = :accountId AND state = :state")
     suspend fun count(accountId: String, state: Pop3State): Int
 
+    @Query("DELETE FROM pop3_mails WHERE id = :id")
+    suspend fun delete(id: Long)
+
     @Update suspend fun update(mail: Pop3MailEntity)
 
     /** The mails stay; the server's numbering is not known any more. */

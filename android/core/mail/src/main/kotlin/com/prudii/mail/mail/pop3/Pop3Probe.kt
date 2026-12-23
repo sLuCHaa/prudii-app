@@ -13,13 +13,13 @@ import com.prudii.mail.data.SyncResult
 private const val MAX_BACKOFF_MINUTES = 60
 
 /** A longer wait is not believed: it would come from a broken server or a changed clock. */
-private const val MAX_WAIT_MILLIS = 24 * 60 * 60_000L
+internal const val MAX_WAIT_MILLIS = 24 * 60 * 60_000L
 
 /**
  * The runner counts its interval from just before the probe starts. Without this slack, an
  * interval equal to the server's LOGIN-DELAY would come too early every time.
  */
-private const val LOGIN_DELAY_SLACK_MILLIS = 5_000L
+internal const val LOGIN_DELAY_SLACK_MILLIS = 5_000L
 
 /**
  * From this many messages on both sides, a listing without any known UIDL means that the server

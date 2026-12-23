@@ -69,11 +69,14 @@ object SyncWord {
     /** An action no longer has a point: the mail is gone from the server. */
     const val OP_MOOT = "op-moot"
 
+    /** A POP3 mail over the size limit was listed by its headers and stays on the server. */
+    const val TOO_LARGE = "too-large"
+
     internal const val OTHER = "other"
     internal val all =
         setOf(
             OK, RETRY_LATER, NEEDS_LOGIN, FAILED, TIMEOUT, CANCELLED, REFUSED, UIDL_RESET, IDLE_LOST, BELL_OFF, BELL_RETRY,
-            IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, OP_FAILED, OP_MOOT, OTHER,
+            IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, OP_FAILED, OP_MOOT, TOO_LARGE, OTHER,
         )
 }
 
