@@ -1,0 +1,165 @@
+name: Android Release
+
+# Baut die signierte Prudii-Mail-APK und legt sie als Release zum Tag android-vX.Y.Z an.
+# Der Release wird NIE "Latest" (das bleibt der Desktop-Release v*), sonst bricht der
+# Auto-Updater der Desktop-App. Das Manifest android-latest.json liegt im Release
+# android-stable.
+#
+# Ausloeser:
+#   - Push eines Tags android-v* (z. B. android-v1.2.3) -> Bau, Pruefung, Release.
+#   - workflow_dispatch -> nur Bau (dry_run=true, Standard); mit dry_run=false und Tag-Eingabe
+#     auch Release (fuer den Lauf in einem Test-Repo).
+#
+# Secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+# ANDROID_KEY_PASSWORD. Variable (oeffentlich): ANDROID_CERT_SHA256.
+on:
+  push:
+    tags: ['android-v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Nur bauen, keinen Release anlegen'
+        type: boolean
+        default: true
+      tag:
+        description: 'Tag fuer den Release (android-vX.Y.Z), nur mit dry_run=false'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and release
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'android-v0.0.0' }}
+      PUBLISH: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Version from tag
+        id: version
+        run: |
+          case "$TAG" in
+            android-v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error::Tag '$TAG' passt nicht zu android-vX.Y.Z"; exit 1;;
+          esac
+          name="${TAG#android-v}"
+          if [ "$PUBLISH" = "true" ]; then
+            code=$(scripts/android-version.sh "$name")
+          else
+            code=$(SKIP_RISE_CHECK=1 scripts/android-version.sh "$name")
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Unit tests and lint
+        working-directory: android
+        run: ./gradlew testDebugUnitTest lintDebug
+
+      - name: Unpack signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set +x
+          for n in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_CERT_SHA256; do
+            if [ -z "${!n}" ]; then
+              echo "::error::$n fehlt (Secret/Variable). Kein stiller unsignierter Release."
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease \
+            -PversionCode=${{ steps.version.outputs.code }} \
+            -PversionName=${{ steps.version.outputs.name }}
+
+      - name: Verify signature
+        env:
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          apk=$(ls android/app/build/outputs/apk/release/*.apk | head -n1)
+          scripts/android-verify-apk.sh "$apk" signed "$ANDROID_CERT_SHA256"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Write APK and manifest
+        id: pack
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          apk="prudii-mail-$NAME.apk"
+          cp "$(ls android/app/build/outputs/apk/release/*.apk | head -n1)" "$apk"
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          echo "$sha  $apk" > "$apk.sha256"
+          notes=$(git tag -l --format='%(contents)' "$TAG" | head -c 2000)
+          [ -n "$notes" ] || notes="Prudii Mail $NAME"
+          url="https://github.com/$GH_REPO/releases/download/$TAG/$apk"
+          jq -n --argjson code "$CODE" --arg name "$NAME" --arg url "$url" --arg sha "$sha" --arg notes "$notes" \
+            '{versionCode:$code, versionName:$name, url:$url, sha256:$sha, notes:$notes}' > android-latest.json
+          cat android-latest.json
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+          echo "notes<<EOF" >> "$GITHUB_OUTPUT"; echo "$notes" >> "$GITHUB_OUTPUT"; echo "EOF" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build as artifact
+        if: env.PUBLISH != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-build
+          path: |
+            prudii-mail-*.apk
+            android-latest.json
+
+      - name: Create release (never Latest)
+        if: env.PUBLISH == 'true'
+        env:
+          APK: ${{ steps.pack.outputs.apk }}
+          NOTES: ${{ steps.pack.outputs.notes }}
+        run: |
+          gh release create "$TAG" --latest=false --title "Prudii Mail Android ${TAG#android-v}" \
+            --notes "$NOTES" "$APK" "$APK.sha256"
+          DELETE_TAG="$TAG" scripts/android-latest-check.sh
+
+      - name: Update android-stable manifest
+        if: env.PUBLISH == 'true'
+        run: |
+          if ! gh release view android-stable >/dev/null 2>&1; then
+            gh release create android-stable --latest=false --title "Android stable" \
+              --notes "Manifest fuer den Update-Check der Android-App. Nicht loeschen." android-latest.json
+          else
+            gh release upload android-stable android-latest.json --clobber
+            gh release edit android-stable --latest=false
+          fi
+          scripts/android-latest-check.sh
