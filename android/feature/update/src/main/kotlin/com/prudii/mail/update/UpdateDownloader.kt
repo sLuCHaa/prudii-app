@@ -7,9 +7,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -36,59 +34,58 @@ class UpdateDownloader internal constructor(
         dir.listFiles()?.forEach { it.delete() }
         dir.mkdirs()
         val target = File(dir, APK_NAME)
-        var call: Call? = null
-        val watch = coroutineContext[Job]?.invokeOnCompletion { if (it != null) call?.cancel() }
         var ok = false
         try {
-            if (!policy.allows(info.url)) throw UpdateException(UpdateException.Kind.NETWORK)
-            val response = try {
-                get(client, info.url, policy)
-            } catch (e: IOException) {
-                throw UpdateException(UpdateException.Kind.NETWORK, e)
-            }
-            response.use {
-                if (!it.isSuccessful) throw UpdateException(UpdateException.Kind.NETWORK)
-                val total = it.body.contentLength()
-                if (total > MAX_APK) throw UpdateException(UpdateException.Kind.TOO_LARGE)
-                val digest = MessageDigest.getInstance("SHA-256")
-                var done = 0L
-                val buffer = ByteArray(16 * 1024)
-                val input = it.body.byteStream()
-                val output = try {
-                    open(target)
-                } catch (e: IOException) {
-                    throw storage(e)
-                }
-                output.use { sink ->
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val n = try {
-                            input.read(buffer)
-                        } catch (e: IOException) {
-                            throw UpdateException(UpdateException.Kind.NETWORK, e)
-                        }
-                        if (n < 0) break
-                        done += n
-                        if (done > MAX_APK) throw UpdateException(UpdateException.Kind.TOO_LARGE)
-                        digest.update(buffer, 0, n)
-                        try {
-                            sink.write(buffer, 0, n)
-                        } catch (e: IOException) {
-                            throw storage(e)
-                        }
-                        progress(done, total)
-                    }
-                }
-                if (total >= 0 && done != total) throw UpdateException(UpdateException.Kind.NETWORK)
-                if (!hex(digest.digest()).equals(info.sha256, ignoreCase = true)) throw UpdateException(UpdateException.Kind.BAD_HASH)
-            }
+            abortable { started -> load(info, target, started, progress) }
             ok = true
             target
-        } catch (e: CancellationException) {
-            throw e
         } finally {
-            watch?.dispose()
             if (!ok) target.delete()
+        }
+    }
+
+    private suspend fun load(info: UpdateInfo, target: File, started: (Call) -> Unit, progress: (Long, Long) -> Unit) {
+        if (!policy.allows(info.url)) throw UpdateException(UpdateException.Kind.NETWORK)
+        val response = try {
+            get(client, info.url, policy, started = started)
+        } catch (e: IOException) {
+            throw UpdateException(UpdateException.Kind.NETWORK, e)
+        }
+        response.use {
+            if (!it.isSuccessful) throw UpdateException(UpdateException.Kind.NETWORK)
+            val total = it.body.contentLength()
+            if (total > MAX_APK) throw UpdateException(UpdateException.Kind.TOO_LARGE)
+            val digest = MessageDigest.getInstance("SHA-256")
+            var done = 0L
+            val buffer = ByteArray(16 * 1024)
+            val input = it.body.byteStream()
+            val output = try {
+                open(target)
+            } catch (e: IOException) {
+                throw storage(e)
+            }
+            output.use { sink ->
+                while (true) {
+                    coroutineContext.ensureActive()
+                    val n = try {
+                        input.read(buffer)
+                    } catch (e: IOException) {
+                        throw UpdateException(UpdateException.Kind.NETWORK, e)
+                    }
+                    if (n < 0) break
+                    done += n
+                    if (done > MAX_APK) throw UpdateException(UpdateException.Kind.TOO_LARGE)
+                    digest.update(buffer, 0, n)
+                    try {
+                        sink.write(buffer, 0, n)
+                    } catch (e: IOException) {
+                        throw storage(e)
+                    }
+                    progress(done, total)
+                }
+            }
+            if (total >= 0 && done != total) throw UpdateException(UpdateException.Kind.NETWORK)
+            if (!hex(digest.digest()).equals(info.sha256, ignoreCase = true)) throw UpdateException(UpdateException.Kind.BAD_HASH)
         }
     }
 

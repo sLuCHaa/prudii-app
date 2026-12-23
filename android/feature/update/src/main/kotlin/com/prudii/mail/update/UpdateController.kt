@@ -42,7 +42,12 @@ class UpdateController internal constructor(
     suspend fun check() {
         if (mutable.value is UpdateState.Checking || mutable.value is UpdateState.Downloading || mutable.value is UpdateState.Installing) return
         mutable.value = UpdateState.Checking
-        mutable.value = checker().check()?.let(UpdateState::Available) ?: UpdateState.UpToDate
+        try {
+            mutable.value = checker().check()?.let(UpdateState::Available) ?: UpdateState.UpToDate
+        } catch (e: CancellationException) {
+            mutable.value = UpdateState.Idle
+            throw e
+        }
     }
 
     /** The user tapped "Update". Only valid after [check] found something. */

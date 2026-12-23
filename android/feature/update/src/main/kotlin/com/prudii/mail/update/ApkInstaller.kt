@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -82,7 +83,15 @@ class ApkInstaller internal constructor(
         }
         if (!sessions.canRequestInstalls()) return InstallResult.NeedsUserAction(sessions.permissionIntent())
         if (withTimeoutOrNull(waitLimitMs) { outbox.awaitNoSending() } == null) return InstallResult.Blocked(autoBlocker = false)
-        return map(sessions.install(file, userActionNotRequired = true) { laterResults.tryEmit(map(it)) })
+        val status = try {
+            sessions.install(file, userActionNotRequired = true) { laterResults.tryEmit(map(it)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: RuntimeException) {
+            // The system refuses with these too, for example with too many open sessions or by a device policy.
+            SessionStatus.Failed(PackageInstaller.STATUS_FAILURE)
+        }
+        return map(status)
     }
 
     private fun map(status: SessionStatus): InstallResult = when (status) {
@@ -109,7 +118,11 @@ internal class PackageInstallerSessions(private val context: Context) : InstallS
         if (Build.VERSION.SDK_INT >= 31 && userActionNotRequired) {
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
-        val id = installer.createSession(params)
+        val id = try {
+            installer.createSession(params)
+        } catch (_: java.io.IOException) {
+            return SessionStatus.Failed(PackageInstaller.STATUS_FAILURE_STORAGE)
+        }
         val first = CompletableDeferred<SessionStatus>()
         val action = "com.prudii.mail.update.RESULT.$id"
         val receiver = object : BroadcastReceiver() {
@@ -128,6 +141,7 @@ internal class PackageInstallerSessions(private val context: Context) : InstallS
             }
         }
         context.registerReceiver(receiver, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
+        var committed = false
         try {
             installer.openSession(id).use { session ->
                 file.inputStream().use { input ->
@@ -141,11 +155,15 @@ internal class PackageInstallerSessions(private val context: Context) : InstallS
                     context, id, Intent(action).setPackage(context.packageName), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 )
                 session.commit(pending.intentSender)
+                committed = true
             }
-        } catch (e: java.io.IOException) {
-            runCatching { context.unregisterReceiver(receiver) }
-            runCatching { installer.abandonSession(id) }
-            return SessionStatus.Failed(PackageInstaller.STATUS_FAILURE_STORAGE)
+        } catch (_: java.io.IOException) {
+            if (!committed) return SessionStatus.Failed(PackageInstaller.STATUS_FAILURE_STORAGE)
+        } finally {
+            if (!committed) {
+                runCatching { context.unregisterReceiver(receiver) }
+                runCatching { installer.abandonSession(id) }
+            }
         }
         return first.await()
     }
