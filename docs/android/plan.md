@@ -3076,7 +3076,15 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ### 9.7 Stand Etappe 7
 
-**23.12.2026: Worker 7A (Aufgaben 1 bis 4), 7B (Aufgaben 5 bis 7), 7C (Aufgaben 8 bis 10) und 7D (Aufgaben 11 bis 14) fertig, lokal auf `sLuCHaa/android-etappe7`, nicht gepusht.** Der nächste Schritt ist Worker 7E, Aufgabe 15.
+**23.12.2026: Worker 7A bis 7E (Aufgaben 1 bis 18) fertig, lokal auf `sLuCHaa/android-etappe7`, nicht gepusht.** Der nächste Schritt ist Worker 7F (Gerätetest, Aufgaben 19 und 20).
+
+**Commits 7E:** `871c064a` + `4fc4e1e5` Antworten und Weiterleiten (Fix: reine HTML-Mail über 200k bekommt gekürztes Textzitat, Zeitgrenze 15 s für das Nachladen, eigene Adresse immer in `own`, linker Leser ist bei offenem Entwurf schreibgeschützt, R/A/F nur ohne Strg/Alt/Meta, Tests an der gebauten Mail) · `3632bea8` + `99d11c12` Signatur und Absendername (Fix: Signatur auch beim Wechsel von einem Konto ohne Signatur, wenn der Text leer ist; Namenslimit 100 in `setSender`) · `4d878cf3` Postausgang und Entwürfe · `e23f727b` + `9670f9ae` Aus anderen Apps schreiben (Fix aus der unabhängigen Prüfung (Opus): Grenzen für Empfänger und Größe, Extras abgesichert, Entwurf öffnet sofort und Dateien laden danach mit Ladezeile (120 s je Datei), Aufrufe warten statt verloren zu gehen). `testDebugUnitTest lintDebug` grün.
+
+**Hinweise für 7F (aus 7E):**
+- Nur auf dem Gerät prüfbar: Zwei-Spalten-Ansicht in `MainActivity` (ab 1000 dp quer) und `EXTRA_OPEN_OUTBOX` haben keinen Activity-Test; Drehen und „Letzte Apps“ bei `SEND`/`mailto:` (genau ein Entwurf) sind nur über `ComposeIntents.handle` getestet; Banner und Leiste des Postausgangs ohne Render-Test.
+- Weiterleitungen nutzen den Signatur-Schalter „Antworten“. Ob Graph den Namen im `From` behält, ist ungeprüft. Der Name geht aus der MIME-Quelle mit.
+- Offen (Minor): Bricht der Prozess beim Anhängen geteilter Dateien ab, bleibt die Ladezeile stehen, bis der Nutzer sie entfernt. Ein Weiterleitungsentwurf kann ohne Anhänge zurückbleiben, wenn der Prozess zwischen `create` und `addPending` endet. „Nächster Versuch“ im Postausgang zeigt eine vergangene Zeit weiter an; „fragt“ wird nur alle 60 s neu berechnet. Eigene Symbole für Postausgang und Entwürfe fehlen. Fremde Aufrufe können eine zweite `MainActivity` starten. Ein `mailto:` im Leser nutzt den zuletzt benutzten Absender. Kein `StringsTest`/`DarkTextTest` für die neuen Bildschirme. Übersetzungen ru/es/fr/pt/zh nicht von Muttersprachlern geprüft. Einige Fix-Commits (15, 16, 18) nur durch Tests belegt.
+
 
 **Commits 7D:** `d526ac1` + `fe37627` Schreiben und Entwurf (Fix: leere Kontenliste schließt den Bildschirm nicht, Von-Zeile nennt das Konto, eigener Hinweis beim Verwerfen) · `36183bb` + `9239e1f` + `cca6c44` Empfänger (Fix: „schon angeschrieben“ gilt für beliebig viele Treffer, Zeitgrenze im Test) · `a37df8a` + `97f8041` + `4ef27af` Anhänge und Bilder (Fix: der Aufnahmeort bleibt auf keinem Weg erhalten; JPEG-Reiniger arbeitet so weit wie möglich, Typ aus den ersten Bytes, AVIF und TIFF nie roh) · `42cebb4` + `bacb7cb` + `1f720e4` Senden und Rückgängig. Unabhängige Prüfung von 7D (Opus) fand einen toten Bildschirm nach „Rückgängig“ und vier weitere Punkte, alle behoben; `testDebugUnitTest lintDebug` grün.
 
