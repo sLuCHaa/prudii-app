@@ -13,6 +13,9 @@ class FakeGraphMailbox : GraphMailClient {
         var isDraft = false
         var messageId: String? = null
 
+        /** The value of the app's own header, if the mail carries it. */
+        var ownId: String? = null
+
         /** Names of the files added to a draft. */
         val files = mutableListOf<String>()
     }
@@ -276,6 +279,6 @@ class FakeGraphMailbox : GraphMailClient {
 
     override suspend fun idsByOwnHeader(token: String, value: String): List<String> {
         call("idsByOwnHeader")
-        return emptyList()
+        return msgs.values.filter { it.folder == sentFolder && it.ownId == value }.map { it.id }
     }
 }

@@ -10,7 +10,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
- * Local only, never opens a connection: a POP3 account has three folders on the device and no server copy to change.
+ * Local only, never opens a connection: a POP3 account has four folders on the device and no server copy to change.
  * Read, star and move are done once the queue has the answer; the queue itself sets the flags and the folder.
  */
 class Pop3Actions(private val db: AppDatabase, private val files: Pop3Files) : RemoteActions {
@@ -37,6 +37,11 @@ class Pop3Actions(private val db: AppDatabase, private val files: Pop3Files) : R
         val found = db.withTransaction {
             val dao = db.pop3MailDao()
             val row = dao.bySource(accountId, source) ?: return@withTransaction false
+            // A copy of a sent mail was never on the server: no marker is needed, and one without UIDL would look like a reset.
+            if (row.isSentCopy()) {
+                dao.delete(row.id)
+                return@withTransaction true
+            }
             val sha = if (row.state == Pop3State.STORED) row.sha256 else null
             dao.update(row.copy(state = Pop3State.DELETED, source = null, mailId = null, sha256 = sha))
             true

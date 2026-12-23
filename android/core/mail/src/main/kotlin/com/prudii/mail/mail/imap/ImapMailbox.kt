@@ -19,6 +19,7 @@ import org.eclipse.angus.mail.iap.BadCommandException
 import org.eclipse.angus.mail.iap.CommandFailedException
 import org.eclipse.angus.mail.iap.ConnectionException
 import org.eclipse.angus.mail.iap.ProtocolException
+import org.eclipse.angus.mail.iap.Literal
 import org.eclipse.angus.mail.iap.Response
 import org.eclipse.angus.mail.imap.protocol.BODY
 import org.eclipse.angus.mail.imap.protocol.BODYSTRUCTURE
@@ -81,6 +82,13 @@ interface ImapMailbox {
      */
     suspend fun part(uid: Long, section: String, encoding: String?, out: OutputStream): Unit =
         throw UnsupportedOperationException("part")
+
+    /**
+     * Puts one mail into [path], with exactly [bytes] bytes, which [write] produces. The server's wish to stop (NO, BAD) is
+     * an [ImapRefusedException]. Without an answer the mail may be there anyway: look for it before another try.
+     */
+    suspend fun append(path: String, flags: Set<String>, receivedAt: Long, bytes: Long, write: (OutputStream) -> Unit): Unit =
+        throw UnsupportedOperationException("append")
 }
 
 const val PART_CHUNK = 512 * 1024
@@ -255,6 +263,31 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
         session.exchange { refusable { execute("UID COPY $uid", Argument().writeString(targetPath)) } }
         setFlag(uid, MailFlag.DELETED, true)
         expunge(uid)
+    }
+
+    override suspend fun append(path: String, flags: Set<String>, receivedAt: Long, bytes: Long, write: (OutputStream) -> Unit) {
+        require(bytes in 0..Int.MAX_VALUE && flags.all { f -> f.all { it.isLetterOrDigit() || it == '\\' } }) { "bad append" }
+        val literal = object : Literal {
+            override fun size() = bytes.toInt()
+
+            override fun writeTo(out: OutputStream) {
+                var written = 0L
+                val counting = object : java.io.FilterOutputStream(out) {
+                    override fun write(b: Int) { out.write(b); written++ }
+                    override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); written += len }
+                }
+                write(counting)
+                // The server counts bytes: a wrong length would turn the next lines into data.
+                if (written != bytes) throw java.io.IOException("length")
+            }
+        }
+        session.exchange {
+            val args = Argument().writeString(path)
+            if (flags.isNotEmpty()) args.writeAtom(flags.joinToString(" ", "(", ")"))
+            args.writeString(INTERNALDATE.format(Date(receivedAt)))
+            args.writeBytes(literal)
+            refusable { execute("APPEND", args) }
+        }
     }
 
     override suspend fun expunge(uid: Long) {
