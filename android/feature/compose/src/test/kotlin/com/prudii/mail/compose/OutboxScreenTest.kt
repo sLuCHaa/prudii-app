@@ -69,7 +69,9 @@ class OutboxScreenTest {
         // One row at a time, so that the buttons belong to it.
         val cases = listOf(
             Triple(mailRow(1, OutboxState.QUEUED), "Waiting for a connection", arrayOf("Edit", "Delete")),
-            Triple(mailRow(1, OutboxState.QUEUED, attempts = 2, notBefore = 0), "Next try", arrayOf("Edit", "Delete")),
+            Triple(mailRow(1, OutboxState.QUEUED, attempts = 2, notBefore = System.currentTimeMillis() + 3_600_000), "Next try", arrayOf("Edit", "Delete")),
+            // The time has passed: no past time is shown.
+            Triple(mailRow(1, OutboxState.QUEUED, attempts = 2, notBefore = 0), "Waiting for a connection", arrayOf("Edit", "Delete")),
             Triple(mailRow(1, OutboxState.QUEUED, handedOver = true), "Waiting for a connection", arrayOf("Delete")),
             Triple(mailRow(1, OutboxState.SENDING), "Sending …", emptyArray()),
             Triple(mailRow(1, OutboxState.UNCERTAIN), "Checking …", emptyArray()),

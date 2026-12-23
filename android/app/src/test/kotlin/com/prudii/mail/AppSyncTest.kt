@@ -36,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -858,8 +859,39 @@ class AppSyncTest : ProtoTestBase() {
         } catch (_: java.io.IOException) {
         }
         assertEquals(1, outboxRows().size)
+        // The outbox is woken at once, not only at the next fetch.
+        assertTrue(outboxWork().isNotEmpty())
         runBlocking { sync.outboxRunner.run() }
         assertEquals(1, app.server.delivered.size)
+    }
+
+    @Test
+    fun deleteCancelledWhileWaitingSendsAgain() {
+        app.sendWaitMillis = 60_000
+        addAccount("a", MAIL)
+        queued("a")
+        app.now += com.prudii.mail.sync.UNDO_MILLIS + 1_000
+        val uploading = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        app.server.uploading = { uploading.complete(Unit); release.await() }
+        val runner = Thread { runBlocking { sync.outboxRunner.run() } }.also { it.start() }
+        runBlocking { kotlinx.coroutines.withTimeout(10_000) { uploading.await() } }
+
+        runBlocking {
+            val delete = launch(Dispatchers.Default) { sync.deleteNow("a") }
+            kotlinx.coroutines.delay(300)
+            delete.cancelAndJoin()
+        }
+        release.complete(Unit)
+        runner.join(10_000)
+        assertEquals(1, app.server.delivered.size)
+
+        // The cancel did not leave the account stopped: a new mail is sent.
+        app.server.uploading = {}
+        queued("a")
+        app.now += com.prudii.mail.sync.UNDO_MILLIS + 1_000
+        runBlocking { sync.outboxRunner.run() }
+        assertEquals(2, app.server.delivered.size)
     }
 
     @Test

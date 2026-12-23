@@ -3076,6 +3076,13 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ### 9.7 Stand Etappe 7
 
+**24.12.2026, Nacharbeit (Branch `sLuCHaa/android-etappe7-nacharbeit`, lokal):** Ohne Gerät gelöst, je mit Test:
+- „Nächster Versuch“ im Postausgang zeigt keine vergangene Zeit mehr; ist die Zeit um, steht „Warten auf Verbindung“ (`OutboxScreen.statusText`, `OutboxScreenTest.everyState`). „fragt“ wird weiter nur alle 60 s neu berechnet (offen, nur Kosmetik).
+- `tellAboutOutbox` liest den Stand jetzt unter der Sperre (`tellAboutOutboxFresh`), ein älterer Blick überholt keinen neueren mehr.
+- Schlägt `deleteNow` fehl, weckt `resume` den Postausgang sofort (`wakeOutboxIfDue`, Test `deleteThatFailsKeepsSending`). Wird `deleteNow` beim Warten abgebrochen, ist das Konto nicht mehr gestoppt (Test `deleteCancelledWhileWaitingSendsAgain`).
+- **POP3-Wiederholabstand von etwa 5 Minuten (aus 7F): so gewollt, kein Fehler.** Er ist die zweite Stufe von `RETRY_STEPS` (1, 5, 15, 30, 60 Minuten) in `OutboxRunner`, je Mail nach ihren Versuchen; die Versetzung um etwa 10 s kommt von den einzelnen Versuchen. Wer nicht warten will, nutzt „Erneut senden“. Nicht geändert.
+- Weiter offen (ohne Gerät nicht oder nur mit Aufwand lösbar): Ladezeile und Hinweise geteilter Dateien nach Prozessabbruch, Weiterleitungsentwurf ohne Anhänge nach Abbruch zwischen `create` und `addPending`, eigene Symbole, zweite `MainActivity` bei fremden Aufrufen, `mailto:` im Leser mit zuletzt benutztem Absender, `DarkTextTest` für Postausgang und Entwürfe, Muttersprachen-Prüfung, die übrigen Minor-Punkte aus 7A bis 7D, alles aus „Nur auf dem Gerät prüfbar“.
+
 **23.12.2026: Worker 7A bis 7E (Aufgaben 1 bis 18) fertig, lokal auf `sLuCHaa/android-etappe7`, nicht gepusht.** Der nächste Schritt ist Worker 7F (Gerätetest, Aufgaben 19 und 20).
 
 **Commits 7E:** `871c064a` + `4fc4e1e5` Antworten und Weiterleiten (Fix: reine HTML-Mail über 200k bekommt gekürztes Textzitat, Zeitgrenze 15 s für das Nachladen, eigene Adresse immer in `own`, linker Leser ist bei offenem Entwurf schreibgeschützt, R/A/F nur ohne Strg/Alt/Meta, Tests an der gebauten Mail) · `3632bea8` + `99d11c12` Signatur und Absendername (Fix: Signatur auch beim Wechsel von einem Konto ohne Signatur, wenn der Text leer ist; Namenslimit 100 in `setSender`) · `4d878cf3` Postausgang und Entwürfe · `e23f727b` + `9670f9ae` Aus anderen Apps schreiben (Fix aus der unabhängigen Prüfung (Opus): Grenzen für Empfänger und Größe, Extras abgesichert, Entwurf öffnet sofort und Dateien laden danach mit Ladezeile (120 s je Datei), Aufrufe warten statt verloren zu gehen). `testDebugUnitTest lintDebug` grün.

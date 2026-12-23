@@ -243,7 +243,8 @@ private fun OutboxAction.label() = stringResource(
 @Composable
 private fun OutboxRow.statusText(): String = when (state) {
     OutboxState.QUEUED ->
-        if (attempts > 0) stringResource(R.string.box_next_try, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(notBefore)))
+        // A time that has passed is not announced: the mail is due and only waits for the next run.
+        if (attempts > 0 && notBefore > System.currentTimeMillis()) stringResource(R.string.box_next_try, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(notBefore)))
         else stringResource(R.string.box_waiting)
     OutboxState.SENDING -> stringResource(R.string.box_sending)
     OutboxState.UNCERTAIN -> if (asks) stringResource(R.string.box_unclear) else stringResource(R.string.box_checking)
