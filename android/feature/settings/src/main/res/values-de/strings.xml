@@ -58,4 +58,65 @@
     <string name="storage_clear">Geladene Anhänge entfernen</string>
     <string name="storage_clear_text">Nur die geladenen Anhang-Dateien gehen. Mails und Quellen bleiben; Anhänge laden beim Öffnen neu.</string>
     <string name="storage_measuring">Wird gemessen …</string>
+    <string name="settings_import_text">Konten aus einer Prudii-Sicherung der PC-App</string>
+    <string name="import_title">Vom PC übernehmen</string>
+    <string name="import_intro">Wähle die Sicherungsdatei, die du in Prudii am PC angelegt hast. Konten und auf Wunsch POP3-Post werden übernommen. Die Post von IMAP-Konten kommt neu vom Server.</string>
+    <string name="import_choose">Sicherungsdatei wählen</string>
+    <string name="import_reading">Die Sicherung wird gelesen</string>
+    <string name="import_password_text">Die Sicherung enthält gespeicherte Passwörter. Gib die Passphrase ein, die du beim Anlegen gewählt hast.</string>
+    <string name="import_password_label">Passphrase der Sicherung</string>
+    <string name="import_password_wrong">Die Passphrase stimmt nicht. Versuch es noch einmal.</string>
+    <string name="import_continue">Weiter</string>
+    <string name="import_created">Sicherung vom %1$s</string>
+    <string name="import_accounts">Konten</string>
+    <string name="import_already_here">Schon auf diesem Handy</string>
+    <string name="import_needs_sign_in">Nach dem Übernehmen musst du dich anmelden</string>
+    <string name="import_note_pop3_delete_off">„Auf dem Server löschen“ startet ausgeschaltet</string>
+    <string name="import_pop3_switch">POP3-Post übernehmen</string>
+    <string name="import_not_taken">Nicht übernommen</string>
+    <string name="import_skipped_mails">Post von IMAP-Konten</string>
+    <string name="import_skipped_drafts">Entwürfe</string>
+    <string name="import_skipped_rules">Regeln</string>
+    <string name="import_skipped_tasks">Aufgaben</string>
+    <string name="import_skipped_calendar">Kalender</string>
+    <string name="import_skipped_settings">Einstellungen</string>
+    <string name="import_skipped_attachments">Anhänge</string>
+    <string name="import_start">Übernehmen</string>
+    <string name="import_applying">Wird übernommen</string>
+    <string name="import_progress">%1$d von %2$d</string>
+    <string name="import_done">Fertig</string>
+    <string name="import_sign_in_title">Noch zu tun: anmelden</string>
+    <string name="import_sign_in">Jetzt anmelden</string>
+    <string name="import_close">Schließen</string>
+    <string name="import_again">Noch einmal versuchen</string>
+    <string name="import_failed">Die Sicherung konnte nicht gelesen werden.</string>
+    <string name="import_failed_not_a_backup">Das ist keine Prudii-Sicherung.</string>
+    <string name="import_failed_newer">Diese Sicherung stammt aus einer neueren Version von Prudii. Aktualisiere zuerst die App. Es wurde nichts geändert.</string>
+    <string name="import_failed_too_big">Die Sicherung ist zu groß.</string>
+    <string name="import_failed_unsafe">Die Sicherungsdatei ist nicht sicher und wurde nicht geöffnet.</string>
+    <string name="import_failed_damaged">Die Sicherung ist beschädigt.</string>
+    <string name="import_stop_title">Übernahme abbrechen?</string>
+    <string name="import_stop_text">Konten, die schon übernommen sind, bleiben. Der Rest wird nicht übernommen.</string>
+    <string name="import_stop">Abbrechen</string>
+    <string name="import_go_on">Weitermachen</string>
+    <plurals name="import_mails">
+        <item quantity="one">%d Mail</item>
+        <item quantity="other">%d Mails</item>
+    </plurals>
+    <plurals name="import_done_accounts">
+        <item quantity="one">%d Konto übernommen</item>
+        <item quantity="other">%d Konten übernommen</item>
+    </plurals>
+    <plurals name="import_done_mails">
+        <item quantity="one">%d POP3-Mail übernommen</item>
+        <item quantity="other">%d POP3-Mails übernommen</item>
+    </plurals>
+    <plurals name="import_done_skipped">
+        <item quantity="one">%d Mail ausgelassen (zu groß oder nicht lesbar)</item>
+        <item quantity="other">%d Mails ausgelassen (zu groß oder nicht lesbar)</item>
+    </plurals>
+    <plurals name="import_done_failed">
+        <item quantity="one">%d Konto konnte nicht übernommen werden</item>
+        <item quantity="other">%d Konten konnten nicht übernommen werden</item>
+    </plurals>
 </resources>

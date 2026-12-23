@@ -58,4 +58,70 @@
     <string name="storage_clear">Retirer les pièces jointes chargées</string>
     <string name="storage_clear_text">Seuls les fichiers des pièces jointes chargées sont supprimés. Les mails et les sources restent ; les pièces jointes se rechargent à l’ouverture.</string>
     <string name="storage_measuring">Mesure en cours …</string>
+    <string name="settings_import_text">Comptes d\'une sauvegarde Prudii de l\'application PC</string>
+    <string name="import_title">Reprendre depuis le PC</string>
+    <string name="import_intro">Choisissez le fichier de sauvegarde créé dans Prudii sur le PC. Les comptes et, si vous le souhaitez, les mails POP3 sont repris. Les mails des comptes IMAP viennent de nouveau du serveur.</string>
+    <string name="import_choose">Choisir le fichier de sauvegarde</string>
+    <string name="import_reading">Lecture de la sauvegarde</string>
+    <string name="import_password_text">La sauvegarde contient des mots de passe enregistrés. Saisissez la phrase secrète choisie lors de sa création.</string>
+    <string name="import_password_label">Phrase secrète de la sauvegarde</string>
+    <string name="import_password_wrong">La phrase secrète est incorrecte. Réessayez.</string>
+    <string name="import_continue">Continuer</string>
+    <string name="import_created">Sauvegarde du %1$s</string>
+    <string name="import_accounts">Comptes</string>
+    <string name="import_already_here">Déjà sur ce téléphone</string>
+    <string name="import_needs_sign_in">Connexion nécessaire après la reprise</string>
+    <string name="import_note_pop3_delete_off">« Supprimer sur le serveur » démarre désactivé</string>
+    <string name="import_pop3_switch">Reprendre les mails POP3</string>
+    <string name="import_not_taken">Non repris</string>
+    <string name="import_skipped_mails">Mails des comptes IMAP</string>
+    <string name="import_skipped_drafts">Brouillons</string>
+    <string name="import_skipped_rules">Règles</string>
+    <string name="import_skipped_tasks">Tâches</string>
+    <string name="import_skipped_calendar">Calendrier</string>
+    <string name="import_skipped_settings">Réglages</string>
+    <string name="import_skipped_attachments">Pièces jointes</string>
+    <string name="import_start">Reprendre</string>
+    <string name="import_applying">Reprise en cours</string>
+    <string name="import_progress">%1$d sur %2$d</string>
+    <string name="import_done">Terminé</string>
+    <string name="import_sign_in_title">À faire : se connecter</string>
+    <string name="import_sign_in">Se connecter maintenant</string>
+    <string name="import_close">Fermer</string>
+    <string name="import_again">Réessayer</string>
+    <string name="import_failed">La sauvegarde n\'a pas pu être lue.</string>
+    <string name="import_failed_not_a_backup">Ce n\'est pas une sauvegarde Prudii.</string>
+    <string name="import_failed_newer">Cette sauvegarde vient d\'une version plus récente de Prudii. Mettez d\'abord l\'application à jour. Rien n\'a été modifié.</string>
+    <string name="import_failed_too_big">La sauvegarde est trop volumineuse.</string>
+    <string name="import_failed_unsafe">Le fichier de sauvegarde n\'est pas sûr et n\'a pas été ouvert.</string>
+    <string name="import_failed_damaged">La sauvegarde est endommagée.</string>
+    <string name="import_stop_title">Arrêter la reprise ?</string>
+    <string name="import_stop_text">Les comptes déjà repris restent. Le reste n\'est pas repris.</string>
+    <string name="import_stop">Arrêter</string>
+    <string name="import_go_on">Continuer</string>
+    <plurals name="import_mails">
+        <item quantity="one">%d mail</item>
+        <item quantity="many">%d mails</item>
+        <item quantity="other">%d mails</item>
+    </plurals>
+    <plurals name="import_done_accounts">
+        <item quantity="one">%d compte repris</item>
+        <item quantity="many">%d comptes repris</item>
+        <item quantity="other">%d comptes repris</item>
+    </plurals>
+    <plurals name="import_done_mails">
+        <item quantity="one">%d mail POP3 repris</item>
+        <item quantity="many">%d mails POP3 repris</item>
+        <item quantity="other">%d mails POP3 repris</item>
+    </plurals>
+    <plurals name="import_done_skipped">
+        <item quantity="one">%d mail ignoré (trop volumineux ou illisible)</item>
+        <item quantity="many">%d mails ignorés (trop volumineux ou illisibles)</item>
+        <item quantity="other">%d mails ignorés (trop volumineux ou illisibles)</item>
+    </plurals>
+    <plurals name="import_done_failed">
+        <item quantity="one">%d compte n\'a pas pu être repris</item>
+        <item quantity="many">%d comptes n\'ont pas pu être repris</item>
+        <item quantity="other">%d comptes n\'ont pas pu être repris</item>
+    </plurals>
 </resources>

@@ -58,4 +58,70 @@
     <string name="storage_clear">Quitar los adjuntos cargados</string>
     <string name="storage_clear_text">Solo se borran los archivos adjuntos cargados. Los correos y las fuentes se quedan; los adjuntos se cargan de nuevo al abrirlos.</string>
     <string name="storage_measuring">Midiendo …</string>
+    <string name="settings_import_text">Cuentas de una copia de seguridad de Prudii en el PC</string>
+    <string name="import_title">Importar desde el PC</string>
+    <string name="import_intro">Elige el archivo de copia que hiciste en Prudii en el PC. Se importan las cuentas y, si quieres, el correo POP3. El correo de las cuentas IMAP vuelve a llegar del servidor.</string>
+    <string name="import_choose">Elegir archivo de copia</string>
+    <string name="import_reading">Leyendo la copia</string>
+    <string name="import_password_text">La copia contiene contraseñas guardadas. Escribe la frase de contraseña que elegiste al crearla.</string>
+    <string name="import_password_label">Frase de contraseña de la copia</string>
+    <string name="import_password_wrong">La frase de contraseña no es correcta. Inténtalo de nuevo.</string>
+    <string name="import_continue">Continuar</string>
+    <string name="import_created">Copia del %1$s</string>
+    <string name="import_accounts">Cuentas</string>
+    <string name="import_already_here">Ya está en este teléfono</string>
+    <string name="import_needs_sign_in">Tras la importación hay que iniciar sesión</string>
+    <string name="import_note_pop3_delete_off">«Borrar en el servidor» empieza desactivado</string>
+    <string name="import_pop3_switch">Importar correo POP3</string>
+    <string name="import_not_taken">No se importa</string>
+    <string name="import_skipped_mails">Correo de cuentas IMAP</string>
+    <string name="import_skipped_drafts">Borradores</string>
+    <string name="import_skipped_rules">Reglas</string>
+    <string name="import_skipped_tasks">Tareas</string>
+    <string name="import_skipped_calendar">Calendario</string>
+    <string name="import_skipped_settings">Ajustes</string>
+    <string name="import_skipped_attachments">Adjuntos</string>
+    <string name="import_start">Importar</string>
+    <string name="import_applying">Importando</string>
+    <string name="import_progress">%1$d de %2$d</string>
+    <string name="import_done">Listo</string>
+    <string name="import_sign_in_title">Falta: iniciar sesión</string>
+    <string name="import_sign_in">Iniciar sesión ahora</string>
+    <string name="import_close">Cerrar</string>
+    <string name="import_again">Intentarlo de nuevo</string>
+    <string name="import_failed">No se pudo leer la copia.</string>
+    <string name="import_failed_not_a_backup">Esto no es una copia de Prudii.</string>
+    <string name="import_failed_newer">Esta copia viene de una versión más nueva de Prudii. Actualiza primero la app. No se cambió nada.</string>
+    <string name="import_failed_too_big">La copia es demasiado grande.</string>
+    <string name="import_failed_unsafe">El archivo de copia no es seguro y no se abrió.</string>
+    <string name="import_failed_damaged">La copia está dañada.</string>
+    <string name="import_stop_title">¿Detener la importación?</string>
+    <string name="import_stop_text">Las cuentas ya importadas se quedan. El resto no se importa.</string>
+    <string name="import_stop">Detener</string>
+    <string name="import_go_on">Seguir</string>
+    <plurals name="import_mails">
+        <item quantity="one">%d correo</item>
+        <item quantity="many">%d correos</item>
+        <item quantity="other">%d correos</item>
+    </plurals>
+    <plurals name="import_done_accounts">
+        <item quantity="one">%d cuenta importada</item>
+        <item quantity="many">%d cuentas importadas</item>
+        <item quantity="other">%d cuentas importadas</item>
+    </plurals>
+    <plurals name="import_done_mails">
+        <item quantity="one">%d correo POP3 importado</item>
+        <item quantity="many">%d correos POP3 importados</item>
+        <item quantity="other">%d correos POP3 importados</item>
+    </plurals>
+    <plurals name="import_done_skipped">
+        <item quantity="one">%d correo omitido (demasiado grande o ilegible)</item>
+        <item quantity="many">%d correos omitidos (demasiado grandes o ilegibles)</item>
+        <item quantity="other">%d correos omitidos (demasiado grandes o ilegibles)</item>
+    </plurals>
+    <plurals name="import_done_failed">
+        <item quantity="one">No se pudo importar %d cuenta</item>
+        <item quantity="many">No se pudo importar %d cuentas</item>
+        <item quantity="other">No se pudieron importar %d cuentas</item>
+    </plurals>
 </resources>

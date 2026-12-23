@@ -30,7 +30,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /** Connects the settings pages with [AppSync] and the system; it only passes things on. */
-internal class SettingsBridge(private val context: Context, private val sync: AppSync) : SettingsHost {
+internal class SettingsBridge(
+    private val context: Context,
+    private val sync: AppSync,
+    openSignIn: (String) -> Unit = {},
+) : SettingsHost {
+    override val importer: com.prudii.mail.settings.ImportHost = sync.importBridge(openSignIn)
+
     /** The settings are a file and Android's channels cannot be watched: every change here counts up. */
     private val changes = MutableStateFlow(0)
 
