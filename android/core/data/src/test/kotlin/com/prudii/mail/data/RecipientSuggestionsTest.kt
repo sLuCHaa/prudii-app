@@ -113,7 +113,7 @@ class RecipientSuggestionsTest {
             for (i in 0 until 10_000) put(FolderRole.SENT, from = "me@example.test", to = "p${i % 3000}@example.test, q$i@example.test", at = i.toLong())
         }
         suggestions.suggest("p12")
-        var found = emptyList<Recipient>()
+        var found = suggestions.suggest("p12")
         var millis = Long.MAX_VALUE
         repeat(3) {
             val start = System.nanoTime()
