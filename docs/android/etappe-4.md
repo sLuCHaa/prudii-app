@@ -613,4 +613,19 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 **Geparkte Fehler aus 4B (B3, B4, B6, B7, B10):** Keiner passte in Aufgabe 7 bis 10 (alle betreffen Graph oder `PendingOpRunner`). Feste Zuordnung: Aufgabe 11 (Worker 4D) erledigt vor der Verdrahtung B6, B4, B7 und B3 im `GraphSyncer` (B4 und B6 zusammen: „neu angelegt, noch nicht gemeldet“ dauerhaft je Mail merken, Zähler nicht verlieren; B3: eigene Untergrenze je Ordner, Entscheidung 13 anpassen) und B10 im `PendingOpRunner` (`READ`/`STAR` bei fehlender Mail `FAILED/NOT_FOUND` statt still verwerfen). Die Kleinigkeit (Mail in neu angelegten Ordner) und die Probelauf-Frage zu `GET /me/messages/{id}` bleiben für 4E.
 
-**Nächster Schritt:** Worker 4D, Aufgabe 11 (mit den oben zugeordneten Fehlern).
+**Worker 4D fertig (23.12.2026), lokal auf `sLuCHaa/android-plan`, nicht gepusht.** Aufgaben 11 bis 13, je Aufgabe Prüfung durch frischen Teil-Agenten (nichts Kritisches), danach Gesamtprüfung (Opus) über 4D und die Fix-Runden von Aufgabe 9 und 10, eine Fix-Welle und Wiederprüfung. Commits: `8b2258c` (B3, B4, B6, B7, B10; Schema 3 mit `mails.unannounced` und `folders.olderBound`), `5340d81` und `c54a290` (Verdrahtung), `24a835d` (Mailliste und Texte), `be11240` (POP3-Regel), `9ee5b30`, `9ae5509`, `138a4f1` (Fix-Welle). `./gradlew testDebugUnitTest lintDebug assembleDebug` war nach dem letzten Commit der Fix-Welle grün.
+
+**Neu für 4E:**
+- Schema 3: `mails.unannounced` (neu angelegt, noch nicht gemeldet; Outlook und POP3), `folders.olderBound` (Untergrenze für „Ältere laden“, Entscheidungen 11 und 13 angepasst). Ordner aus der Zeit vor Schema 3 fallen auf `MIN(receivedAt)` zurück.
+- `GraphSyncer.syncFolder` meldet nichts und lässt die Marken stehen; nur `sync` meldet. Nach 410 meldet die Runde 0.
+- `AccountLocks` gelten für Syncer und Aktionen aller Kontoarten. POP3-Aktionen laufen in Serverpause trotzdem lokal, Outlook wartet.
+- Die POP3-Regel bleibt beim Speichern des Formulars erhalten; Speichern nur der Regel macht weder `forgetServer` noch neue Anmeldung. Der Warntext `pop3_warning` ist neu (nicht im Desktop-Block) und nur deutsch, weil der Kontobildschirm deutsch bleibt.
+- POP3 `DELE`: Bytevergleich vor jedem `DELE`, außer die Mail wurde in derselben Sitzung geholt (bei „nach N Tagen“ ein erneuter `RETR` je fälliger Mail). Eine UIDL, die nicht mehr in der Liste steht oder nach bestätigtem `QUIT` gelöscht wurde, zählt nicht mehr als bekannt.
+
+**Geparkt aus der Gesamtprüfung (nicht behoben):**
+- B2: Eine fehlerhafte oder sehr langsame POP3-Mail (`-ERR` bei `RETR`, 90-s-Grenze) blockiert alle älteren; Fehlversuche je Zeile zählen und die Mail ans Ende stellen oder nur mit Kopfzeilen führen.
+- B5: Zuordnung nach UIDL-Verlust (`TOP` je Servermail) speichert keinen Fortschritt und wird bei sehr großen Postfächern nie fertig.
+- A2-Rest: `saveAndReset` vergisst die UIDLs vor dem Speichern des neuen Servers; scheitert das Speichern, sind die UIDLs des alten Servers vergessen (kein Datenverlust, aber offene Zeilen gehen verloren und werden leise neu geholt). Der Test dafür war nicht rot zu bekommen.
+- Klein: veraltete Zeile beim Setzen der Gone-Marke im `Pop3Syncer` (gezieltes `UPDATE` besser); eine einmal in der Serverliste fehlende UIDL führt zur Doppelung; ein Graph-Deltaelement mit nur einem Teil der Felder (z. B. nur Text) wird nicht als teilweise erkannt; `MANUAL` zählt als 60 Minuten bei „Postfach in Benutzung“ (`ProtoSync.kt:187`); Konto löschen mit Absturz mittendrin lässt Dateien liegen; `resetAccount` lässt `pop3_mails`-Zeilen; gemischte IMAP/POP3-Verschiebung nennt den Server; `parseRawMail` lässt das Dateihandle offen (Test braucht unter Windows `System.gc()`).
+
+**Nächster Schritt:** Worker 4E, Aufgaben 14 und 15 (Gerätetest ohne echte Konten).
