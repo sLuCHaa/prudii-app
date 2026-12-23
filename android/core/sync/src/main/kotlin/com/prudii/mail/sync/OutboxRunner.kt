@@ -10,7 +10,10 @@ import com.prudii.mail.mail.send.OutgoingMail
 import com.prudii.mail.mail.send.SendResult
 import com.prudii.mail.mail.send.SendSteps
 import com.prudii.mail.mail.send.SentBox
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -31,6 +34,13 @@ const val ATTEMPT_LIMIT_MILLIS = 8 * 60_000L     // until handOver
 
 private const val MINUTE = 60_000L
 private const val SECOND = 1_000L
+private const val MAX_RETRY_MILLIS = 60 * MINUTE
+private const val RUNNING = 0
+private const val HANDED = 1
+private const val TIMED_OUT = 2
+
+/** One at a time per account in the whole process, whichever runner holds it. */
+private val accountLocks = ConcurrentHashMap<String, Mutex>()
 
 /**
  * Sends what waits in the outbox. Every result is written by the [OutboxStore], whose changes name the state they expect, so
@@ -56,7 +66,18 @@ class OutboxRunner(
         recoverOnce()
         val skipped = AtomicBoolean(false)
         coroutineScope {
-            store.accountsWithWork().map { account -> async { account(account, skipped) } }.awaitAll()
+            store.accountsWithWork().map { id ->
+                async {
+                    try {
+                        accountLocks.getOrPut(id) { Mutex() }.withLock { account(id, skipped) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // One account's trouble must not stop the others; it is tried again later.
+                        skipped.set(true)
+                    }
+                }
+            }.awaitAll()
         }
         try {
             cleanup()
@@ -67,7 +88,7 @@ class OutboxRunner(
         }
         val next = store.nextWork() ?: return null
         val now = clock()
-        // Work that waits for a login must not make the caller run in a loop.
+        // Work that waits for a login or failed must not make the caller run in a loop.
         return if (skipped.get() && next <= now) now + MINUTE else next
     }
 
@@ -92,10 +113,45 @@ class OutboxRunner(
         copies(accountId)
     }
 
-    /** False: nothing more to do for this account in this run. */
+    /**
+     * False: nothing more to do for this account in this run. Whatever happens after the claim, the row is not left in SENDING:
+     * a mail that is handed over becomes UNCERTAIN, any other goes back to QUEUED.
+     */
     private suspend fun attempt(accountId: String, row: OutboxEntity): Boolean {
-        val box = sentBox(accountId)
-        val canLook = box?.canLook ?: false
+        val handed = AtomicBoolean(row.handedOver)
+        val known = AtomicReference<SendResult?>(null)
+        var canLook = false
+        try {
+            val box = sentBox(accountId)
+            canLook = box?.canLook ?: false
+            return attemptClaimed(accountId, row, box, canLook, handed, known)
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                val result = known.get()
+                when {
+                    // The sender finished before the cancel arrived: keep what it knew.
+                    result != null -> settle(accountId, row, result, canLook)
+                    handed.get() -> store.unclear(row.id, canLook)
+                    else -> store.later(row.id, clock(), null, countAttempt = false)
+                }
+            }
+            throw e
+        } catch (e: Exception) {
+            withContext(NonCancellable) {
+                val result = known.get()
+                when {
+                    result != null -> settle(accountId, row, result, canLook)
+                    handed.get() -> store.unclear(row.id, canLook)
+                    else -> retry(row)
+                }
+            }
+            return true
+        }
+    }
+
+    private suspend fun attemptClaimed(
+        accountId: String, row: OutboxEntity, box: SentBox?, canLook: Boolean, handed: AtomicBoolean, known: AtomicReference<SendResult?>,
+    ): Boolean {
         val outgoing = mail(row)
         val mailSender = sender(accountId)
         if (outgoing == null || mailSender == null) {
@@ -105,8 +161,7 @@ class OutboxRunner(
             }
             return true
         }
-        var handed = row.handedOver
-        if (handed) {
+        if (row.handedOver) {
             if (box == null) {
                 withContext(NonCancellable) { store.unclear(row.id, canLook = false) }
                 return true
@@ -120,24 +175,9 @@ class OutboxRunner(
             }
             // The user asked to send it again and it is not there.
             withContext(NonCancellable) { store.clearHandOver(row.id) }
-            handed = false
+            handed.set(false)
         }
-        val handedNow = AtomicBoolean(handed)
-        val timedOut = AtomicBoolean(false)
-        val result: SendResult? = try {
-            sendWithLimit(mailSender, outgoing, row, handedNow, timedOut)
-        } catch (e: CancellationException) {
-            withContext(NonCancellable) {
-                if (handedNow.get()) store.unclear(row.id, canLook) else store.later(row.id, clock(), null, countAttempt = false)
-            }
-            throw e
-        } catch (e: Exception) {
-            // A sender must not throw. Unknown how far it got: before handOver nothing went out.
-            withContext(NonCancellable) {
-                if (handedNow.get()) store.unclear(row.id, canLook) else later(row, null, true, null)
-            }
-            return true
-        }
+        val result: SendResult? = sendWithLimit(mailSender, outgoing, row, handed, known)
         return withContext(NonCancellable) { settle(accountId, row, result, canLook) }
     }
 
@@ -154,7 +194,7 @@ class OutboxRunner(
             SendResult.NeedsLogin -> { store.loginRefused(accountId); return false }
             is SendResult.Later -> when {
                 result.offline -> {
-                    store.later(row.id, result.notBefore ?: (clock() + MINUTE), null, countAttempt = false)
+                    later(row, result.notBefore ?: (clock() + MINUTE), false, null)
                     return false
                 }
                 attempts >= MAX_SEND_ATTEMPTS -> store.failed(row.id, OutboxReason.NO_ANSWER)
@@ -164,17 +204,23 @@ class OutboxRunner(
         return true
     }
 
-    private suspend fun later(row: OutboxEntity, notBefore: Long?, count: Boolean, reason: OutboxReason?) {
-        val step = RETRY_STEPS[minOf(row.attempts, RETRY_STEPS.lastIndex)]
-        store.later(row.id, notBefore ?: (clock() + step * MINUTE), reason, count)
+    /** Back to the queue after a trouble that is not the server's answer; counted, so it cannot go on for ever. */
+    private suspend fun retry(row: OutboxEntity) {
+        if (row.attempts + 1 >= MAX_SEND_ATTEMPTS) store.failed(row.id, OutboxReason.NO_ANSWER) else later(row, null, true, null)
     }
 
-    /**
-     * The limit counts only until handOver. Null: it ran out first.
-     */
+    /** [notBefore] is capped: a long Retry-After must not fall outside the store's wait limit and count as due. */
+    private suspend fun later(row: OutboxEntity, notBefore: Long?, count: Boolean, reason: OutboxReason?) {
+        val now = clock()
+        val step = RETRY_STEPS[minOf(row.attempts, RETRY_STEPS.lastIndex)]
+        store.later(row.id, minOf(notBefore ?: (now + step * MINUTE), now + MAX_RETRY_MILLIS), reason, count)
+    }
+
+    /** The limit counts only until handOver. Null: it ran out first. One state decides: running, handed over or timed out. */
     private suspend fun sendWithLimit(
-        mailSender: MailSender, outgoing: OutgoingMail, row: OutboxEntity, handed: AtomicBoolean, timedOut: AtomicBoolean,
+        mailSender: MailSender, outgoing: OutgoingMail, row: OutboxEntity, handed: AtomicBoolean, known: AtomicReference<SendResult?>,
     ): SendResult? = coroutineScope {
+        val state = AtomicInteger(RUNNING)
         lateinit var timer: kotlinx.coroutines.Job
         val steps = object : SendSteps {
             override suspend fun remote(id: String?, ready: Boolean) {
@@ -182,25 +228,24 @@ class OutboxRunner(
             }
 
             override suspend fun handOver() {
-                if (timedOut.get()) throw CancellationException("too slow")
+                if (!state.compareAndSet(RUNNING, HANDED) && state.get() == TIMED_OUT) throw CancellationException("too slow")
                 handed.set(true)
                 timer.cancel()
                 withContext(NonCancellable) { store.handOver(row.id) }
             }
         }
-        val job = async(start = CoroutineStart.LAZY) { mailSender.send(outgoing, outgoing.messageId, steps) }
+        val job = async(start = CoroutineStart.LAZY) {
+            mailSender.send(outgoing, outgoing.messageId, steps).also { known.set(it) }
+        }
         timer = launch {
             delay(attemptLimitMillis)
-            if (!handed.get()) {
-                timedOut.set(true)
-                job.cancel()
-            }
+            if (state.compareAndSet(RUNNING, TIMED_OUT)) job.cancel()
         }
         job.start()
         try {
             job.await()
         } catch (e: CancellationException) {
-            if (timedOut.get() && !handed.get()) null else throw e
+            if (state.get() == TIMED_OUT) null else throw e
         } finally {
             timer.cancel()
         }
@@ -222,19 +267,19 @@ class OutboxRunner(
                 store.unclear(row.id, canLook = false)
                 continue
             }
+            // The wait before the first look is the first step (counted from the doubt); then each look waits for the next step.
+            fun at(counted: Boolean) = clock() + CHECK_STEPS[minOf(row.checks + if (counted) 1 else 0, CHECK_STEPS.lastIndex)] * SECOND
             val outgoing = mail(row)
-            val at = clock() + CHECK_STEPS[minOf(row.checks, CHECK_STEPS.lastIndex)] * SECOND
             if (outgoing == null) {
-                store.checked(row.id, at, count = false)
+                store.checked(row.id, at(false), count = false)
                 continue
             }
             when (lookup(box, outgoing)) {
                 Lookup.FOUND -> store.sentFromUncertain(row.id, filed = true)
-                Lookup.MISSING -> store.checked(row.id, at, count = true)
-                Lookup.UNKNOWN -> store.checked(row.id, at, count = false)
+                Lookup.MISSING -> store.checked(row.id, at(true), count = true)
+                Lookup.UNKNOWN -> store.checked(row.id, at(false), count = false)
             }
         }
-        // A look can turn a row into SENT: its copy is done in the same run.
     }
 
     /** SENT rows: file the copy. */

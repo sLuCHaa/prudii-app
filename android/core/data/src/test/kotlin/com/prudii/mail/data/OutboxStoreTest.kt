@@ -422,9 +422,17 @@ class OutboxStoreTest {
     }
 
     @Test fun nextWorkEarliest() = runBlocking {
-        row(OutboxState.QUEUED, notBefore = now + 500)
-        row(OutboxState.UNCERTAIN, handedOver = true, notBefore = now + 300)
-        assertEquals(now + 300, store.nextWork())
+        row(OutboxState.QUEUED, notBefore = now + 50_000)
+        row(OutboxState.UNCERTAIN, handedOver = true, notBefore = now + 20_000)
+        assertEquals(now + 20_000, store.nextWork())
+    }
+
+    @Test fun firstLookWaitsTenSeconds() = runBlocking {
+        row(OutboxState.UNCERTAIN, handedOver = true, notBefore = now)
+        assertEquals(now + 10_000, store.nextWork())
+        assertTrue(store.dueChecks("a").isEmpty())
+        now += 10_000
+        assertEquals(1, store.dueChecks("a").size)
     }
 
     @Test fun allListsItems() = runBlocking {

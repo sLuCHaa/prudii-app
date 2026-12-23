@@ -142,9 +142,10 @@ interface OutboxDao {
     /** UNCERTAIN rows still to look at: not asked yet, due. */
     @Query(
         "SELECT * FROM outbox WHERE accountId = :accountId AND state = 'UNCERTAIN' AND checks < :maxChecks AND changedAt > :askedBefore " +
+            "AND (checks > 0 OR changedAt + :first <= :now) " +
             "AND (notBefore <= :now OR notBefore > :now + :maxWait) ORDER BY queuedAt, id",
     )
-    suspend fun dueChecks(accountId: String, now: Long, maxWait: Long, maxChecks: Int, askedBefore: Long): List<OutboxEntity>
+    suspend fun dueChecks(accountId: String, now: Long, maxWait: Long, maxChecks: Int, askedBefore: Long, first: Long): List<OutboxEntity>
 
     /** SENT rows whose copy is still to be filed (not given up). */
     @Query(

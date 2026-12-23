@@ -25,6 +25,8 @@ import kotlinx.coroutines.sync.withLock
 
 const val MAX_CHECKS = 3
 const val MAX_WAIT_MILLIS = 60 * 60 * 1000L
+/** The first look comes this long after the doubt arose (the first of the runner's CHECK_STEPS). */
+private const val FIRST_CHECK_MILLIS = 10_000L
 private const val ASK_AFTER_MILLIS = 15 * 60 * 1000L
 private const val STRAY_MAIL_AGE_MILLIS = 3600_000L
 
@@ -271,7 +273,8 @@ class OutboxStore(
             val at = if (row.notBefore > now + MAX_WAIT_MILLIS) now else row.notBefore
             when (row.state) {
                 OutboxState.QUEUED -> at
-                OutboxState.UNCERTAIN -> if (row.checks >= MAX_CHECKS || now - row.changedAt >= ASK_AFTER_MILLIS) null else at
+                OutboxState.UNCERTAIN -> if (row.checks >= MAX_CHECKS || now - row.changedAt >= ASK_AFTER_MILLIS) null
+                else if (row.checks == 0) maxOf(at, row.changedAt + FIRST_CHECK_MILLIS) else at
                 OutboxState.SENT -> if (row.reason == OutboxReason.COPY) null else at
                 OutboxState.SENDING, OutboxState.FAILED -> null
             }
@@ -283,7 +286,7 @@ class OutboxStore(
     /** UNCERTAIN rows of the account the runner still looks for. */
     suspend fun dueChecks(accountId: String): List<OutboxEntity> {
         val now = clock()
-        return dao.dueChecks(accountId, now, MAX_WAIT_MILLIS, MAX_CHECKS, now - ASK_AFTER_MILLIS)
+        return dao.dueChecks(accountId, now, MAX_WAIT_MILLIS, MAX_CHECKS, now - ASK_AFTER_MILLIS, FIRST_CHECK_MILLIS)
     }
 
     /** SENT rows of the account whose copy is not filed yet and not given up. */

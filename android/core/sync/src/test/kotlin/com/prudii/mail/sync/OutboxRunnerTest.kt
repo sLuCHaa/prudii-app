@@ -24,7 +24,15 @@ import com.prudii.mail.mail.send.SentBox
 import com.prudii.mail.rules.Recipient
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -53,13 +61,22 @@ private class FakeServer {
 private class FakeSender(val server: FakeServer, var script: suspend (OutgoingMail, SendSteps) -> SendResult? = { _, _ -> null }) : MailSender {
     val order: MutableList<String> = Collections.synchronizedList(mutableListOf())
     val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val active = AtomicInteger()
+    val maxActive = AtomicInteger()
     override suspend fun send(mail: OutgoingMail, messageId: String, steps: SendSteps): SendResult {
         calls += mail.accountId
-        script(mail, steps)?.let { return it }
-        steps.handOver()
-        server.take(messageId)
-        order += messageId
-        return SendResult.Sent
+        val now = active.incrementAndGet()
+        maxActive.accumulateAndGet(now) { a, b -> maxOf(a, b) }
+        try {
+            script(mail, steps)?.let { return it }
+            steps.handOver()
+            delay(2)
+            server.take(messageId)
+            order += messageId
+            return SendResult.Sent
+        } finally {
+            active.decrementAndGet()
+        }
     }
 }
 
@@ -67,8 +84,16 @@ private class FakeBox(val server: FakeServer, override val canLook: Boolean = tr
     var finds = 0
     var fileCalls = 0
     var fileScript: (Int) -> Filed = { Filed.DONE }
+
+    /** Runs first in every find; may hang or throw. */
+    var findHook: suspend () -> Unit = {}
+
+    /** Replaces the answer of the n-th find. */
+    var lookScript: (Int) -> Lookup? = { null }
     override suspend fun find(mail: OutgoingMail): Lookup {
         finds++
+        findHook()
+        lookScript(finds)?.let { return it }
         if (!hasFolder) return Lookup.MISSING
         return if (mail.messageId in server.sentFolder) Lookup.FOUND else Lookup.MISSING
     }
@@ -95,6 +120,7 @@ class OutboxRunnerTest {
     private var box = FakeBox(server)
     private val login = Collections.synchronizedSet(mutableSetOf<String>())
     private var limit = ATTEMPT_LIMIT_MILLIS
+    private var mailHook: suspend (OutboxEntity) -> Unit = {}
 
     @Before fun setUp() = runBlocking {
         base = File(context.cacheDir, "runner-test-${System.nanoTime()}")
@@ -114,6 +140,7 @@ class OutboxRunnerTest {
         sender = { mailSender },
         sentBox = { sentBox },
         mail = { row ->
+            mailHook(row)
             OutgoingMail(
                 row.accountId, row.messageId, "me@example.test", listOf("to@example.test"), emptyList(), File(root, row.source), emptyList(), {},
                 row.remoteId, row.remoteReady,
@@ -156,7 +183,21 @@ class OutboxRunnerTest {
         listOf(async(Dispatchers.Default) { r.run() }, async(Dispatchers.Default) { r.run() }).awaitAll()
         assertEquals(20, server.delivered.size)
         assertEquals(20, server.delivered.toSet().size)
+        assertEquals(20, server.copies.toSet().size)
+        assertEquals(20, server.copies.size)
+        assertEquals(1, sender.maxActive.get())
         assertTrue(rows().isEmpty())
+    }
+
+    @Test fun twoRunnersOneAccountAtATime() = runBlocking {
+        repeat(20) { queued() }
+        val one = runner()
+        val two = runner()
+        listOf(async(Dispatchers.Default) { one.run() }, async(Dispatchers.Default) { two.run() }).awaitAll()
+        assertEquals(20, server.delivered.toSet().size)
+        assertEquals(20, server.delivered.size)
+        assertEquals(20, server.copies.size)
+        assertEquals(1, sender.maxActive.get())
     }
 
     @Test fun killedAnywhere() = runBlocking {
@@ -191,12 +232,41 @@ class OutboxRunnerTest {
     }
 
     @Test fun unclearThenFound() = runBlocking {
+        // The look comes after the first wait, not at once.
         val id = queued()
         sender.script = { mail, steps -> steps.handOver(); server.take(mail.messageId); SendResult.Unclear }
-        runner().run()
+        val r = runner()
+        r.run()
+        assertEquals(OutboxState.UNCERTAIN, row(id)!!.state)
+        assertEquals(0, box.finds)
+        now += 11_000; r.run()
         assertEquals(1, server.delivered.size)
         assertEquals(null, row(id))
         assertEquals(0, server.copies.size)
+        assertEquals(1, sender.calls.size)
+    }
+
+    /** The kinds differ in what "found" means: IMAP by Message-ID in Sent, Gmail without an own folder, Outlook by own header. */
+    @Test fun unclearThenFoundPerKind() = runBlocking {
+        for (kind in listOf("imap", "gmail", "outlook")) {
+            server.delivered.clear(); server.sentFolder.clear(); server.copies.clear()
+            val id = queued()
+            box = FakeBox(server, hasFolder = kind != "gmail")
+            if (kind == "gmail") box.lookScript = { _ -> Lookup.FOUND }
+            if (kind == "outlook") box.lookScript = { n -> if (n == 1) Lookup.UNKNOWN else null }
+            sender.script = { mail, steps -> steps.handOver(); server.take(mail.messageId); SendResult.Unclear }
+            val r = runner()
+            r.run()
+            now += 11_000; r.run()
+            if (kind == "outlook") {
+                // UNKNOWN is no look: the same wait again, then found.
+                assertEquals(0, row(id)!!.checks)
+                now += 11_000; r.run()
+            }
+            assertEquals(kind, null, row(id))
+            assertEquals(kind, 1, server.delivered.size)
+            assertEquals(kind, 0, server.copies.size)
+        }
     }
 
     @Test fun unclearNotFound() = runBlocking {
@@ -204,9 +274,17 @@ class OutboxRunnerTest {
         sender.script = { _, steps -> steps.handOver(); SendResult.Unclear }
         val r = runner()
         r.run()
-        assertEquals(1, row(id)!!.checks)
+        // Three looks: after 10 s, then 1 min, then 5 min.
+        assertEquals(0, row(id)!!.checks)
         now += 11_000; r.run()
-        now += 61_000; r.run()
+        assertEquals(1, row(id)!!.checks)
+        now += 30_000; r.run()
+        assertEquals(1, row(id)!!.checks)
+        now += 31_000; r.run()
+        assertEquals(2, row(id)!!.checks)
+        now += 200_000; r.run()
+        assertEquals(2, row(id)!!.checks)
+        now += 101_000; r.run()
         val item = store.all().first().single()
         assertEquals(MAX_CHECKS, item.mail.checks)
         assertTrue(item.asks(now))
@@ -214,6 +292,112 @@ class OutboxRunnerTest {
         assertEquals(0, server.delivered.size)
         assertEquals(1, sender.calls.size)
         assertEquals(OutboxState.UNCERTAIN, row(id)!!.state)
+    }
+
+    @Test fun killedDuringResendLook() = runBlocking {
+        val before = insertRow(OutboxState.UNCERTAIN, handedOver = true, checks = MAX_CHECKS)
+        server.delivered += before.messageId
+        assertTrue(store.resend(before.id))
+        box.findHook = { throw Killed() }
+        try { runner().run() } catch (_: Killed) {}
+        box.findHook = {}
+        val again = runner(OutboxStore(db, root, draftsRoot, { now }, "p2"))
+        repeat(3) { again.run(); now += 6 * MIN }
+        assertEquals(1, server.delivered.size)
+        assertEquals(OutboxState.UNCERTAIN, row(before.id)!!.state)
+    }
+
+    @Test fun killedAfterClearHandOver() = runBlocking {
+        val before = insertRow(OutboxState.UNCERTAIN, handedOver = true, checks = MAX_CHECKS)
+        assertTrue(store.resend(before.id))
+        sender.script = { _, _ -> throw Killed() }
+        try { runner().run() } catch (_: Killed) {}
+        assertEquals(false, row(before.id)!!.handedOver)
+        sender.script = { _, _ -> null }
+        val again = runner(OutboxStore(db, root, draftsRoot, { now }, "p2"))
+        repeat(2) { again.run(); now += 6 * MIN }
+        assertEquals(1, server.delivered.size)
+        assertEquals(null, row(before.id))
+    }
+
+    @Test fun cancelledInMailGoesBackToQueue() = runBlocking {
+        val id = queued()
+        mailHook = { awaitCancellation() }
+        val job = launch(Dispatchers.Default) { runner().run() }
+        while (row(id)!!.state != OutboxState.SENDING) delay(5)
+        job.cancelAndJoin()
+        assertEquals(OutboxState.QUEUED, row(id)!!.state)
+        assertEquals(0, row(id)!!.attempts)
+        mailHook = {}
+        runner().run()
+        assertEquals(1, server.delivered.size)
+    }
+
+    @Test fun thrownInMailGoesBackCounted() = runBlocking {
+        val a = queued("a")
+        queued("b")
+        mailHook = { if (it.accountId == "a") throw IllegalStateException("boom") }
+        val r = runner()
+        r.run()
+        assertEquals(OutboxState.QUEUED, row(a)!!.state)
+        assertEquals(1, row(a)!!.attempts)
+        // Another account is not stopped.
+        assertEquals(1, server.delivered.size)
+        mailHook = {}
+        now += 2 * MIN; r.run()
+        assertEquals(2, server.delivered.size)
+    }
+
+    @Test fun cancelledInResendLookIsAskedAgain() = runBlocking {
+        val before = insertRow(OutboxState.UNCERTAIN, handedOver = true, checks = MAX_CHECKS)
+        assertTrue(store.resend(before.id))
+        box.findHook = { awaitCancellation() }
+        val job = launch(Dispatchers.Default) { runner().run() }
+        while (row(before.id)!!.state != OutboxState.SENDING) delay(5)
+        job.cancelAndJoin()
+        assertEquals(OutboxState.UNCERTAIN, row(before.id)!!.state)
+        assertEquals(0, sender.calls.size)
+    }
+
+    @Test fun thrownInFindIsNotHeld() = runBlocking {
+        val before = insertRow(OutboxState.UNCERTAIN, handedOver = true, checks = MAX_CHECKS)
+        assertTrue(store.resend(before.id))
+        // A throwing find is "could not look": the row is not held and nothing is sent.
+        box.findHook = { throw IllegalStateException("boom") }
+        runner().run()
+        assertEquals(OutboxState.UNCERTAIN, row(before.id)!!.state)
+        assertEquals(0, sender.calls.size)
+    }
+
+    @Test fun cancelAfterDeliveryKeepsSent() = runBlocking {
+        val id = queued()
+        val ref = CompletableDeferred<Job>()
+        sender.script = { mail, steps ->
+            steps.handOver(); server.take(mail.messageId)
+            withContext(NonCancellable) { ref.await().cancel(); delay(50) }
+            SendResult.Sent
+        }
+        val job = launch(Dispatchers.Default) { runner().run() }
+        ref.complete(job)
+        job.join()
+        assertEquals(1, server.delivered.size)
+        assertEquals(OutboxState.SENT, row(id)!!.state)
+    }
+
+    @Test fun longRetryAfterIsCapped() = runBlocking {
+        val id = queued()
+        sender.script = { _, _ -> SendResult.Later(offline = false, notBefore = now + 86_400_000L) }
+        val r = runner()
+        r.run()
+        assertEquals(now + 60 * MIN, row(id)!!.notBefore)
+        assertEquals(1, row(id)!!.attempts)
+        r.run()
+        assertEquals(1, sender.calls.size)
+        sender.script = { _, _ -> SendResult.Later(offline = true, notBefore = now + 86_400_000L) }
+        now += 61 * MIN
+        r.run()
+        assertEquals(now + 60 * MIN, row(id)!!.notBefore)
+        assertEquals(1, row(id)!!.attempts)
     }
 
     @Test fun pop3AsksAtOnce() = runBlocking {
@@ -262,8 +446,8 @@ class OutboxRunnerTest {
     @Test fun loginOnce() = runBlocking {
         val mine = List(5) { queued("a") }
         List(2) { queued("b") }
-        sender.script = { mail, steps ->
-            if (mail.accountId == "a") { login += "x"; SendResult.NeedsLogin } else null
+        sender.script = { mail, _ ->
+            if (mail.accountId == "a") SendResult.NeedsLogin else null
         }
         runner().run()
         assertEquals(1, sender.calls.count { it == "a" })
@@ -310,9 +494,8 @@ class OutboxRunnerTest {
 
     @Test fun keepsOrder() = runBlocking {
         val ids = List(3) { queued() }
+        val expected = ids.map { row(it)!!.messageId }
         runner().run()
-        assertEquals(ids.map { "m" + (it) + "@example.test" }.size, sender.order.size)
-        assertEquals(sender.order.sortedBy { it.removePrefix("m").substringBefore('@').toLong() }, sender.order.toList())
-        assertFalse(sender.order.isEmpty())
+        assertEquals(expected, sender.order.toList())
     }
 }
