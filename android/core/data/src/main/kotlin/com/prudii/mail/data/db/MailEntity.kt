@@ -60,4 +60,6 @@ data class MailEntity(
     val scamLevel: String? = null,
     /** JSON array. */
     @ColumnInfo(defaultValue = "'[]'") val scamReasons: String = "[]",
+    val inReplyTo: String? = null,
+    @ColumnInfo(name = "references", defaultValue = "'[]'") val references: List<String> = emptyList(),
 )

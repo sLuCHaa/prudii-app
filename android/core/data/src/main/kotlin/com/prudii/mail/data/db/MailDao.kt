@@ -167,12 +167,12 @@ interface MailDao {
     @Query(
         "UPDATE mails SET subject = :subject, fromName = :fromName, fromAddress = :fromAddress, recipients = :recipients, receivedAt = :receivedAt, " +
             "preview = :preview, attachments = :attachments, threadKey = :threadKey, replyTo = :replyTo, headers = :headers, " +
-            "inlineParts = :inlineParts WHERE id = :id",
+            "inlineParts = :inlineParts, inReplyTo = :inReplyTo, `references` = :references WHERE id = :id",
     )
     suspend fun updateContent(
         id: Long, subject: String, fromName: String, fromAddress: String, recipients: String, receivedAt: Long, preview: String,
         attachments: List<AttachmentInfo>, threadKey: String?, replyTo: List<String>, headers: Map<String, String>,
-        inlineParts: List<AttachmentInfo>,
+        inlineParts: List<AttachmentInfo>, inReplyTo: String?, references: List<String>,
     )
 
     @Query("UPDATE mail_bodies SET subject = :subject, sender = :sender, text = :text, html = :html WHERE mailId = :id")

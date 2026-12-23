@@ -79,7 +79,7 @@ open class MailStore(private val db: AppDatabase) {
                         receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
                         attachments = mail.attachments, threadKey = keyOf(folder.accountId, mail), replyTo = mail.replyTo,
                         headers = limitHeaders(mail.headers), inlineParts = mail.inlineParts,
-                        unannounced = announce && !mail.flags.read,
+                        inReplyTo = mail.inReplyTo, references = mail.references, unannounced = announce && !mail.flags.read,
                     ),
                 )
                 dao.insertBody(MailBodyEntity(id, mail.subject, "${mail.fromName} ${mail.fromAddress}".trim(), mail.text, mail.html))
@@ -120,6 +120,7 @@ open class MailStore(private val db: AppDatabase) {
                         receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
                         attachments = mail.attachments, seenAt = seenAt, unannounced = announce && !mail.flags.read, threadKey = keyOf(folder.accountId, mail),
                         replyTo = mail.replyTo, headers = limitHeaders(mail.headers), inlineParts = mail.inlineParts,
+                        inReplyTo = mail.inReplyTo, references = mail.references,
                     ),
                 )
                 dao.insertBody(MailBodyEntity(id, mail.subject, "${mail.fromName} ${mail.fromAddress}".trim(), mail.text, mail.html))
@@ -157,12 +158,12 @@ open class MailStore(private val db: AppDatabase) {
         val same = known.subject == mail.subject && known.fromName == mail.fromName && known.fromAddress == mail.fromAddress &&
             known.recipients == mail.recipients && known.receivedAt == mail.receivedAt && known.preview == preview &&
             known.attachments == mail.attachments && known.replyTo == mail.replyTo && known.headers == headers &&
-            known.inlineParts == mail.inlineParts && known.threadKey == keyOf(known.accountId, mail) && body != null && body.text == mail.text && body.html == mail.html &&
+            known.inlineParts == mail.inlineParts && known.inReplyTo == mail.inReplyTo && known.references == mail.references && known.threadKey == keyOf(known.accountId, mail) && body != null && body.text == mail.text && body.html == mail.html &&
             body.subject == mail.subject && body.sender == sender
         if (same) return
         dao.updateContent(
             known.id, mail.subject, mail.fromName, mail.fromAddress, mail.recipients, mail.receivedAt, preview, mail.attachments,
-            keyOf(known.accountId, mail), mail.replyTo, headers, mail.inlineParts,
+            keyOf(known.accountId, mail), mail.replyTo, headers, mail.inlineParts, mail.inReplyTo, mail.references,
         )
         if (body == null) dao.insertBody(MailBodyEntity(known.id, mail.subject, sender, mail.text, mail.html))
         else dao.updateBody(known.id, mail.subject, sender, mail.text, mail.html)
