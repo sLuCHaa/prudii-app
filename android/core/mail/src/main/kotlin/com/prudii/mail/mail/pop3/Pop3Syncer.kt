@@ -21,7 +21,10 @@ import java.util.UUID
 /** The first fetch and every "load older" take this many mails. */
 private const val BATCH = 200
 private const val MAX_MAIL_BYTES = 100L * 1024 * 1024
-private const val INTERVAL_MINUTES = 5
+
+/** As in [Pop3Probe]: from this many mails on both sides, no known UIDL left means a renumbered mailbox. */
+private const val UIDL_RESET_MIN_MESSAGES = 5
+private const val HEAD_BYTES = 256 * 1024
 private val HELD = setOf(RowState.STORED, RowState.DELETED, RowState.TOO_LARGE)
 
 /**
@@ -40,6 +43,8 @@ class Pop3Syncer(
     private val events: SyncEvents,
     private val clock: () -> Long,
     private val onTrouble: (ConnectionTrouble) -> Unit,
+    /** The sync interval of the account in minutes; a failed login backs off from it. */
+    private val intervalMinutes: (String) -> Int = { 5 },
 ) : MailboxSyncer {
     /** [loaded]: how many OLDER mails this run took in. */
     private class Outcome(val result: SyncResult, val loaded: Int = 0)
@@ -99,7 +104,7 @@ class Pop3Syncer(
     private suspend fun backOff(accountId: String, state: Pop3State): SyncResult {
         val failures = state.failures + 1
         val now = clock()
-        val notBefore = now + pop3BackoffMinutes(INTERVAL_MINUTES, failures) * 60_000L
+        val notBefore = now + pop3BackoffMinutes(intervalMinutes(accountId), failures) * 60_000L
         states.save(accountId, state.copy(failures = failures, notBefore = notBefore, waitSetAt = now))
         return SyncResult.RetryLater(notBefore)
     }
@@ -120,7 +125,9 @@ class Pop3Syncer(
             saveWait(session.loginDelaySeconds)
             val folders = pop3.folders(accountId)
             val inbox = folders.getValue(FolderRole.INBOX)
-            val numbers = session.items.associate { it.uidl to it.number }
+            // A UIDL twice on the server would break the unique index: the first number wins.
+            val items = session.items.distinctBy { it.uidl }
+            val numbers = items.associate { it.uidl to it.number }
             val rows = dao.forAccount(accountId)
             val first = inbox.syncedUpTo == null && rows.isEmpty()
 
@@ -128,16 +135,28 @@ class Pop3Syncer(
             rows.filter { it.uidl != null && it.uidl !in numbers && it.state in setOf(RowState.OPEN, RowState.OLDER) }
                 .forEach { dao.delete(it.id) }
             val known = rows.mapNotNull { row -> row.uidl?.let { it to row } }.toMap().filterKeys { it in numbers }
-            val fresh = session.items.filter { it.uidl !in known }
+            val fresh = items.filter { it.uidl !in known }
 
-            // Nothing known is left on the server: it was renumbered, or the user changed server.
+            // Nothing known is left on the server: it was renumbered, or the user changed server. Few mails on a side
+            // are no proof of that, as in the probe: they were removed elsewhere and new ones arrived.
             val candidates = rows.filter { it.state in HELD && (it.uidl == null || it.uidl !in numbers) }
-            val reset = known.isEmpty() && fresh.isNotEmpty() && candidates.isNotEmpty()
+            val reset = known.isEmpty() && fresh.isNotEmpty() && candidates.isNotEmpty() &&
+                minOf(rows.size, items.size) >= UIDL_RESET_MIN_MESSAGES
             if (reset) events.record(AccountKind.POP3, "uidl-reset")
             val matched = if (reset) rematch(session, fresh, candidates) else emptyMap()
             if (over) return Outcome(SyncResult.Failed)
 
-            register(fresh.filter { it.number !in matched }, matched.keys.maxOrNull(), first || (reset && matched.isEmpty()), reset)
+            // Matches and the rows of the rest change together: a run that ends before has done nothing of it.
+            db.withTransaction {
+                for ((uidlOf, key) in matched.values) {
+                    val row = candidates.first { it.id == key }
+                    dao.update(row.copy(uidl = uidlOf, matched = true))
+                }
+                register(
+                    fresh.filter { it.number !in matched },
+                    matched.keys.maxOrNull(), first || (reset && matched.isEmpty()), reset,
+                )
+            }
             var loaded = 0
             if (older) {
                 val oldest = dao.forAccount(accountId).filter { it.state == RowState.OLDER && it.uidl in numbers }
@@ -168,14 +187,17 @@ class Pop3Syncer(
         }
 
         /**
-         * Gives every stored mail without a UIDL the new one of its twin on the server: by Message-ID and date, and where
-         * those do not decide by the sha256 of the source. Returns the mail numbers that were matched.
+         * Finds for every stored mail without a UIDL the twin on the server: by Message-ID and date, and where those do
+         * not decide by the sha256 of the source. Returns number -> (new UIDL, row id) and writes nothing: the caller
+         * does that in one transaction, so a run that ends in the middle leaves no half result.
          */
-        private suspend fun rematch(session: Pop3Session, fresh: List<Pop3Item>, rows: List<Pop3MailEntity>): Map<Int, Long> {
+        private suspend fun rematch(
+            session: Pop3Session, fresh: List<Pop3Item>, rows: List<Pop3MailEntity>,
+        ): Map<Int, Pair<String, Long>> {
             val candidates = rows.map { MatchCandidate(it.id, it.messageId, it.date, it.sha256) }
             val sizes = session.sizes()
             val claimed = HashSet<Long>()
-            val matched = HashMap<Int, Long>()
+            val matched = HashMap<Int, Pair<String, Long>>()
             for (item in fresh.sortedByDescending { it.number }) {
                 // Every stored mail has found its twin: the rest is not known here.
                 if (claimed.size >= candidates.size) break
@@ -185,27 +207,35 @@ class Pop3Syncer(
                 var parsed = headers?.let(::parseHeaders)
                 if (parsed == null) {
                     // No TOP: the whole mail tells.
-                    download = download(session, item.number) ?: return matched
-                    parsed = parseSource(download)
+                    val got = download(session, item.number)
+                    if (over) return dropped(got)
+                    download = got
+                    parsed = parseSource(got)
                 }
                 var key: Long? = null
                 when (val m = matchHeaders(parsed.first, parsed.second, candidates, claimed)) {
                     is HeaderMatch.One -> key = m.key
                     HeaderMatch.NeedsSource -> {
-                        download = download ?: download(session, item.number) ?: return matched
-                        key = matchSource(download.sha256, candidates, claimed)
+                        val got = download ?: download(session, item.number)
+                        download = got
+                        if (over) return dropped(got)
+                        key = matchSource(got.sha256, candidates, claimed)
                     }
                     HeaderMatch.None -> Unit
                 }
                 download?.let { pop3.files.delete(accountId, it.name) }
                 if (key != null) {
                     claimed += key
-                    matched[item.number] = key
-                    val row = rows.first { it.id == key }
-                    dao.update(row.copy(uidl = item.uidl, matched = true))
+                    matched[item.number] = item.uidl to key
                 }
             }
             return matched
+        }
+
+        /** The session ended on a mail over the limit: nothing of the matching counts, the next run does it again. */
+        private fun dropped(partial: StoredFile): Map<Int, Pair<String, Long>> {
+            pop3.files.delete(accountId, partial.name)
+            return emptyMap()
         }
 
         /** Rows for what is new; the first fetch, and mails below the matched ones, ask for no notification. */
@@ -241,31 +271,45 @@ class Pop3Syncer(
             for (row in open) {
                 val number = numbers.getValue(row.uidl!!)
                 val saved = if ((sizes[number] ?: 0) > MAX_MAIL_BYTES) saveTooLarge(session, row, number) else saveMail(session, row, number)
-                if (!saved) return true
-                if (!row.quiet) lastCounted++
-                markProgress(inboxId)
+                if (saved == Saved.FAILED) return true
+                if (saved == Saved.YES && !row.quiet) lastCounted++
+                if (saved == Saved.YES) markProgress(inboxId)
+                // The server cut the session at the limit; the mails below wait for the next run.
+                if (over) break
             }
             return false
         }
 
-        private suspend fun saveMail(session: Pop3Session, row: Pop3MailEntity, number: Int): Boolean {
+        private suspend fun saveMail(session: Pop3Session, row: Pop3MailEntity, number: Int): Saved {
             val stored = try {
                 download(session, number)
             } catch (e: Pop3UnavailableException) {
                 throw e
             } catch (_: IOException) {
                 local = true
-                return false
-            } ?: return false
+                return Saved.FAILED
+            }
+            // The server said less than it sent: the headers are all that is kept, from the part that came.
+            if (over) {
+                val head = headOf(stored)
+                pop3.files.delete(accountId, stored.name)
+                return storeTooLarge(row, head)
+            }
             // The row is read again: only an OPEN one is saved, or a source file and a second mail would stay.
-            val current = dao.byUidl(accountId, row.uidl!!)?.takeIf { it.state == RowState.OPEN } ?: return true
+            val current = dao.byUidl(accountId, row.uidl!!)?.takeIf { it.state == RowState.OPEN }
+            if (current == null) {
+                pop3.files.delete(accountId, stored.name)
+                return Saved.SKIPPED
+            }
             val mail = parseRawMail(pop3.files.file(accountId, stored.name), stored.name.removeSuffix(".eml"), clock())
             pop3.save(current, stored, mail)
-            return true
+            return Saved.YES
         }
 
-        private suspend fun saveTooLarge(session: Pop3Session, row: Pop3MailEntity, number: Int): Boolean {
-            val headers = session.headers(number) ?: ByteArray(0)
+        private suspend fun saveTooLarge(session: Pop3Session, row: Pop3MailEntity, number: Int): Saved =
+            storeTooLarge(row, session.headers(number) ?: ByteArray(0))
+
+        private suspend fun storeTooLarge(row: Pop3MailEntity, headers: ByteArray): Saved {
             val uuid = UUID.randomUUID().toString()
             val stored = try {
                 pop3.files.write(accountId, "$uuid.eml") { it.write(headers) }
@@ -273,26 +317,49 @@ class Pop3Syncer(
                 throw e
             } catch (_: IOException) {
                 local = true
-                return false
+                return Saved.FAILED
             }
-            val current = dao.byUidl(accountId, row.uidl!!)?.takeIf { it.state == RowState.OPEN } ?: return true
+            val current = dao.byUidl(accountId, row.uidl!!)?.takeIf { it.state == RowState.OPEN }
+            if (current == null) {
+                pop3.files.delete(accountId, stored.name)
+                return Saved.SKIPPED
+            }
             pop3.save(current, stored, parseRawMail(pop3.files.file(accountId, stored.name), uuid, clock()), RowState.TOO_LARGE)
             events.record(AccountKind.POP3, "too-large")
-            return true
+            return Saved.YES
         }
 
-        /** Writes one mail into a new source file; null if it is larger than allowed (the session is over then). */
-        private suspend fun download(session: Pop3Session, number: Int): StoredFile? {
+        /** The header part (up to the first empty line) of a source file that may be cut off. */
+        private fun headOf(stored: StoredFile): ByteArray {
+            val buffer = ByteArray(HEAD_BYTES)
+            var length = 0
+            try {
+                pop3.files.file(accountId, stored.name).inputStream().use { input ->
+                    while (length < buffer.size) {
+                        val n = input.read(buffer, length, buffer.size - length)
+                        if (n < 0) break
+                        length += n
+                    }
+                }
+            } catch (_: IOException) {
+                return ByteArray(0)
+            }
+            val text = String(buffer, 0, length, Charsets.ISO_8859_1)
+            val end = text.indexOf("\r\n\r\n").takeIf { it >= 0 }?.plus(4) ?: length
+            return buffer.copyOf(end)
+        }
+
+        /**
+         * Writes one mail into a new source file. If the server sends more than allowed, [over] is set, the session is
+         * over, and the file holds the part that came: the caller deletes it.
+         */
+        private suspend fun download(session: Pop3Session, number: Int): StoredFile {
             val name = "${UUID.randomUUID()}.eml"
             var complete = false
             val stored = pop3.files.write(accountId, name) { out ->
                 complete = session.retrieve(number, LocalWatch(out), MAX_MAIL_BYTES)
             }
-            if (!complete) {
-                pop3.files.delete(accountId, name)
-                over = true
-                return null
-            }
+            if (!complete) over = true
             return stored
         }
 
@@ -325,11 +392,12 @@ class Pop3Syncer(
             val now = clock()
             val rows = dao.forAccount(accountId)
             val olderLeft = rows.any { it.state == RowState.OLDER }
+            val openLeft = rows.any { it.state == RowState.OPEN }
             for (id in folderIds) {
                 val folder = db.folderDao().folder(id) ?: continue
                 val messages = if (id == inboxId && olderLeft) Int.MAX_VALUE else 0
                 db.folderDao().updateCursors(
-                    id, folder.uidValidity, 1, 0, folder.serverUidNext, messages, folder.flagsCheckedAt, now,
+                    id, folder.uidValidity, 1, if (openLeft) 1 else 0, folder.serverUidNext, messages, folder.flagsCheckedAt, now,
                 )
             }
             pop3.files.sweep(accountId, rows.mapNotNullTo(HashSet()) { it.source }, now)
@@ -352,3 +420,5 @@ class Pop3Syncer(
         }
     }
 }
+
+private enum class Saved { YES, SKIPPED, FAILED }

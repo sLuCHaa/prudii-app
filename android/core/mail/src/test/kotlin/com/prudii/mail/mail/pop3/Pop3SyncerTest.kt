@@ -71,6 +71,8 @@ class Pop3SyncerTest {
     private var loginDelay: Int? = null
     private var failAfter = Int.MAX_VALUE
     private var noTop = false
+    private var topFailAfter = Int.MAX_VALUE
+    private val lying = HashSet<Int>()
     private val bigSizes = HashMap<Int, Long>()
     private var now = START
 
@@ -91,6 +93,7 @@ class Pop3SyncerTest {
 
         override suspend fun headers(number: Int): ByteArray? {
             if (noTop) return null
+            if (tops >= topFailAfter) throw Pop3UnavailableException("cut", ConnectionTrouble.SERVER)
             tops++
             return (msgs[number - 1].raw.substringBefore("\r\n\r\n") + "\r\n\r\n").toByteArray()
         }
@@ -100,7 +103,8 @@ class Pop3SyncerTest {
             retrieved += number
             val bytes = msgs[number - 1].raw.toByteArray()
             into.write(bytes)
-            return true
+            // The server said less than it sent: the limit is hit although LIST was below it.
+            return number !in lying
         }
 
         override suspend fun delete(number: Int) = throw UnsupportedOperationException()
@@ -230,6 +234,7 @@ class Pop3SyncerTest {
         val mail = runBlocking { db.mailDao().byId(first.mailId!!) }!!
         runBlocking {
             db.mailDao().moveTo(mail.id, archive.id, mail.remoteId!!, null)
+            db.mailDao().setFlags(mail.id, false, true)
             db.accountDao().insertOp(
                 PendingOpEntity(
                     accountId = "a", mailId = mail.id, type = OpType.READ, value = true, targetFolderId = null, revision = 1, started = false,
@@ -251,6 +256,7 @@ class Pop3SyncerTest {
         assertEquals(listOf("uidl-reset"), events)
         val after = runBlocking { db.mailDao().byId(mail.id) }!!
         assertEquals(before, after)
+        assertTrue(after.starred)
         assertEquals(1, runBlocking { db.pendingOpDao().waitingCount("a") })
         assertEquals(inbox.id, folder(FolderRole.INBOX).id)
         retrieved.clear()
@@ -284,38 +290,40 @@ class Pop3SyncerTest {
         server += Msg("a", raw("same", "one"))
         server += Msg("b", raw("same", "two"))
         server += Msg("c", raw("other"))
+        add(3, 100)
         sync()
-        assertEquals(3, mailCount())
+        assertEquals(6, mailCount())
         newUidls("n")
         assertEquals(SyncResult.Ok(0), sync())
-        assertEquals(3, mailCount())
-        assertEquals(3, rows().count { it.matched })
-        assertEquals(3, count(RowState.STORED))
+        assertEquals(6, mailCount())
+        assertEquals(6, rows().count { it.matched })
+        assertEquals(6, count(RowState.STORED))
         // Each one found its twin: the same mail rows are still tied to the same sources.
-        assertEquals(3, rows().mapNotNull { it.mailId }.toSet().size)
+        assertEquals(6, rows().mapNotNull { it.mailId }.toSet().size)
         // Swapped order on the server: the sources decide, not the position.
         server.reverse()
         newUidls("v")
         assertEquals(SyncResult.Ok(0), sync())
-        assertEquals(3, mailCount())
-        assertEquals(3, rows().mapNotNull { it.mailId }.toSet().size)
+        assertEquals(6, mailCount())
+        assertEquals(6, rows().mapNotNull { it.mailId }.toSet().size)
     }
 
     @Test fun noMessageId() {
         server += Msg("a", raw(null, "one"))
         server += Msg("b", raw(null, "two"))
+        add(3, 100)
         sync()
-        val sources = rows().associate { it.sha256!! to it.mailId!! }
+        val sources = rows().filter { it.messageId == null }.associate { it.sha256!! to it.mailId!! }
         server.reverse()
         newUidls("n")
         assertEquals(SyncResult.Ok(0), sync())
-        assertEquals(2, mailCount())
-        assertEquals(sources, rows().associate { it.sha256!! to it.mailId!! })
+        assertEquals(5, mailCount())
+        assertEquals(sources, rows().filter { it.messageId == null }.associate { it.sha256!! to it.mailId!! })
         assertTrue(rows().all { it.matched })
         // A mail with the same date but other bytes is new.
         server += Msg("z", raw(null, "three"))
         assertEquals(SyncResult.Ok(1), sync())
-        assertEquals(3, mailCount())
+        assertEquals(6, mailCount())
     }
 
     @Test fun withoutTopTheSourceIsUsed() {
@@ -393,5 +401,62 @@ class Pop3SyncerTest {
         assertEquals(5, count(RowState.STORED))
         assertEquals(5, rows().size)
         assertFalse(rows().any { it.source == null })
+    }
+
+    @Test fun abortWhileMatching() {
+        add(10)
+        sync()
+        newUidls("n")
+        topFailAfter = 4
+        assertEquals(SyncResult.Failed, sync())
+        assertEquals(0, rows().count { it.matched })
+        topFailAfter = Int.MAX_VALUE
+        add(1)
+        assertEquals(SyncResult.Ok(1), sync())
+        assertEquals(11, mailCount())
+        assertEquals(11, count(RowState.STORED))
+        assertEquals(10, rows().count { it.matched })
+    }
+
+    @Test fun duplicateUidlOnServer() {
+        add(3)
+        server += Msg("u2", raw("again"))
+        assertEquals(SyncResult.Ok(0), sync())
+        assertEquals(3, mailCount())
+        assertEquals(3, rows().size)
+        add(1, 10)
+        assertEquals(SyncResult.Ok(1), sync())
+        assertEquals(4, mailCount())
+    }
+
+    @Test fun fewUidlsAreNewMails() {
+        add(3)
+        sync()
+        newUidls("n")
+        // Below five mails on both sides the probe's rule says: removed elsewhere, new ones arrived.
+        assertEquals(SyncResult.Ok(3), sync())
+        assertEquals(6, mailCount())
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test fun backoffFollowsTheInterval() {
+        val slow = Pop3Syncer(client, { config }, MemoryStates(), pop3, db, { _, _ -> }, { now }, { }, { 15 })
+        stopped = Pop3Listing.InUse
+        assertEquals(SyncResult.RetryLater(now + 30 * MINUTE), runBlocking { slow.sync("a") })
+    }
+
+    @Test fun sizeLiesAboutTheLimit() {
+        add(3)
+        lying += 2
+        assertEquals(SyncResult.Ok(0), sync())
+        assertEquals(RowState.TOO_LARGE, rows().single { it.uidl == "u2" }.state)
+        assertEquals(RowState.STORED, rows().single { it.uidl == "u3" }.state)
+        // The session is over: the mail below it waits for the next run.
+        assertEquals(RowState.OPEN, rows().single { it.uidl == "u1" }.state)
+        val mail = runBlocking { db.mailDao().byId(rows().single { it.uidl == "u2" }.mailId!!) }!!
+        assertEquals("s m2", mail.subject)
+        assertEquals(SyncResult.Ok(0), sync())
+        assertEquals(RowState.STORED, rows().single { it.uidl == "u1" }.state)
+        assertEquals(1, count(RowState.TOO_LARGE))
     }
 }
