@@ -3,23 +3,18 @@ package com.prudii.mail.mail.pop3
 import com.prudii.mail.mail.net.CancellableSocket
 import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.net.trouble
-import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.Socket
+import java.io.OutputStream
 import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** RFC 1939 allows 512 bytes for a reply and 70 characters for a UIDL. */
-private const val MAX_LINE_BYTES = 2_048
 private const val MAX_CAPA_LINES = 100
 private const val MAX_UIDL_LINES = 100_000
+private const val MAX_LIST_LINES = 100_000
 
 enum class Pop3Security { TLS, STARTTLS }
-
-/** For all lines of one reply together. */
-private const val MAX_REPLY_BYTES = 16 * 1024 * 1024
 
 private const val CREDENTIAL = "(password|passwd|user ?name|user|credentials?|login)"
 private const val MAILBOX = "(mail ?box|mail ?drop)"
@@ -86,9 +81,104 @@ class Pop3UnavailableException(
     val trouble: ConnectionTrouble = ConnectionTrouble.SERVER,
 ) : IOException(reason)
 
+/** [uidl] never goes into a log or a message. */
+data class Pop3Item(val number: Int, val uidl: String) {
+    override fun toString() = "Pop3Item(redacted)"
+}
+
+interface Pop3Session {
+    /** In server order; the highest number is the newest. */
+    val items: List<Pop3Item>
+    val loginDelaySeconds: Int?
+    suspend fun sizes(): Map<Int, Long>
+
+    /** Headers only; null if the server has no TOP. */
+    suspend fun headers(number: Int): ByteArray?
+
+    /** Writes the unstuffed mail with CRLF. False: larger than [maxBytes]; the session is over then. */
+    suspend fun retrieve(number: Int, into: OutputStream, maxBytes: Long): Boolean
+    suspend fun delete(number: Int)
+}
+
+sealed interface Pop3Outcome<out T> {
+    data class Done<T>(val value: T) : Pop3Outcome<T>
+
+    /** [why] is InUse, TooSoon or NeedsLogin. */
+    data class Stopped(val why: Pop3Listing) : Pop3Outcome<Nothing>
+}
+
 interface Pop3Client {
     /** One session that changes nothing in the mailbox. Throws [Pop3UnavailableException]. */
     suspend fun list(config: Pop3Config): Pop3Listing
+
+    /**
+     * QUIT only if [work] returns; on any exception the connection is cut, so the server drops
+     * every DELE. A QUIT without a reply throws [Pop3UnavailableException]: the caller does not
+     * know whether anything was deleted.
+     */
+    suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T): Pop3Outcome<T>
+}
+
+private suspend fun <R> guarded(block: suspend () -> R): R = try {
+    block()
+} catch (e: Pop3UnavailableException) {
+    throw e
+} catch (e: Exception) {
+    currentCoroutineContext().ensureActive()
+    throw Pop3UnavailableException(e.javaClass.simpleName, e.trouble())
+}
+
+private fun hasLineBreak(config: Pop3Config) =
+    listOf(config.user, config.password).any { '\r' in it || '\n' in it }
+
+private sealed interface Opened {
+    class Refused(val why: Pop3Listing) : Opened
+    class Ready(val wire: Pop3Wire, val items: List<Pop3Item>, val delay: Int?) : Opened
+}
+
+private class WireSession(
+    private val socket: CancellableSocket,
+    private val wire: Pop3Wire,
+    override val items: List<Pop3Item>,
+    override val loginDelaySeconds: Int?,
+) : Pop3Session {
+    /** Set when the connection must be cut instead of closed with QUIT. */
+    var over = false
+        private set
+
+    override suspend fun sizes(): Map<Int, Long> = call {
+        if (!wire.command("LIST").ok) throw Pop3UnavailableException("no LIST")
+        wire.lines(MAX_LIST_LINES).associate {
+            val words = it.split(' ')
+            val number = words.getOrNull(0)?.toIntOrNull()
+            val size = words.getOrNull(1)?.toLongOrNull()
+            if (number == null || size == null) throw Pop3UnavailableException("bad reply")
+            number to size
+        }
+    }
+
+    override suspend fun headers(number: Int): ByteArray? = call {
+        if (!wire.command("TOP $number 0").ok) return@call null
+        val out = ByteArrayOutputStream()
+        if (!wire.body(out, MAX_REPLY_BYTES.toLong())) throw Pop3UnavailableException("too many lines")
+        out.toByteArray()
+    }
+
+    override suspend fun retrieve(number: Int, into: OutputStream, maxBytes: Long): Boolean = call {
+        if (!wire.command("RETR $number").ok) throw Pop3UnavailableException("retrieve refused")
+        val complete = wire.body(into, maxBytes)
+        if (!complete) over = true
+        complete
+    }
+
+    override suspend fun delete(number: Int) = call {
+        if (!wire.command("DELE $number").ok) throw Pop3UnavailableException("delete refused")
+    }
+
+    private suspend fun <R> call(block: () -> R): R {
+        check(!over) { "session is over" }
+        return guarded { socket.blocking(block) }
+    }
 }
 
 class SocketPop3Client internal constructor(
@@ -101,12 +191,12 @@ class SocketPop3Client internal constructor(
 
     override suspend fun list(config: Pop3Config): Pop3Listing {
         // A line break would smuggle in further commands.
-        if (listOf(config.user, config.password).any { '\r' in it || '\n' in it }) {
+        if (hasLineBreak(config)) {
             return Pop3Listing.NeedsLogin
         }
         val socket = CancellableSocket(tls, connectMillis, readMillis)
         try {
-            return socket.blocking { session(socket, config) }
+            return socket.blocking { listSession(socket, config) }
         } catch (e: Pop3UnavailableException) {
             throw e
         } catch (e: Exception) {
@@ -117,7 +207,60 @@ class SocketPop3Client internal constructor(
         }
     }
 
-    private fun session(socket: CancellableSocket, config: Pop3Config): Pop3Listing {
+    override suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T): Pop3Outcome<T> {
+        if (hasLineBreak(config)) return Pop3Outcome.Stopped(Pop3Listing.NeedsLogin)
+        val socket = CancellableSocket(tls, connectMillis, readMillis)
+        try {
+            val ready = when (val opened = guarded { socket.blocking { open(socket, config) } }) {
+                is Opened.Refused -> return Pop3Outcome.Stopped(opened.why)
+                is Opened.Ready -> opened
+            }
+            val session = WireSession(socket, ready.wire, ready.items, ready.delay)
+            // An exception of work skips QUIT: closing the socket makes the server drop every DELE.
+            val value = work(session)
+            if (!session.over) guarded { socket.blocking { ready.wire.quitStrict() } }
+            return Pop3Outcome.Done(value)
+        } finally {
+            socket.close()
+        }
+    }
+
+    private fun open(socket: CancellableSocket, config: Pop3Config): Opened {
+        val wire = connect(socket, config)
+        try {
+            var reply = wire.command("USER ${config.user}")
+            if (reply.ok) reply = wire.command("PASS ${config.password}")
+            if (!reply.ok) {
+                val why = refusedLogin(reply)
+                wire.quit()
+                return Opened.Refused(why)
+            }
+            val delay = if (wire.command("CAPA").ok) loginDelay(wire.lines(MAX_CAPA_LINES)) else null
+            if (!wire.command("UIDL").ok) throw Pop3UnavailableException("no UIDL")
+            val items = wire.lines(MAX_UIDL_LINES).map {
+                val words = it.split(' ')
+                val number = words.getOrNull(0)?.toIntOrNull()
+                val uidl = words.getOrNull(1)?.takeIf(String::isNotEmpty)
+                if (number == null || uidl == null) throw Pop3UnavailableException("bad reply")
+                Pop3Item(number, uidl)
+            }
+            return Opened.Ready(wire, items, delay)
+        } catch (e: Exception) {
+            wire.quit()
+            throw e
+        }
+    }
+
+    private fun listSession(socket: CancellableSocket, config: Pop3Config): Pop3Listing {
+        val wire = connect(socket, config)
+        try {
+            return transaction(wire, config)
+        } finally {
+            wire.quit()
+        }
+    }
+
+    private fun connect(socket: CancellableSocket, config: Pop3Config): Pop3Wire {
         val plain = socket.connect(config.host, config.port)
         val startTls = config.security == Pop3Security.STARTTLS
         var wire = Pop3Wire(if (startTls) plain else socket.startTls(config.host, config.port))
@@ -130,11 +273,7 @@ class SocketPop3Client internal constructor(
             // A new reader: whatever arrived in plain text after the STLS reply is dropped.
             wire = Pop3Wire(socket.startTls(config.host, config.port))
         }
-        try {
-            return transaction(wire, config)
-        } finally {
-            wire.quit()
-        }
+        return wire
     }
 
     private fun transaction(wire: Pop3Wire, config: Pop3Config): Pop3Listing {
@@ -173,95 +312,4 @@ class SocketPop3Client internal constructor(
         ?.toLongOrNull()
         ?.coerceIn(0, Int.MAX_VALUE.toLong())
         ?.toInt()
-}
-
-/** [text] never goes into a log or a message. */
-private class Pop3Reply(val ok: Boolean, val code: String?, val text: String)
-
-/** The line protocol on one socket, with bounds against a broken server. */
-private class Pop3Wire(socket: Socket) {
-    private val input = BufferedInputStream(socket.getInputStream())
-    private val output = socket.getOutputStream()
-
-    /** Set after a failure of the connection: no reply can be expected any more. */
-    private var broken = false
-
-    fun greeting() {
-        if (!reply().ok) {
-            quit()
-            throw Pop3UnavailableException("server refused")
-        }
-    }
-
-    fun command(line: String): Pop3Reply {
-        send(line)
-        return reply()
-    }
-
-    /** The lines of a multi-line reply, without the dot stuffing. */
-    fun lines(limit: Int): List<String> {
-        val lines = ArrayList<String>()
-        var bytes = 0
-        while (true) {
-            val line = readLine()
-            if (line == ".") return lines
-            bytes += line.length
-            if (lines.size == limit || bytes > MAX_REPLY_BYTES) fail("too many lines")
-            lines += line.removePrefix(".")
-        }
-    }
-
-    /** Never throws: the result of the session is already decided. */
-    fun quit() {
-        try {
-            send("QUIT")
-            if (!broken) readLine()
-        } catch (_: IOException) {
-        }
-    }
-
-    private fun send(line: String) = connection {
-        output.write("$line\r\n".toByteArray())
-        output.flush()
-    }
-
-    private fun reply(): Pop3Reply {
-        val words = readLine().split(' ', limit = 2)
-        val ok = when (words[0]) {
-            "+OK" -> true
-            "-ERR" -> false
-            else -> fail("bad reply")
-        }
-        val text = words.getOrElse(1) { "" }
-        val code = if (text.startsWith('[') && ']' in text) {
-            text.substring(1, text.indexOf(']')).uppercase()
-        } else {
-            null
-        }
-        return Pop3Reply(ok, code, text)
-    }
-
-    private fun readLine(): String = connection {
-        val bytes = ByteArrayOutputStream()
-        while (true) {
-            val byte = input.read()
-            if (byte < 0) fail("connection closed")
-            if (byte == '\n'.code) break
-            if (bytes.size() == MAX_LINE_BYTES) fail("line too long")
-            bytes.write(byte)
-        }
-        bytes.toString("ISO-8859-1").removeSuffix("\r")
-    }
-
-    private fun <T> connection(call: () -> T): T = try {
-        call()
-    } catch (e: IOException) {
-        broken = true
-        throw e
-    }
-
-    private fun fail(reason: String): Nothing {
-        broken = true
-        throw Pop3UnavailableException(reason)
-    }
 }

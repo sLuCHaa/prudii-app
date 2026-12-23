@@ -38,7 +38,9 @@ import com.prudii.mail.mail.imap.MailFlag
 import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.pop3.Pop3Listing
+import com.prudii.mail.mail.pop3.Pop3Outcome
 import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.mail.pop3.Pop3Session
 import java.time.Duration
 import java.time.LocalDate
 import java.util.concurrent.Executor
@@ -169,6 +171,9 @@ class FakePop3 : Pop3Client {
         configs += config
         return answer()
     }
+
+    override suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T): Pop3Outcome<T> =
+        throw UnsupportedOperationException()
 }
 
 class FakeGoogle : GoogleAuthApi {

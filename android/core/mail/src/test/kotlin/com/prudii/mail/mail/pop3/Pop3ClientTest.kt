@@ -5,6 +5,8 @@ import com.icegreen.greenmail.util.GreenMailUtil
 import com.icegreen.greenmail.util.ServerSetup
 import com.prudii.mail.mail.imap.TestTls
 import com.prudii.mail.mail.net.ConnectionTrouble
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.net.ServerSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.Dispatchers
@@ -278,6 +280,126 @@ class Pop3ClientTest {
         // Far below the read timeout of 30 s.
         withTimeout(2_000) { call.cancelAndJoin() }
         server.awaitClientGone()
+    }
+
+    private fun <T> inSession(server: ScriptedPop3Server, work: suspend (Pop3Session) -> T) =
+        runBlocking { withTimeout(60_000) { client.session(server.config(), work) } }
+
+    private fun <T> done(outcome: Pop3Outcome<T>): T = (outcome as Pop3Outcome.Done<T>).value
+
+    private fun retrieved(mail: ByteArray): ByteArray {
+        val server = scripted(ScriptedPop3Server(mails = mapOf(1 to mail)))
+        val out = ByteArrayOutputStream()
+        assertTrue(done(inSession(server) { it.retrieve(1, out, 1L shl 30) }))
+        return out.toByteArray()
+    }
+
+    @Test
+    fun retrieveKeepsBytes() {
+        val mail = ".leading dot\r\n..two\r\n.\r\n".toByteArray() +
+            ByteArray(128) { (it + 128).toByte() } + "\r\n".toByteArray() +
+            ByteArray(100_000) { 'a'.code.toByte() } + "\r\n\r\nlast\r\n".toByteArray()
+        assertTrue(mail.contentEquals(retrieved(mail)))
+    }
+
+    @Test
+    fun retrieveStreams() {
+        val line = ByteArray(78) { 'x'.code.toByte() } + "\r\n".toByteArray()
+        val mail = ByteArray(30 * 1024 * 1024) { line[it % line.size] }
+        val server = scripted(ScriptedPop3Server(mails = mapOf(1 to mail)))
+        var written = 0L
+        var sentAtFirstMiB = -1L
+        val out = object : OutputStream() {
+            override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                written += len
+                if (written >= 1024 * 1024 && sentAtFirstMiB < 0) sentAtFirstMiB = server.sentBytes.get()
+            }
+        }
+        assertTrue(done(inSession(server) { it.retrieve(1, out, 100L * 1024 * 1024) }))
+        assertEquals(mail.size.toLong(), written)
+        // The server was far from done when the first MiB arrived.
+        assertTrue("sent $sentAtFirstMiB", sentAtFirstMiB in 0 until 20L * 1024 * 1024)
+    }
+
+    @Test
+    fun cutDuringRetrieve() {
+        val mail = ByteArray(5_000) { 'a'.code.toByte() } + "\r\n".toByteArray()
+        val server = scripted(ScriptedPop3Server(mails = mapOf(1 to mail), cutRetrieveAfter = 1_000))
+        assertThrows(Pop3UnavailableException::class.java) {
+            inSession(server) { it.retrieve(1, ByteArrayOutputStream(), 1L shl 20) }
+        }
+        server.awaitClientGone()
+        assertFalse("QUIT" in server.commands)
+    }
+
+    @Test
+    fun tooLarge() {
+        val mail = ByteArray(1_000) { 'a'.code.toByte() } + "\r\n".toByteArray()
+        val server = scripted(ScriptedPop3Server(mails = mapOf(1 to mail)))
+        assertFalse(done(inSession(server) { it.retrieve(1, ByteArrayOutputStream(), 100) }))
+        server.awaitClientGone()
+        assertFalse("QUIT" in server.commands)
+    }
+
+    @Test
+    fun workThrows() {
+        val server = scripted(ScriptedPop3Server())
+        assertThrows(IllegalStateException::class.java) {
+            inSession(server) {
+                it.delete(1)
+                error("stop")
+            }
+        }
+        server.awaitClientGone()
+        assertTrue("DELE 1" in server.commands)
+        assertFalse("QUIT" in server.commands)
+    }
+
+    @Test
+    fun quitFails() {
+        val server = scripted(ScriptedPop3Server(answersQuit = false))
+        assertThrows(Pop3UnavailableException::class.java) { inSession(server) { it.delete(1) } }
+        server.awaitClientGone()
+        assertEquals("QUIT", server.commands.last())
+    }
+
+    @Test
+    fun noTop() {
+        val server = scripted(ScriptedPop3Server(knowsTop = false, mails = mapOf(1 to "a\r\n".toByteArray())))
+        val out = ByteArrayOutputStream()
+        val retrieved = done(
+            inSession(server) {
+                assertEquals(null, it.headers(1))
+                it.retrieve(1, out, 1_000)
+            },
+        )
+        assertTrue(retrieved)
+        server.awaitClientGone()
+        assertEquals("QUIT", server.commands.last())
+    }
+
+    @Test
+    fun duplicateUidl() {
+        val server = scripted(ScriptedPop3Server(uidlLines = listOf("1 same", "2 same")))
+        val items = done(inSession(server) { it.items })
+        assertEquals(listOf(Pop3Item(1, "same"), Pop3Item(2, "same")), items)
+    }
+
+    @Test
+    fun headersAndSizes() {
+        val mail = "Subject: x\r\n\r\n.body\r\n".toByteArray()
+        val server = scripted(ScriptedPop3Server(mails = mapOf(1 to mail)))
+        val (headers, sizes) = done(inSession(server) { it.headers(1) to it.sizes() })
+        assertEquals("Subject: x\r\n", String(headers!!))
+        assertEquals(mapOf(1 to mail.size.toLong()), sizes)
+    }
+
+    @Test
+    fun stoppedSessionsNeverRunTheWork() {
+        val server = scripted(ScriptedPop3Server(passReply = "-ERR [IN-USE] locked"))
+        val outcome = inSession(server) { error("not reached") }
+        assertEquals(Pop3Outcome.Stopped(Pop3Listing.InUse), outcome)
     }
 
     @Test

@@ -32,6 +32,9 @@ class Pop3ProbeTest {
             connections++
             return answer()
         }
+
+        override suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T): Pop3Outcome<T> =
+            throw UnsupportedOperationException()
     }
     private val accounts = object : AccountStore {
         override suspend fun schedules() =

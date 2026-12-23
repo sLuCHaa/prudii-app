@@ -7,6 +7,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /** Answers with exactly the lines a test wants. */
@@ -23,6 +24,14 @@ internal class ScriptedPop3Server(
     /** Sent in plain text in the same packet as the STLS reply. */
     private val injected: String = "",
     private val silentOnUidl: Boolean = false,
+    /** Mails by number, unstuffed with CRLF; RETR and TOP send them dot-stuffed. */
+    private val mails: Map<Int, ByteArray> = emptyMap(),
+    /** False: the server answers TOP with -ERR. */
+    private val knowsTop: Boolean = true,
+    /** False: the connection is closed instead of an answer to QUIT. */
+    private val answersQuit: Boolean = true,
+    /** The connection is cut after this many bytes of a RETR answer. */
+    private val cutRetrieveAfter: Int? = null,
 ) : AutoCloseable {
     private val server =
         if (security == Pop3Security.TLS) TestTls.serverSocket() else ServerSocket(0)
@@ -31,6 +40,9 @@ internal class ScriptedPop3Server(
     /** Every line the clients sent. */
     val commands = CopyOnWriteArrayList<String>()
     val clientsGone = AtomicInteger()
+
+    /** Bytes of mails sent so far. */
+    val sentBytes = AtomicLong()
     val connections get() = sockets.size
     val port get() = server.localPort
 
@@ -57,6 +69,34 @@ internal class ScriptedPop3Server(
             output.flush()
         }
 
+        /** The mail dot-stuffed with the end mark; false if the connection has to be cut after [cutAfter]. */
+        fun sendMail(mail: ByteArray, cutAfter: Int?, sent: AtomicLong): Boolean {
+            val chunk = java.io.ByteArrayOutputStream()
+            var start = 0
+            var written = 0
+            fun flush(): Boolean {
+                val bytes = chunk.toByteArray()
+                chunk.reset()
+                val allowed = if (cutAfter == null) bytes.size else minOf(bytes.size, cutAfter - written)
+                output.write(bytes, 0, allowed)
+                output.flush()
+                written += allowed
+                sent.addAndGet(allowed.toLong())
+                return allowed == bytes.size
+            }
+            while (start < mail.size) {
+                var end = start
+                while (end < mail.size && mail[end] != '\n'.code.toByte()) end++
+                end = minOf(end + 1, mail.size)
+                if (mail[start] == '.'.code.toByte()) chunk.write('.'.code)
+                chunk.write(mail, start, end - start)
+                start = end
+                if (chunk.size() >= 65_536 && !flush()) return false
+            }
+            chunk.write(".\r\n".toByteArray())
+            return flush()
+        }
+
         fun sendList(lines: List<String>) = send((listOf("+OK") + lines + ".").joinToString("\r\n"))
     }
 
@@ -80,7 +120,29 @@ internal class ScriptedPop3Server(
                     "UIDL" -> if (!silentOnUidl) {
                         uidlLines?.let(connection::sendList) ?: connection.send("-ERR unknown")
                     }
+                    "LIST" -> connection.sendList(mails.map { "${it.key} ${it.value.size}" })
+                    "TOP" -> {
+                        val mail = mails[line.split(' ').getOrNull(1)?.toIntOrNull()]
+                        if (!knowsTop || mail == null) {
+                            connection.send("-ERR no")
+                        } else {
+                            connection.send("+OK")
+                            val end = String(mail, Charsets.ISO_8859_1).indexOf("\r\n\r\n")
+                            connection.sendMail(mail.copyOf(if (end < 0) mail.size else end + 2), null, sentBytes)
+                        }
+                    }
+                    "RETR" -> {
+                        val mail = mails[line.split(' ').getOrNull(1)?.toIntOrNull()]
+                        if (mail == null) {
+                            connection.send("-ERR no")
+                        } else {
+                            connection.send("+OK")
+                            if (!connection.sendMail(mail, cutRetrieveAfter, sentBytes)) break
+                        }
+                    }
+                    "DELE" -> connection.send("+OK deleted")
                     "QUIT" -> {
+                        if (!answersQuit) break
                         connection.send("+OK bye")
                         break
                     }

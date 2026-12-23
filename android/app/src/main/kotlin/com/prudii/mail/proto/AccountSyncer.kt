@@ -28,6 +28,7 @@ import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3Probe
+import com.prudii.mail.mail.pop3.Pop3Session
 import com.prudii.mail.mail.pop3.Pop3StateStore
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.sync.SyncPauseStore
@@ -229,6 +230,9 @@ class AccountSyncer(
                 trouble.last = e.trouble
                 throw e
             }
+
+            override suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T) =
+                pop3Client.session(config, work)
         }
         return Pop3Probe(client, { config }, pop3States, accounts, events, clock).sync(accountId)
     }
