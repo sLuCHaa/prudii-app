@@ -93,6 +93,16 @@ class MailAccountStoreTest : ProtoTestBase() {
         assertEquals(SyncMode.EVERY_30, read.mode)
         assertEquals(IdleSupport.NO, read.idle)
         assertEquals(7L, read.lastRunAt)
+        assertFalse(read.wifiOnly)
+    }
+
+    @Test
+    fun oldAccounts() = runTest {
+        store.putServer("a", IMAP)
+        assertFalse(store.accounts.value.single().wifiOnly)
+        store.setWifiOnly("a", true)
+        assertTrue(MailAccountStore(context).accounts.value.single().wifiOnly)
+        assertTrue(MailAccountStore(context).accounts.value.single().schedule().wifiOnly)
     }
 
     @Test

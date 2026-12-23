@@ -287,6 +287,26 @@ class AppSync(
         pauses = pauses,
     )
 
+    init {
+        // Wi-Fi is back: fetch once what was skipped on mobile data.
+        runCatching {
+            appContext.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
+                        if (!capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                            capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                        ) {
+                            val waiting = pauses.waitingForWifi()
+                            if (waiting.isNotEmpty()) {
+                                scope.launch { guarded("Wifi") { core.runner.runAccounts(waiting, SyncTrigger.SERVICE) } }
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+
     /** Adds accounts: checks first, saves only on success, then starts the first fetch. */
     internal val setup = run {
         val check = AccountCheck(imapClient, pop3Client, smtpClient)

@@ -14,4 +14,6 @@ data class AccountSchedule(
     val mode: SyncMode,
     val idle: IdleSupport,
     val lastRunAt: Long?,
+    /** Not fetched over mobile data, except when the user asks. */
+    val wifiOnly: Boolean = false,
 )

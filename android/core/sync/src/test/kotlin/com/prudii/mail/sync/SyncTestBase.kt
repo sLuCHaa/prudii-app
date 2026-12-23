@@ -50,8 +50,9 @@ class FakeAccountStore : AccountStore {
         mode: SyncMode = SyncMode.EVERY_5,
         lastRunAt: Long? = null,
         kind: AccountKind = AccountKind.IMAP,
+        wifiOnly: Boolean = false,
     ) {
-        accounts[id] = AccountSchedule(id, kind, mode, IdleSupport.UNKNOWN, lastRunAt)
+        accounts[id] = AccountSchedule(id, kind, mode, IdleSupport.UNKNOWN, lastRunAt, wifiOnly)
     }
 
     override suspend fun schedules(): List<AccountSchedule> {

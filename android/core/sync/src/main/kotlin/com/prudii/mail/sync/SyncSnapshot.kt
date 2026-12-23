@@ -6,7 +6,7 @@ import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.AccountSchedule
 import com.prudii.mail.data.AccountStore
 
-internal data class DueAccount(val id: String, val kind: AccountKind, val plannedAt: Long?)
+internal data class DueAccount(val id: String, val kind: AccountKind, val plannedAt: Long?, val wifiOnly: Boolean = false)
 
 /** What to fetch: the accounts in [ids], due or not, and with [due] all that are due. */
 internal data class SyncRequest(val ids: Set<String> = emptySet(), val due: Boolean = false) {
@@ -32,7 +32,7 @@ internal class SyncSnapshot(
         val ids = dueAccounts(accounts.filter { it.id !in onHold }, device, toleranceMillis) +
             accounts.filter { it.id in missed && it.id !in onHold }.map { it.id }
         return accounts.filter { it.id in ids }
-            .map { DueAccount(it.id, it.kind, plannedRunAt(it, device)) }
+            .map { DueAccount(it.id, it.kind, plannedRunAt(it, device), it.wifiOnly) }
     }
 
     /** Leaves out accounts on hold, also those asked for by id; those are noted, to be fetched after the break. */
@@ -42,7 +42,7 @@ internal class SyncSnapshot(
             if (id in onHold && accounts.any { it.id == id } && missed.add(id)) onMissed(id)
         }
         val rest = request.ids - due.map { it.id }.toSet() - onHold
-        return due + accounts.filter { it.id in rest }.map { DueAccount(it.id, it.kind, plannedAt = null) }
+        return due + accounts.filter { it.id in rest }.map { DueAccount(it.id, it.kind, plannedAt = null, wifiOnly = it.wifiOnly) }
     }
 
     /**
