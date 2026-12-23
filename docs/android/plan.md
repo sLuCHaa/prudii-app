@@ -3082,13 +3082,23 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 **Commits 7B:** `cd2ee48` + `831fed8` SMTP (Fix: `QUIT` ändert das Ergebnis nach dem Punkt nie, `RCPT` 5xx immer `RECIPIENT`, `NO_SERVER` vor Adressprüfung) · `d3a2678` + `c862cc6` Graph (Fix: `/send` wirklich nur eine Anfrage, auch bei 503 mit `Retry-After: 0`, 408, 307/308; `isDraft` wird streng gelesen, fehlt es, gibt es `Later`) · `8545428` Gesendet suchen und ablegen.
 
+**Unabhängige Prüfung von 7B (Opus, 23.12.2026) fertig:** `89e30e0` Versandwege, `dbdfef7` `InboxBridgeTest`. Alle neuen Tests im Versand waren mit dem alten Code rot; `testDebugUnitTest lintDebug` ist grün.
+
+**Hinweise für 7C (aus der Prüfung):**
+- `SmtpSender` hat einen neuen letzten Parameter `refused(accountId)`. Beim Verdrahten mit dem Token-Anbieter verbinden (`tokens.refused(…)`), sonst kommt beim zweiten Versuch dasselbe Token aus dem Speicher.
+- `login` darf werfen: `ImapLoginException` wird `NeedsLogin`, `ImapUnavailableException` wird `Later`. `null` heißt weiter `NO_SERVER`.
+- `Later(offline = true)` gibt es nur noch, wenn gar keine Verbindung zustande kam (auch bei Zeitüberschreitung beim Verbinden). Ein Abbruch mittendrin zählt als Versuch.
+- SMTP: Jedes 5xx auf `AUTH` ist `NeedsLogin`. Ein 5xx auf `RCPT`/`DATA` bleibt `Refused`, auch wenn der Server danach auflegt. Das Warten nach dem Punkt endet insgesamt nach `finalMillis` + 1 s mit `Unclear`, `QUIT` dauert höchstens 3 s.
+- Graph: 408, 409, 412, 416, 423 und 425 vor der Übergabe sind `Later`. Entwurf und Anhänge werden nie von selbst wiederholt.
+- Ablegen: Gmail ist `DONE`, sobald die Verbindung steht, auch ohne sichtbaren Ordner; ohne Verbindung `LATER`. Ein Abbruch beim Ablegen einer POP3-Kopie lässt Zeile und Datei zusammen.
+
 **Hinweise für 7C bis 7E (aus 7B):**
 - Nichts in `SmtpSender`/`GraphSender` hebt die Marke `handedOver` bei `Later`/`Refused` nach `handOver` auf (`SendSteps` hat keine solche Methode): Der `OutboxWorker` (Aufgabe 8) muss bei `Later`/`Refused` `OutboxStore.later`/`failed` aufrufen, diese heben die Marke auf. `OutgoingMail.files`, `writeSlim`, `bcc` und `steps.remote` nutzt SMTP nicht (nur Graph).
 - `GraphSender` sucht beim Senden immer zuerst über die Message-ID nach liegen gebliebenen Entwürfen. Findet es eine Mail, die kein Entwurf mehr ist, gibt es `Sent` ohne `/send` (Abweichung, sicher: geht nur Richtung „nicht doppelt“). Ein 401 nach dem erneuerten Token beim `/send` ergibt `Unclear`, davor `NeedsLogin`. Chunks der Upload-Sitzung: 12 × 320 KiB, Antworten 200/201.
-- `Filed` kennt keine endgültige Ablehnung (zum Beispiel Speicher voll): wird `LATER`. Bei Gmail braucht `ImapSentBox.file` Verbindung und Ordner, kann also `LATER`/`NO_FOLDER` liefern, statt immer `DONE`. Das Datum der IMAP-Kopie ist die Uhr beim Ablegen.
+- `Filed` kennt keine endgültige Ablehnung (zum Beispiel Speicher voll): wird `LATER`. Das Datum der IMAP-Kopie ist die Uhr beim Ablegen.
 - POP3-Kopien erkennt der Syncer am Dateinamen `sent-…` und blendet sie aus; `Pop3Actions.delete` entfernt sie ohne `DELETED`-Marker. `idsByOwnHeader` vergleicht nur den Wert (Teil der Message-ID vor `@`). Ob Graph `X-Prudii-Id` zurückgibt, ist weiter ungeprüft.
 - `ScriptedImapServer` liest jetzt Latin-1 und hat `readLiteral`; `FakeGraphMailbox.Msg` hat `ownId`.
-- Prüfung: je Aufgabe ein Teil-Agent (Sonnet). Die Fix-Commits wurden nur durch rote und grüne Tests belegt, nicht erneut geprüft. Die unabhängige Prüfung von 7B (Opus, `genau-einmal-Versand`) hat der Koordinator noch zu veranlassen. Offen (Minor): Bcc-Zeile der Kopie entfernt Nicht-ASCII-Zeichen und faltet nicht; ein spätes `file` kann eine vom Nutzer gelöschte POP3-Kopie zurückbringen; `InboxBridgeTest.theNetworkIsFollowed` fiel im Gesamtlauf bei Aufgabe 7 dreimal, allein läuft er grün (auch auf unverändertem HEAD).
+- Prüfung: je Aufgabe ein Teil-Agent (Sonnet). Die Fix-Commits wurden nur durch rote und grüne Tests belegt, nicht erneut geprüft. Die unabhängige Prüfung ist inzwischen erledigt (siehe oben). Offen (Minor): Bcc-Zeile der Kopie entfernt Nicht-ASCII-Zeichen und faltet nicht; ein spätes `file` kann eine vom Nutzer gelöschte POP3-Kopie zurückbringen. `InboxBridgeTest.theNetworkIsFollowed` nahm manchmal den Netz-Rückruf von `AppSync` statt des eigenen; behoben in `dbdfef7`.
 
 **Abweichungen und Hinweise für 7B bis 7E:**
 - `MimeBuilder` wirft `IllegalArgumentException("unusable address")` bei unbrauchbarer Adresse (auch Absender), ohne die Adresse zu nennen. Aufrufer filtern vorher mit `usableAddress` oder fangen und behandeln die Mail als nicht gesendet (Aufgabe 14).
@@ -3147,7 +3157,7 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ## Stand
 
-**23.12.2026, Etappe 7, Worker 7B fertig:** Aufgaben 5 bis 7 (SMTP, Graph, Gesendet) lokal committet bis `8545428`, nicht gepusht. Details in 9.7. Als Nächstes Worker 7C.
+**23.12.2026, Etappe 7, Worker 7B fertig:** Aufgaben 5 bis 7 (SMTP, Graph, Gesendet) lokal committet bis `8545428`, unabhängig geprüft und korrigiert in `89e30e0`, nicht gepusht. Details in 9.7. Als Nächstes Worker 7C.
 
 **23.12.2026, Etappe 7 geplant:** Der Bauplan steht in Abschnitt 9, sein Stand in 9.7. Etappe 6 ist auf `main` (PR #62), ihr Gerätetest 6F steht noch aus.
 
