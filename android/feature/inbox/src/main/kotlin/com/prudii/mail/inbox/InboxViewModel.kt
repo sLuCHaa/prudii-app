@@ -112,6 +112,10 @@ class InboxViewModel(
     val failed: StateFlow<List<FailedOp>?> =
         repository.failedOps().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** The POP3 accounts: nothing about them is said to be on a server. */
+    val localOnly: StateFlow<Set<String>> =
+        host.states.map { it.localOnly }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     /** Each time mails were taken back. */
     internal val undone = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -203,7 +207,10 @@ class InboxViewModel(
     /** Asks first if the mails lie [inTrash]; then the result is null. */
     fun remove(mailIds: Set<Long>, inTrash: Boolean): Deferred<Boolean>? {
         if (!inTrash) return move(mailIds, actions::trash) { Went.TRASH }
-        shownOverlay.value = Overlay.DeleteForever(mailIds)
+        viewModelScope.launch {
+            val accounts = repository.rows(mailIds).first().mapTo(mutableSetOf()) { it.accountId }
+            shownOverlay.value = Overlay.DeleteForever(mailIds, deleteKind(accounts, host.states.first()))
+        }
         return null
     }
 
@@ -230,7 +237,7 @@ class InboxViewModel(
         act {
             val (back, open) = actions.undo(notice.opIds)
             if (back > 0) undone.tryEmit(Unit)
-            if (back < notice.opIds.size) lateAnswers += { at -> Notice.Late(notice.went, back, open, notice.opIds.size, at) }
+            if (back < notice.opIds.size) lateAnswers += { at -> Notice.Late(notice.went, back, open, notice.opIds.size, at, notice.local) }
             showLateAnswer()
         }
     }
@@ -311,7 +318,8 @@ class InboxViewModel(
             val result = action(mailIds)
             if (result is QueueResult.Queued && result.opIds.isNotEmpty()) {
                 if (openId.value in mailIds) closeMail()
-                shownNotice.value = Notice.Moved(went(result.targets), result.opIds, clock())
+                val local = result.accounts.isNotEmpty() && host.states.first().localOnly.containsAll(result.accounts)
+                shownNotice.value = Notice.Moved(went(result.targets), result.opIds, clock(), local)
             }
             if (result is QueueResult.Queued) unselect(mailIds)
             if (result is QueueResult.NoFolder) {

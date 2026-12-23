@@ -62,17 +62,16 @@ internal fun inboxState(
             else -> scopeFolders.any { it.accountId == account.id }
         }
     }
-    val withMails = inScope.filter { it.id !in app.countOnly }
-    val times = withMails.associate { account ->
+    val times = inScope.associate { account ->
         val own = scopeFolders.filter { it.accountId == account.id }
         account.id to if (own.any { it.syncedAt == null }) null else own.minOfOrNull { it.syncedAt!! }
     }
-    val signedIn = withMails.filter { it.id !in app.needsLogin }
+    val signedIn = inScope.filter { it.id !in app.needsLogin }
     val upToDate = signedIn.filter { it.id !in app.failing }.mapNotNull { times[it.id] }
     val loadingFirst = signedIn.filter {
         role == FolderRole.INBOX && app.online && times[it.id] == null && it.id in app.fetching
     }
-    val allHere = times.values.none { it == null } && scopeFolders.all { it.complete || it.accountId in app.countOnly }
+    val allHere = times.values.none { it == null } && scopeFolders.all { it.complete }
     val opening = folders.filter {
         it.id in view.opening && ((scope as? MailScope.Folder)?.id == it.id || (scope as? MailScope.AllOf)?.role == it.role)
     }.map { it.accountId }
@@ -85,7 +84,7 @@ internal fun inboxState(
             id in app.fetching || id in opening
         },
         upToDate = upToDate.size,
-        accounts = withMails.size,
+        accounts = inScope.size,
         syncedAt = upToDate.minOrNull() ?: times.values.filterNotNull().minOrNull(),
         banner = banner(accounts, failedActions, app, view.dismissed, loadingFirst.firstOrNull()),
         selection = view.selection,
@@ -93,7 +92,6 @@ internal fun inboxState(
         accountName = single?.let { id -> accounts.find { it.id == id }?.name },
         names = accounts.associate { it.id to it.name },
         colors = accounts.associate { it.id to it.color },
-        countOnly = inScope.filter { it.id in app.countOnly }.map { it.name },
         online = app.online,
         firstFetch = loadingFirst.firstOrNull()?.name,
         older = when {
@@ -110,6 +108,18 @@ internal fun inboxState(
         menu = folderMenu(accounts, folders, app, view.account),
         mails = view.mails,
     )
+}
+
+/** Where deleting these mails for good takes effect. */
+internal fun deleteKind(accounts: Set<String>, app: HostState): DeleteKind {
+    val kinds = accounts.mapTo(mutableSetOf()) {
+        when {
+            it !in app.localOnly -> DeleteKind.SERVER
+            it in app.serverDelete -> DeleteKind.DEVICE_AND_SERVER
+            else -> DeleteKind.DEVICE
+        }
+    }
+    return kinds.singleOrNull() ?: if (kinds.isEmpty()) DeleteKind.SERVER else DeleteKind.MIXED
 }
 
 /** Login, failed actions, pause, offline, first fetch. */

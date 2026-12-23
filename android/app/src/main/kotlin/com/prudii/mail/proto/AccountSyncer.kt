@@ -19,13 +19,7 @@ import com.prudii.mail.mail.RemoteActions
 import com.prudii.mail.mail.imap.ImapConfig
 import com.prudii.mail.mail.net.TroubleSink
 import com.prudii.mail.mail.net.ConnectionTrouble
-import com.prudii.mail.mail.pop3.Pop3Client
-import com.prudii.mail.mail.pop3.Pop3Config
-import com.prudii.mail.mail.pop3.Pop3Listing
-import com.prudii.mail.mail.pop3.Pop3Outcome
 import com.prudii.mail.mail.pop3.Pop3Files
-import com.prudii.mail.mail.pop3.Pop3Session
-import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.sync.SyncPauseStore
 import com.prudii.mail.sync.SyncWord
 import com.prudii.mail.sync.isTimeLimit
@@ -255,22 +249,5 @@ class AccountSyncer(
     private suspend fun sweep(accountId: String) {
         val known = db.pop3MailDao().forAccount(accountId).mapNotNull { it.source }.toSet()
         pop3Files.sweep(accountId, known, clock())
-    }
-}
-
-/** Passes calls on and remembers why a connection failed. */
-internal class TroublePop3Client(private val inner: Pop3Client, private val trouble: TroubleSink) : Pop3Client {
-    override suspend fun list(config: Pop3Config): Pop3Listing = try {
-        inner.list(config)
-    } catch (e: Pop3UnavailableException) {
-        trouble.last = e.trouble
-        throw e
-    }
-
-    override suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T): Pop3Outcome<T> = try {
-        inner.session(config, work)
-    } catch (e: Pop3UnavailableException) {
-        trouble.last = e.trouble
-        throw e
     }
 }

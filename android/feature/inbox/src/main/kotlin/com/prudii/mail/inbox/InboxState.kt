@@ -35,12 +35,14 @@ data class HostState(
     /** Accounts whose login was refused, with the time if it is known. */
     val needsLogin: Map<String, Long?>,
     val pause: LongRange?,
-    /** Accounts whose mails are only counted so far. */
-    val countOnly: Set<String>,
     /** Accounts whose last fetch went wrong for another reason than the login. */
     val failing: Set<String> = emptySet(),
     /** All accounts of the settings; a new one reaches the database a moment later. */
     val known: Set<String> = emptySet(),
+    /** POP3 accounts: their folders and actions exist on this device only. */
+    val localOnly: Set<String> = emptySet(),
+    /** The POP3 accounts among them whose rule deletes on the server too when a mail is deleted for good. */
+    val serverDelete: Set<String> = emptySet(),
 )
 
 /** Only one is shown at a time. */
@@ -63,7 +65,7 @@ data class InboxState(
     val filter: MailFilter,
     val syncing: Set<String>,
     val upToDate: Int,
-    /** Accounts in the scope whose mails are shown; the others are in [countOnly]. */
+    /** Accounts in the scope. */
     val accounts: Int,
     val syncedAt: Long?,
     val banner: Banner?,
@@ -75,8 +77,6 @@ data class InboxState(
     /** Names and colours of the accounts, in their order. */
     val names: Map<String, String>,
     val colors: Map<String, Int>,
-    /** Names of the accounts in the scope whose mails are only counted. */
-    val countOnly: List<String>,
     val online: Boolean,
     /** The first fetch of the inbox of an account is not finished. */
     val firstFetch: String?,
@@ -89,12 +89,15 @@ data class InboxState(
 ) {
     /** The list the app starts with. */
     val atHome: Boolean get() = scope == MailScope.AllOf(FolderRole.INBOX)
-    val hasAccounts: Boolean get() = accounts > 0 || countOnly.isNotEmpty()
+    val hasAccounts: Boolean get() = accounts > 0
 }
+
+/** Where deleting for good takes effect; decides the question. MIXED: the mails of several kinds. */
+enum class DeleteKind { SERVER, DEVICE, DEVICE_AND_SERVER, MIXED }
 
 /** What lies over the list and the mail. */
 sealed interface Overlay {
-    data class DeleteForever(val mailIds: Set<Long>) : Overlay
+    data class DeleteForever(val mailIds: Set<Long>, val kind: DeleteKind) : Overlay
     data object FailedActions : Overlay
 }
 

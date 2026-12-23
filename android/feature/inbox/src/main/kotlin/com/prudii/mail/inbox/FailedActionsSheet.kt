@@ -46,6 +46,7 @@ import com.prudii.mail.ui.LocalMailColors
 internal fun FailedActionsSheet(model: InboxViewModel) {
     val known by model.failed.collectAsStateWithLifecycle()
     val failed = known ?: return
+    val local by model.localOnly.collectAsStateWithLifecycle()
     if (failed.isEmpty()) {
         LaunchedEffect(Unit) { model.closeOverlay() }
         return
@@ -70,7 +71,7 @@ internal fun FailedActionsSheet(model: InboxViewModel) {
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(failed, key = { _, op -> op.id }) { index, op ->
                 if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                FailedAction(op, onRetry = { model.retry(op.id) }, onDiscard = { discarding = op.id })
+                FailedAction(op, op.accountId in local, onRetry = { model.retry(op.id) }, onDiscard = { discarding = op.id })
             }
         }
     }
@@ -78,7 +79,7 @@ internal fun FailedActionsSheet(model: InboxViewModel) {
         AlertDialog(
             onDismissRequest = { discarding = null },
             title = { Text(stringResource(R.string.discard_title), style = MaterialTheme.typography.titleLarge) },
-            text = { Text(op.afterwards(), style = MaterialTheme.typography.bodyMedium) },
+            text = { Text(op.afterwards(op.accountId in local), style = MaterialTheme.typography.bodyMedium) },
             dismissButton = { TextButton({ discarding = null }) { Text(stringResource(R.string.cancel)) } },
             confirmButton = {
                 TextButton({
@@ -92,7 +93,7 @@ internal fun FailedActionsSheet(model: InboxViewModel) {
 }
 
 @Composable
-private fun FailedAction(op: FailedOp, onRetry: () -> Unit, onDiscard: () -> Unit) =
+private fun FailedAction(op: FailedOp, local: Boolean, onRetry: () -> Unit, onDiscard: () -> Unit) =
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 4.dp), Arrangement.spacedBy(2.dp)) {
         val quiet = MaterialTheme.colorScheme.onSurfaceVariant
         val subject = when {
@@ -105,8 +106,8 @@ private fun FailedAction(op: FailedOp, onRetry: () -> Unit, onDiscard: () -> Uni
         Line(
             stringResource(
                 when (op.reason) {
-                    OpReason.REFUSED -> R.string.failed_refused
-                    OpReason.NOT_FOUND -> R.string.failed_not_found
+                    OpReason.REFUSED -> if (local) R.string.failed_refused_local else R.string.failed_refused
+                    OpReason.NOT_FOUND -> if (local) R.string.failed_not_found_local else R.string.failed_not_found
                 },
             ),
             quiet,
@@ -135,7 +136,7 @@ private fun FailedOp.planned(): String = when (type) {
 
 /** What holds once the action is discarded: the mail as the server last showed it. */
 @Composable
-private fun FailedOp.afterwards(): String {
+private fun FailedOp.afterwards(local: Boolean): String {
     if (!mailExists) return stringResource(R.string.after_gone)
     return when (type) {
         OpType.READ -> stringResource(if (serverValue == true) R.string.after_read else R.string.after_unread)
@@ -143,7 +144,7 @@ private fun FailedOp.afterwards(): String {
         OpType.MOVE, OpType.DELETE -> {
             val place = if (sourceRole == FolderRole.INBOX) stringResource(R.string.after_inbox)
             else stringResource(R.string.after_folder, sourceRole?.word() ?: sourceName.orEmpty())
-            if (reason == OpReason.NOT_FOUND) stringResource(R.string.after_unsure, place) else place
+            if (reason == OpReason.NOT_FOUND && !local) stringResource(R.string.after_unsure, place) else place
         }
     }
 }

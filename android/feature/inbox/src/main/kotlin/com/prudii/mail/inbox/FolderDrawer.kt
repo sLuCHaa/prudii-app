@@ -89,6 +89,14 @@ internal fun FolderList(
             item("folders", "section") { Section(stringResource(R.string.section_folders)) }
             folders(own, scope, actions)
         }
+        if (menu.inboxOnly) item("inbox-only", "hint") {
+            Text(
+                stringResource(R.string.pop3_inbox_only),
+                Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         if (menu.chosen == null && menu.accounts.isNotEmpty()) {
             item("section", "section") { Section(stringResource(R.string.section_accounts)) }
             items(menu.accounts, { "account-${it.id}" }, { "account" }) { account ->
@@ -185,7 +193,7 @@ private fun AccountLine(account: MenuAccount, time: MailTime?, modifier: Modifie
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        if (summary && account.unread > 0 && account.status != AccountStatus.COUNT_ONLY) {
+        if (summary && account.unread > 0) {
             val spoken = pluralStringResource(R.plurals.unread_count, account.unread, account.unread)
             Text(
                 "${account.unread}",
@@ -199,7 +207,6 @@ private fun AccountLine(account: MenuAccount, time: MailTime?, modifier: Modifie
 
 @Composable
 private fun MenuAccount.statusText(time: MailTime?) = when (status) {
-    AccountStatus.COUNT_ONLY -> stringResource(R.string.count_only)
     AccountStatus.LOGIN -> stringResource(R.string.account_login)
     AccountStatus.RUNNING -> stringResource(R.string.sync_running)
     AccountStatus.SYNCED -> if (syncedAt == null || time == null) stringResource(R.string.empty_unfetched)

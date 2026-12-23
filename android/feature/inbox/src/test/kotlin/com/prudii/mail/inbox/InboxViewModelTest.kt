@@ -71,17 +71,57 @@ class InboxViewModelTest {
     }
 
     @Test
-    fun countedAccountsAreNeitherUpToDateNorInTheWay() = test {
+    fun statusCountsAll() = test {
         box.account("a", "Arbeit")
         box.account("o", "Verein", AccountKind.OUTLOOK)
-        box.folder("a")
-        host.change { it.copy(countOnly = setOf("o")) }
+        box.account("p", "Privat", AccountKind.POP3)
+        for (id in listOf("a", "o", "p")) box.folder(id)
+        host.change { it.copy(localOnly = setOf("p")) }
         val state = model().now
-        assertEquals(1, state.upToDate)
-        assertEquals("only accounts that show mails", 1, state.accounts)
-        assertEquals(listOf("Verein"), state.countOnly)
+        assertEquals("3 von 3 Konten aktuell", 3, state.upToDate)
+        assertEquals(3, state.accounts)
         assertEquals(SYNCED, state.syncedAt)
         assertNull(state.firstFetch)
+    }
+
+    @Test
+    fun olderForAllKinds() = test {
+        box.account("a", "Arbeit")
+        box.account("o", "Verein", AccountKind.OUTLOOK)
+        box.account("p", "Privat", AccountKind.POP3)
+        box.folder("a", onServer = 0)
+        box.folder("o", onServer = 0)
+        box.folder("p", onServer = 0)
+        val model = model()
+        assertEquals("nothing left", Older.HIDDEN, model.now.older)
+        box.synced("o", SYNCED, onServer = 7)
+        assertEquals("Outlook has more", Older.READY, model.now.older)
+        box.synced("o", SYNCED, onServer = 0)
+        box.synced("p", SYNCED, onServer = 7)
+        assertEquals("POP3 has OLDER", Older.READY, model.now.older)
+        box.synced("p", SYNCED, onServer = 0)
+        assertEquals(Older.HIDDEN, model.now.older)
+    }
+
+    @Test
+    fun deleteKindsFollowTheAccounts() = test {
+        box.account("a", "Arbeit")
+        box.account("p", "Privat", AccountKind.POP3)
+        box.account("q", "Alt", AccountKind.POP3)
+        val a = box.mail(box.folder("a", role = FolderRole.TRASH, path = "T"), "a")
+        val p = box.mail(box.folder("p", role = FolderRole.TRASH, path = "T"), "p")
+        val q = box.mail(box.folder("q", role = FolderRole.TRASH, path = "T"), "q")
+        host.change { it.copy(localOnly = setOf("p", "q"), serverDelete = setOf("q")) }
+        val model = model()
+        suspend fun kind(vararg ids: Long): DeleteKind {
+            model.remove(ids.toSet(), inTrash = true)
+            return (model.overlay.value as Overlay.DeleteForever).kind
+        }
+        assertEquals(DeleteKind.SERVER, kind(a))
+        assertEquals(DeleteKind.DEVICE, kind(p))
+        assertEquals(DeleteKind.DEVICE_AND_SERVER, kind(q))
+        assertEquals(DeleteKind.MIXED, kind(a, p))
+        assertEquals(DeleteKind.MIXED, kind(p, q))
     }
 
     @Test

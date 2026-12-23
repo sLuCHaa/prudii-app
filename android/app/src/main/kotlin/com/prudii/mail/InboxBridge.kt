@@ -47,9 +47,10 @@ internal fun hostState(state: ProtoState, online: Boolean) = HostState(
     fetching = state.accounts.filter { it.fetching }.ids(),
     needsLogin = state.accounts.filter { it.needsLogin }.associate { it.account.id to it.loginSince },
     pause = state.pause,
-    countOnly = state.accounts.filter { it.account.server.kind in setOf(AccountKind.OUTLOOK, AccountKind.POP3) }.ids(),
     failing = state.accounts.filter { it.outcome.isTrouble }.ids(),
     known = state.accounts.ids(),
+    localOnly = state.accounts.filter { it.account.server.kind == AccountKind.POP3 }.ids(),
+    serverDelete = state.accounts.filter { it.account.server.kind == AccountKind.POP3 && it.account.server.pop3Rule.withLocal }.ids(),
 )
 
 private fun List<AccountState>.ids() = mapTo(mutableSetOf()) { it.account.id }

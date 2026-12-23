@@ -293,26 +293,51 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
     }
 
     @Test
-    fun countOnlyAccount() {
-        seed { account("o", "Verein", AccountKind.OUTLOOK) }
-        host.change { it.copy(countOnly = setOf("o")) }
+    fun outlookAndPop3AreListedLikeImap() {
+        seed {
+            account("a", "Arbeit")
+            account("o", "Verein", AccountKind.OUTLOOK)
+            account("p", "Privat", AccountKind.POP3)
+            for (id in listOf("a", "o", "p")) mail(folder(id), "Betreff $id")
+        }
+        host.change { it.copy(localOnly = setOf("p")) }
         show()
-        inList("Mails aus diesem Konto zeigt Prudii noch nicht.")
-        text("Alles erledigt").assertDoesNotExist()
-        text("Alle Konten").assertIsDisplayed()
+        text("Alle Konten · 14:32 synchronisiert").assertIsDisplayed()
+        for (id in listOf("a", "o", "p")) {
+            list().performScrollToNode(hasContentDescription("Betreff $id", substring = true))
+            compose.onNode(hasContentDescription("Betreff $id", substring = true)).assertIsDisplayed()
+        }
     }
 
     @Test
-    fun countOnlyAccountInAMixedSet() {
+    fun olderForAllKinds() {
         seed {
-            arbeit(onServer = 0)
             account("o", "Verein", AccountKind.OUTLOOK)
+            folder("o", onServer = 5)
         }
-        host.change { it.copy(countOnly = setOf("o")) }
         show()
-        text("Alle Konten · 14:32 synchronisiert").assertIsDisplayed()
-        inList("Alles erledigt")
-        inList("Verein: Mails aus diesem Konto zeigt Prudii noch nicht.")
+        inList("Ältere Mails laden")
+    }
+
+    @Test
+    fun olderForPop3WithOlder() {
+        seed {
+            account("p", "Privat", AccountKind.POP3)
+            mail(folder("p", onServer = 5), "Neu")
+        }
+        host.change { it.copy(localOnly = setOf("p")) }
+        show()
+        inList("Ältere Mails laden")
+    }
+
+    @Test
+    fun noOlderWithoutARest() {
+        seed {
+            account("o", "Verein", AccountKind.OUTLOOK)
+            mail(folder("o", onServer = 1), "Neu")
+        }
+        show()
+        button("Ältere Mails laden").assertDoesNotExist()
     }
 
     @Test

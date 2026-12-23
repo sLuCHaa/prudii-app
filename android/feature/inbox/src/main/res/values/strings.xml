@@ -54,8 +54,6 @@
     <string name="empty_unread">No unread messages</string>
     <string name="empty_starred">No starred messages</string>
     <string name="empty_attachments">No messages with attachments</string>
-    <string name="count_only">Prudii does not show mail from this account yet.</string>
-    <string name="count_only_named">%1$s: Prudii does not show mail from this account yet.</string>
     <string name="no_accounts">No accounts yet</string>
     <string name="no_accounts_text">Add an account and your mail appears here.</string>
     <string name="add_account">Add account</string>
@@ -135,6 +133,18 @@
     <string name="after_star">The email will have its star again.</string>
     <string name="after_no_star">The email will have no star.</string>
     <string name="after_gone">The email is no longer on this device. Discarding only removes this note.</string>
+    <string name="pop3_inbox_only">POP3 only downloads the inbox. Sent mail and other folders stay on the server.</string>
+    <string name="delete_device">The email is deleted on this device only. It cannot be restored after that.</string>
+    <string name="delete_device_many">The emails are deleted on this device only. They cannot be restored after that.</string>
+    <string name="delete_device_server">The email is deleted on this device and on the server too. It cannot be restored after that.</string>
+    <string name="delete_device_server_many">The emails are deleted on this device and on the server too. They cannot be restored after that.</string>
+    <string name="delete_mixed">Emails from POP3 accounts are deleted on this device only, unless the account also deletes on the server. The other emails are deleted on the server too. They cannot be restored after that.</string>
+    <string name="late_local">Already done. %1$s</string>
+    <string name="late_partly_local">Brought back: %1$d of %2$d. The rest was already done. %3$s</string>
+    <string name="late_open_local">Too late to bring back.</string>
+    <string name="late_open_partly_local">Brought back: %1$d of %2$d. It was too late for the rest.</string>
+    <string name="failed_refused_local">It could not be done.</string>
+    <string name="failed_not_found_local">The email or its target folder was not found.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d of %2$d account up to date · %3$s</item>
         <item quantity="other">%1$d of %2$d accounts up to date · %3$s</item>

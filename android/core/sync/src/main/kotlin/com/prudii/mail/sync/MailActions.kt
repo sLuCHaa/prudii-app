@@ -11,8 +11,11 @@ import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.PendingOpEntity
 
 sealed interface QueueResult {
-    /** [targets]: the kinds of folders the mails go to. Mails that need nothing have no action. */
-    data class Queued(val opIds: List<Long>, val targets: Set<FolderRole> = emptySet()) : QueueResult
+    /**
+     * [targets]: the kinds of folders the mails go to. Mails that need nothing have no action.
+     * [accounts]: the accounts the queued actions belong to.
+     */
+    data class Queued(val opIds: List<Long>, val targets: Set<FolderRole> = emptySet(), val accounts: Set<String> = emptySet()) : QueueResult
     data class NoFolder(val role: FolderRole) : QueueResult
 }
 
@@ -49,7 +52,7 @@ class MailActions(
             }
         }
         accounts.forEach { send(it, UNDO_MILLIS) }
-        return QueueResult.Queued(queued)
+        return QueueResult.Queued(queued, accounts = accounts)
     }
 
     /** An action that was sent once stays, even if it waits again or has failed: the server may have done it. */
@@ -86,7 +89,7 @@ class MailActions(
             }
         }
         accounts.forEach { send(it, 0) }
-        return QueueResult.Queued(queued)
+        return QueueResult.Queued(queued, accounts = accounts)
     }
 
     private suspend fun move(mailIds: Set<Long>, role: FolderRole): QueueResult {
@@ -117,7 +120,7 @@ class MailActions(
         }
         if (missing) return QueueResult.NoFolder(role)
         accounts.forEach { send(it, UNDO_MILLIS) }
-        return QueueResult.Queued(queued, roles)
+        return QueueResult.Queued(queued, roles, accounts)
     }
 
     /** One action per mail and type: a new tap replaces the value and raises the revision. */

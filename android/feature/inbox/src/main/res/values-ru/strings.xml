@@ -54,8 +54,6 @@
     <string name="empty_unread">Нет непрочитанных писем</string>
     <string name="empty_starred">Нет избранных писем</string>
     <string name="empty_attachments">Нет писем с вложениями</string>
-    <string name="count_only">Prudii пока не показывает письма из этого аккаунта.</string>
-    <string name="count_only_named">%1$s: Prudii пока не показывает письма из этого аккаунта.</string>
     <string name="no_accounts">Пока нет аккаунтов</string>
     <string name="no_accounts_text">Добавь аккаунт, и письма появятся здесь.</string>
     <string name="add_account">Добавить аккаунт</string>
@@ -135,6 +133,18 @@
     <string name="after_star">Письмо снова будет в избранном.</string>
     <string name="after_no_star">Письма не будет в избранном.</string>
     <string name="after_gone">Письма больше нет на этом устройстве. Исчезнет только это уведомление.</string>
+    <string name="pop3_inbox_only">По протоколу POP3 загружается только папка «Входящие». Отправленные письма и другие папки остаются на сервере.</string>
+    <string name="delete_device">Письмо удалится только на этом устройстве. Восстановить его потом нельзя.</string>
+    <string name="delete_device_many">Письма удалятся только на этом устройстве. Восстановить их потом нельзя.</string>
+    <string name="delete_device_server">Письмо удалится на этом устройстве и на сервере. Восстановить его потом нельзя.</string>
+    <string name="delete_device_server_many">Письма удалятся на этом устройстве и на сервере. Восстановить их потом нельзя.</string>
+    <string name="delete_mixed">Письма из аккаунтов POP3 удалятся только на этом устройстве, если аккаунт не настроен удалять и на сервере. Остальные письма удалятся и на сервере. Восстановить их потом нельзя.</string>
+    <string name="late_local">Уже сделано. %1$s</string>
+    <string name="late_partly_local">Возвращено: %1$d из %2$d. Остальное уже было сделано. %3$s</string>
+    <string name="late_open_local">Вернуть уже нельзя.</string>
+    <string name="late_open_partly_local">Возвращено: %1$d из %2$d. Остальное вернуть уже нельзя.</string>
+    <string name="failed_refused_local">Не получилось.</string>
+    <string name="failed_not_found_local">Письмо или папка назначения не найдены.</string>
     <plurals name="sync_partly">
         <item quantity="one">Обновлено: %1$d из %2$d аккаунта · %3$s</item>
         <item quantity="few">Обновлено: %1$d из %2$d аккаунтов · %3$s</item>

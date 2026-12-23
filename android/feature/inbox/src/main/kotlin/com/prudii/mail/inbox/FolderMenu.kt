@@ -11,6 +11,8 @@ data class FolderMenu(
     /** The account whose folders are shown; null for all of them. */
     val chosen: MenuAccount?,
     val folders: List<MenuFolder>,
+    /** The account shown is a POP3 account, which downloads the inbox only. */
+    val inboxOnly: Boolean = false,
 )
 
 data class MenuAccount(
@@ -23,8 +25,7 @@ data class MenuAccount(
     val status: AccountStatus,
 )
 
-/** COUNT_ONLY: the mails of the account are not shown so far. */
-enum class AccountStatus { SYNCED, RUNNING, LOGIN, COUNT_ONLY }
+enum class AccountStatus { SYNCED, RUNNING, LOGIN }
 
 data class MenuFolder(
     val scope: MailScope,
@@ -42,7 +43,6 @@ internal fun folderMenu(accounts: List<AccountEntity>, folders: List<FolderRow>,
         MenuAccount(
             account.id, account.name, account.color, inbox?.unread ?: 0, inbox?.syncedAt,
             when (account.id) {
-                in app.countOnly -> AccountStatus.COUNT_ONLY
                 in app.needsLogin -> AccountStatus.LOGIN
                 in app.fetching -> AccountStatus.RUNNING
                 else -> AccountStatus.SYNCED
@@ -51,15 +51,15 @@ internal fun folderMenu(accounts: List<AccountEntity>, folders: List<FolderRow>,
     }
     val only = entries.singleOrNull()
     val account = only ?: entries.find { it.id == chosen }
-    val shown = folders.filter { it.accountId !in app.countOnly }
     return FolderMenu(
         entries,
         account,
         when {
-            entries.isEmpty() || account?.status == AccountStatus.COUNT_ONLY -> emptyList()
-            account == null -> merged(shown)
-            else -> ofAccount(account.id, shown.filter { it.accountId == account.id }, alone = only != null)
+            entries.isEmpty() -> emptyList()
+            account == null -> merged(folders)
+            else -> ofAccount(account.id, folders.filter { it.accountId == account.id }, alone = only != null)
         },
+        inboxOnly = account != null && account.id in app.localOnly,
     )
 }
 

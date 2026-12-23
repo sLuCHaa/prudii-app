@@ -134,7 +134,7 @@ internal fun MailLayout(
     when (val shown = overlay) {
         null -> Unit
         is Overlay.DeleteForever ->
-            DeleteQuestion(shown.mailIds.size, onDelete = { viewModel.deleteForever(shown.mailIds) }, onCancel = viewModel::closeOverlay)
+            DeleteQuestion(shown.mailIds.size, shown.kind, onDelete = { viewModel.deleteForever(shown.mailIds) }, onCancel = viewModel::closeOverlay)
         Overlay.FailedActions -> FailedActionsSheet(viewModel)
     }
 }

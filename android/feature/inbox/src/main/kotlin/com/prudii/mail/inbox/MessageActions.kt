@@ -34,13 +34,20 @@ internal fun MessageActions(mail: MailText, model: InboxViewModel) {
 
 /** Asked before mails in the trash are deleted. */
 @Composable
-internal fun DeleteQuestion(count: Int, onDelete: () -> Unit, onCancel: () -> Unit) = AlertDialog(
+internal fun DeleteQuestion(count: Int, kind: DeleteKind, onDelete: () -> Unit, onCancel: () -> Unit) = AlertDialog(
     onDismissRequest = onCancel,
     icon = { Icon(painterResource(PrudiiIcons.Trash), null, Modifier.size(28.dp), MaterialTheme.colorScheme.error) },
     title = { Text(stringResource(R.string.delete_title), style = MaterialTheme.typography.titleLarge) },
     text = {
         Text(
-            if (count == 1) stringResource(R.string.delete_text) else pluralStringResource(R.plurals.delete_text_many, count, count),
+            when (kind) {
+                DeleteKind.SERVER ->
+                    if (count == 1) stringResource(R.string.delete_text) else pluralStringResource(R.plurals.delete_text_many, count, count)
+                DeleteKind.DEVICE -> stringResource(if (count == 1) R.string.delete_device else R.string.delete_device_many)
+                DeleteKind.DEVICE_AND_SERVER ->
+                    stringResource(if (count == 1) R.string.delete_device_server else R.string.delete_device_server_many)
+                DeleteKind.MIXED -> stringResource(R.string.delete_mixed)
+            },
             style = MaterialTheme.typography.bodyMedium,
         )
     },

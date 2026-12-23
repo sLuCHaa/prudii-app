@@ -103,9 +103,9 @@ class InboxShots(private val size: String, private val mode: String) {
         runBlocking {
             box.account("a", "Privat")
             box.folder("a", onServer = 0)
-            box.account("o", "Verein", AccountKind.OUTLOOK)
+            box.account("o", "Verein", AccountKind.POP3)
         }
-        host.change { it.copy(countOnly = setOf("o")) }
+        host.change { it.copy(localOnly = setOf("o")) }
         shot("leer")
     }
 

@@ -121,8 +121,8 @@ class LayoutShots(private val size: String, private val mode: String) {
 
     @Test fun menuWithStates() {
         mailbox()
-        runBlocking { box.account("o", "Outlook-Konto", AccountKind.OUTLOOK, color = 0xFFF59E0B) }
-        host.change { it.copy(countOnly = setOf("o"), fetching = setOf("a"), needsLogin = mapOf("b" to null)) }
+        runBlocking { box.account("o", "Outlook-Konto", AccountKind.POP3, color = 0xFFF59E0B) }
+        host.change { it.copy(localOnly = setOf("o"), fetching = setOf("a"), needsLogin = mapOf("b" to null)) }
         shot("ordner-zustaende") { menu() }
     }
 

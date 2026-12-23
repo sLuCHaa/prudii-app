@@ -5,6 +5,7 @@ import com.prudii.mail.data.AccountKind
 import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.imap.ImapLoginException
 import com.prudii.mail.mail.imap.ImapUnavailableException
+import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.mail.pop3.Pop3Security
 import com.prudii.mail.proto.FetchOutcome
 import com.prudii.mail.proto.ProtoTestBase
@@ -57,7 +58,8 @@ class InboxBridgeTest : ProtoTestBase() {
         val state = now()
         assertEquals(setOf("a"), state.known)
         assertTrue(state.online)
-        assertTrue(state.fetching.isEmpty() && state.needsLogin.isEmpty() && state.failing.isEmpty() && state.countOnly.isEmpty())
+        assertTrue(state.fetching.isEmpty() && state.needsLogin.isEmpty() && state.failing.isEmpty())
+        assertTrue(state.localOnly.isEmpty() && state.serverDelete.isEmpty())
         assertNull(state.pause)
         online.value = false
         assertEquals(state.copy(online = false), now())
@@ -73,13 +75,23 @@ class InboxBridgeTest : ProtoTestBase() {
     }
 
     @Test
-    fun countedAndFailingAccountsAreNamed() {
+    fun failingAccountsAreNamed() {
         addAccount("p", COUNTED)
         app.imap.answer = { throw ImapUnavailableException("x", ConnectionTrouble.UNREACHABLE) }
         addAccount("a")
-        assertEquals(setOf("p"), now().countOnly)
         assertEquals(setOf("a"), now().failing)
         assertTrue(account("a").outcome is FetchOutcome.Failed)
+    }
+
+    @Test
+    fun onlyPop3AccountsAreLocalOnly() {
+        addAccount("a")
+        addAccount("p", COUNTED)
+        addAccount("q", COUNTED.copy(pop3Rule = Pop3Rule(withLocal = true)))
+        addAccount("o", ServerSettings(AccountKind.OUTLOOK, "graph.example.org", 443, Pop3Security.TLS, "me", loginId = "login"))
+        val state = now()
+        assertEquals(setOf("p", "q"), state.localOnly)
+        assertEquals("POP3 with the rule to delete on the server too", setOf("q"), state.serverDelete)
     }
 
     @Test

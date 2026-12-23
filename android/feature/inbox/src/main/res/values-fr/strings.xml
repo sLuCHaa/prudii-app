@@ -54,8 +54,6 @@
     <string name="empty_unread">Aucun message non lu</string>
     <string name="empty_starred">Aucun message suivi</string>
     <string name="empty_attachments">Aucun message avec pièce jointe</string>
-    <string name="count_only">Prudii n’affiche pas encore les e-mails de ce compte.</string>
-    <string name="count_only_named">%1$s : Prudii n’affiche pas encore les e-mails de ce compte.</string>
     <string name="no_accounts">Aucun compte pour le moment</string>
     <string name="no_accounts_text">Ajoute un compte et tes e-mails apparaîtront ici.</string>
     <string name="add_account">Ajouter un compte</string>
@@ -135,6 +133,18 @@
     <string name="after_star">L’e-mail sera de nouveau suivi.</string>
     <string name="after_no_star">L’e-mail ne sera pas suivi.</string>
     <string name="after_gone">L’e-mail n’est plus sur cet appareil. Abandonner retire seulement cet avis.</string>
+    <string name="pop3_inbox_only">POP3 ne récupère que la boîte de réception. Les e-mails envoyés et les autres dossiers restent sur le serveur.</string>
+    <string name="delete_device">L’e-mail est supprimé uniquement sur cet appareil. Il ne pourra plus être récupéré ensuite.</string>
+    <string name="delete_device_many">Les e-mails sont supprimés uniquement sur cet appareil. Ils ne pourront plus être récupérés ensuite.</string>
+    <string name="delete_device_server">L’e-mail est supprimé sur cet appareil et aussi sur le serveur. Il ne pourra plus être récupéré ensuite.</string>
+    <string name="delete_device_server_many">Les e-mails sont supprimés sur cet appareil et aussi sur le serveur. Ils ne pourront plus être récupérés ensuite.</string>
+    <string name="delete_mixed">Les e-mails des comptes POP3 sont supprimés uniquement sur cet appareil, sauf si le compte supprime aussi sur le serveur. Les autres e-mails sont aussi supprimés sur le serveur. Ils ne pourront plus être récupérés ensuite.</string>
+    <string name="late_local">Déjà fait. %1$s</string>
+    <string name="late_partly_local">Récupérés : %1$d sur %2$d. Le reste était déjà fait. %3$s</string>
+    <string name="late_open_local">Trop tard pour annuler.</string>
+    <string name="late_open_partly_local">Récupérés : %1$d sur %2$d. Pour le reste, c’était trop tard.</string>
+    <string name="failed_refused_local">Cela n’a pas pu être fait.</string>
+    <string name="failed_not_found_local">L’e-mail ou le dossier de destination est introuvable.</string>
     <plurals name="sync_partly">
         <item quantity="one">À jour : %1$d sur %2$d compte · %3$s</item>
         <item quantity="many">À jour : %1$d sur %2$d comptes · %3$s</item>

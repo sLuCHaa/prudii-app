@@ -54,8 +54,6 @@
     <string name="empty_unread">Keine ungelesenen Nachrichten</string>
     <string name="empty_starred">Keine markierten Nachrichten</string>
     <string name="empty_attachments">Keine Nachrichten mit Anhang</string>
-    <string name="count_only">Mails aus diesem Konto zeigt Prudii noch nicht.</string>
-    <string name="count_only_named">%1$s: Mails aus diesem Konto zeigt Prudii noch nicht.</string>
     <string name="no_accounts">Noch keine Konten</string>
     <string name="no_accounts_text">Füge ein Konto hinzu, dann erscheinen deine Mails hier.</string>
     <string name="add_account">Konto hinzufügen</string>
@@ -135,6 +133,18 @@
     <string name="after_star">Die Mail hat dann wieder ihren Stern.</string>
     <string name="after_no_star">Die Mail hat dann keinen Stern.</string>
     <string name="after_gone">Die Mail ist auf diesem Gerät nicht mehr da. Verwerfen entfernt nur diesen Hinweis.</string>
+    <string name="pop3_inbox_only">POP3 lädt nur den Posteingang. Gesendete Mails und andere Ordner bleiben auf dem Server.</string>
+    <string name="delete_device">Die E-Mail wird nur auf diesem Gerät gelöscht. Danach lässt sie sich nicht wiederherstellen.</string>
+    <string name="delete_device_many">Die E-Mails werden nur auf diesem Gerät gelöscht. Danach lassen sie sich nicht wiederherstellen.</string>
+    <string name="delete_device_server">Die E-Mail wird auf diesem Gerät und auch auf dem Server gelöscht. Danach lässt sie sich nicht wiederherstellen.</string>
+    <string name="delete_device_server_many">Die E-Mails werden auf diesem Gerät und auch auf dem Server gelöscht. Danach lassen sie sich nicht wiederherstellen.</string>
+    <string name="delete_mixed">E-Mails aus POP3-Konten werden nur auf diesem Gerät gelöscht, außer das Konto löscht auch auf dem Server. Die anderen E-Mails werden auch auf dem Server gelöscht. Danach lassen sie sich nicht wiederherstellen.</string>
+    <string name="late_local">Schon erledigt. %1$s</string>
+    <string name="late_partly_local">%1$d von %2$d zurückgeholt. Der Rest war schon erledigt. %3$s</string>
+    <string name="late_open_local">Zu spät zum Zurückholen.</string>
+    <string name="late_open_partly_local">%1$d von %2$d zurückgeholt. Beim Rest war es zu spät.</string>
+    <string name="failed_refused_local">Das ging nicht.</string>
+    <string name="failed_not_found_local">Die Mail oder der Zielordner wurde nicht gefunden.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d von %2$d Konto aktuell · %3$s</item>
         <item quantity="other">%1$d von %2$d Konten aktuell · %3$s</item>

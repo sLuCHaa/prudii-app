@@ -54,8 +54,6 @@
     <string name="empty_unread">No hay mensajes sin leer</string>
     <string name="empty_starred">No hay mensajes destacados</string>
     <string name="empty_attachments">No hay mensajes con adjuntos</string>
-    <string name="count_only">Prudii aún no muestra los correos de esta cuenta.</string>
-    <string name="count_only_named">%1$s: Prudii aún no muestra los correos de esta cuenta.</string>
     <string name="no_accounts">Aún no hay cuentas</string>
     <string name="no_accounts_text">Añade una cuenta y tus correos aparecerán aquí.</string>
     <string name="add_account">Añadir cuenta</string>
@@ -135,6 +133,18 @@
     <string name="after_star">El correo volverá a estar destacado.</string>
     <string name="after_no_star">El correo no estará destacado.</string>
     <string name="after_gone">El correo ya no está en este dispositivo. Descartar solo quita este aviso.</string>
+    <string name="pop3_inbox_only">POP3 solo descarga la bandeja de entrada. Los correos enviados y las demás carpetas permanecen en el servidor.</string>
+    <string name="delete_device">El correo se elimina solo en este dispositivo. Después no se puede recuperar.</string>
+    <string name="delete_device_many">Los correos se eliminan solo en este dispositivo. Después no se pueden recuperar.</string>
+    <string name="delete_device_server">El correo se elimina en este dispositivo y también en el servidor. Después no se puede recuperar.</string>
+    <string name="delete_device_server_many">Los correos se eliminan en este dispositivo y también en el servidor. Después no se pueden recuperar.</string>
+    <string name="delete_mixed">Los correos de cuentas POP3 se eliminan solo en este dispositivo, salvo que la cuenta también elimine en el servidor. Los demás correos se eliminan también en el servidor. Después no se pueden recuperar.</string>
+    <string name="late_local">Ya está hecho. %1$s</string>
+    <string name="late_partly_local">Recuperados: %1$d de %2$d. El resto ya estaba hecho. %3$s</string>
+    <string name="late_open_local">Demasiado tarde para deshacer.</string>
+    <string name="late_open_partly_local">Recuperados: %1$d de %2$d. Para el resto era demasiado tarde.</string>
+    <string name="failed_refused_local">No se ha podido hacer.</string>
+    <string name="failed_not_found_local">No se ha encontrado el correo o la carpeta de destino.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d de %2$d cuenta al día · %3$s</item>
         <item quantity="many">%1$d de %2$d cuentas al día · %3$s</item>

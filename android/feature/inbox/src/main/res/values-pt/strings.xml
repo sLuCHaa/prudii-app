@@ -54,8 +54,6 @@
     <string name="empty_unread">Nenhuma mensagem não lida</string>
     <string name="empty_starred">Nenhuma mensagem com estrela</string>
     <string name="empty_attachments">Nenhuma mensagem com anexo</string>
-    <string name="count_only">O Prudii ainda não mostra os e-mails desta conta.</string>
-    <string name="count_only_named">%1$s: o Prudii ainda não mostra os e-mails desta conta.</string>
     <string name="no_accounts">Nenhuma conta ainda</string>
     <string name="no_accounts_text">Adicione uma conta e seus e-mails aparecerão aqui.</string>
     <string name="add_account">Adicionar conta</string>
@@ -135,6 +133,18 @@
     <string name="after_star">O e-mail volta a ter a estrela.</string>
     <string name="after_no_star">O e-mail ficará sem estrela.</string>
     <string name="after_gone">O e-mail não está mais neste dispositivo. Descartar só remove este aviso.</string>
+    <string name="pop3_inbox_only">O POP3 baixa apenas a caixa de entrada. Os e-mails enviados e as outras pastas permanecem no servidor.</string>
+    <string name="delete_device">O e-mail é excluído somente neste dispositivo. Depois disso, não pode ser recuperado.</string>
+    <string name="delete_device_many">Os e-mails são excluídos somente neste dispositivo. Depois disso, não podem ser recuperados.</string>
+    <string name="delete_device_server">O e-mail é excluído neste dispositivo e também no servidor. Depois disso, não pode ser recuperado.</string>
+    <string name="delete_device_server_many">Os e-mails são excluídos neste dispositivo e também no servidor. Depois disso, não podem ser recuperados.</string>
+    <string name="delete_mixed">Os e-mails de contas POP3 são excluídos somente neste dispositivo, a menos que a conta também exclua no servidor. Os outros e-mails também são excluídos no servidor. Depois disso, não podem ser recuperados.</string>
+    <string name="late_local">Já está feito. %1$s</string>
+    <string name="late_partly_local">Recuperados: %1$d de %2$d. O resto já estava feito. %3$s</string>
+    <string name="late_open_local">Tarde demais para desfazer.</string>
+    <string name="late_open_partly_local">Recuperados: %1$d de %2$d. Para o resto era tarde demais.</string>
+    <string name="failed_refused_local">Não foi possível fazer isso.</string>
+    <string name="failed_not_found_local">O e-mail ou a pasta de destino não foi encontrado.</string>
     <plurals name="sync_partly">
         <item quantity="one">%1$d de %2$d conta em dia · %3$s</item>
         <item quantity="many">%1$d de %2$d contas em dia · %3$s</item>

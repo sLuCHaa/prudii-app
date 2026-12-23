@@ -40,10 +40,13 @@ internal enum class Went { ARCHIVE, ALL_MAIL, ARCHIVE_OR_ALL_MAIL, TRASH, DELETE
 /** Told at the bottom for a while. Not data classes: the same words twice are still two notices. */
 sealed class Notice(internal val at: Long) {
     /** Can be taken back. */
-    internal class Moved(val went: Went, val opIds: List<Long>, at: Long) : Notice(at)
+    internal class Moved(val went: Went, val opIds: List<Long>, at: Long, val local: Boolean = false) : Notice(at)
 
-    /** [back] of [total] mails were taken back. The server has not confirmed [open] of the others; the rest has arrived. */
-    internal class Late(val went: Went, val back: Int, val open: Int, val total: Int, at: Long) : Notice(at)
+    /**
+     * [back] of [total] mails were taken back. The server has not confirmed [open] of the others; the rest has arrived.
+     * [local]: all the mails are on this device only, so no text names a server.
+     */
+    internal class Late(val went: Went, val back: Int, val open: Int, val total: Int, at: Long, val local: Boolean = false) : Notice(at)
 
     /** Nothing was moved; [several]: only some of the accounts lack the folder. */
     internal class NoFolder(val role: FolderRole, val several: Boolean, at: Long) : Notice(at)
@@ -118,10 +121,12 @@ private fun Notice.text(): String = when (this) {
     }
     // Where the mails are is only known once the server has confirmed it.
     is Notice.Late -> if (open > 0) {
-        if (back == 0) stringResource(R.string.late_open) else stringResource(R.string.late_open_partly, back, total)
+        if (back == 0) stringResource(if (local) R.string.late_open_local else R.string.late_open)
+        else stringResource(if (local) R.string.late_open_partly_local else R.string.late_open_partly, back, total)
     } else {
         val place = went.place(many = total - back > 1)
-        val text = if (back == 0) stringResource(R.string.late, place) else stringResource(R.string.late_partly, back, total, place)
+        val text = if (back == 0) stringResource(if (local) R.string.late_local else R.string.late, place)
+        else stringResource(if (local) R.string.late_partly_local else R.string.late_partly, back, total, place)
         text.trim()
     }
     is Notice.NoFolder -> stringResource(

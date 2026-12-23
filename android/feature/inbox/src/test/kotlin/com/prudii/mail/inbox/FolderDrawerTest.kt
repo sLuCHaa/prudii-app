@@ -117,20 +117,6 @@ class FolderDrawerTest : LayoutTest() {
     }
 
     @Test
-    fun countedAccountSaysWhyItHasNoFolders() {
-        seed {
-            twoAccounts()
-            account("o", "Verein", AccountKind.OUTLOOK)
-        }
-        host.change { it.copy(countOnly = setOf("o")) }
-        show()
-        openMenu()
-        label("Verein").tap()
-        text("Mails aus diesem Konto zeigt Prudii noch nicht.").assertIsDisplayed()
-        label("Posteingang").assertDoesNotExist()
-    }
-
-    @Test
     fun backClosesTheDrawerFirst() {
         seed { twoAccounts() }
         show()
