@@ -170,7 +170,7 @@ internal class RecipientEntry(initial: String) {
         commit()
         val chip = chips.getOrNull(index) ?: return
         chips = chips.filterIndexed { i, _ -> i != index }
-        input = if (chip.name.isBlank()) chip.address else "${chip.name} <${chip.address}>"
+        input = recipientsText(listOf(chip))
     }
 
     fun pick(recipient: Recipient) {

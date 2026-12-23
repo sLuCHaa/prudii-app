@@ -104,6 +104,15 @@ class ImagePrepTest {
         return listOf(b.getPixel(w / 4, h / 4), b.getPixel(3 * w / 4, h / 4), b.getPixel(w / 4, 3 * h / 4), b.getPixel(3 * w / 4, 3 * h / 4))
     }
 
+    @Test fun aPictureKindThatIsNotKnownIsNeverAttachedRaw() {
+        for (mime in listOf("image/x-canon-cr3", "image/x-olympus-orf", "image/jxl", "image/jp2", "image/x-fuji-raf")) {
+            assertThrows(mime, UncleanImage::class.java) { prepare(tmp.newFile().also { it.writeBytes(ByteArray(40) { 1 }) }, mime) }
+        }
+        for (mime in listOf("image/gif", "image/svg+xml", "image/bmp", "image/x-icon", "application/pdf")) {
+            assertEquals(mime, null, prepare(tmp.newFile().also { it.writeBytes(ByteArray(40) { 1 }) }, mime))
+        }
+    }
+
     @Test fun shrinks() {
         val source = jpeg(noise(4000, 3000), quality = 95, gps = true, xmp = true)
         val out = prepare(source)!!

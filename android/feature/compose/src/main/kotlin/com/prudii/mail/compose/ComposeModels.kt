@@ -23,7 +23,8 @@ interface ComposeHost {
 
     /** False: the draft is in the outbox or gone; nothing was changed. */
     suspend fun save(draft: DraftEntity): Boolean
-    suspend fun discard(draftId: Long)
+    /** False: the draft is not editable any more (in the outbox or gone); nothing was deleted. */
+    suspend fun discard(draftId: Long): Boolean
     suspend fun suggestions(typed: String): List<Recipient>
     /** The name the user sees for a picked file (the host may ask the provider); never throws. */
     suspend fun nameOf(uri: Uri): String

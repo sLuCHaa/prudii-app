@@ -16,6 +16,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.withContext
 
 /** A picture ready to attach. [shrunk]: the pixels were reduced; then the sanitized original may go along. */
@@ -89,7 +91,16 @@ private fun sniff(file: File): String? {
     }
 }
 
-private fun typeOf(source: File, mime: String): String? = (sniff(source) ?: mime).takeIf { it in HANDLED }
+/** Picture kinds that carry no location and are attached as they are. */
+private val HARMLESS = setOf("image/gif", "image/svg+xml", "image/bmp", "image/x-icon", "image/vnd.microsoft.icon")
+
+/** Null: attached as it is. A picture kind that is not known to be free of a location fails closed. */
+private fun typeOf(source: File, mime: String): String? {
+    val type = sniff(source) ?: mime
+    if (type in HANDLED) return type
+    if (type.startsWith("image/") && type !in HARMLESS) throw UncleanImage()
+    return null
+}
 
 /**
  * Null: not a picture of a kind that can hold a location (or a GIF); it is attached as it is.
@@ -99,7 +110,15 @@ suspend fun prepareImage(source: File, name: String, mime: String, shrink: Boole
     withContext(Dispatchers.IO) {
         val type = typeOf(source, normalize(mime)) ?: return@withContext null
         try {
-            prepare(source, name, type, shrink, folder)
+            prepare(source, name, type, shrink, folder).also { done ->
+                // Cancelled while the picture was made: the result is thrown away, so its file must not stay behind.
+                try {
+                    coroutineContext.ensureActive()
+                } catch (e: CancellationException) {
+                    if (done.file != source) done.file.delete()
+                    throw e
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: UncleanImage) {

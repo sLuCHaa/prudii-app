@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -66,7 +67,7 @@ class ComposeViewModel(
         }
     }
 
-    private fun apply(draft: DraftWithFiles?, accounts: List<SenderAccount>) {
+    private suspend fun apply(draft: DraftWithFiles?, accounts: List<SenderAccount>) {
         if (leaving) return
         val current = state.value
         if (draft == null) {
@@ -79,6 +80,11 @@ class ComposeViewModel(
         if (accounts.isEmpty()) return
         if (accounts.none { it.id == draft.draft.accountId }) {
             finish(ComposeClosed.ACCOUNT_GONE)
+            return
+        }
+        // After a restart a mail that waits in the outbox looks like a draft: it is not one.
+        if (current !is ComposeUi.Editing && queued()) {
+            finish(ComposeClosed.SENT)
             return
         }
         base = draft.draft
@@ -96,6 +102,23 @@ class ComposeViewModel(
                 files = draft.files, accounts = accounts, savedAt = null, notice = null, focus = null,
             )
         }
+    }
+
+    /** Whether the mail sits in the outbox. A failing check says no. */
+    private suspend fun queued(): Boolean = try {
+        withContext(NonCancellable) { host.isQueued(draftId) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
+    private suspend fun hasStoredFiles(): Boolean = try {
+        host.draft(draftId).first()?.files.orEmpty().isNotEmpty()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        true
     }
 
     private fun finish(reason: ComposeClosed) {
@@ -168,7 +191,7 @@ class ComposeViewModel(
                     true
                 } else {
                     // In the outbox or gone: there is nothing to keep here.
-                    finish(ComposeClosed.GONE)
+                    finish(if (queued()) ComposeClosed.SENT else ComposeClosed.GONE)
                     true
                 }
             } catch (e: CancellationException) {
@@ -184,6 +207,7 @@ class ComposeViewModel(
 
     // Set at once on the main thread, before anything runs: a second tap or Ctrl+Enter finds it.
     private var sendStarted = false
+    private var closeStarted = false
 
     fun dismissAsk() = state.update { if (it is ComposeUi.Editing) it.copy(askAttachment = false) else it }
 
@@ -246,14 +270,7 @@ class ComposeViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val queued = try {
-                withContext(NonCancellable) { host.isQueued(draftId) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                false
-            }
-            return if (queued) finish(ComposeClosed.SENT) else unlock(ComposeNotice.SEND_FAILED)
+            return if (queued()) finish(ComposeClosed.SENT) else unlock(ComposeNotice.SEND_FAILED)
         }
         when (result) {
             is QueueMail.Queued, QueueMail.AlreadyQueued -> finish(ComposeClosed.SENT)
@@ -272,26 +289,34 @@ class ComposeViewModel(
 
     fun close() {
         // While the mail is queued, "close" must not decide for it: the queue ends the screen.
-        if (sendStarted) return
+        if (sendStarted || closeStarted) return
+        closeStarted = true
         viewModelScope.launch {
             saveJob?.cancel()
             val current = state.value as? ComposeUi.Editing ?: return@launch finish(ComposeClosed.GONE)
-            if (isEmptyDraft(current.form, current.files, signature(current.form.accountId))) {
+            // A file that is still coming, or failed, or is too big, is something the user wanted: not an empty draft.
+            val empty = current.pending.isEmpty() &&
+                isEmptyDraft(current.form, current.files, signature(current.form.accountId)) && !hasStoredFiles()
+            if (empty) {
                 leaving = true
-                try {
+                val done = try {
                     host.discard(draftId)
                 } catch (e: CancellationException) {
                     leaving = false
+                    closeStarted = false
                     throw e
                 } catch (e: Exception) {
                     leaving = false
+                    closeStarted = false
                     state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.SAVE_FAILED) else it }
                     return@launch
                 }
                 leaving = false
-                finish(ComposeClosed.EMPTY)
+                finish(if (done) ComposeClosed.EMPTY else if (queued()) ComposeClosed.SENT else ComposeClosed.GONE)
             } else if (flush()) {
                 finish(ComposeClosed.KEPT)
+            } else {
+                closeStarted = false
             }
         }
     }
@@ -301,7 +326,7 @@ class ComposeViewModel(
         viewModelScope.launch {
             saveJob?.cancel()
             leaving = true
-            try {
+            val done = try {
                 host.discard(draftId)
             } catch (e: CancellationException) {
                 leaving = false
@@ -312,7 +337,8 @@ class ComposeViewModel(
                 return@launch
             }
             leaving = false
-            finish(ComposeClosed.DISCARDED)
+            // Not deleted: the mail is in the outbox (it still goes out) or the draft was gone already.
+            finish(if (done) ComposeClosed.DISCARDED else if (queued()) ComposeClosed.SENT else ComposeClosed.GONE)
         }
     }
 
@@ -321,8 +347,10 @@ class ComposeViewModel(
     /** Takes a picked file into the draft; a row shows while it is copied and prepared. */
     fun addFile(uri: Uri) {
         if (sendStarted) return
+        // The row is there at once: a send that follows sees the file coming, even before its name is known.
+        val key = nextKey++
+        setPending { it + PendingFile(key, "", uri, PendingState.LOADING) }
         viewModelScope.launch {
-            val key = nextKey++
             val name = try {
                 host.nameOf(uri)
             } catch (e: CancellationException) {

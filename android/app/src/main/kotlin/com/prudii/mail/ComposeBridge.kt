@@ -38,7 +38,11 @@ private val busy = Semaphore(2)
 /** A name from outside is shown and stored: no control characters or slashes, not too long. */
 internal fun cleanName(raw: String): String {
     val kept = raw.filter { !it.isISOControl() && it != '/' && it != '\\' }.trim()
-    return kept.take(120).trim().ifBlank { "file" }
+    if (kept.length <= 120) return kept.ifBlank { "file" }
+    // Too long: the middle goes, the ending (".pdf") stays.
+    val dot = kept.lastIndexOf('.')
+    val ext = if (dot > 0 && kept.length - dot <= 16) kept.substring(dot) else ""
+    return (kept.take(120 - ext.length).trim() + ext).ifBlank { "file" }
 }
 
 /** Removes what a stopped run left in the cache: copies of picked files. */
@@ -61,8 +65,8 @@ internal class ComposeBridge(private val context: Context, private val sync: App
         return saved
     }
 
-    override suspend fun discard(draftId: Long) {
-        sync.drafts.discard(draftId)
+    override suspend fun discard(draftId: Long): Boolean {
+        return sync.drafts.discard(draftId)
     }
 
     private val recipients by lazy {
@@ -121,7 +125,9 @@ internal class ComposeBridge(private val context: Context, private val sync: App
                 withContext(Dispatchers.IO) { source.inputStream().use { it.copyTo(out) } }
             }
             if (result is AddResult.Added && img != null && img.locationRemoved) {
-                sync.mail.db.draftDao().file(result.fileId)?.let { sync.drafts.setFile(it.copy(locationRemoved = true)) }
+                // False: the draft went into the outbox or away meanwhile; the file is not part of it, so the user is told.
+                val marked = sync.mail.db.draftDao().file(result.fileId)?.let { sync.drafts.setFile(it.copy(locationRemoved = true)) }
+                if (marked == false) return AddResult.Unreadable
             }
             return result
         } catch (e: IOException) {
@@ -157,12 +163,12 @@ internal class ComposeBridge(private val context: Context, private val sync: App
 
     override suspend fun send(draftId: Long): QueueMail = sync.outbox.queue(draftId)
 
+    override suspend fun isQueued(draftId: Long): Boolean = sync.mail.db.outboxDao().byDraft(draftId) != null
+
     /**
      * "Undo": takes the mail out of the outbox so that the draft is editable again. [Undone.TOO_LATE]: the sender has taken it
      * (or it is gone); nothing changes and no second draft appears.
      */
-    override suspend fun isQueued(draftId: Long): Boolean = sync.mail.db.outboxDao().byDraft(draftId) != null
-
     suspend fun undoSend(draftId: Long): Undone {
         val row = sync.mail.db.outboxDao().byDraft(draftId) ?: return Undone.TOO_LATE
         return if (sync.outbox.undo(row.id)) Undone.BACK else Undone.TOO_LATE

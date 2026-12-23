@@ -549,4 +549,53 @@ class ComposeViewModelTest {
         runCurrent()
         assertEquals(listOf(ComposeClosed.SENT), closed)
     }
+
+
+    @Test fun aFileStillBeingNamedStopsTheSend() = runTest(dispatcher) {
+        val h = ready()
+        h.nameGate = kotlinx.coroutines.CompletableDeferred()
+        val m = model(h = h)
+        m.addFile(picked)
+        m.send()
+        runCurrent()
+        assertEquals(SendBlocker.FileLoading, m.editing().blocker)
+        assertTrue(h.sent.isEmpty())
+    }
+
+    @Test fun backWhileAFileLoadsKeepsTheDraft() = runTest(dispatcher) {
+        val h = FakeComposeHost()
+        h.gate = kotlinx.coroutines.CompletableDeferred()
+        val m = model(h = h)
+        m.addFile(picked)
+        runCurrent()
+        m.close()
+        runCurrent()
+        assertEquals(0, h.discarded)
+        assertEquals(listOf(ComposeClosed.KEPT), closed)
+    }
+
+    @Test fun twoTapsOnCloseOfAnEmptyDraftEndOnce() = runTest(dispatcher) {
+        val m = model()
+        m.close()
+        m.close()
+        runCurrent()
+        assertEquals(listOf(ComposeClosed.EMPTY), closed)
+    }
+
+    @Test fun aMailInTheOutboxAfterARestartIsNotADraft() = runTest(dispatcher) {
+        val h = FakeComposeHost()
+        h.queuedDespiteFailure = true
+        model(h = h)
+        assertEquals(listOf(ComposeClosed.SENT), closed)
+    }
+
+    @Test fun discardOfAQueuedMailTellsTheTruth() = runTest(dispatcher) {
+        val h = FakeComposeHost()
+        val m = model(h = h)
+        h.queuedDespiteFailure = true
+        h.discardAnswer = false
+        m.discard()
+        runCurrent()
+        assertEquals(listOf(ComposeClosed.SENT), closed)
+    }
 }

@@ -64,8 +64,17 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     fun undoSend(notice: SendNotice.Sending, undo: suspend (Long) -> Undone) {
         if (!hideSendNotice(notice)) return
         viewModelScope.launch {
-            when (undo(notice.draftId)) {
+            val done = try {
+                undo(notice.draftId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Undone.TOO_LATE
+            }
+            when (done) {
                 Undone.BACK -> {
+                    // The old writing model is locked (it sent): the reopened draft gets a model of its own.
+                    saved["composeSession"] = composeSession + 1
                     navigation.push(Screen.Compose(notice.draftId))
                     update()
                 }
@@ -76,6 +85,9 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
 
     /** Counts the writing screens: a screen of the same draft that opens again (after "Undo") gets a new state. */
     val composeSession: Int get() = saved["composeSession"] ?: 0
+
+    /** The key of the state holder of the writing screen of [draftId]. */
+    fun composeKey(draftId: Long) = "compose$draftId-$composeSession"
 
     val accountsOpen: StateFlow<Boolean> = accounts.asStateFlow()
     val setupOpen: StateFlow<Boolean> = setup.asStateFlow()

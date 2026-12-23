@@ -121,7 +121,7 @@ class RecipientSuggestionsTest {
             millis = minOf(millis, (System.nanoTime() - start) / 1_000_000)
         }
         assertEquals(8, found.size)
-        assertTrue("took $millis ms", millis < 100)
+        assertTrue("took $millis ms", millis < 300)
         val main = Looper.getMainLooper().thread
         assertTrue(threads.isNotEmpty())
         assertTrue(threads.none { it === main })

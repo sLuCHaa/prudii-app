@@ -58,6 +58,20 @@ class SendNoticeTest {
     }
 
     @Test
+    fun theReopenedDraftGetsAFreshStateHolder() = runTest(dispatcher) {
+        val model = MainViewModel(SavedStateHandle())
+        val store = androidx.lifecycle.ViewModelStore()
+        val old = object : androidx.lifecycle.ViewModel() {}
+        store.put(model.composeKey(7), old)
+        val notice = SendNotice.Sending(7, 0)
+        model.showSendNotice(notice)
+        model.undoSend(notice) { Undone.BACK }
+        runCurrent()
+        val key = model.composeKey(7)
+        assertEquals(null, store.get(key))
+    }
+
+    @Test
     fun tooLateTellsSo() = runTest(dispatcher) {
         val model = MainViewModel(SavedStateHandle())
         val notice = SendNotice.Sending(3, 0)

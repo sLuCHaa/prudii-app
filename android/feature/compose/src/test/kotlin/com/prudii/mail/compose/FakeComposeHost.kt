@@ -38,11 +38,19 @@ class FakeComposeHost(draft: DraftEntity? = blankDraft(), accounts: List<SenderA
         stored.value = stored.value?.copy(draft = draft)
         return true
     }
-    override suspend fun discard(draftId: Long) { if (failDiscard) error("disk"); discarded++; stored.value = null }
+    var discardAnswer = true
+    override suspend fun discard(draftId: Long): Boolean {
+        if (failDiscard) error("disk")
+        if (!discardAnswer) return false
+        discarded++
+        stored.value = null
+        return true
+    }
     override suspend fun suggestions(typed: String): List<Recipient> = emptyList()
     val addedTo = mutableListOf<Long>()
     var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
-    override suspend fun nameOf(uri: Uri): String = uri.lastPathSegment ?: "file"
+    var nameGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun nameOf(uri: Uri): String { nameGate?.await(); return uri.lastPathSegment ?: "file" }
     override suspend fun addFile(draftId: Long, uri: Uri): AddResult {
         addedTo += draftId
         gate?.await()

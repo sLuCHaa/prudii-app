@@ -53,7 +53,7 @@ internal fun FileRow(file: DraftFileEntity, model: ComposeViewModel) {
                     else -> sizeText(sentBytes(file))
                 }
                 Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (file.mime.startsWith("video/") && file.state == FileState.READY) {
+                if (looksLikeVideo(file.mime, file.name) && file.state == FileState.READY) {
                     Text(stringResource(R.string.compose_video_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -116,3 +116,10 @@ internal fun FilesTotal(files: List<DraftFileEntity>) {
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
 }
+
+private val VIDEO_ENDINGS = setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "3g2", "mpg", "mpeg", "wmv", "flv", "ts", "ogv")
+
+/** A video by its type, or by its ending when the type is only "octet-stream" or missing. */
+internal fun looksLikeVideo(mime: String, name: String): Boolean =
+    mime.startsWith("video/") ||
+        ((mime.isBlank() || mime == "application/octet-stream") && name.substringAfterLast('.', "").lowercase() in VIDEO_ENDINGS)
