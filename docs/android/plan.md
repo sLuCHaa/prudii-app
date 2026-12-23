@@ -296,7 +296,7 @@ Samsung sagt zu: Seit One UI 6 laufen Vordergrunddienste von Apps mit Ziel Andro
 - Schlüsseldateien und Passwörter kommen nie ins Repo. **Das Repo ist öffentlich.**
 - Alle Texte in den 7 Sprachen en, de, es, fr, pt, ru, zh. Ausnahme: Der Testbildschirm der Etappen 1 und 2 ist nur deutsch.
 - Test zuerst, dann Code. Ein Commit je Aufgabe. Push erst am Ende der Etappe.
-- **Etappen 2 bis 8:** Vor dem Bauen schreibt ein Plan-Worker `docs/android/etappe-N.md` mit Einzelschritten. Ziel, Schnittstellen, Tests und Abnahme von hier gelten dabei fest. So fließen die Messwerte aus Etappe 2 ein.
+- **Etappen 2 bis 8:** Vor dem Bauen schreibt ein Plan-Worker `docs/android/etappe-N.md` mit Einzelschritten. Ziel, Schnittstellen, Tests und Abnahme von hier gelten dabei fest. So fließen die Messwerte aus Etappe 2 ein. Ausnahme: Der Bauplan für Etappe 5 steht in dieser Datei, Abschnitt 7.
 
 ### 4.4 Worauf Prüfer besonders achten
 
@@ -692,6 +692,8 @@ class OutlookProbe : MailSyncer
 
 ### Etappe 5: Konten einrichten
 
+**Bauplan mit Einzelschritten: Abschnitt 7.**
+
 **Ziel:** Ein Konto jeder Art ist in wenigen Schritten eingerichtet, samt Akku-Freigabe und Samsung-Eintrag.
 
 **Dateien:** `android/feature/accounts/`, `android/core/data/.../ProviderPresets.kt` (Werte aus `src/lib/providers.ts:21-135`).
@@ -848,6 +850,649 @@ Keine dieser Fragen hält Etappe 1 auf. Dafür fehlt nur die Zustimmung aus Teil
 
 ---
 
+## 7. Bauplan Etappe 5: Konten einrichten
+
+> **Für Worker:** PFLICHT: Skill `superpowers:subagent-driven-development`, eine Aufgabe nach der anderen, je Aufgabe ein frischer Teil-Agent. Haken (`- [ ]`) zeigen den Stand. Lies nur 7.1 bis 7.5, deinen Worker-Abschnitt und den „Stand Etappe 5“ (7.7). Der Rest dieser Datei ist nicht nötig.
+
+**Ziel:** Ein Konto jeder Art ist in wenigen Schritten eingerichtet, samt Akku-Freigabe und Samsung-Eintrag. Jedes Konto hat danach eine eigene Seite, auf der alles zu ändern ist.
+
+**Aufbau:** Ein neues Modul `feature/accounts` zeigt die Bildschirme und spricht nur mit der Schnittstelle `AccountsHost`. Die App setzt sie um. Vor dem Speichern prüft `AccountCheck` (in `core/mail`) die Anmeldung am Server genau einmal. Konten und Passwörter bleiben, wo sie heute liegen; die Kontodaten bekommen neue Felder.
+
+**Technik:** wie Etappe 4, keine neue Abhängigkeit in der App.
+
+**Grundlage:** „Etappe 5“ in Abschnitt 4, die Regeln in 4.3 und `docs/android/mockups.html`: Einrichtung Zeile 275-303, Kontoseiten 404-440, Tablet 441-473.
+
+### 7.1 Was der Besitzer liefert
+
+**Zum Bauen und Prüfen nichts.** Niemand muss ein bestehendes Konto neu anmelden.
+
+| Worker | Aufgaben | Braucht vom Besitzer |
+|---|---|---|
+| **5A** Grundlage | 1 bis 4 | nichts |
+| **5B** Prüfung und Anmeldung | 5 bis 8 | nichts |
+| **5C** Einrichtung | 9 bis 12 | nichts |
+| **5D** Abruf, Gerät, Kontoseite | 13 bis 16 | nichts (Vorgaben: siehe 7.6) |
+| **5E** Gerätetest | 17 und 18 | nichts, läuft im Emulator |
+
+**Später, für die Abnahme:** Der Besitzer richtet auf Handy und Tablet je ein Konto jeder Art ein. „Sofort“ läuft bei Gmail und Outlook 24 h. Dafür müssen die Schritte aus Abschnitt 5, Teil B erledigt sein. Die APK muss mit dem Test-Schlüssel signiert sein, der bei Google und Microsoft eingetragen ist (`docs/android/fingerabdruecke.md`), sonst lehnen beide die Anmeldung ab.
+
+### 7.2 Regeln für alle Aufgaben
+
+- Pfade: `DATA` = `android/core/data/src/main/kotlin/com/prudii/mail/data`, `MAIL` = `android/core/mail/src/main/kotlin/com/prudii/mail/mail`, `SYNC` = `android/core/sync/src/main/kotlin/com/prudii/mail/sync`, `APP` = `android/app/src/main/kotlin/com/prudii/mail`, `PROTO` = `APP/proto`, `KONTO` = `APP/account` (neu), `ACC` = `android/feature/accounts/src/main/kotlin/com/prudii/mail/accounts` (neu). Tests liegen im gleichen Paket unter `src/test`.
+- **Vorhandene Konten werden nie gelöscht.** App-ID, Signatur, Keystore-Schlüssel und die Namen aller Einstellungsdateien bleiben, auch `proto-accounts` und `proto-settings`. Nie `adb uninstall`, `pm clear` oder „Daten löschen“ bei `com.prudii.mail.debug`. Nur `com.prudii.mail.debug.lokal` darf entfernt werden.
+- Datenbank: Schema 3 bleibt. Braucht eine Aufgabe doch eine Änderung, dann mit Migration und Test, nie mit `fallbackToDestructiveMigration`.
+- **Passwörter** liegen nur im `CredentialStore`. Sie stehen nie in `SavedStateHandle`, `rememberSaveable`, Einstellungen, Intents, Logs oder Ausnahmen.
+- Adressen, Server, Namen und Serverantworten stehen nie in Logs oder Ausnahmetexten. `toString()` neuer Klassen mit solchen Werten gibt `…(redacted)` zurück. Neue Log-Wörter kommen in `SyncWord.all`.
+- Das Repo ist öffentlich: keine Adressen, keine Kontodaten, keine Beschreibung von Sicherheitsschwächen, auch nicht in Commits oder im „Stand“. Solche Befunde gehen nur an den Koordinator. In Tests nur `example.test`.
+- Texte in 7 Sprachen (`values` = en, `values-de/-es/-fr/-pt/-ru/-zh`). Deutsche Texte stehen in den Mockups. Begriffe aus `src/locales/*.json` übernehmen, vor allem `welcome`, `wizard` und `pop3`.
+- Jeder Bildschirm wird bei 400, 700 und 1280 dp getestet, außerdem mit Schriftgröße 200 %.
+- Versionen nur in `android/gradle/libs.versions.toml`.
+- Test zuerst. Jeder neue Test war einmal rot. **Prüfung** am Ende jeder Aufgabe, in `android/`: `./gradlew testDebugUnitTest lintDebug`, erwartet `BUILD SUCCESSFUL`.
+- Mindestens ein lokaler Commit je Aufgabe. **Kein Push.**
+- Modell: Sonnet, medium, für alle Aufgaben.
+
+### 7.3 Was schon geklärt ist
+
+Stand `c20bef9`. Nicht noch einmal suchen.
+
+- **Kontodaten:** `PROTO/ProtoAccountStore.kt` speichert eine JSON-Liste in `proto-accounts`, Schlüssel `accounts`. Es fehlen Adresse, Name, Farbe, Anbieter und Postausgang. Fehlt ein Feld in alten Daten, gilt der Standardwert.
+- **Speichern:** `PROTO/AccountLogins.kt` hält Server, Passwort und Pausen zusammen. `ProtoSync.save` speichert zuerst und ruft dann ab. Eine Prüfung **vor** dem Speichern gibt es nicht.
+- **Farbe und Name in der Mailliste** kommen aus der Tabelle `accounts`, gefüllt von `DATA/db/AccountMirror.kt`. Die Farbe wird dort automatisch vergeben, der Name ist heute der Benutzername.
+- **Anmeldeprobe:** `ImapClient.inboxState(config)` und `Pop3Client.list(config)` melden sich an und ändern nichts. Bei einem Passwort gibt es genau einen Versuch.
+- **Fehlerarten:** `MAIL/net/ConnectionTrouble` kennt `NO_ENCRYPTION`, `INSECURE`, `UNREACHABLE`, `SERVER`. Ein unbekannter Servername landet heute in `UNREACHABLE`. Die Serverantwort wird bewusst verworfen.
+- **Verbindung:** `MAIL/net/CancellableSocket` kann TLS, `startTls` und Abbruch. Der Postausgang kann sie mitbenutzen.
+- **Gmail:** `AccountLogins.imap` nimmt für `GMAIL` immer ein Token. Archiv und erster Abruf hängen an der Art `GMAIL` (`SYNC/MailActions.kt:107`, `PROTO/AccountSyncer.kt:214`).
+- **Microsoft:** `MicrosoftAuth.signIn` fragt nach Graph und IMAP. Lehnt der Anbieter ab, fragt es noch einmal nur nach Graph. `askForImap` und `hasImapRight` gibt es.
+- **„Anmeldung nötig“:** `SYNC/SyncPauseStore.pauseForLogin` ist die einzige Stelle, die ein Konto so markiert. `loginRejected` liefert auch dann `true`, wenn es schon markiert war. Eine Benachrichtigung gibt es nicht.
+- **Passwort für den Versand:** Der Desktop kennt nur ein Passwort je Konto, für Eingang und Ausgang.
+- **Test-App:** `ProtoScreen` ist nur deutsch. Akku, Samsung, Benachrichtigung, Dauer-Anzeige und Messprotokoll stecken in `SetupPane`, die Aufrufe dazu in `PROTO/DeviceActions.kt`.
+- **Vorlage für das neue Modul:** `android/feature/inbox` (`build.gradle.kts`, `InboxHost`, `InboxViewModel`, Tests).
+
+### 7.4 Entscheidungen
+
+1. **Erst prüfen, dann speichern.** Bis zum Erfolg steht nichts auf dem Gerät. Ein Abbruch oder ein Absturz hinterlässt kein halbes Konto.
+2. **Genau ein Versuch je Tippen.** Zuerst der Posteingang, danach mit demselben Passwort der Postausgang. Scheitert der Eingang, wird der Ausgang nicht versucht.
+3. **Postausgang:** Seine Daten werden schon jetzt abgefragt, geprüft und gespeichert, gesendet wird erst in Etappe 7. Scheitert nur er, zeigt die App den Fehler und bietet „Trotzdem einrichten“ an.
+4. **Ein Passwort je Konto**, wie am PC. `SmtpSettings` hat kein Passwortfeld. Outlook braucht keinen Postausgang, Gmail nimmt den aus der Vorlage.
+5. **Passwort nur an den Server, für den es eingegeben wurde:** Ändert sich der Servername von Eingang oder Ausgang, muss es neu eingegeben werden.
+6. **Gmail mit App-Passwort** bleibt die Art `GMAIL`, mit `appPassword = true`. So funktionieren Archiv und erster Abruf unverändert. Der Weg steht immer unter „Stattdessen App-Passwort verwenden“. Ohne Play-Dienste ist er der einzige.
+7. **Eine Adresse, ein Konto.** Groß- und Kleinschreibung zählt nicht. Bestehende doppelte Konten laufen weiter.
+8. **„Anzeigename“** ist der Name des Kontos in der App („Privat“, „Arbeit“). Leer heißt: die Adresse. Ein Absendername kommt in Etappe 7.
+9. **Kontofarbe:** eine der 10 aus `ACCOUNT_COLORS`. Vorgeschlagen wird die erste freie. Die Farben der Anbieter stehen in den Vorlagen, werden aber nicht vorgeschlagen, damit sich zwei Konten beim selben Anbieter unterscheiden.
+10. **Abruf:** Das Konto wird gleich mit dem Vorschlag gespeichert: „Sofort“ für IMAP, Gmail und Outlook, 5 Minuten für POP3. Die Seite danach ändert ihn. Bestehende Konten behalten ihre Einstellung.
+11. **POP3:** Die Regel für den Server wird **vor** dem Verbinden gewählt, denn der erste Abruf wendet sie an. Vorgabe ist „Auf dem Server lassen“.
+12. **Benutzername:** Steht im manuellen Formular unter den Servern und folgt der Adresse, bis man ihn ändert. Manche Anbieter verlangen einen anderen. Das Mockup zeigt das Feld nicht.
+13. **Kontoart und Adresse** lassen sich nach dem Einrichten nicht ändern. Dafür legt man ein neues Konto an.
+14. **Serverantwort** im Wortlaut nur auf dem Bildschirm, höchstens 200 Zeichen, nie im Log.
+15. **Nicht hier:** „Nur im WLAN“, Benachrichtigungen je Konto und externe Bilder (Etappe 6), Signatur und Senden (7), Übernahme vom PC (8).
+
+#### Worauf Prüfer besonders achten
+
+1. **Update der App:** Alle Konten der Test-App laufen ohne neue Anmeldung weiter, auch solche ohne die neuen Felder (Aufgabe 2).
+2. **App wird mitten im Einrichten beendet oder gedreht:** kein halbes und kein doppeltes Konto, die Eingaben sind noch da, nur das Passwort fehlt (Aufgaben 4 und 10).
+3. **Kein Netz:** Die App sagt „Keine Internetverbindung“ und nicht „Server nicht gefunden“ oder „abgelehnt“ (Aufgaben 7 und 9).
+4. **Passwort aus der Zwischenablage:** Zeilenumbruch am Ende, Leerzeichen im App-Passwort, Umlaute (Aufgaben 6 und 10).
+5. **Microsoft-Anmeldung im Browser abgebrochen, falsches Konto gewählt oder Konto ohne Postfach:** verständlicher Text, nichts gespeichert, keine übrige Anmeldung (Aufgaben 7, 9 und 12).
+
+### 7.5 Ablauf, Push und PR
+
+- Die Worker 5A bis 5E arbeiten nacheinander auf `sLuCHaa/android-etappe5-plan`. Ein Branch, ein PR. Die Übergabe läuft über lokale Commits und 7.7.
+- Jeder Worker lässt am Ende seinen Teil von einem frischen Teil-Agenten prüfen.
+- Jeder Zwischenstand ist lauffähig. Bis Aufgabe 12 bleibt der alte Kontobildschirm, bis Aufgabe 16 die alte Kontoliste.
+- 5A bis 5D laufen auf jedem Rechner, 5E auf dem mit dem Emulator. Bei einem Rechnerwechsel gibt der Koordinator vorher einen Push frei.
+- Push erst nach 5E. Danach `gh pr merge --auto --merge` und eine Wache, kein Warten auf die CI.
+
+---
+
+### Worker 5A: Grundlage
+
+`ART: bau`, Sonnet, medium. Aufgaben 1 bis 4.
+
+#### Aufgabe 1: Aus `proto` herausziehen
+
+**Dateien:** Verschieben mit `git mv`, samt Tests:
+- `PROTO/ProtoAccountStore.kt` → `KONTO/MailAccountStore.kt` (`ProtoAccountStore` → `MailAccountStore`, `ProtoAccount` → `MailAccount`)
+- `PROTO/AccountLogins.kt` → `KONTO/AccountLogins.kt`, `PROTO/AccountSyncer.kt` → `KONTO/AccountSyncer.kt`
+- `PROTO/ProtoSync.kt` → `APP/AppSync.kt` (`ProtoSync` → `AppSync`, `ProtoState` → `AppState`)
+- `PROTO/DeviceActions.kt` → `APP/DeviceActions.kt`
+
+Nur Pakete und Namen ändern sich, kein Verhalten. In `PROTO` bleiben `ProtoScreen`, `AccountForm`, `AccountFormPane`, `Pop3RulePane` und `SignIn`.
+
+- [ ] Vor dem Verschieben einen Test ergänzen, `namesOnDiskStay` in `ProtoAccountStoreTest`: Die Dateien heißen weiter `proto-accounts`, `proto-settings` und `credentials`, der Schlüssel `accounts`. Er ist vorher und nachher grün.
+- [ ] Verschieben, umbenennen. `ProtoAccountStoreTest` und `ProtoSyncTest` heißen danach `MailAccountStoreTest` und `AppSyncTest`. Alle vorhandenen Tests bleiben inhaltlich gleich und sind grün. Prüfung grün. Commit: `refactor(android): move account code out of proto`
+
+#### Aufgabe 2: Neue Kontodaten
+
+**Dateien:** Neu: `DATA/MailSecurity.kt`. Ändern: `KONTO/{MailAccountStore,AccountLogins}.kt`, `DATA/db/AccountMirror.kt`, `APP/AppSync.kt`, alle Stellen mit `Pop3Security`. Test: `MailAccountStoreTest`, `AccountMirrorTest`, `AccountLoginsTest`.
+
+**Liefert:**
+```kotlin
+/** Replaces Pop3Security; the names stay because they are on disk. */
+enum class MailSecurity { TLS, STARTTLS }
+
+data class SmtpSettings(val host: String, val port: Int, val security: MailSecurity)
+
+data class MailAccount(
+    val id: String, val server: ServerSettings,
+    val address: String, val displayName: String = "",
+    /** Null: the mirror picks one. */
+    val color: Int? = null,
+    val presetId: String = CUSTOM_PRESET,
+    val smtp: SmtpSettings? = null,
+    val mode: SyncMode = SyncMode.EVERY_15, val idle: IdleSupport = IdleSupport.UNKNOWN, val lastRunAt: Long? = null,
+) { val title: String get() = displayName.ifBlank { address.ifBlank { server.user } } }
+
+// ServerSettings gets: val appPassword: Boolean = false   (GMAIL only)
+// MailAccountStore gets:
+fun setLook(id: String, displayName: String, color: Int?)
+fun setSmtp(id: String, smtp: SmtpSettings?)
+// AccountInfo gets: val color: Int? = null
+```
+`CUSTOM_PRESET = "custom"` steht in `DATA`. Beim Lesen alter Daten ist `address` der Benutzername, falls er ein `@` enthält, sonst leer. Geschrieben wird erst bei der nächsten Änderung.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `oldDataReads`: JSON aus Etappe 4 mit je einem Konto aller vier Arten → vier Konten, gleiche IDs, Server, Regel, Abruf und `lastRunAt`; neue Felder mit Standardwerten.
+  - `newFieldsSurvive`: speichern, neu öffnen → alle Felder gleich.
+  - `unknownValues`: unbekannter `presetId` oder unbekannte SMTP-Sicherheit → Konto bleibt, das Feld fällt auf `custom` beziehungsweise `null`.
+  - `lookKeepsTheRest`: `setLook` während eines Abrufs → `lastRunAt`, `idle` und Server unverändert, keine Pause aufgehoben.
+  - `mirrorColor`: `color = null` → vorhandene Farbe bleibt; gesetzt → wird übernommen; Name ist `title`.
+  - `noSecretOnDisk`: Konto mit Postausgang und Passwort `geheim-äß` → keine Datei unter `shared_prefs` und `databases` enthält es, auch nicht in Base64.
+  - `gmailAppPassword`: `GMAIL` mit `appPassword` → `AccountLogins.imap` liefert `ImapAuth.Password`, ohne nach einem Token zu fragen. Danach Google-Anmeldung für dieselbe Adresse → `OAuth`, `appPassword = false`, gespeichertes Passwort gelöscht.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :app:testDebugUnitTest --tests '*MailAccountStoreTest' --tests '*AccountLoginsTest' :core:data:testDebugUnitTest --tests '*AccountMirrorTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): account name, colour and outgoing server`
+
+#### Aufgabe 3: Vorlagen der Anbieter
+
+**Dateien:** Neu: `DATA/ProviderPresets.kt`, Test `ProviderPresetsTest`. Ändern: `KONTO/MailAccountStore.kt`.
+
+**Liefert:**
+```kotlin
+enum class SignInWay { GOOGLE, MICROSOFT, PASSWORD }
+data class ServerPreset(val host: String, val port: Int, val security: MailSecurity)
+data class ProviderPreset(
+    val id: String, val name: String, val color: Int, val signIn: SignInWay,
+    val imap: ServerPreset, val smtp: ServerPreset, val pop3: ServerPreset?,
+    /** The provider takes no normal password (Apple, Fastmail, Google). */
+    val appPasswordOnly: Boolean,
+    val appPasswordUrl: String?, val pop3AppPasswordUrl: String?, val pop3EnableUrl: String?,
+)
+object ProviderPresets {
+    /** In the order of the screen: google, microsoft, apple, gmx, webde, fastmail. */
+    val all: List<ProviderPreset>
+    fun byId(id: String): ProviderPreset?
+    fun byHost(host: String): ProviderPreset?   // IMAP or POP3 host
+}
+```
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `sameAsDesktop`: liest `../../../src/lib/providers.ts` und vergleicht je `id` Name, Hosts, Ports, SMTP-Sicherheit, Farbe, `authMethod` und Links. Findet der Test weniger als 8 Blöcke, scheitert er.
+  - `protonIsMissing`: Die Unterschiede zur Desktop-Liste sind genau `protonmail` und `custom`.
+  - `whoOffersPop3`: Google, GMX, WEB.DE und Fastmail ja; Apple und Microsoft nein.
+  - `oldAccountsGetTheirPreset` (in `MailAccountStoreTest`): altes Konto mit Host `imap.gmx.net` → `presetId = "gmx"`, `smtp` aus der Vorlage; unbekannter Host → `custom`, `smtp = null`; Outlook → `microsoft`, `smtp = null`.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :core:data:testDebugUnitTest --tests '*ProviderPresetsTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): provider presets`
+
+#### Aufgabe 4: Anlegen und Löschen ohne Reste
+
+**Dateien:** Ändern: `KONTO/{MailAccountStore,AccountLogins}.kt`, `APP/{AppSync,PrudiiApp}.kt`, `DATA/MailStore.kt` (`resetAccount`). Test: `AccountLoginsTest`, `AppSyncTest`.
+
+**Liefert:**
+```kotlin
+// MailAccountStore: ids whose adding or deleting has begun but not ended, with the MSAL login if there is one
+val unfinished: Map<String, String?>
+// AccountLogins: password null for a sign-in with Google or Microsoft
+suspend fun add(account: MailAccount, password: String?): SaveResult
+// AppSync: at the start of the process, before the first fetch
+suspend fun finishLeftovers()
+```
+- **Anlegen:** ID in `unfinished` → Passwort speichern → Konto schreiben und ID streichen, beides in **einem** Schreibvorgang.
+- **Löschen:** Konto entfernen und ID eintragen, in **einem** Schreibvorgang → Passwort, Anmeldung, Pausen, Dateien, Zeilen → ID streichen.
+- `finishLeftovers` räumt nur IDs aus `unfinished` auf. Es schließt **nie** aus einem fehlenden Konto, dass etwas weg kann: Eine unlesbare Kontoliste darf keine Mails kosten.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `crashWhileAdding`: Abbruch nach jedem Schritt → nach dem Neustart entweder ein ganzes Konto mit Passwort oder gar keins, kein übriges Passwort.
+  - `crashWhileDeleting`: Abbruch nach jedem Schritt → nach dem Neustart Konto, Passwort, Zeilen und POP3-Dateien weg.
+  - `addTwice`: `add` zweimal mit derselben ID → ein Konto.
+  - `keystoreBusy`: `CredentialsUnavailableException` beim Anlegen → `FAILED`, kein Konto. Beim Ändern → altes Passwort danach noch lesbar.
+  - `damagedList`: `accounts` ist kein gültiges JSON → `finishLeftovers` löscht keine Zeile, keine Datei und kein Passwort.
+  - `resetClearsPop3Rows`: `resetAccount` entfernt auch die Zeilen in `pop3_mails`, aber nur die des Kontos.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :app:testDebugUnitTest --tests '*AccountLoginsTest' --tests '*AppSyncTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): add and delete accounts without leftovers`. Teil 5A prüfen lassen, „Stand“ schreiben.
+
+---
+
+### Worker 5B: Prüfung und Anmeldung
+
+`ART: bau`, Sonnet, medium. Aufgaben 5 bis 8.
+
+#### Aufgabe 5: Posteingang prüfen
+
+**Dateien:** Neu: `MAIL/check/{AccountCheck,ServerReply}.kt`, Test `AccountCheckTest` (mit `ScriptedImapServer`, `ScriptedPop3Server`, `TestTls`). Ändern: `MAIL/net/ConnectionTrouble.kt`, `MAIL/imap/{ImapClient,ImapSession}.kt`, `MAIL/pop3/Pop3Client.kt`, Textstellen mit `when (trouble)`.
+
+**Liefert:**
+```kotlin
+/** What a server said to a refused login. Only for the screen: never logged, never stored. */
+class ServerReply private constructor(val text: String) {
+    override fun toString() = "ServerReply(redacted)"
+    companion object { fun of(raw: String?): ServerReply? }   // no control characters, 200 characters at most; null if empty
+}
+sealed interface CheckResult {
+    data object Ok : CheckResult
+    data class LoginRefused(val reply: ServerReply?) : CheckResult
+    data object Locked : CheckResult       // POP3: another program uses the mailbox
+    data object TryLater : CheckResult     // the server asks for a break
+    data object NoUidl : CheckResult
+    data class Failed(val trouble: ConnectionTrouble) : CheckResult
+}
+class AccountCheck(private val imap: ImapClient, private val pop3: Pop3Client) {   // task 6 adds smtp: SmtpClient
+    suspend fun incoming(config: ImapConfig): CheckResult
+    suspend fun incoming(config: Pop3Config): CheckResult
+}
+```
+`ConnectionTrouble` bekommt `HOST_NOT_FOUND` (aus `UnknownHostException`). `ImapLoginException` und `Pop3Listing.NeedsLogin` bekommen ein Feld `reply: ServerReply?`; der Ausnahmetext bleibt fest. `Pop3UnavailableException` bekommt für „kein UIDL“ ein eigenes Kennzeichen statt eines Textvergleichs.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `goodLogin`: IMAP, POP3 mit TLS und POP3 mit STARTTLS → `Ok`; der Server hat nur Anmeldung, Statusabfragen und Abmeldung gesehen, kein `DELE`, `STORE` oder `RETR`.
+  - `wrongPassword`: → `LoginRefused("Authentication failed")`, genau **ein** Anmeldeversuch auf dem Server, bei IMAP und POP3.
+  - `replyIsCleaned`: 500 Zeichen mit Steuerzeichen → 200 Zeichen ohne; `toString()` von Antwort, Ergebnis und Ausnahme enthält den Text nicht.
+  - `hostNotFound` → `Failed(HOST_NOT_FOUND)`; geschlossener Port → `Failed(UNREACHABLE)`; falsches Zertifikat → `Failed(INSECURE)`; Server ohne STARTTLS → `Failed(NO_ENCRYPTION)`, und das Passwort wurde nicht gesendet.
+  - `pop3Special`: `[IN-USE]` → `Locked`; `[LOGIN-DELAY]` → `TryLater`; `UIDL` abgelehnt → `NoUidl`.
+  - `cancel`: Abbruch während der Server schweigt → Verbindung nach höchstens 1 s zu.
+  - `fetchKeepsItsMeaning`: Im normalen Abruf führt `HOST_NOT_FOUND` zum selben Ergebnis wie vorher `UNREACHABLE`.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :core:mail:testDebugUnitTest --tests '*AccountCheckTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): check a login before saving`
+
+#### Aufgabe 6: Postausgang prüfen
+
+**Dateien:** Neu: `MAIL/smtp/SmtpClient.kt`, Tests `SmtpClientTest`, `ScriptedSmtpServer`. Ändern: `MAIL/check/AccountCheck.kt`.
+
+**Liefert:**
+```kotlin
+class SmtpConfig(val host: String, val port: Int, val security: MailSecurity, val user: String, val auth: SmtpAuth)
+sealed interface SmtpAuth { class Password(val value: String) : SmtpAuth; class OAuth(val token: String) : SmtpAuth }
+interface SmtpClient { /** Signs in and leaves; sends nothing. */ suspend fun check(config: SmtpConfig): CheckResult }
+class SocketSmtpClient : SmtpClient   // on CancellableSocket; stage 7 adds sending
+// AccountCheck gets smtp: SmtpClient and:
+suspend fun outgoing(config: SmtpConfig): CheckResult
+```
+Ablauf: Begrüßung, `EHLO [127.0.0.1]` (nie der Gerätename), bei STARTTLS danach noch einmal `EHLO`, `AUTH PLAIN`, sonst `AUTH LOGIN`, für Tokens `AUTH XOAUTH2`, `QUIT`. Kein `MAIL FROM`. Wartezeiten wie IMAP.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `tls465` und `startTls587` → `Ok`; im zweiten Fall geht vor TLS nur `EHLO` und `STARTTLS` hinaus.
+  - `noStartTls` → `Failed(NO_ENCRYPTION)`, keine Anmeldung gesendet. Text, den der Server vor TLS hinter `STARTTLS` herschickt, wird verworfen oder bricht ab.
+  - `refused`: 535 und 534 → `LoginRefused` mit Antwort, ein Versuch, auch wenn der Server `PLAIN` und `LOGIN` anbietet; 421 und 454 → `TryLater`.
+  - `oauthRefused`: 334 mit Fehlertext, dann 535 → `LoginRefused`, kein Hängen.
+  - `noAuthOffered` → `Failed(SERVER)`.
+  - `umlauts`: Passwort `pä ß€ 1` kommt als UTF-8 an, mit Leerzeichen.
+  - `manyLines`: mehrzeilige Antworten; endlose Antwort → `Failed(SERVER)` statt vollem Speicher.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :core:mail:testDebugUnitTest --tests '*SmtpClientTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): check the outgoing server`
+
+#### Aufgabe 7: Fehler bei Google und Microsoft verstehen
+
+**Dateien:** Ändern: `MAIL/auth/{MicrosoftAuth,MsalMicrosoftAuthApi,GoogleAuth}.kt`. Neu: `MAIL/check/MailboxCheck.kt`. Test: `MicrosoftAuthTest`, `GoogleAuthTest`, `MailboxCheckTest`.
+
+**Liefert:**
+```kotlin
+// MicrosoftTrouble gets: ADMIN_CONSENT, OFFLINE
+enum class GoogleTrouble { CANCELLED, OFFLINE, NOT_ALLOWED, OTHER }   // GoogleAuthException.trouble, next to code
+/** For a fresh sign-in, before anything is saved. */
+class MailboxCheck(private val graph: GraphMailClient, private val check: AccountCheck) {
+    suspend fun outlook(token: String): MailboxResult
+    suspend fun gmail(email: String, token: String): MailboxResult
+}
+sealed interface MailboxResult { data object Ok : MailboxResult; data object NoMailbox : MailboxResult; data class Failed(val result: CheckResult) : MailboxResult }
+```
+- `ADMIN_CONSENT`: Der Fehlertext von MSAL enthält `AADSTS90094`, `AADSTS90095` oder `AADSTS65001`. Vor dem Bauen gegen Microsofts Liste der Fehlercodes prüfen. Nur die Nummer wird weitergereicht, nie der Text.
+- **Annahme, auf einem Gerät nicht geprüft:** Oft zeigt Microsoft „Genehmigung erforderlich“ nur im Browser, und die App erfährt bloß „abgebrochen“. Darum bekommt auch der Abbruch einen Hinweis (Aufgabe 12).
+- `outlook` ruft `wellKnown(token, listOf("inbox"))` auf. Eine leere Antwort (so meldet die Funktion 404) oder eine Ablehnung (`GraphRefusedException`) heißt `NoMailbox`.
+- `gmail` nutzt `ImapAuth.OAuth` mit dem Token aus `GoogleGrant.Token`.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `adminConsent`: je Code einmal → `ADMIN_CONSENT`; die Ausnahme enthält weder Adresse noch Fehlertext.
+  - `graphOnlyFirst`: Freigabe fehlt nur für IMAP → zweite Frage nur nach Graph gelingt → Anmeldung ohne IMAP-Recht, kein Fehler. Scheitert auch sie → `ADMIN_CONSENT`.
+  - `offline`: MSAL-Fehler `device_network_not_available` und `io_error` → `OFFLINE`; Google-Code 7 → `OFFLINE`; 16 → `CANCELLED`; 10 → `OTHER` mit Nummer.
+  - `noMailbox`: Graph lehnt ab oder meldet 404 → `NoMailbox`; 503 → `Failed`, nicht `NoMailbox`.
+  - `gmailRefused`: IMAP lehnt das frische Token ab → `Failed(LoginRefused)`.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :core:mail:testDebugUnitTest --tests '*AuthTest' --tests '*MailboxCheckTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): tell sign-in problems apart`
+
+#### Aufgabe 8: Eine Benachrichtigung bei „Anmeldung nötig“
+
+**Dateien:** Neu: `SYNC/LoginNotifier.kt`, Test `LoginNotifierTest`. Ändern: `SYNC/{SyncPauseStore,SyncNotifications}.kt`, `APP/{AppSync,MainActivity,MainViewModel}.kt`, Texte in `core/sync` (7 Sprachen). Test: `SyncPauseStoreTest`, `AppSyncTest`.
+
+**Liefert:**
+```kotlin
+class SyncPauseStore(context, clock, private val onLogin: (accountId: String, needed: Boolean) -> Unit = { _, _ -> })
+class LoginNotifier(context: Context, private val title: (accountId: String) -> String?, private val open: (accountId: String) -> PendingIntent) {
+    fun show(accountId: String); fun cancel(accountId: String)
+}
+const val EXTRA_OPEN_ACCOUNT = "openAccount"   // MainActivity, holds the account id only
+```
+`AppSync` und `SyncCore` legen heute je einen eigenen `SyncPauseStore` an. Beide müssen denselben bekommen, sonst meldet nur einer. Der Wechsel wird unter einer Sperre festgestellt.
+
+`onLogin(id, true)` läuft nur beim Wechsel von „gut“ zu „nötig“, `onLogin(id, false)` bei `loginChanged`. Eigener Kanal „Anmeldung“, normale Wichtigkeit, Kennzeichen `login:<id>`. Auf dem Sperrbildschirm steht nur „Prudii: Anmeldung nötig“, ohne Kontonamen.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `onlyOnce`: Abruf, „Sofort“ und Aktionen melden die Ablehnung zugleich → eine Benachrichtigung; nach Neustart der App und erneutem Aufruf keine zweite.
+  - `oneAttempt`: falsches Passwort im laufenden Betrieb → ein Versuch am Server, danach keine Verbindung mehr, bis neu angemeldet ist.
+  - `goesAway`: neu angemeldet oder Konto gelöscht → Benachrichtigung weg. Danach erneut abgelehnt → wieder genau eine.
+  - `twoAccounts` → zwei Benachrichtigungen.
+  - `notAllowed`: keine Erlaubnis für Benachrichtigungen → kein Absturz, das Band in der Mailliste bleibt.
+  - `tapOpensAccount`: Tippen öffnet die Konten, bei laufender und bei beendeter App; unbekannte ID → Kontoliste.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :core:sync:testDebugUnitTest --tests '*LoginNotifierTest' --tests '*SyncPauseStoreTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): notify once when a login is needed`. Teil 5B prüfen lassen, „Stand“ schreiben.
+
+---
+
+### Worker 5C: Einrichtung
+
+`ART: bau`, Sonnet, medium. Aufgaben 9 bis 12.
+
+#### Aufgabe 9: Modul und Schnittstelle zur App
+
+**Dateien:** Neu: `android/feature/accounts/build.gradle.kts` (Vorlage `feature/inbox`, Namensraum `com.prudii.mail.accounts`, ohne Paging), `ACC/AccountsHost.kt`, `KONTO/AccountSetup.kt`, `APP/AccountsBridge.kt`. Ändern: `android/settings.gradle.kts`, `android/app/build.gradle.kts`, `APP/AppSync.kt`. Test: `AccountSetupTest`.
+
+**Liefert:**
+```kotlin
+data class ServerDraft(val host: String, val port: Int, val security: MailSecurity)
+data class AccountDraft(
+    /** Made once per setup, so that saving twice cannot make two accounts. */
+    val id: String, val presetId: String, val kind: AccountKind, val address: String, val user: String,
+    val displayName: String, val color: Int?, val incoming: ServerDraft, val smtp: ServerDraft?,
+    val pop3Rule: Pop3Rule = Pop3Rule(), val appPassword: Boolean = false, val loginId: String? = null,
+)
+enum class ServerPart { INCOMING, OUTGOING }
+enum class SetupStep { FIND_SERVER, SIGN_IN, SAVE, FETCH }
+sealed interface SetupResult {
+    data object Done : SetupResult
+    data object Offline : SetupResult
+    data class Refused(val part: ServerPart, val reply: ServerReply?) : SetupResult
+    data class Trouble(val part: ServerPart, val result: CheckResult) : SetupResult
+    data class AlreadyThere(val kind: AccountKind) : SetupResult
+    data object NoMailbox : SetupResult
+    data object OtherAccount : SetupResult     // signed in again with another mailbox
+    data object NotSaved : SetupResult
+}
+interface AccountsHost {
+    val accounts: Flow<List<AccountUi>>        // task 14
+    val device: Flow<DeviceUi>                 // task 13
+    fun googleAvailable(): Boolean
+    fun nextColor(): Int
+    /** Checks, then saves, then starts the first fetch. [smtpAnyway]: a failing outgoing server does not stop it. */
+    suspend fun add(draft: AccountDraft, password: String, smtpAnyway: Boolean, onStep: (SetupStep) -> Unit): SetupResult
+    suspend fun addGoogle(draft: AccountDraft, token: String, onStep: (SetupStep) -> Unit): SetupResult
+    suspend fun addMicrosoft(draft: AccountDraft, login: MicrosoftLogin, onStep: (SetupStep) -> Unit): SetupResult
+    fun googleChooser(): Intent
+    suspend fun googleAuthorize(email: String): GoogleGrant
+    fun googleGrant(data: Intent?): GoogleGrant
+    suspend fun microsoftSignIn(activity: Activity, loginHint: String?): MicrosoftLogin
+    suspend fun exists(id: String): Boolean
+}
+```
+`AccountSetup` enthält den Ablauf ohne Android-Oberfläche: Netz da? → Adresse schon da? → Eingang prüfen → Ausgang prüfen → `AccountLogins.add` → Abruf starten. Ab dem Speichern läuft es zu Ende, auch wenn der Aufrufer abbricht. `AccountsBridge` reicht nur weiter. `AccountDraft.toString()` ist `redacted`.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `allFourKinds`: je Art ein Konto → `Done`, gespeichert mit Name, Farbe, Vorlage, Postausgang und dem Abruf aus Entscheidung 10; der erste Abruf startet genau einmal.
+  - `nothingBeforeSuccess`: jede Fehlerart → kein Konto, kein Passwort, `unfinished` leer, keine Pause.
+  - `offlineFirst`: kein Netz → `Offline`, keine Verbindung versucht. Netz da und Name unbekannt → `Trouble(INCOMING, HOST_NOT_FOUND)`.
+  - `smtpFails`: Ausgang abgelehnt → `Refused(OUTGOING, …)`, nicht gespeichert. Noch einmal mit `smtpAnyway` → `Done`, die Daten des Ausgangs sind gespeichert.
+  - `incomingFails`: Eingang abgelehnt → der Ausgang sieht keine Verbindung.
+  - `sameAddress`: `Alex@Example.test`, wenn `alex@example.test` als POP3 da ist → `AlreadyThere(POP3)`, keine Verbindung. Bei Microsoft wird die neue Anmeldung wieder vergessen, die des vorhandenen Kontos nicht.
+  - `cancelled`: Abbruch in der Prüfung → nichts gespeichert; Abbruch während des Speicherns → ganzes Konto.
+  - `outlookWithoutMailbox` → `NoMailbox`, Anmeldung vergessen.
+  - `keystoreBusy` → `NotSaved`, ein neuer Versuch gelingt.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :app:testDebugUnitTest --tests '*AccountSetupTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): account setup flow`
+
+#### Aufgabe 10: Zustand der Einrichtung
+
+**Dateien:** Neu: `ACC/{SetupForm,SetupViewModel}.kt`, Tests `SetupFormTest`, `SetupViewModelTest`, `FakeAccountsHost`.
+
+**Liefert:**
+```kotlin
+enum class SetupPage { WELCOME, PROVIDER, SIGN_IN, SERVERS, POP3_RULE, BROWSER, CHECK, FETCH, NOTIFICATIONS, BATTERY, SAMSUNG }
+class SetupViewModel(private val host: AccountsHost, private val saved: SavedStateHandle) : ViewModel() {
+    val state: StateFlow<SetupState>
+    fun back(): Boolean                    // false: leave the setup
+    fun connect(); fun cancel(); fun connectAnyway()
+    fun signInWithMicrosoft(activity: Activity)
+    fun onGoogleAccount(email: String?); fun onGoogleConsent(data: Intent?)
+}
+```
+`SetupForm` übernimmt Prüfungen, Port-Folge und `cleanHost` aus `PROTO/AccountForm.kt` und bekommt Adresse, Benutzername, Name, Farbe und die Felder des Postausgangs (465 bei TLS, 587 bei STARTTLS). Das Passwort liegt nur im Speicher des ViewModels und wird nach Erfolg geleert. Prüfung und Microsoft-Anmeldung laufen im ViewModel, damit sie eine Drehung überstehen.
+
+Reihenfolge der Seiten:
+
+| Weg | Seiten |
+|---|---|
+| Vorlage mit Passwort | PROVIDER → SIGN_IN → CHECK → FETCH |
+| Vorlage, POP3 gewählt | PROVIDER → SIGN_IN → POP3_RULE → CHECK → FETCH |
+| Manuell, IMAP | PROVIDER → SIGN_IN → SERVERS → CHECK → FETCH |
+| Manuell, POP3 | PROVIDER → SIGN_IN → SERVERS → POP3_RULE → CHECK → FETCH |
+| Google, Microsoft | PROVIDER → BROWSER → CHECK → FETCH |
+
+WELCOME nur, wenn es kein Konto gibt. Nach FETCH folgen NOTIFICATIONS, BATTERY und SAMSUNG, soweit nötig (Aufgabe 13).
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `pagesPerWay`: jede Zeile der Tabelle; „Zurück“ geht denselben Weg, aus CHECK zu den ausgefüllten Feldern, nach FETCH nicht mehr zurück ins Formular.
+  - `presetWithBoth`: GMX und WEB.DE → IMAP vorgewählt, Wechsel auf POP3 nimmt Host und Port aus der Vorlage. Apple → keine Auswahl.
+  - `portFollows`: Sicherheit wechseln ändert den üblichen Port, ein eigener bleibt; bei POP3 und Postausgang.
+  - `userFollowsAddress`: folgt, bis er von Hand geändert ist.
+  - `cleanInput`: Adresse mit Leerzeichen am Rand; Passwort mit Zeilenumbruch am Ende → Umbruch weg, Leerzeichen innen bleiben; Google-App-Passwort `abcd efgh ijkl mnop` → ohne Leerzeichen; Host `mail.example.test.` → ohne Punkt; ungültige Adresse → Feld markiert, keine Verbindung.
+  - `errorsKeepInput`: nach jedem Fehler sind alle Felder da, auch das Passwort. Welches Feld markiert ist: abgelehnt → Adresse und Passwort; Name unbekannt → Host des betroffenen Servers; Postfach gesperrt → keins.
+  - `rotation`: neue Activity mitten in der Prüfung und mitten in der Microsoft-Anmeldung → das Ergebnis kommt an, genau eine Anmeldung.
+  - `processDeath`: Neustart aus `SavedStateHandle` in SIGN_IN oder CHECK → Felder da, Passwort leer mit Hinweis; ist das Konto (`draft.id`) schon gespeichert → weiter bei FETCH. In BROWSER → Anbieterwahl mit Hinweis. Der `SavedStateHandle` enthält das Passwort nie.
+  - `googleTwice`: Nach der Zustimmung verlangt Google noch eine → sie wird geöffnet; nach der zweiten eine Meldung statt Stille.
+  - `doubleTap`: zweimal „Verbinden“ → eine Prüfung.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :feature:accounts:testDebugUnitTest`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): setup state`
+
+#### Aufgabe 11: Formulare
+
+**Dateien:** Neu: `ACC/{SetupScaffold,WelcomePage,ProviderPage,SignInPage,ServersPage,Pop3RulePage,AccountFields}.kt`, Texte in 7 Sprachen. `PROTO/Pop3RulePane.kt` samt Test hierher verschieben. Test: `SetupPagesTest`, `StringsTest`.
+
+Aussehen und Wortlaut aus den Mockups. Zusätzlich:
+- „Schritt 1 von 3“: PROVIDER ist 1, alle Formulare und die Prüfung sind 2, FETCH ist 3.
+- Ab 840 dp Breite steht die manuelle Einrichtung auf einer Seite: Zugang links, Server rechts. Darunter eine Spalte, höchstens 560 dp breit.
+- Vorlagen mit App-Passwort zeigen den Hinweis und einen Link zur Seite des Anbieters, bei POP3 auch den Link zum Einschalten.
+- Passwortfeld mit Auge zum Anzeigen, ohne Vorschläge der Tastatur, mit Ausfüllhilfe für Passwort-Manager.
+- Anbieter bekommen einen Kreis mit Anfangsbuchstaben in der Farbe der Vorlage, keine Marken-Logos.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `welcomeOnlyWithoutAccounts`; `sixProvidersAndManual` in der Reihenfolge der Vorlagen, Proton fehlt.
+  - `googleWithoutPlay`: → gleich das Formular für das App-Passwort mit Erklärung; mit Play-Diensten der Knopf und darunter der Weg zum App-Passwort.
+  - `manualImap` und `manualPop3`: Felder, Hinweise und Knopf („Verbinden“ beziehungsweise „Weiter“) wie im Mockup.
+  - `pop3WarningVisible`: bei Löschen nach dem Abruf und nach N Tagen steht der Warnkasten sichtbar darunter, auch bei 400 dp und Schrift 200 %.
+  - `errorAtField`: Meldung über den Feldern, markiertes Feld, Text für TalkBack.
+  - `widths`: 400, 700, 1280 dp → alle Knöpfe erreichbar, auch bei offener Tastatur; 1280 → Zugang und Server nebeneinander.
+  - `StringsTest`: alle 7 Sprachen haben dieselben Schlüssel und dieselben Platzhalter.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :feature:accounts:testDebugUnitTest --tests '*SetupPagesTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): setup forms`
+
+#### Aufgabe 12: Prüfung, Browser und Einhängen in die App
+
+**Dateien:** Neu: `ACC/{CheckPage,BrowserPage,SetupRoute,ProblemText}.kt`. Ändern: `APP/{MainActivity,MainViewModel}.kt`, `PROTO/ProtoScreen.kt`. Löschen: `PROTO/{AccountForm,AccountFormPane,SignIn}.kt` samt Tests, sobald deren Fälle in Aufgabe 10 und 11 abgedeckt sind. Test (neu): `ProblemTextTest`, `SetupRouteTest`, `MainActivityTest`.
+
+**Liefert:** `@Composable fun SetupRoute(viewModel: SetupViewModel, onClose: () -> Unit)`; `fun SetupResult.problem(preset: ProviderPreset?, kind: AccountKind): Problem?` mit Titel, Text, Serverantwort, markiertem Feld und Link.
+
+Die App zeigt die Einrichtung beim Start ohne Konto und über „Konto hinzufügen“. Bestehende Konten bearbeitet bis Aufgabe 16 niemand neu; ihr Knopf „Bearbeiten“ entfällt so lange, „Neu anmelden“ für Passwort-Konten bleibt über ein einfaches Passwortfeld möglich.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `everyProblemHasAText`: jede Art von `SetupResult`, `ConnectionTrouble`, `MicrosoftTrouble` und `GoogleTrouble` hat einen eigenen verständlichen Text. Eine Nummer steht nur bei `OTHER` und `REFUSED`, klein darunter.
+  - `replyVerbatim`: „Antwort des Servers: Authentication failed“, als reiner Text, Links darin sind nicht antippbar.
+  - `hintsPerProvider`: abgelehnt bei Fastmail und Apple → App-Passwort; bei GMX und WEB.DE mit POP3 → erst einschalten, mit Link.
+  - `adminConsent`: → „Dein Unternehmen muss Prudii erst freigeben. Bitte wende dich an den Administrator.“
+  - `browserCancelled`: Rückkehr ohne Anmeldung → „Anmeldung nicht abgeschlossen“, „Browser erneut öffnen“ und der Hinweis auf die Freigabe durch den Administrator; keine Fehlernummer. Erneutes Öffnen beendet zuerst den alten Versuch.
+  - `checkSteps`: vier Zeilen wie im Mockup; „Abbrechen“ geht nur bis zum Speichern; der Bildschirmleser bekommt jeden Schritt angesagt.
+  - `smtpAnyway`: Fehler am Ausgang → „Trotzdem einrichten“ und „Erneut versuchen“.
+  - `firstStart`: ohne Konto → Willkommen; „Zurück“ dort beendet die App. Mit Konto → Mailliste.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :feature:accounts:testDebugUnitTest --tests '*ProblemTextTest' --tests '*SetupRouteTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): set up accounts in the app`. Teil 5C prüfen lassen, „Stand“ schreiben.
+
+---
+
+### Worker 5D: Abruf, Gerät, Kontoseite
+
+`ART: bau`, Sonnet, medium. Aufgaben 13 bis 16.
+
+#### Aufgabe 13: Abruf, Akku, Samsung
+
+**Dateien:** Neu: `ACC/{FetchChoice,DevicePages}.kt`, Tests `FetchChoiceTest`, `DevicePagesTest`. Ändern: `SYNC/SyncPlanner.kt`, `ACC/{AccountsHost,SetupViewModel}.kt`, `APP/{AccountsBridge,DeviceActions}.kt`.
+
+**Liefert:**
+```kotlin
+/** How often the account is really fetched now; null: at once (IDLE) or by hand. On top of effectivePace. */
+fun currentMinutes(account: AccountSchedule, unrestricted: Boolean): Int?     // SyncPlanner, public
+data class DeviceUi(val online: Boolean, val notificationsAllowed: Boolean, val unrestricted: Boolean,
+    val samsung: Boolean, val samsungDone: Boolean, val keepAlive: Boolean, val pause: LongRange?)
+@Composable fun FetchChoice(kind: AccountKind, mode: SyncMode, minutesNow: Int?, slower: SlowReason?, onMode: (SyncMode) -> Unit)
+// AccountsHost gets: setMode(id, mode), setKeepAlive(on), samsungStepDone(), refreshDevice(),
+//                    suspend fun askForImap(id: String, activity: Activity): Boolean
+```
+- NOTIFICATIONS erscheint nur ohne Erlaubnis, BATTERY nur ohne Freigabe und nicht bei „Von Hand“, SAMSUNG nur auf Samsung und nur, wenn noch nicht erledigt. Alles lässt sich überspringen und wird bei weiteren Konten nicht noch einmal gefragt, solange es erledigt ist.
+- Samsung zeigt Prudii nicht immer in seiner Liste. Darum steht dort auch: „Fehlt Prudii in der Liste, tippe auf Später. Die Akku-Freigabe wirkt trotzdem.“
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `choicesPerKind`: IMAP, Gmail, Outlook → Sofort, Abstände, Von Hand; POP3 → ohne „Sofort“, mit dem Satz, dass IMAP schneller ist. Jede Wahl hat ihre Folge in einem Satz.
+  - `suggestion`: „Vorschlag für dieses Konto“ an Sofort beziehungsweise 5 Minuten.
+  - `realPace`: ohne Akku-Freigabe „Zurzeit alle 15 Minuten“, Server ohne IDLE „Zurzeit alle 5 Minuten“, Outlook ohne IMAP „Zurzeit alle 2 Minuten“ mit „So geht es“. `currentMinutes` und der Planer liefern für jede Kombination dasselbe.
+  - `outlookWithoutImap`: Hinweis mit Weg („Einstellungen → E-Mail → Weiterleitung und IMAP“) und Knopf, der nach dem Recht fragt; „Weiter“ geht immer; danach läuft das Konto über Graph.
+  - `pagesOnlyIfNeeded`: alle Kombinationen aus Erlaubnis, Freigabe, Samsung und „Von Hand“.
+  - `backFromSettings`: Freigabe erteilt → nächste Seite von selbst; abgelehnt → Seite bleibt, „Nicht jetzt“ geht weiter. Lässt sich die Einstellungsseite nicht öffnen → Meldung mit dem Weg in Worten.
+  - `notificationsDeniedTwice`: Android fragt nicht mehr → der Knopf öffnet die Einstellungen.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :feature:accounts:testDebugUnitTest --tests '*FetchChoiceTest' --tests '*DevicePagesTest' :core:sync:testDebugUnitTest --tests '*SyncPlannerTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): fetch choice and device steps`
+
+#### Aufgabe 14: Kontoliste und Kontoseite
+
+**Dateien:** Neu: `ACC/{AccountsPage,AccountPage,AccountsViewModel}.kt`, Tests `AccountsPageTest`, `AccountsViewModelTest`. Ändern: `ACC/AccountsHost.kt`, `APP/AccountsBridge.kt`.
+
+**Liefert:**
+```kotlin
+data class AccountUi(
+    val id: String, val title: String, val address: String, val kind: AccountKind, val presetId: String, val color: Int,
+    val user: String, val incoming: ServerDraft, val smtp: ServerDraft?, val pop3Rule: Pop3Rule, val appPassword: Boolean,
+    val mode: SyncMode, val minutesNow: Int?, val slower: SlowReason?,
+    val needsLogin: Boolean, val loginSince: Long?, val fetching: Boolean, val failing: Boolean,
+)
+// AccountsHost gets: setLook(id, displayName, color), setPop3Rule(id, rule), fetch(id), remove(id),
+//                    suspend fun waitingActions(id: String): Int
+```
+Unter 840 dp eine Seite nach der anderen, darüber Liste links und Konto rechts. Unter der Liste stehen „Konto hinzufügen“ und der Bereich „Dieses Gerät“ mit Benachrichtigungen, Akku, Samsung und Dauer-Anzeige; was erledigt ist, bekommt einen Haken. Zeilen für spätere Etappen fehlen, statt ausgegraut zu sein.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `rowsPerKind`: Kontoseite für alle vier Arten; „Mails auf dem Server“ nur bei POP3, „Server-Einstellungen“ nicht bei Anmeldung über Google oder Microsoft.
+  - `nameAndColor`: ändern → Mailliste zeigt beides sofort; Name leer → Adresse; 60 Zeichen und zwei gleiche Namen brechen nichts.
+  - `removeAsks`: Nachfrage mit Kontonamen; bei POP3 der Text aus dem Mockup; bei 3 wartenden Aktionen steht dabei, dass sie verloren gehen. Danach ist das Konto weg, die anderen sind unverändert.
+  - `removeLast`: letztes Konto entfernt → Willkommen.
+  - `removeWhileFetching`: Abruf läuft → er endet, keine Mail taucht danach wieder auf.
+  - `ruleSharper`: POP3-Regel auf Löschen gestellt → Warnung, dass sie auch für schon geholte Mails gilt, vor dem Speichern.
+  - `accountVanishes`: Das offene Konto verschwindet → zurück zur Liste, kein Absturz.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :feature:accounts:testDebugUnitTest --tests '*Accounts*Test'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): account pages`
+
+#### Aufgabe 15: Neu anmelden und Server ändern
+
+**Dateien:** Neu: `ACC/{SignInAgainPage,ServerSettingsPage}.kt`, Test `SignInAgainTest`. Ändern: `KONTO/AccountSetup.kt`, `ACC/{AccountsHost,AccountsViewModel}.kt`, `APP/AccountsBridge.kt`. Test: `AccountSetupTest`.
+
+**Liefert:**
+```kotlin
+// AccountsHost gets:
+suspend fun signInAgain(id: String, password: String): SetupResult
+suspend fun googleAgain(id: String, email: String, token: String): SetupResult
+suspend fun microsoftAgain(id: String, login: MicrosoftLogin): SetupResult
+/** An empty [password] keeps the stored one; refused if a host changed. */
+suspend fun changeServers(id: String, user: String, incoming: ServerDraft, smtp: ServerDraft?, password: String, smtpAnyway: Boolean): SetupResult
+```
+Auch hier gilt: erst prüfen, dann speichern. Ein Fehler lässt das alte Konto unverändert.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `again`: richtiges Passwort → Pause und Benachrichtigung weg, Abruf startet, Mails und wartende Aktionen noch da. Falsches → ein Versuch, Konto bleibt auf „Anmeldung nötig“, keine zweite Benachrichtigung.
+  - `againOtherAccount`: andere Adresse bei Google oder Microsoft gewählt → `OtherAccount`, nichts geändert, die fremde Anmeldung vergessen.
+  - `againWhileFetching`: läuft gerade ein Abruf mit dem alten Passwort, zählt dessen Ablehnung nicht mehr.
+  - `hostNeedsPassword`: Host von Eingang oder Ausgang geändert, Passwort leer → Feld markiert, keine Verbindung. Nur Port oder Sicherheit geändert → gespeichertes Passwort genügt.
+  - `newMailbox`: IMAP-Host oder Benutzername geändert → Hinweis, dass die Mails neu geladen werden; mit wartenden Aktionen eine Nachfrage mit Anzahl. POP3 → Mails bleiben, Hinweis auf doppelte.
+  - `onlySmtp`: nur der Ausgang geändert → kein neuer Abruf, `lastRunAt` und Mails unverändert.
+  - `oldAccountWithoutSmtp`: Konto aus der Test-App ohne Ausgang → Zeile „Postausgang fehlt“, lässt sich nachtragen, der Abruf läuft auch ohne.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :app:testDebugUnitTest --tests '*AccountSetupTest' :feature:accounts:testDebugUnitTest --tests '*SignInAgainTest'`
+- [ ] Umsetzen. Tests grün, Prüfung grün. Commit: `feat(android): sign in again and change servers`
+
+#### Aufgabe 16: Alten Bildschirm ablösen
+
+**Dateien:** Neu: `ACC/AccountsRoute.kt`, `PROTO/DiagnosticsPane.kt`. Ändern: `APP/{MainActivity,MainViewModel,InboxBridge}.kt`, `android/app/src/main/res/values/strings.xml`. Löschen: `PROTO/ProtoScreen.kt` samt Test und unbenutzten Texten. Test: `InboxBridgeTest`, `MainActivityTest`.
+
+- `InboxBridge.signInAgain(id)` öffnet direkt „Neu anmelden“ für dieses Konto, `fixPause()` den Bereich „Dieses Gerät“, `openAccounts()` die Liste. Dasselbe Ziel nutzt das Tippen auf die Benachrichtigung.
+- `DiagnosticsPane` (Messprotokoll teilen) gibt es nur im Debug-Build und nur auf Deutsch. Die Abnahme über 24 h braucht sie.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `threeWaysIn`: Band, Seitenleiste und Benachrichtigung führen zum richtigen Ziel; „Zurück“ geht zur Mailliste an derselben Stelle.
+  - `rotationKeepsPage`: offene Kontoseite übersteht Drehung und Neustart des Prozesses.
+  - `diagnosticsOnlyInDebug`: im Release-Build nicht erreichbar.
+  - `noGermanLeft`: `app/src/main/res/values/strings.xml` enthält nur noch den App-Namen und die Texte der Diagnose.
+- [ ] Laufen lassen, erwartet: rot. `./gradlew :app:testDebugUnitTest --tests '*InboxBridgeTest' --tests '*MainActivityTest'`
+- [ ] Umsetzen. Tests grün, Prüfung und `./gradlew assembleDebug` grün. Commit: `feat(android): replace the test screen`. Teil 5D prüfen lassen, „Stand“ schreiben.
+
+---
+
+### Worker 5E: Gerätetest ohne echte Konten
+
+`ART: bau`, Sonnet, medium. Aufgaben 17 und 18. Läuft auf dem Rechner mit dem Emulator. Der Emulator ist nur mit `-no-window -gpu swiftshader_indirect` stabil.
+
+#### Aufgabe 17: Test-Postausgang
+
+**Dateien:** Neu: `docs/android/messung/{testsmtp,test_testsmtp}.py`. Ändern: `android/app/src/lokal/kotlin/com/prudii/mail/LocalGraph.kt`, `docs/android/testapp.md`.
+
+**Liefert:** `testsmtp.py` nach dem Muster von `testpop3.py`: nur Standardbibliothek, nur `127.0.0.1`, vorhandenes Test-Zertifikat, `--port`, `--certfile`, `--keyfile`, `--starttls`, `--refuse`. Es nimmt nur Anmeldungen an, keine Mails, und schreibt nie ein Passwort. Die erfundene Microsoft-Anmeldung kann auf Wunsch „abgebrochen“, „Freigabe nötig“ und „kein IMAP-Recht“ liefern, gesteuert über den eingegebenen Kontohinweis oder einen Build-Schalter.
+
+- [ ] Fehlschlagende Tests schreiben: Anmeldung über TLS und STARTTLS, Ablehnung mit 535, `MAIL FROM` wird abgelehnt, jede andere Lauschadresse wird abgelehnt.
+- [ ] Laufen lassen, erwartet: rot. `python docs/android/messung/test_testsmtp.py`
+- [ ] Umsetzen, Tests grün. Der normale Build enthält die erfundene Anmeldung weiter nicht (Prüfung wie in `etappe-4.md`, Aufgabe 14). Commit: `test(android): local smtp server`
+
+#### Aufgabe 18: Gerätetest
+
+**Dateien:** Ändern: `docs/android/{testapp,plan}.md`. Bilder nach `.superpowers/sdd/etappe-5/geraet/` (nicht im Repo).
+
+Nur `com.prudii.mail.debug.lokal`, alle Server nur über `adb reverse`.
+
+- [ ] **Update:** Lokal-App vom Stand `c20bef9` mit je einem IMAP-, POP3- und Outlook-Konto, Mails und einer wartenden Aktion. Neue APK mit `adb install -r` darüber → alles noch da, kein Konto verlangt eine Anmeldung.
+- [ ] **Einrichten:** IMAP, POP3 und Outlook von der Willkommen-Seite bis zur Mailliste. Gmail geht ohne Google-Konto nicht: Hier nur den Weg ohne Play-Dienste auf einem Abbild ohne Google prüfen, bis zur Prüfung am Server.
+- [ ] **Fehler:** falsches Passwort (am Server genau ein Versuch), falscher Host, Flugmodus, falsches Zertifikat, POP3-Postfach gesperrt, Postausgang abgelehnt, Microsoft abgebrochen und Freigabe nötig.
+- [ ] **Unterbrechen:** drehen, App wechseln und Prozess beenden (`adb shell am kill`) auf jeder Seite, auch während der Prüfung → kein halbes und kein doppeltes Konto.
+- [ ] **Passwort am Server ändern** → eine Benachrichtigung, danach keine Verbindung mehr; Tippen → neu anmelden → läuft weiter.
+- [ ] **Keystore auf API 29 und 30:** `./gradlew :core:data:connectedDebugAndroidTest` auf je einem Emulator mit API 29 und 30.
+- [ ] **Löschen:** Konto während des Abrufs entfernen → keine Reste in Datenbank und Dateien.
+- [ ] **Ansichten:** alle Seiten hell und dunkel, bei 400, 700 und 1280 dp, quer, mit Schrift 200 % und in Deutsch, Englisch und Russisch. Bilder ablegen und ansehen.
+- [ ] App-Fehler: erst ein roter Test, dann die Korrektur, eigener Commit `fix(android): …`.
+- [ ] Zum Schluss `adb uninstall com.prudii.mail.debug.lokal`. Prüfung und `./gradlew assembleDebug` grün. In `testapp.md` steht die Anleitung für die Abnahme mit echten Konten. Commit: `test(android): stage 5 on a device`. „Stand“ schreiben.
+
+**Abnahme der Etappe:** alle Tests grün, Aufgabe 18 ohne offenen Fehler. Die Einrichtung mit echten Konten und die 24 h „Sofort“ bleiben als offen vermerkt, bis der Besitzer sie gemacht hat.
+
+---
+
+### 7.6 Offene Fragen an den Besitzer
+
+Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
+
+1. **Postausgang:** Soll ein Konto auch dann eingerichtet werden, wenn nur der Postausgang nicht antwortet? Vorgabe: ja, mit deutlicher Meldung und eigenem Knopf.
+2. **Farben:** Sollen neue Konten eine freie Farbe bekommen oder die Farbe des Anbieters wie am PC? Vorgabe: eine freie Farbe.
+3. **„Nur im WLAN“:** Das Mockup zeigt diesen Schalter beim Abruf. Vorgabe: Er kommt mit den Einstellungen in Etappe 6.
+4. **Google-Projekt:** Steht es auf „In production“? Bei „Testing“ läuft die Anmeldung nach 7 Tagen ab. Der Lauf über 24 h geht trotzdem. Vorgabe: weiterbauen, vor der Abnahme klären.
+5. **Firmenkonten bei Microsoft:** Vorgabe wie in Abschnitt 6: nicht nötig. Die App erklärt nur, dass eine Freigabe fehlt.
+
+### 7.7 Stand Etappe 5
+
+**23.12.2026, geplant.** Grundlage ist `c20bef9` (Etappen 1 bis 4 auf `main`). Gebaut ist nichts, der nächste Schritt ist Worker 5A, Aufgabe 1.
+
+**Aus Etappe 4 hier aufgenommen:** Kontobildschirm nur auf Deutsch (Aufgaben 11 und 16); Reste nach einem Absturz beim Löschen und Zeilen in `pop3_mails` nach `resetAccount` (4); Microsoft-Ergebnis geht beim Neuaufbau der Activity verloren und zweite Google-Zustimmung wird still übergangen (10); ohne Netz steht dort „abgelehnt“ (7 und 9); Freigabe durch den Administrator (7 und 12); Prudii fehlt in Samsungs Liste (13); Keystore auf API 29 und 30 (18).
+
+**Nicht geprüft, beim Bauen klären:**
+- Welche Fehlernummern Microsoft bei fehlender Freigabe wirklich an die App gibt (Aufgabe 7).
+- Wie Graph auf ein Microsoft-Konto ohne Postfach antwortet (Aufgabe 7). Bis dahin gelten Ablehnung und 404 als „kein Postfach“.
+- Warum Samsung Prudii nicht immer auflistet (Aufgabe 13).
+
+---
+
 ## Quellen
 
 - [Q1] Doze und Akku-Ausnahme: https://developer.android.com/training/monitoring-device-state/doze-standby
@@ -881,6 +1526,8 @@ Keine dieser Fragen hält Etappe 1 auf. Dafür fehlt nur die Zustimmung aus Teil
 ---
 
 ## Stand
+
+**23.12.2026, Etappe 5 geplant:** Der Bauplan steht in Abschnitt 7, sein Stand in 7.7. Die Etappen 1 bis 4 sind auf `main` (PR #60).
 
 **22.12.2026, Etappe 4 geplant:** Der Bauplan steht in `docs/android/etappe-4.md`. Etappe 3 ist gebaut und im Emulator geprüft, nicht gepusht; Stand und offene Punkte stehen in `docs/android/etappe-3.md`.
 
