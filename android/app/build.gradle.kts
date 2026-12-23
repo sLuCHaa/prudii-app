@@ -47,8 +47,9 @@ android {
         manifestPlaceholders["networkConfig"] = "@xml/network_security_config"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // The release workflow passes both (scripts/android-version.sh); local builds keep the defaults.
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("versionName").orNull ?: "0.1.0"
         buildConfigField("boolean", "UPDATES", updates.toString())
     }
 
@@ -91,6 +92,15 @@ android {
                 keyPassword = testKeystorePassword
             }
         }
+        // Release key from the environment (CI only); without it release stays unsigned.
+        if (System.getenv("ANDROID_KEYSTORE_PATH") != null) {
+            create("prudiiRelease") {
+                storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -108,8 +118,9 @@ android {
         release {
             buildConfigField("String", "LOKAL_GRAPH", "\"\"")
             buildConfigField("boolean", "DIAGNOSTICS", "false")
+            // Without the environment key: no signingConfig, an unsigned APK beats one signed with a debug key.
+            signingConfigs.findByName("prudiiRelease")?.let { signingConfig = it }
         }
-        // No signingConfig for release: an unsigned APK beats one signed with a debug key.
     }
 
     compileOptions {
