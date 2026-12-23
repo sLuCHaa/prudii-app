@@ -2,6 +2,8 @@ package com.prudii.mail.mail.graph
 
 import com.prudii.mail.data.MailFlags
 import com.prudii.mail.data.NewMail
+import com.prudii.mail.mail.SinkException
+import java.io.OutputStream
 
 /** Names and links stay out of [toString]. */
 data class GraphFolder(val id: String, val name: String, val parentId: String?, val total: Int, val unread: Int) {
@@ -44,4 +46,11 @@ interface GraphMailClient {
     /** Returns the id after the move. */
     suspend fun move(token: String, id: String, folderId: String): String
     suspend fun delete(token: String, id: String)
+
+    /** The whole mail again (text, HTML, headers, attachments); null if it is gone. */
+    suspend fun message(token: String, id: String): NewMail? = throw UnsupportedOperationException("message")
+
+    /** Writes the decoded bytes of one attachment to [out]. A write error of [out] stays a [SinkException]. */
+    suspend fun attachment(token: String, messageId: String, attachmentId: String, out: OutputStream): Unit =
+        throw UnsupportedOperationException("attachment")
 }

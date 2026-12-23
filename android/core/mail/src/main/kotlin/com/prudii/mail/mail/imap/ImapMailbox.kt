@@ -7,10 +7,13 @@ import com.prudii.mail.data.RemoteFolder
 import jakarta.mail.Flags
 import jakarta.mail.internet.InternetAddress
 import jakarta.mail.internet.MimeUtility
+import java.io.OutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.eclipse.angus.mail.iap.Argument
 import org.eclipse.angus.mail.iap.BadCommandException
 import org.eclipse.angus.mail.iap.CommandFailedException
@@ -70,7 +73,17 @@ interface ImapMailbox {
 
     /** UID EXPUNGE for exactly this mail; without UIDPLUS nothing, as a plain EXPUNGE would hit others. */
     suspend fun expunge(uid: Long)
+
+    /**
+     * Writes one part, decoded, to [out] in chunks of [PART_CHUNK] bytes; nothing is marked read. The section is
+     * the one of [com.prudii.mail.data.db.AttachmentInfo.part], [encoding] its transfer encoding. A part the server
+     * does not have is an [ImapRefusedException].
+     */
+    suspend fun part(uid: Long, section: String, encoding: String?, out: OutputStream): Unit =
+        throw UnsupportedOperationException("part")
 }
+
+const val PART_CHUNK = 512 * 1024
 
 enum class MailFlag(internal val atom: String) { SEEN("\\Seen"), FLAGGED("\\Flagged"), DELETED("\\Deleted") }
 
@@ -248,6 +261,34 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
         session.exchange {
             if (hasCapability("UIDPLUS")) refusable { execute("UID EXPUNGE $uid") }
         }
+    }
+
+    override suspend fun part(uid: Long, section: String, encoding: String?, out: OutputStream) {
+        if (section.isEmpty() || section.any { !(it.isDigit() || it == '.') }) throw ImapRefusedException(false)
+        val decoder = TransferDecoder(out, encoding)
+        var start = 0L
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val chunk = partChunk(uid, section, start)
+            if (chunk == null) {
+                // No data at the start: the part is not there. Later: the part ended exactly at the last chunk.
+                if (start == 0L) throw ImapRefusedException(false)
+                break
+            }
+            decoder.write(chunk)
+            if (chunk.size < PART_CHUNK) break
+            start += chunk.size
+        }
+        decoder.finish()
+    }
+
+    private suspend fun partChunk(uid: Long, section: String, start: Long): ByteArray? = session.exchange {
+        val reply = refusable { execute("UID FETCH $uid (BODY.PEEK[$section]<$start.$PART_CHUNK>)") }
+        reply.filterIsInstance<FetchResponse>()
+            .mapNotNull { it.getItem(BODY::class.java)?.byteArray }
+            .firstOrNull()
+            ?.let { it.bytes.copyOfRange(it.start, it.start + it.count) }
+            ?.takeIf { it.isNotEmpty() }
     }
 
     private suspend fun build(uid: Long, head: Head): NewMail {

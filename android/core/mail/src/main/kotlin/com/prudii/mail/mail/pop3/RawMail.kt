@@ -189,3 +189,40 @@ private fun text(part: Part, type: jakarta.mail.internet.ContentType?): String? 
     decodeText(buffer.copyOf(length), TextPart("", null, type?.getParameter("charset")), cut)
 }
 
+
+/**
+ * Writes the decoded bytes of the leaf with this number (counted as [parseRawMail] counts) to [out]. False if the mail
+ * has no such leaf. A write error of [out] passes through as it is.
+ */
+fun extractRawPart(source: File, index: Int, out: java.io.OutputStream): Boolean {
+    val found = Found()
+    return SharedFileInputStream(source).use { input ->
+        val message = try {
+            MimeMessage(SESSION, input)
+        } catch (_: Exception) {
+            return false
+        }
+        val leaf = findLeaf(message, index, found, 0) ?: return false
+        val stream = try {
+            leaf.inputStream
+        } catch (_: Exception) {
+            return false
+        }
+        stream.use { it.copyTo(out) }
+        true
+    }
+}
+
+private fun findLeaf(part: Part, index: Int, found: Found, depth: Int): Part? {
+    if (depth > MAX_DEPTH || ++found.parts > MAX_PARTS) return null
+    val type = guard { part.contentType }?.let { guard { jakarta.mail.internet.ContentType(it) } }
+    if ((type?.primaryType?.lowercase(Locale.ROOT) ?: "text") == "multipart") {
+        val multi = guard { part.content as? MimeMultipart } ?: guard { MimeMultipart(part.dataHandler.dataSource) } ?: return null
+        for (i in 0 until multi.count) {
+            val hit = guard { findLeaf(multi.getBodyPart(i), index, found, depth + 1) }
+            if (hit != null) return hit
+        }
+        return null
+    }
+    return if (found.leaves++ == index) part else null
+}

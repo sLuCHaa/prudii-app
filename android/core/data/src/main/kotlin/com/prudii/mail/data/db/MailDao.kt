@@ -117,6 +117,12 @@ interface MailDao {
     @Query("UPDATE mail_bodies SET subject = :subject, sender = :sender, text = :text, html = :html WHERE mailId = :id")
     suspend fun updateBody(id: Long, subject: String, sender: String, text: String, html: String?)
 
+    @Query("UPDATE mails SET complete = 1 WHERE id = :id")
+    suspend fun setComplete(id: Long)
+
+    @Query("SELECT id FROM mails WHERE accountId = :accountId")
+    suspend fun idsOfAccount(accountId: String): List<Long>
+
     @Query("SELECT * FROM mail_bodies WHERE mailId = :id")
     suspend fun bodyOf(id: Long): MailBodyEntity?
 

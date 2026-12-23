@@ -12,6 +12,9 @@ interface Pop3MailDao {
     @Query("SELECT * FROM pop3_mails WHERE accountId = :accountId AND uidl = :uidl")
     suspend fun byUidl(accountId: String, uidl: String): Pop3MailEntity?
 
+    @Query("SELECT * FROM pop3_mails WHERE mailId = :mailId")
+    suspend fun byMailId(mailId: Long): Pop3MailEntity?
+
     @Query("SELECT * FROM pop3_mails WHERE accountId = :accountId AND source = :source")
     suspend fun bySource(accountId: String, source: String): Pop3MailEntity?
 

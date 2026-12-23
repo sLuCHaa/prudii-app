@@ -72,7 +72,7 @@ class ManifestTest {
             if (parser.eventType != XmlPullParser.START_TAG || parser.name == "paths") continue
             shared += parser.name + ":" + parser.getAttributeValue(null, "path")
         }
-        assertEquals(listOf("cache-path:export/"), shared)
+        assertEquals(listOf("cache-path:export/", "cache-path:parts/"), shared)
     }
 
     @Test

@@ -23,7 +23,9 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import com.prudii.mail.mail.SinkException
 import java.io.IOException
+import java.io.OutputStream
 import java.time.Instant
 import java.time.format.DateTimeParseException
 import java.util.concurrent.TimeUnit
@@ -419,6 +421,47 @@ class OkHttpGraphClient internal constructor(
 
     override suspend fun delete(token: String, id: String) {
         check(send(token, messageUrl(id), "DELETE", null, prefer(null), MAX_BODY), ignoreSize = true)
+    }
+
+    override suspend fun message(token: String, id: String): NewMail? = guard {
+        val url = messageUrl(id).newBuilder().addQueryParameter("\$select", MAIL_SELECT).build()
+        val item = try {
+            json(send(token, url, "GET", null, prefer(null), PAGE_BODY))
+        } catch (_: GraphGoneException) {
+            return null
+        }
+        val mail = parseMail(item)
+        if (!item.optBoolean("hasAttachments") && mail.html?.contains("cid:", ignoreCase = true) != true) return mail
+        val found = attachments(token, listOf(mail.remoteId), listOf(mail.html)).single()
+        mail.copy(attachments = found.first, inlineParts = found.second)
+    }
+
+    override suspend fun attachment(token: String, messageId: String, attachmentId: String, out: OutputStream) {
+        val url = base.newBuilder().encodedPath("/").addPathSegments("v1.0/me/messages").addPathSegment(messageId)
+            .addPathSegment("attachments").addPathSegment(attachmentId).addPathSegment("\$value").build()
+        if (!isGraph(url)) throw GraphUnavailableException(ConnectionTrouble.SERVER)
+        val request = Request.Builder().url(url).header("Authorization", "Bearer $token").header("Prefer", IMMUTABLE).get().build()
+        val call = http.newCall(request)
+        coroutineScope {
+            val work = async(Dispatchers.IO) {
+                try {
+                    call.execute().use { response ->
+                        failure(response.code, response.header("Retry-After")?.trim()?.toLongOrNull(), null as String?)?.let { throw it }
+                        response.body.byteStream().use { it.copyTo(out) }
+                    }
+                } catch (e: IOException) {
+                    if (e is GraphException || e is SinkException) throw e
+                    if (call.isCanceled()) throw CancellationException("cancelled")
+                    throw GraphUnavailableException(e.trouble())
+                }
+            }
+            try {
+                work.await()
+            } catch (e: CancellationException) {
+                call.cancel()
+                throw e
+            }
+        }
     }
 
     // ---- wire ----

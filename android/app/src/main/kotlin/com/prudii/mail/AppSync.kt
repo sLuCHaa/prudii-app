@@ -56,6 +56,8 @@ import com.prudii.mail.mail.graph.OkHttpGraphClient
 import com.prudii.mail.mail.graph.OutlookBell
 import com.prudii.mail.mail.graph.PrefsGraphStateStore
 import com.prudii.mail.mail.pop3.Pop3Actions
+import com.prudii.mail.mail.DefaultMailContentLoader
+import com.prudii.mail.mail.MailContentLoader
 import com.prudii.mail.mail.pop3.Pop3Files
 import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.mail.pop3.Pop3Store
@@ -193,6 +195,13 @@ class AppSync(
     private val graphSyncer = GraphSyncer(graphCalls, store, database, clock) {}
     private val pop3Files = Pop3Files(File(appContext.filesDir, "pop3"), dispatcher)
     private val pop3Store = Pop3Store(database, store, pop3Files, clock)
+
+    /** Loads the parts of mails that the list did not bring; the reader and the attachment rows use [parts]. */
+    val contentLoader: MailContentLoader = DefaultMailContentLoader(
+        database, store, locks, imapClient, { logins.imap(it) }, graphCalls, pop3Files,
+    )
+    val parts = PartCache(File(appContext.cacheDir, "parts"), contentLoader)
+    private val mailIdsOf: suspend (String) -> List<Long> = { database.mailDao().idsOfAccount(it) }
     private val pop3Syncer = Pop3Syncer(
         pop3Client, { logins.pop3(it) }, pop3States, pop3Store,
         { accounts.find(it)?.server?.pop3Rule ?: Pop3Rule() }, database, log, clock, {},
@@ -555,6 +564,7 @@ class AppSync(
     private suspend fun removeRest(id: String) {
         // Under the lock of the account: a fetch that is still on has ended before the rows go.
         locks.withAccount(id) {
+            parts.drop(mailIdsOf(id))
             pop3Files.deleteAccount(id)
             logins.stepDone("files")
             mirrorGate.delete(id)

@@ -169,6 +169,18 @@ open class MailStore(private val db: AppDatabase) {
     }
 
     /**
+     * A row from before schema 4 gets what the server delivers now: details, parts, text and HTML. Read, starred and
+     * waiting actions stay as they are.
+     */
+    suspend fun completeMail(mailId: Long, mail: NewMail) {
+        db.withTransaction {
+            val known = db.mailDao().byId(mailId) ?: return@withTransaction
+            updateContent(known, mail.copy(subject = mail.subject.ifEmpty { known.subject }))
+            db.mailDao().setComplete(mailId)
+        }
+    }
+
+    /**
      * The mail is in another folder now, under this id. Its waiting actions stay. If the target already holds a row with
      * this id, the row of [mailId] stays and takes over the actions of the other, as the action queue does.
      */
