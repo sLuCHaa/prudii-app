@@ -21,6 +21,9 @@ class FakeMailServer {
     /** The text of every mail the server took (without files). Tests use only example addresses. */
     val texts: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
+    /** The whole mail as it went out, files included; for tests of what a reply carries. Example data only. */
+    val sources: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
     /** Runs while the mail is being uploaded, before the server has it. A test can hold the sender here. */
     @Volatile var uploading: suspend () -> Unit = {}
 
@@ -33,6 +36,7 @@ class FakeMailServer {
             uploading()
             steps.handOver()
             delivered += kind to messageId
+            sources += mail.source.readText(Charsets.ISO_8859_1)
             texts += java.io.ByteArrayOutputStream().also { mail.writeSlim(it) }.toString(Charsets.UTF_8)
             return SendResult.Sent
         }

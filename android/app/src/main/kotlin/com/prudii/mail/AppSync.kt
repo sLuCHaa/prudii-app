@@ -302,7 +302,11 @@ class AppSync(
     internal val replies: ReplyFactory by lazy {
         ReplyFactory(
             appContext, database, drafts, parts, contentLoader,
-            own = { states.first().accounts.flatMap { listOf(it.account.address, it.account.server.user) }.map { it.lowercase() }.toSet() },
+            own = { accountId ->
+                // The address of the mail's own account counts even while the account list is not loaded yet.
+                val mine = accounts.find(accountId)?.let { listOf(it.address, it.server.user) }.orEmpty()
+                (mine + states.first().accounts.flatMap { listOf(it.account.address, it.account.server.user) }).map { it.lowercase() }.toSet()
+            },
             scope = scope,
         )
     }

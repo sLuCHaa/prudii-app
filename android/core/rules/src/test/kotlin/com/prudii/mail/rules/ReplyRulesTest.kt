@@ -36,7 +36,7 @@ class ReplyRulesTest {
     @Test fun replyToReplacesTheSender() {
         val r = replyRecipients(true, Recipient("sender@example.test"), listOf("lists@example.test"), listOf("a@example.test", "lists@example.test"), own)
         assertEquals(listOf("lists@example.test"), r.to.map { it.address })
-        assertEquals(listOf("a@example.test"), r.cc.map { it.address })
+        assertEquals(listOf("sender@example.test", "a@example.test"), r.cc.map { it.address })
     }
 
     @Test fun replyToOwnMail() {
@@ -58,5 +58,16 @@ class ReplyRulesTest {
         assertEquals(listOf("<c>"), replyReferences(emptyList(), null, "<c>"))
         assertEquals(listOf("<a>", "<c>"), replyReferences(listOf("<a>", "<c>"), null, "<c>"))
         assertEquals(emptyList<String>(), replyReferences(listOf("<a>"), null, null))
+    }
+
+    @Test fun replyToAllKeepsTheSenderInCc() {
+        val r = replyRecipients(true, Recipient("mara@example.test"), listOf("list@example.test"), listOf("b@example.test"), setOf("anna@example.test"))
+        assertEquals(listOf("list@example.test"), r.to.map { it.address })
+        assertEquals(listOf("mara@example.test", "b@example.test"), r.cc.map { it.address })
+    }
+
+    @Test fun realSubjectsKeepTheirWords() {
+        assertEquals("Re: Vs: Ziele", replySubject("Vs: Ziele"))
+        assertEquals("Fwd: TR: Plan", forwardSubject("TR: Plan"))
     }
 }

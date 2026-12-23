@@ -291,7 +291,7 @@ class MainActivity : ComponentActivity() {
             // A wide screen keeps the mail on the left and the draft on the right; else the draft has the whole width.
             if (twoPanes && original != null) {
                 Row(Modifier.fillMaxSize()) {
-                    Reader(original, null, Modifier.weight(1f).fillMaxHeight())
+                    Reader(original, null, Modifier.weight(1f).fillMaxHeight(), readOnly = true)
                     compose(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
@@ -374,13 +374,13 @@ class MainActivity : ComponentActivity() {
     private fun startMail(accountId: String?) = screens.openCompose { composeHost.newDraft(accountId) }
 
     @Composable
-    private fun Reader(id: Long, onBack: (() -> Unit)?, modifier: Modifier) {
+    private fun Reader(id: Long, onBack: (() -> Unit)?, modifier: Modifier, readOnly: Boolean = false) {
         val factory = remember(id) { viewModelFactory { initializer { ReaderViewModel(readerHost, id, createSavedStateHandle()) } } }
         val model = ViewModelProvider(this, factory)["reader$id", ReaderViewModel::class.java]
         val scope = rememberCoroutineScope()
         val mailOf = { (model.ui.value as? ReaderUi.Shown)?.mail }
         val rowOf: suspend () -> List<com.prudii.mail.data.MailRow> = { sync.mail.repository.rows(setOf(id)).first() }
-        val actions = remember(model, onBack) {
+        val actions = remember(model, onBack, readOnly) {
             ReaderActions(
                 onBack = onBack,
                 onStar = { starred -> scope.launch { inbox.star(rowOf(), starred) } },
@@ -391,11 +391,12 @@ class MainActivity : ComponentActivity() {
                     if (spam != null) inbox.moveTo(setOf(id), spam.id)
                 },
                 onDelete = { inbox.remove(setOf(id), mailOf()?.folderRole == FolderRole.TRASH) },
-                onPrevious = { inbox.step(older = false) },
-                onNext = { inbox.step(older = true) },
+                onPrevious = if (readOnly) null else { { inbox.step(older = false) } },
+                onNext = if (readOnly) null else { { inbox.step(older = true) } },
                 onReply = { screens.openCompose { sync.replies.create(id, DraftKind.REPLY) } },
                 onReplyAll = { screens.openCompose { sync.replies.create(id, DraftKind.REPLY_ALL) } },
                 onForward = { screens.openCompose { sync.replies.create(id, DraftKind.FORWARD) } },
+                readOnly = readOnly,
             )
         }
         ReaderScreen(model, actions, modifier)

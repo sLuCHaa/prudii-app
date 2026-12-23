@@ -53,19 +53,19 @@ class ReaderScreenTest {
     @Before fun before() = Dispatchers.setMain(dispatcher)
     @After fun after() = Dispatchers.resetMain()
 
-    private fun actions(back: Boolean = true) = ReaderActions(
+    private fun actions(back: Boolean = true, readOnly: Boolean = false) = ReaderActions(
         if (back) ({ log += "back" }) else null,
         { log += "star $it" }, { log += "unread" }, { log += "move $it" }, { log += "spam" }, { log += "delete" },
         { log += "previous" }, { log += "next" },
-        { log += "reply" }, { log += "replyAll" }, { log += "forward" },
+        { log += "reply" }, { log += "replyAll" }, { log += "forward" }, readOnly,
     )
 
-    private fun show(font: Float = 1f, back: Boolean = true) {
+    private fun show(font: Float = 1f, back: Boolean = true, readOnly: Boolean = false) {
         val model = ReaderViewModel(host, 1, SavedStateHandle(), dispatcher)
         compose.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, font)) {
-                PrudiiTheme { ReaderScreen(model, actions(back)) }
+                PrudiiTheme { ReaderScreen(model, actions(back, readOnly)) }
             }
         }
     }
@@ -254,5 +254,28 @@ class ReaderScreenTest {
         show()
         compose.onNodeWithTag("subject").performKeyInput { pressKey(Key.A) }
         assertTrue(log.isEmpty())
+    }
+
+    @Test @Config(qualifiers = DESKTOP) fun replyKeysNeedNoModifier() {
+        host.mails.value = mapOf(1L to mail().copy(replyAll = true))
+        show()
+        compose.onNodeWithTag("subject").performKeyInput {
+            keyDown(Key.CtrlLeft); pressKey(Key.R); pressKey(Key.A); pressKey(Key.F); keyUp(Key.CtrlLeft)
+            keyDown(Key.AltLeft); pressKey(Key.R); keyUp(Key.AltLeft)
+        }
+        assertTrue(log.isEmpty())
+    }
+
+    @Test @Config(qualifiers = DESKTOP) fun readOnlyOffersNoDeleteOrReply() {
+        host.mails.value = mapOf(1L to mail().copy(replyAll = true))
+        show(readOnly = true)
+        compose.onNodeWithTag("subject").performKeyInput { pressKey(Key.R); pressKey(Key.A); pressKey(Key.F); pressKey(Key.Delete) }
+        assertTrue(log.isEmpty())
+        compose.onNodeWithTag("delete").assertDoesNotExist()
+        compose.onNodeWithTag("reply").assertDoesNotExist()
+        compose.onNodeWithTag("forward").assertDoesNotExist()
+        compose.onNodeWithTag("more").performClick()
+        compose.onNodeWithTag("replyItem").assertDoesNotExist()
+        compose.onNodeWithTag("forwardItem").assertDoesNotExist()
     }
 }

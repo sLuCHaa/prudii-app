@@ -13,7 +13,12 @@ import com.prudii.mail.data.db.MailBodyEntity
 import com.prudii.mail.data.db.MailEntity
 import com.prudii.mail.mail.MailContentLoader
 import com.prudii.mail.mail.PartResult
+import com.prudii.mail.ComposeBridge
+import com.prudii.mail.data.QueueMail
+import com.prudii.mail.data.threadKey
+import com.prudii.mail.sync.UNDO_MILLIS
 import java.io.File
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -32,6 +37,41 @@ import org.robolectric.RobolectricTestRunner
 
 private val MINE2 = IMAP.copy(user = "anna@example.test")
 
+/** One part of a mail as it went out: its headers and its decoded bytes. */
+private class Sent(val headers: String, val body: ByteArray) {
+    val text get() = String(body, Charsets.UTF_8)
+}
+
+private fun header(raw: String, name: String): String {
+    val head = raw.substringBefore("\r\n\r\n")
+    val m = Regex("(?im)^$name:(.*(?:\\r?\\n[ \\t].*)*)").find(head) ?: return ""
+    return m.groupValues[1].replace(Regex("\\r?\\n[ \\t]+"), " ").trim()
+}
+
+private fun decode(headers: String, body: String): ByteArray = when {
+    headers.contains("base64", ignoreCase = true) -> java.util.Base64.getMimeDecoder().decode(body.trim())
+    headers.contains("quoted-printable", ignoreCase = true) -> {
+        val out = java.io.ByteArrayOutputStream()
+        val s = body.replace("=\r\n", "")
+        var i = 0
+        while (i < s.length) {
+            if (s[i] == '=' && i + 2 < s.length + 0 && s.substring(i + 1, i + 3).all { it.isDigit() || it in 'A'..'F' }) {
+                out.write(s.substring(i + 1, i + 3).toInt(16)); i += 3
+            } else { out.write(s[i].code); i++ }
+        }
+        out.toByteArray()
+    }
+    else -> body.toByteArray(Charsets.ISO_8859_1)
+}
+
+private fun partsOf(raw: String): List<Sent> {
+    val headers = raw.substringBefore("\r\n\r\n")
+    val body = raw.substringAfter("\r\n\r\n", "")
+    val boundary = Regex("boundary=\"?([^\";\\r\\n]+)").find(headers)?.groupValues?.get(1)
+        ?: return listOf(Sent(headers, decode(headers, body)))
+    return body.split("--$boundary").drop(1).filter { it.isNotBlank() && !it.startsWith("--") }.flatMap { partsOf(it.removePrefix("\r\n")) }
+}
+
 /** Gives parts from memory; "offline" lets every load fail. */
 private class FakeLoader(var online: Boolean = true) : MailContentLoader {
     var completed = 0
@@ -41,7 +81,8 @@ private class FakeLoader(var online: Boolean = true) : MailContentLoader {
         target.writeBytes(ByteArray(part.bytes.toInt()) { 7 })
         return PartResult.Ready(target)
     }
-    override suspend fun complete(mailId: Long): Boolean { completed++; return online }
+    var hang = false
+    override suspend fun complete(mailId: Long): Boolean { completed++; if (hang) awaitCancellation(); return online }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -54,8 +95,15 @@ class ReplyFactoryTest : ProtoTestBase() {
 
     private fun factory() = ReplyFactory(
         app, sync.mail.db, sync.drafts, PartCache(tmp.newFolder(), loader), loader,
-        own = { setOf("anna@example.test") }, scope = scope,
+        own = { setOf("anna@example.test") }, scope = scope, completeMillis = 300,
     )
+
+    private fun send(draftId: Long): String {
+        assertTrue(runBlocking { ComposeBridge(app, sync).send(draftId) } is QueueMail.Queued)
+        app.now += UNDO_MILLIS + 1_000
+        runBlocking { sync.outboxRunner.run() }
+        return app.server.sources.last()
+    }
 
     private fun mail(
         subject: String = "Termin", from: String = "mara@example.test", recipients: String = "anna@example.test",
@@ -191,5 +239,89 @@ class ReplyFactoryTest : ProtoTestBase() {
         val d = draftOf(draftId).draft
         assertTrue(d.quoteText!!.contains("Hallo"))
         assertNull(runBlocking { factory().create(id, DraftKind.REPLY) })
+    }
+
+    @Test fun sentMailJoinsTheThread() {
+        val id = mail(references = listOf("<r1@example.test>", "<r2@example.test>"), inReplyTo = "<r2@example.test>")
+        val raw = send(runBlocking { factory().create(id, DraftKind.REPLY)!! })
+        val refs = header(raw, "References").split(Regex("\\s+")).filter { it.isNotEmpty() }
+        assertEquals(listOf("<r1@example.test>", "<r2@example.test>", "<m1@example.test>"), refs)
+        assertEquals("<m1@example.test>", header(raw, "In-Reply-To"))
+        val sentKey = threadKey(null, refs, header(raw, "In-Reply-To"), "<new@example.test>") { null }
+        val originalKey = threadKey(null, listOf("<r1@example.test>", "<r2@example.test>"), "<r2@example.test>", "<m1@example.test>") { null }
+        assertEquals(originalKey, sentKey)
+    }
+
+    @Test fun sentMailJoinsTheThreadOfAnOldMail() {
+        val id = mail()
+        val raw = send(runBlocking { factory().create(id, DraftKind.REPLY)!! })
+        val refs = header(raw, "References").split(Regex("\\s+")).filter { it.isNotEmpty() }
+        assertEquals(threadKey(null, emptyList(), null, "<m1@example.test>") { null }, threadKey(null, refs, header(raw, "In-Reply-To"), "<new@example.test>") { null })
+    }
+
+    @Test fun sentQuoteIsClean() {
+        val html = "<p>Hi</p><script>alert(1)</script><form action=\"http://example.test/x\"><input name=a></form>" +
+            "<img src=\"http://example.test/pixel.png\"><img src=\"cid:c1\">"
+        val id = mail(html = html)
+        val raw = send(runBlocking { factory().create(id, DraftKind.REPLY)!! })
+        val all = partsOf(raw).joinToString("\n") { it.text }
+        assertTrue(all.contains("Hi"))
+        assertFalse(all.contains("<script", ignoreCase = true))
+        assertFalse(all.contains("<form", ignoreCase = true))
+        assertFalse(all.contains("pixel.png"))
+        assertFalse(all.contains("alert(1)"))
+    }
+
+    @Test fun sentForwardCarriesAllFiles() {
+        val files = listOf(AttachmentInfo("a.pdf", 10, "2", "application/pdf"), AttachmentInfo("b.txt", 5, "3", "text/plain"))
+        val inline = listOf(AttachmentInfo("i.png", 4, "4", "image/png", contentId = "c1"))
+        val id = mail(html = "<p>x<img src=\"cid:c1\"></p>", attachments = files, inline = inline)
+        val draftId = runBlocking { factory().create(id, DraftKind.FORWARD)!! }
+        waitFor { draftOf(draftId).files.all { it.state == FileState.READY } }
+        // A forward goes to someone the user types.
+        val d = draftOf(draftId).draft
+        runBlocking { sync.drafts.save(d.copy(to = listOf(com.prudii.mail.rules.Recipient("zu@example.test")))) }
+        val raw = send(draftId)
+        val parts = partsOf(raw)
+        assertEquals(10, parts.single { it.headers.contains("a.pdf") }.body.size)
+        assertEquals(5, parts.single { it.headers.contains("b.txt") }.body.size)
+        assertEquals(4, parts.single { it.headers.contains("Content-ID: <c1>") }.body.size)
+        assertTrue(parts.any { it.text.contains("cid:c1") })
+    }
+
+    @Test fun offlineForwardCannotBeSent() {
+        loader.online = false
+        val id = mail(attachments = listOf(AttachmentInfo("a.pdf", 10, "2", "application/pdf")))
+        val draftId = runBlocking { factory().create(id, DraftKind.FORWARD)!! }
+        waitFor { draftOf(draftId).files.all { it.state == FileState.FAILED } }
+        val d = draftOf(draftId).draft
+        runBlocking { sync.drafts.save(d.copy(to = listOf(com.prudii.mail.rules.Recipient("zu@example.test")))) }
+        assertEquals(QueueMail.DraftGone, runBlocking { ComposeBridge(app, sync).send(draftId) })
+        assertTrue(runBlocking { sync.outbox.items().first() }.isEmpty())
+        assertTrue(app.server.delivered.isEmpty())
+    }
+
+    @Test fun hugeOriginalOpensAfterRestart() {
+        val id = mail(html = "<p>" + "a".repeat(3 * 1024 * 1024) + "</p>", text = "b".repeat(3 * 1024 * 1024))
+        val draftId = runBlocking { factory().create(id, DraftKind.REPLY)!! }
+        val again = app.createSync()
+        val d = runBlocking { again.drafts.draft(draftId).first() }!!.draft
+        assertNull(d.quoteHtml)
+        assertTrue(d.quoteText!!.length > MAX_QUOTE_CHARS)
+    }
+
+    @Test fun htmlOnlyHugeMailIsQuotedAsCutText() {
+        val id = mail(text = "", html = "<p>" + "Wort ".repeat(100_000) + "</p>")
+        val d = draftOf(runBlocking { factory().create(id, DraftKind.REPLY)!! }).draft
+        assertNull(d.quoteHtml)
+        assertTrue(d.quoteText!!.contains("Wort"))
+        assertTrue(d.quoteText!!.contains("[Truncated]"))
+        assertFalse(d.quoteText!!.contains("<p>"))
+    }
+
+    @Test fun completeThatHangsDoesNotHoldTheReply() {
+        loader.hang = true
+        val id = mail(complete = false)
+        assertNotNull(runBlocking { factory().create(id, DraftKind.REPLY) })
     }
 }

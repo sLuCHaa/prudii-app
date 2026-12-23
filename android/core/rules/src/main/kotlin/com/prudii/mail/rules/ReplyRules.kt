@@ -1,7 +1,7 @@
 package com.prudii.mail.rules
 
-private val REPLY_PREFIX = Regex("^(?:\\s*(?:re|aw|sv|antw|odp|vs)\\s*(?:\\[\\d+])?\\s*:)+\\s*", RegexOption.IGNORE_CASE)
-private val FORWARD_PREFIX = Regex("^(?:\\s*(?:fwd|fw|wg|tr)\\s*:)+\\s*", RegexOption.IGNORE_CASE)
+private val REPLY_PREFIX = Regex("^(?:\\s*(?:re|aw|sv|antw|odp)\\s*(?:\\[\\d+])?\\s*:)+\\s*", RegexOption.IGNORE_CASE)
+private val FORWARD_PREFIX = Regex("^(?:\\s*(?:fwd|fw|wg)\\s*:)+\\s*", RegexOption.IGNORE_CASE)
 
 /** "Re: " once, whatever prefixes a mail program put before (AW:, SV:, RE:). */
 fun replySubject(subject: String): String {
@@ -51,7 +51,8 @@ fun replyRecipients(all: Boolean, from: Recipient, replyTo: List<String>, recipi
     val to = unique(parsed(replyTo).ifEmpty { listOf(from) })
     if (!all) return ReplyRecipients(to, emptyList())
     seen += mine
-    return ReplyRecipients(to, unique(others))
+    // With a Reply-To the sender is not in To any more; he still gets the answer.
+    return ReplyRecipients(to, unique(listOf(from) + others))
 }
 
 /** "Reply to all" only makes sense with more than one other person involved. */

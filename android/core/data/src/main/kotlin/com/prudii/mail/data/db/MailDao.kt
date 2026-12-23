@@ -55,8 +55,8 @@ private const val DETAIL =
         "FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId LEFT JOIN mail_bodies b ON b.mailId = m.id " +
         "WHERE m.id = :id AND " + VISIBLE_M
 
-/** The part of a body a quote needs; a long body never passes whole through a cursor window. [html] is null above the limit. */
-data class QuoteBody(val text: String, val textLength: Int, val html: String?, val htmlLength: Int) {
+/** The part of a body a quote needs; a long body never passes whole through a cursor window. [html] is null above the limit; [htmlStart] is the start of a long html when there is no text. */
+data class QuoteBody(val text: String, val textLength: Int, val html: String?, val htmlLength: Int, val htmlStart: String? = null) {
     override fun toString() = "QuoteBody(redacted)"
 }
 
@@ -196,7 +196,8 @@ interface MailDao {
 
     @Query(
         "SELECT substr(text, 1, :limit + 1) AS text, length(text) AS textLength, CASE WHEN length(html) <= :limit THEN html END AS html, " +
-            "COALESCE(length(html), 0) AS htmlLength FROM mail_bodies WHERE mailId = :id",
+            "COALESCE(length(html), 0) AS htmlLength, " +
+            "CASE WHEN COALESCE(length(text), 0) = 0 THEN substr(html, 1, :limit * 2) END AS htmlStart FROM mail_bodies WHERE mailId = :id",
     )
     suspend fun quoteBody(id: Long, limit: Int): QuoteBody?
 

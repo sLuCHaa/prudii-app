@@ -41,6 +41,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -72,6 +75,8 @@ class ReaderActions(
     val onReply: () -> Unit = {},
     val onReplyAll: () -> Unit = {},
     val onForward: () -> Unit = {},
+    /** True while a draft is open beside the reader: nothing is deleted, answered or forwarded from here. */
+    val readOnly: Boolean = false,
 )
 
 @Composable
@@ -124,8 +129,8 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
     val focus = remember { FocusRequester() }
     // No text field in the reader yet; the search of a later task sets this while it has the focus.
     val typing = false
-    val canReplyAll = (ui as? ReaderUi.Shown)?.mail?.replyAll == true
-    val canReply = ui is ReaderUi.Shown
+    val canReplyAll = !actions.readOnly && (ui as? ReaderUi.Shown)?.mail?.replyAll == true
+    val canReply = !actions.readOnly && ui is ReaderUi.Shown
     LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Exception) {} }
 
     Surface(
@@ -134,13 +139,15 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
             .focusTarget()
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown || typing) return@onPreviewKeyEvent false
+                // Ctrl, Alt and Meta belong to the system and to shortcuts of other programs.
+                val plain = !ev.isCtrlPressed && !ev.isAltPressed && !ev.isMetaPressed
                 when (ev.key) {
                     Key.DirectionDown -> actions.onNext?.also { it() } != null
                     Key.DirectionUp -> actions.onPrevious?.also { it() } != null
-                    Key.Delete -> { actions.onDelete(); true }
-                    Key.R -> if (canReply) { actions.onReply(); true } else false
-                    Key.A -> if (canReplyAll) { actions.onReplyAll(); true } else false
-                    Key.F -> if (canReply) { actions.onForward(); true } else false
+                    Key.Delete -> if (actions.readOnly) false else { actions.onDelete(); true }
+                    Key.R -> if (plain && canReply) { actions.onReply(); true } else false
+                    Key.A -> if (plain && canReplyAll) { actions.onReplyAll(); true } else false
+                    Key.F -> if (plain && canReply) { actions.onForward(); true } else false
                     else -> false
                 }
             },
@@ -184,14 +191,14 @@ private fun Bar(actions: ReaderActions, mail: ReaderMail?, onMoveSheet: () -> Un
                 Icon(painterResource(if (mail.starred) PrudiiIcons.StarFilled else PrudiiIcons.Star), null)
             }
             val del = stringResource(R.string.reader_delete)
-            IconButton(actions.onDelete, Modifier.semantics { contentDescription = del }.testTag("delete")) { Icon(painterResource(PrudiiIcons.Trash), null) }
+            if (!actions.readOnly) IconButton(actions.onDelete, Modifier.semantics { contentDescription = del }.testTag("delete")) { Icon(painterResource(PrudiiIcons.Trash), null) }
             val moreText = stringResource(R.string.reader_more)
             androidx.compose.foundation.layout.Box {
                 IconButton({ more = true }, Modifier.semantics { contentDescription = moreText }.testTag("more")) { Icon(painterResource(PrudiiIcons.More), null) }
                 DropdownMenu(more, { more = false }) {
-                    DropdownMenuItem({ Text(stringResource(R.string.reader_reply)) }, { more = false; actions.onReply() }, Modifier.testTag("replyItem"))
-                    if (mail.replyAll) DropdownMenuItem({ Text(stringResource(R.string.reader_reply_all)) }, { more = false; actions.onReplyAll() }, Modifier.testTag("replyAllItem"))
-                    DropdownMenuItem({ Text(stringResource(R.string.reader_forward)) }, { more = false; actions.onForward() }, Modifier.testTag("forwardItem"))
+                    if (!actions.readOnly) DropdownMenuItem({ Text(stringResource(R.string.reader_reply)) }, { more = false; actions.onReply() }, Modifier.testTag("replyItem"))
+                    if (mail.replyAll && !actions.readOnly) DropdownMenuItem({ Text(stringResource(R.string.reader_reply_all)) }, { more = false; actions.onReplyAll() }, Modifier.testTag("replyAllItem"))
+                    if (!actions.readOnly) DropdownMenuItem({ Text(stringResource(R.string.reader_forward)) }, { more = false; actions.onForward() }, Modifier.testTag("forwardItem"))
                     DropdownMenuItem({ Text(stringResource(R.string.reader_mark_unread)) }, { more = false; actions.onUnread() }, Modifier.testTag("unread"))
                     DropdownMenuItem({ Text(stringResource(R.string.reader_move)) }, { more = false; onMoveSheet() }, Modifier.testTag("moveItem"))
                     if (mail.folderRole != FolderRole.SPAM) DropdownMenuItem({ Text(stringResource(R.string.reader_spam)) }, { more = false; actions.onSpam() }, Modifier.testTag("spamItem"))
@@ -245,7 +252,7 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
             }
             ThreadList(entries, shown, expanded, vm::textOf, vm::toggleEntry, vm::showMore)
         }
-        ReplyButtons(mail.replyAll, actions)
+        if (!actions.readOnly) ReplyButtons(mail.replyAll, actions)
     }
 }
 

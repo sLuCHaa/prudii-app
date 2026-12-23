@@ -22,6 +22,7 @@ import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Above this many characters the original is quoted as text only, and cut. */
 const val MAX_QUOTE_CHARS = 200_000
@@ -36,9 +37,10 @@ class ReplyFactory(
     private val drafts: DraftStore,
     private val parts: PartCache,
     private val loader: MailContentLoader,
-    private val own: suspend () -> Set<String>,
+    private val own: suspend (accountId: String) -> Set<String>,
     private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
+    private val completeMillis: Long = 15_000,
 ) {
     private val loading = ConcurrentHashMap.newKeySet<Long>()
 
@@ -46,15 +48,23 @@ class ReplyFactory(
     suspend fun create(mailId: Long, kind: DraftKind): Long? {
         var mail = db.mailDao().byId(mailId) ?: return null
         // A row from before schema 4 first gets its details; offline the reply uses what exists.
-        if (!mail.complete && loader.complete(mailId)) mail = db.mailDao().byId(mailId) ?: return null
+        if (!mail.complete && withTimeoutOrNull(completeMillis) { loader.complete(mailId) } == true) mail = db.mailDao().byId(mailId) ?: return null
         val body = db.mailDao().quoteBody(mailId, MAX_QUOTE_CHARS)
-        val text = body?.text.orEmpty()
+        var text = body?.text.orEmpty()
         val html = body?.html
-        val tooBig = (body?.textLength ?: 0) > MAX_QUOTE_CHARS || (body?.htmlLength ?: 0) > MAX_QUOTE_CHARS
+        var tooBig = (body?.textLength ?: 0) > MAX_QUOTE_CHARS || (body?.htmlLength ?: 0) > MAX_QUOTE_CHARS
+        var cutNote = false
+        if ((body?.textLength ?: 0) == 0 && (body?.htmlLength ?: 0) > 0) {
+            // A mail of html only: the text is made from the html, and cut when it is long.
+            val start = body?.htmlStart ?: html.orEmpty()
+            val derived = plainFromHtml(start)
+            cutNote = (body?.htmlLength ?: 0) > start.length || derived.length > MAX_QUOTE_CHARS
+            text = derived.take(MAX_QUOTE_CHARS)
+        }
         val from = Recipient(mail.fromAddress, mail.fromName)
         val forward = kind == DraftKind.FORWARD
-        val people = if (forward) null else replyRecipients(kind == DraftKind.REPLY_ALL, from, mail.replyTo, listOf(mail.recipients), own())
-        val quoted = quote(forward, mail.fromName.ifBlank { mail.fromAddress }, mail.fromAddress, mail.subject, mail.recipients, mail.receivedAt, text, html, tooBig)
+        val people = if (forward) null else replyRecipients(kind == DraftKind.REPLY_ALL, from, mail.replyTo, listOf(mail.recipients), own(mail.accountId))
+        val quoted = quote(forward, mail.fromName.ifBlank { mail.fromAddress }, mail.fromAddress, mail.subject, mail.recipients, mail.receivedAt, text, html, tooBig, cutNote)
         val draft = DraftEntity(
             accountId = mail.accountId, kind = kind, originalId = mailId,
             inReplyTo = if (forward) null else mail.messageId,
@@ -109,10 +119,10 @@ class ReplyFactory(
 
     /** Text and HTML of the quote. */
     private fun quote(
-        forward: Boolean, name: String, address: String, subject: String, recipients: String, at: Long, text: String, html: String?, tooBig: Boolean,
+        forward: Boolean, name: String, address: String, subject: String, recipients: String, at: Long, text: String, html: String?, tooBig: Boolean, cutNote: Boolean,
     ): Pair<String, String?> {
         val cut = text.take(MAX_QUOTE_CHARS)
-        val note = if (text.length > MAX_QUOTE_CHARS) "\n" + context.getString(R.string.quote_truncated) else ""
+        val note = if (cutNote || text.length > MAX_QUOTE_CHARS) "\n" + context.getString(R.string.quote_truncated) else ""
         val header = header(forward, name, address, subject, recipients, at)
         val plain = if (forward) header.joinToString("\n") + "\n\n" + cut + note
         else header.single() + "\n" + cut.lines().joinToString("\n") { "> $it" } + note
@@ -142,6 +152,15 @@ class ReplyFactory(
             context.getString(R.string.forward_subject) + ": " + subject,
             context.getString(R.string.forward_to) + ": " + recipients,
         )
+    }
+
+    /** Readable text from html: no script, no style, no tags. */
+    private fun plainFromHtml(html: String): String {
+        var s = html.replace(Regex("(?is)<(script|style|head)\\b.*?(</\\1\\s*>|$)"), " ")
+            .replace(Regex("(?i)<br\\s*/?>|</(p|div|li|tr|h[1-6]|blockquote)\\s*>"), "\n")
+            .replace(Regex("<[^>]*>?"), "")
+        s = s.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+        return s.lines().joinToString("\n") { it.trim() }.replace(Regex("\n{3,}"), "\n\n").trim()
     }
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
