@@ -250,7 +250,7 @@ class UpdateChecker(client: OkHttpClient, url: String, currentVersionCode: Int) 
     suspend fun check(): UpdateInfo?   // null: nichts Neues oder nicht lesbar
 }
 ```
-`url` muss `https://` und Host `github.com` oder `objects.githubusercontent.com` haben, sonst wird sie abgelehnt. `sha256` ist genau 64 Hex-Zeichen. Antwort höchstens 64 KiB.
+`url` muss `https://` und Host `github.com`, `objects.githubusercontent.com` oder `release-assets.githubusercontent.com` haben, sonst wird sie abgelehnt. `sha256` ist genau 64 Hex-Zeichen. Antwort höchstens 64 KiB.
 
 - [x] Test `newerVersionIsReturned`; `sameOrOlderIsNull` (Review Focus 5); `emptyOrBrokenJsonIsNull`; `missingFieldIsNull`; `badShaIsNull`; `httpUrlIsNull`; `foreignHostIsNull`; `hugeResponseIsNull`.
 - [x] Test `sendsNoUserData`: Anfrage hat nur die Standard-Header, keinen `Authorization`, keine Cookies, `User-Agent: Prudii-Android`.
@@ -271,7 +271,7 @@ class ApkVerifier(context: Context) {
 Datei in `cacheDir/updates/`, nur `.apk` mit festem Namen; vor jedem Laden wird der Ordner geleert. `sha256` wird beim Laden mitgerechnet.
 
 - [x] Test `wrongShaIsInvalidAndDeleted`; `foreignAppIdIsInvalid`; `lowerVersionCodeIsInvalid`; `truncatedFileIsDeleted` (Review Focus 4); `cancelDeletesPartialFile`; `outOfSpaceIsReported` (Fake-Dateisystem, `IOException`).
-- [x] Test `redirectStaysOnAllowedHosts`: GitHub leitet zu `objects.githubusercontent.com` um; ein Sprung auf einen fremden Host bricht ab.
+- [x] Test `redirectStaysOnAllowedHosts`: GitHub leitet zu `release-assets.githubusercontent.com` um (früher `objects.githubusercontent.com`); ein Sprung auf einen fremden Host bricht ab.
 - [x] Implementiere; App-ID und `versionCode` über `PackageManager.getPackageArchiveInfo`.
 - [x] Commit `feat(android): download and verify update`.
 
@@ -285,7 +285,7 @@ class ApkInstaller(context: Context, outbox: OutboxGate) {
 }
 interface OutboxGate { suspend fun awaitNoSending() } // wartet, bis keine Zeile SENDING ist (OutboxStore)
 ```
-`PackageInstaller.SessionParams.MODE_FULL_INSTALL`, `setRequireUserAction(USER_ACTION_NOT_REQUIRED)` (ab API 31, ab Werk nur wenn erlaubt), Ergebnis über `BroadcastReceiver` mit `PendingIntent.FLAG_MUTABLE` (nötig für `EXTRA_INTENT`). Manifest: `REQUEST_INSTALL_PACKAGES`. `STATUS_PENDING_USER_ACTION` → `NeedsUserAction`; `STATUS_FAILURE_BLOCKED`/`_INVALID`/`_CONFLICT`/`_ABORTED` → `Blocked`, `Invalid`.
+`PackageInstaller.SessionParams.MODE_FULL_INSTALL`, `setRequireUserAction(USER_ACTION_NOT_REQUIRED)` (ab API 31, ab Werk nur wenn erlaubt), Ergebnis über `BroadcastReceiver` mit `PendingIntent.FLAG_MUTABLE` (nötig für `EXTRA_INTENT`). Manifest: `REQUEST_INSTALL_PACKAGES` und `UPDATE_PACKAGES_WITHOUT_USER_ACTION`. `STATUS_PENDING_USER_ACTION` → `NeedsUserAction`; `STATUS_FAILURE_BLOCKED`/`_INVALID`/`_CONFLICT`/`_ABORTED` → `Blocked`, `Invalid`.
 
 - [x] Test `waitsWhileSending` (Plan: „Update während `SENDING` → wartet“): Fake-Gate hält, `install` startet erst danach; Timeout 10 min → `Blocked`, Datei bleibt.
 - [x] Test `invalidFileNeverReachesSession`: `verify` falsch → `Invalid`, Datei weg, keine Sitzung geöffnet.
@@ -474,6 +474,7 @@ Neuinstallation und ein Update auf Handy und Tablet nach `docs/android/installie
 - OAuth-Neuanmeldung nach Import (Google/Microsoft).
 - Release-Workflow echt gegen ein Test-Repo; Release-Schlüssel, vier Secrets, Variable `ANDROID_CERT_SHA256`, Schlüssel zweifach sichern, App-ID bei Google anmelden (Teil C).
 - R8 ist im Release aus; Start der signierten Release-APK ungeprüft.
-- Opus-Review von `BackupCrypto`, `BackupArchive`, `ApkInstaller`, `android-release.yml` lief nicht (Auftrag ohne Teil-Agenten); steht aus.
+- Opus-Review der Backup-, Import-, Update- und Release-Dateien: nachgeholt am 24.12.2026 (Branch `sLuCHaa/android-etappe8-pruefung`), Korrekturen mit Tests. POP3-Post, die auf dem Server gelöscht, aber noch auf dem PC ist, kommt jetzt mit. Der Probelauf des Release-Workflows baut ohne Tag-Eingabe `android-v0.0.1`.
+- `OutboxNotifierTest.onlyWhenTheAppIsNotOpen` fiel einmal in drei Läufen aus, unabhängig von diesen Änderungen; noch nicht behoben.
 
 **Nächster Schritt:** PR ist offen; die Wache übernimmt CI.
