@@ -1489,6 +1489,16 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 **Worker 5B fertig (Aufgaben 5 bis 8), nur lokal, nicht gepusht.** Commits: `28f1c38` (5), `3bd75ca` (6), `7fb0a94` (7), `918cc7c` (8), `6ac50c6` (Test `oneAttempt`, aus der Prüfung). `./gradlew testDebugUnitTest lintDebug` ist grün. Unabhängige Prüfung: der einzige wichtige Fund (fehlender `oneAttempt`) ist behoben. 
 **Worker 5C fertig (Aufgaben 9 bis 12), nur lokal, nicht gepusht.** Commits: `bff7883` (9), `ac5782f` (10), `c9db6b2` (11), `9022cbd` (12), `d3f3600` (Fixes aus der Prüfung: Microsoft-Abbruch beim Speichern, `FLAG_SECURE` auf Passwort-Seiten, Offline während der Prüfung). `./gradlew testDebugUnitTest lintDebug` (und `assembleDebug` bei 12) grün. **Nächster Schritt: Worker 5D, Aufgabe 13.**
 
+**Worker 5D fertig (Aufgaben 13 bis 16), nur lokal, nicht gepusht.** Commits: `e21a622` und `e0ad4e9` (13), `d7e795d` (14), `8ffec04` (15), `61f624a` (16). `./gradlew testDebugUnitTest lintDebug assembleDebug` grün. Unabhängige Prüfung (nur Lesen): keine wichtigen Funde. **Nächster Schritt: Worker 5E, Aufgabe 17.**
+
+Hinweise für 5E und später:
+- `AccountsRoute` liegt in `ACC/AccountsPage.kt:60` (kein eigenes File), hat den Parameter `footer` für die Diagnose. `PROTO/DiagnosticsPane.kt` (`diagnosticsFooter`) nur bei `BuildConfig.DIAGNOSTICS` (Debug an). Gelöscht: `ProtoScreen`, `ReloginPane`, `SignIn` samt Tests.
+- `fixPause()` öffnet die Kontoliste, „Dieses Gerät“ liegt unten darauf (keine eigene Seite). `signInAgain(id)` und die Benachrichtigung öffnen „Neu anmelden“ direkt, unbekannte ID landet in der Liste.
+- Die Tests der Aufgaben 13 bis 16 waren meist nur als Kompilierfehler rot. Die Dialoge von Android (Benachrichtigung, Akku) sind nur über Fakes geprüft, nicht auf einem Gerät (Aufgabe 18). Benachrichtigungsseite nur bei Standard-Schriftgröße getestet.
+- `SetupRoute` schließt erst bei `finished`. `signInAgain` prüft nur den Eingang.
+- Kleine Punkte aus der Prüfung: `changeServers` verlangt auch bei geändertem Benutzernamen ein Passwort (strenger als Entscheidung 5, bei IMAP gewollt); `AccountsBridge.accounts` kann `minutesNow` nach reiner Änderung der Akku-Freigabe bis `refreshDevice()` veraltet zeigen (nicht verifiziert); `changeServers` ohne Postausgang bei vorhandenem altem zeigt ein Fehlerfeld ohne Test (`AccountsViewModel.kt:447`).
+- Die Zuordnung der Google-Codes und Samsungs Liste (Prudii fehlt) bleiben für den Gerätetest offen.
+
 Hinweise für 5D und später:
 - Typen (`AccountDraft`, `SetupResult`, `AccountsHost`, `AccountUi`, `DeviceUi`) liegen in `feature/accounts`; `AccountSetup` (`KONTO`) und `AccountsBridge` in der App. `AccountUi.minutesNow` ist in der Bridge noch `null`, `color` fällt auf die erste Farbe (Aufgabe 13/14). `AppSync` hat den neuen Parameter `smtpClient`.
 - `SetupRoute` schließt sich auf der Seite FETCH selbst, bis Aufgabe 13 FETCH, NOTIFICATIONS, BATTERY, SAMSUNG baut. `SetupViewModel.next(wide)` und `switchToAppPassword()` gibt es.
