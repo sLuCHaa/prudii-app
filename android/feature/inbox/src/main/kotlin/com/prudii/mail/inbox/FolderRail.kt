@@ -1,0 +1,116 @@
+package com.prudii.mail.inbox
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.ui.PrudiiIcons
+
+/** Accounts and folders as icons; the menu button unfolds it to the names, where the user's own folders are too. */
+@Composable
+internal fun FolderRail(menu: FolderMenu, scope: MailScope?, time: MailTime?, actions: MenuActions, modifier: Modifier = Modifier) {
+    var unfolded by rememberSaveable { mutableStateOf(false) }
+    val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
+    val scheme = MaterialTheme.colorScheme
+    Surface(modifier.fillMaxHeight(), color = scheme.surfaceContainer, contentColor = scheme.onSurface) {
+        Box(Modifier.windowInsetsPadding(sides)) {
+            // Large text needs more room, or words break.
+            val width = if (LocalDensity.current.fontScale > 1.3f) 320.dp else 272.dp
+            if (unfolded) FolderList(menu, scope, time, actions, Modifier.width(width)) { MenuButton(unfolded = true) { unfolded = false } }
+            else Icons(menu, scope, actions) { unfolded = true }
+        }
+    }
+}
+
+/** [unfolded] is told by TalkBack; null if the button opens something else. */
+@Composable
+internal fun MenuButton(unfolded: Boolean? = null, onClick: () -> Unit) = IconButton(
+    onClick,
+    Modifier.semantics {
+        if (unfolded == true) collapse { onClick(); true }
+        if (unfolded == false) expand { onClick(); true }
+    },
+) {
+    Icon(painterResource(PrudiiIcons.Menu), stringResource(R.string.menu), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onUnfold: () -> Unit) {
+    Column(Modifier.width(88.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        MenuButton(unfolded = false, onUnfold)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            Arrangement.spacedBy(4.dp),
+            Alignment.CenterHorizontally,
+        ) {
+            if (menu.accounts.size > 1) {
+                AccountTile(null, menu.chosen == null, 40.dp) { actions.choose(null) }
+                for (account in menu.accounts) AccountTile(account, menu.chosen == account, 40.dp) { actions.choose(account.id) }
+                HorizontalDivider(Modifier.padding(vertical = 6.dp).width(40.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            for (folder in menu.folders) {
+                if (folder.role != FolderRole.CUSTOM) FolderIcon(folder, folder.scope == scope) { actions.open(folder.scope) }
+            }
+        }
+        IconButton(actions.openAccounts) {
+            Icon(
+                painterResource(PrudiiIcons.Settings),
+                stringResource(R.string.open_accounts),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FolderIcon(folder: MenuFolder, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val spoken = folder.spoken()
+    Box(
+        Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (selected) scheme.primaryContainer else Color.Transparent)
+            .selectable(selected, onClick = onClick)
+            .semantics { contentDescription = spoken },
+        Alignment.Center,
+    ) {
+        Icon(painterResource(folder.icon), null, tint = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant)
+        if (folder.unread > 0) UnreadPill(folder, selected, Modifier.align(Alignment.TopEnd).padding(2.dp), small = true)
+    }
+}

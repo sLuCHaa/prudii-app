@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_channel_name">Mail check</string>
+    <string name="sync_running_title">Checking for new mail</string>
+    <string name="instant_channel_name">Instant mail</string>
+    <string name="instant_waiting_title">Prudii is waiting for new mail</string>
+</resources>

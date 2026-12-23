@@ -1,0 +1,508 @@
+package com.prudii.mail.mail.graph
+
+import android.annotation.SuppressLint
+import android.content.Context
+import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.net.trouble
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import com.prudii.mail.data.MailFlags
+import com.prudii.mail.data.NewMail
+import com.prudii.mail.data.db.AttachmentInfo
+import com.prudii.mail.mail.imap.htmlToText
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.time.Instant
+import java.time.format.DateTimeParseException
+import java.util.concurrent.TimeUnit
+
+/** One page of changes. The links are secrets of sorts: they stay out of [toString]. */
+data class DeltaPage(
+    val changedIds: List<String>,
+    val removedIds: List<String>,
+    val nextLink: String?,
+    val deltaLink: String?,
+) {
+    override fun toString() = "DeltaPage(changed=${changedIds.size}, removed=${removedIds.size})"
+}
+
+/** Messages of these exceptions never hold URLs or tokens. */
+sealed class GraphException(message: String) : IOException(message)
+
+/** HTTP 401: the token was refused. */
+class GraphLoginException : GraphException("graph login refused")
+
+/** The delta link is too old: start again. */
+class DeltaExpiredException : GraphException("graph delta expired")
+
+/** HTTP 429, 503 or 504. */
+class GraphBusyException(val retryAfterSeconds: Long?) : GraphException("graph busy")
+
+class GraphUnavailableException(val trouble: ConnectionTrouble) : GraphException("graph unavailable: $trouble")
+
+/** HTTP 404. */
+class GraphGoneException : GraphException("graph item gone")
+
+/** Any other 4xx. */
+class GraphRefusedException : GraphException("graph refused")
+
+interface GraphClient {
+    /** [deltaLink] may also be a next link; null starts a new round. */
+    suspend fun inboxDelta(token: String, deltaLink: String?): DeltaPage
+}
+
+private const val MAX_BODY = 1L shl 20
+private const val PAGE_BODY = 16L shl 20
+private const val SMALL_PAGE_BODY = 32L shl 20
+private const val PAGE_SIZE = 25
+private const val BATCH_SIZE = 20
+private const val MAX_FOLDERS = 5000
+private const val GRAPH_BASE = "https://graph.microsoft.com"
+private const val IMMUTABLE = "IdType=\"ImmutableId\""
+private const val MAIL_SELECT =
+    "subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,flag,hasAttachments,internetMessageId,body,parentFolderId"
+private const val FOLDER_SELECT = "id,displayName,parentFolderId,totalItemCount,unreadItemCount,childFolderCount"
+private val JSON_TYPE = "application/json".toMediaType()
+
+private class Reply(val code: Int, val retryAfter: Long?, val body: String, val tooBig: Boolean)
+private class Part(val status: Int, val retryAfter: Long?, val body: JSONObject?)
+
+class OkHttpGraphClient internal constructor(
+    private val clock: () -> Long,
+    baseUrl: String,
+    configure: OkHttpClient.Builder.() -> Unit,
+) : GraphClient, GraphMailClient {
+    constructor(clock: () -> Long) : this(clock, GRAPH_BASE, {})
+
+    /** Another host; for the local test variant only. */
+    constructor(clock: () -> Long, baseUrl: String) : this(clock, baseUrl, {})
+
+    private val base: HttpUrl = baseUrl.toHttpUrl()
+    private val http = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .apply(configure)
+        .build()
+
+    private fun String.toHttpUrl(): HttpUrl = toHttpUrlOrNull() ?: throw GraphUnavailableException(ConnectionTrouble.SERVER)
+
+    private fun isGraph(url: HttpUrl) =
+        url.scheme == base.scheme && url.host == base.host && url.port == base.port
+
+    /** A malformed answer is no answer; the exception never carries a value of it. */
+    private inline fun <T> guard(block: () -> T): T = try {
+        block()
+    } catch (_: JSONException) {
+        throw GraphUnavailableException(ConnectionTrouble.SERVER)
+    }
+
+    private fun minimal() = "$IMMUTABLE, return=minimal"
+
+    private fun prefer(pageSize: Int?) = if (pageSize == null) IMMUTABLE else "$IMMUTABLE, odata.maxpagesize=$pageSize"
+
+    private fun seconds(millis: Long) = Instant.ofEpochSecond(millis / 1000).toString()
+
+    /** An id as one encoded path segment, for the relative urls of a batch. */
+    private fun segment(id: String) = base.newBuilder().encodedPath("/").addPathSegment(id).build().encodedPath.removePrefix("/")
+
+    private fun v1(vararg segments: String) =
+        base.newBuilder().encodedPath("/").addPathSegments("v1.0").apply { segments.forEach(::addPathSegments) }
+
+    private fun messageUrl(id: String, tail: String? = null) =
+        base.newBuilder().encodedPath("/").addPathSegments("v1.0/me/messages").addPathSegment(id)
+            .apply { if (tail != null) addPathSegments(tail) }.build()
+
+    override suspend fun inboxDelta(token: String, deltaLink: String?): DeltaPage = guard {
+        val url = if (deltaLink == null) {
+            base.newBuilder()
+                .addEncodedPathSegments("v1.0/me/mailFolders/inbox/messages/delta")
+                .addQueryParameter("changeType", "created")
+                .addQueryParameter("\$select", "id")
+                .addQueryParameter("\$filter", "receivedDateTime ge ${seconds(clock())}")
+                .build()
+        } else {
+            deltaLink.toHttpUrl()
+        }
+        // Larger pages: a long backlog must fit into the time of one run.
+        val reply = send(token, url, "GET", null, "odata.maxpagesize=100", MAX_BODY)
+        val json = try {
+            json(reply)
+        } catch (_: GraphGoneException) {
+            throw GraphUnavailableException(ConnectionTrouble.SERVER)
+        } catch (_: GraphRefusedException) {
+            throw GraphUnavailableException(ConnectionTrouble.SERVER)
+        }
+        return parseDelta(json)
+    }
+
+    // ---- folders ----
+
+    override suspend fun folders(token: String): List<GraphFolder> = guard {
+        val result = mutableListOf<GraphFolder>()
+        suspend fun list(first: HttpUrl, depth: Int) {
+            val found = mutableListOf<JSONObject>()
+            var url: HttpUrl? = first
+            while (url != null) {
+                val json = json(send(token, url, "GET", null, prefer(null), MAX_BODY))
+                val items = json.optJSONArray("value")
+                if (items != null) for (i in 0 until items.length()) found += items.getJSONObject(i)
+                url = json.text("@odata.nextLink").ifEmpty { null }?.toHttpUrl()
+            }
+            val children = mutableListOf<String>()
+            for (item in found) {
+                // Search folders hold no mails of their own. Their root ("Search Folders") has no marker of its own; the syncer hides it.
+                if (item.optString("@odata.type").endsWith("mailSearchFolder")) continue
+                val id = item.getString("id")
+                result += GraphFolder(
+                    id = id,
+                    name = item.text("displayName"),
+                    parentId = item.text("parentFolderId").ifEmpty { null },
+                    total = item.optInt("totalItemCount"),
+                    unread = item.optInt("unreadItemCount"),
+                )
+                if (item.optInt("childFolderCount") > 0) children += id
+            }
+            if (result.size > MAX_FOLDERS || depth > 16) throw GraphUnavailableException(ConnectionTrouble.SERVER)
+            for (id in children) {
+                list(v1("me/mailFolders").addPathSegment(id).addPathSegments("childFolders").folderQuery(), depth + 1)
+            }
+        }
+        list(v1("me/mailFolders").folderQuery(), 0)
+        return result
+    }
+
+    private fun HttpUrl.Builder.folderQuery() = addQueryParameter("\$top", "100").addQueryParameter("\$select", FOLDER_SELECT).build()
+
+    override suspend fun wellKnown(token: String, names: List<String>): Map<String, String> = guard {
+        val result = linkedMapOf<String, String>()
+        for (name in names) {
+            val url = v1("me/mailFolders").addPathSegment(name).addQueryParameter("\$select", "id").build()
+            try {
+                result[name] = json(send(token, url, "GET", null, prefer(null), MAX_BODY)).getString("id")
+            } catch (_: GraphGoneException) {
+                // This folder does not exist for the account.
+            }
+        }
+        return result
+    }
+
+    // ---- mails ----
+
+    override suspend fun delta(token: String, folderId: String, link: String?, sinceMillis: Long): MailPage {
+        val url = if (link == null) {
+            v1("me/mailFolders").addPathSegment(folderId).addPathSegments("messages/delta")
+                .addQueryParameter("\$select", MAIL_SELECT)
+                .addQueryParameter("\$filter", "receivedDateTime ge ${seconds(sinceMillis)}")
+                .addQueryParameter("\$orderby", "receivedDateTime desc")
+                .build()
+        } else {
+            link.toHttpUrl()
+        }
+        return page(token, url, PAGE_SIZE, folderId)
+    }
+
+    override suspend fun older(token: String, folderId: String, beforeMillis: Long, count: Int, link: String?): MailPage {
+        val url = if (link == null) {
+            v1("me/mailFolders").addPathSegment(folderId).addPathSegments("messages")
+                .addQueryParameter("\$select", MAIL_SELECT)
+                .addQueryParameter("\$filter", "receivedDateTime le ${seconds(beforeMillis)}")
+                .addQueryParameter("\$orderby", "receivedDateTime desc")
+                .addQueryParameter("\$top", count.toString())
+                .build()
+        } else {
+            link.toHttpUrl()
+        }
+        return page(token, url, null, folderId)
+    }
+
+    /** A page of 25 mails; too big for 16 MiB, the same link is asked again for a single mail. */
+    private suspend fun page(token: String, url: HttpUrl, size: Int?, folderId: String): MailPage = guard {
+        var reply = send(token, url, "GET", null, prefer(size), PAGE_BODY)
+        if (reply.tooBig && reply.code == 200) {
+            val small = if (url.queryParameter("\$top") != null) url.newBuilder().setQueryParameter("\$top", "1").build() else url
+            reply = send(token, small, "GET", null, prefer(1), SMALL_PAGE_BODY)
+        }
+        val json = json(reply)
+        val mails = mutableListOf<NewMail>()
+        val parents = mutableListOf<String>()
+        val removed = mutableListOf<String>()
+        val withFiles = mutableListOf<Int>()
+        val items = json.optJSONArray("value")
+        if (items != null) {
+            for (i in 0 until items.length()) {
+                val item = items.getJSONObject(i)
+                if (item.has("@removed")) {
+                    removed += item.getString("id")
+                    continue
+                }
+                if (item.optBoolean("hasAttachments")) withFiles += mails.size
+                mails += parseMail(item)
+                parents += item.text("parentFolderId").ifEmpty { folderId }
+            }
+        }
+        if (withFiles.isNotEmpty()) {
+            val names = attachments(token, withFiles.map { mails[it].remoteId })
+            withFiles.forEachIndexed { n, at -> mails[at] = mails[at].copy(attachments = names[n]) }
+        }
+        return MailPage(
+            mails = mails.indices.map { GraphMail(parents[it], mails[it]) },
+            removedIds = removed,
+            nextLink = json.text("@odata.nextLink").ifEmpty { null },
+            deltaLink = json.text("@odata.deltaLink").ifEmpty { null },
+        )
+    }
+
+    private fun parseMail(item: JSONObject): NewMail {
+        val from = item.optJSONObject("from")?.optJSONObject("emailAddress")
+        val body = item.optJSONObject("body")
+        val content = body?.text("content").orEmpty()
+        val html = if (body?.text("contentType").equals("html", ignoreCase = true)) content else null
+        val recipients = listOf("toRecipients", "ccRecipients").flatMap { key ->
+            val list = item.optJSONArray(key)
+            if (list == null) {
+                emptyList()
+            } else {
+                (0 until list.length()).mapNotNull {
+                    list.optJSONObject(it)?.optJSONObject("emailAddress")?.text("address")?.takeIf { a -> a.isNotEmpty() }
+                }
+            }
+        }
+        val partial = listOf("subject", "body", "from", "receivedDateTime").none { item.has(it) }
+        return NewMail(
+            remoteId = item.getString("id"),
+            messageId = item.text("internetMessageId").ifBlank { null },
+            gmailId = null,
+            subject = item.text("subject"),
+            fromName = from?.text("name").orEmpty(),
+            fromAddress = from?.text("address").orEmpty(),
+            recipients = recipients.joinToString(", "),
+            receivedAt = try {
+                Instant.parse(item.text("receivedDateTime")).toEpochMilli()
+            } catch (_: DateTimeParseException) {
+                0L
+            },
+            flags = flagsOf(item),
+            attachments = emptyList(),
+            text = if (html != null) htmlToText(html) else content,
+            html = html,
+            partial = partial,
+            hasRead = !partial || item.has("isRead"),
+            hasStar = !partial || item.has("flag"),
+        )
+    }
+
+    private fun flagsOf(item: JSONObject) = MailFlags(
+        read = item.optBoolean("isRead"),
+        starred = item.optJSONObject("flag")?.text("flagStatus") == "flagged",
+    )
+
+    /** File names without embedded images, one list per id. */
+    private suspend fun attachments(token: String, ids: List<String>): List<List<AttachmentInfo>> = guard {
+        val parts = batch(token, ids.map { "/me/messages/${segment(it)}/attachments?\$select=name,size,isInline" })
+        return parts.map { part ->
+            failure(part.status, part.retryAfter, part.body)?.let { if (it is GraphGoneException) return@map emptyList() else throw it }
+            val list = part.body?.optJSONArray("value") ?: return@map emptyList()
+            (0 until list.length()).map { list.getJSONObject(it) }
+                .filter { !it.optBoolean("isInline") }
+                .map { AttachmentInfo(it.text("name"), it.optLong("size")) }
+        }
+    }
+
+    override suspend fun places(token: String, ids: List<String>): Map<String, MailPlace?> = guard {
+        val parts = batch(token, ids.map { "/me/messages/${segment(it)}?\$select=parentFolderId,isRead,flag" })
+        val result = linkedMapOf<String, MailPlace?>()
+        ids.forEachIndexed { i, id ->
+            val part = parts[i]
+            val trouble = failure(part.status, part.retryAfter, part.body)
+            result[id] = when {
+                trouble is GraphGoneException -> null
+                trouble != null -> throw trouble
+                else -> {
+                    val body = part.body ?: throw GraphUnavailableException(ConnectionTrouble.SERVER)
+                    MailPlace(body.text("parentFolderId"), flagsOf(body))
+                }
+            }
+        }
+        return result
+    }
+
+    /** Parts in the order of [urls]; asks in groups of 20, each part wanting immutable ids too. */
+    private suspend fun batch(token: String, urls: List<String>): List<Part> = guard {
+        val result = mutableListOf<Part>()
+        for (group in urls.chunked(BATCH_SIZE)) {
+            val requests = JSONArray()
+            group.forEachIndexed { i, url ->
+                requests.put(
+                    JSONObject().put("id", i.toString()).put("method", "GET").put("url", url)
+                        .put("headers", JSONObject().put("Prefer", IMMUTABLE)),
+                )
+            }
+            val body = JSONObject().put("requests", requests).toString()
+            val json = json(send(token, v1("\$batch").build(), "POST", body, prefer(null), MAX_BODY))
+            val answers = json.optJSONArray("responses") ?: throw GraphUnavailableException(ConnectionTrouble.SERVER)
+            val byId = HashMap<String, Part>()
+            for (i in 0 until answers.length()) {
+                val a = answers.getJSONObject(i)
+                val headers = a.optJSONObject("headers")
+                val retry = headers?.keys()?.asSequence()?.firstOrNull { it.equals("Retry-After", ignoreCase = true) }
+                    ?.let { headers.optString(it).trim().toLongOrNull() }
+                byId[a.optString("id")] = Part(a.optInt("status"), retry, a.optJSONObject("body"))
+            }
+            group.indices.forEach { result += byId[it.toString()] ?: throw GraphUnavailableException(ConnectionTrouble.SERVER) }
+        }
+        return result
+    }
+
+    // ---- changes ----
+
+    override suspend fun setRead(token: String, id: String, read: Boolean) {
+        check(send(token, messageUrl(id), "PATCH", JSONObject().put("isRead", read).toString(), minimal(), MAX_BODY), ignoreSize = true)
+    }
+
+    override suspend fun setStarred(token: String, id: String, starred: Boolean) {
+        val flag = JSONObject().put("flagStatus", if (starred) "flagged" else "notFlagged")
+        check(send(token, messageUrl(id), "PATCH", JSONObject().put("flag", flag).toString(), minimal(), MAX_BODY), ignoreSize = true)
+    }
+
+    override suspend fun move(token: String, id: String, folderId: String): String {
+        val body = JSONObject().put("destinationId", folderId).toString()
+        return guard { json(send(token, messageUrl(id, "move"), "POST", body, prefer(null), MAX_BODY)).getString("id") }
+    }
+
+    override suspend fun delete(token: String, id: String) {
+        check(send(token, messageUrl(id), "DELETE", null, prefer(null), MAX_BODY), ignoreSize = true)
+    }
+
+    // ---- wire ----
+
+    private suspend fun send(token: String, url: HttpUrl, method: String, json: String?, prefer: String?, limit: Long): Reply {
+        // The token must never leave graph.microsoft.com, not even by a link it hands out.
+        if (!isGraph(url)) throw GraphUnavailableException(ConnectionTrouble.SERVER)
+        val builder = Request.Builder().url(url).header("Authorization", "Bearer $token")
+        if (prefer != null) builder.header("Prefer", prefer)
+        val request = builder.method(method, json?.toRequestBody(JSON_TYPE)).build()
+        val call = http.newCall(request)
+        return coroutineScope {
+            val work = async(Dispatchers.IO) {
+                try {
+                    call.execute().use { read(it, limit) }
+                } catch (e: IOException) {
+                    if (e is GraphException) throw e
+                    if (call.isCanceled()) throw CancellationException("cancelled")
+                    throw GraphUnavailableException(e.trouble())
+                }
+            }
+            try {
+                work.await()
+            } catch (e: CancellationException) {
+                // Also aborts a body that is being read right now.
+                call.cancel()
+                throw e
+            }
+        }
+    }
+
+    private fun read(response: Response, limit: Long): Reply {
+        val source = response.body.source()
+        source.request(limit + 1)
+        val tooBig = source.buffer.size > limit
+        val body = if (tooBig) "" else source.buffer.readUtf8()
+        return Reply(response.code, response.header("Retry-After")?.trim()?.toLongOrNull(), body, tooBig)
+    }
+
+    /** The exception for an answer, null for a success. */
+    private fun failure(code: Int, retryAfter: Long?, body: String?): GraphException? = when {
+        code in 200..299 -> null
+        code == 401 -> GraphLoginException()
+        code in 400..499 && body != null && errorCode(body).equals("syncStateNotFound", ignoreCase = true) -> DeltaExpiredException()
+        code == 404 -> GraphGoneException()
+        code == 410 -> DeltaExpiredException()
+        code == 429 || code == 503 || code == 504 -> GraphBusyException(retryAfter)
+        code in 400..499 -> GraphRefusedException()
+        else -> GraphUnavailableException(ConnectionTrouble.SERVER)
+    }
+
+    private fun failure(code: Int, retryAfter: Long?, body: JSONObject?): GraphException? =
+        failure(code, retryAfter, body?.toString())
+
+    /** [ignoreSize]: an action whose answer is not used; a success stays one, however big the answer. */
+    private fun check(reply: Reply, ignoreSize: Boolean = false) {
+        failure(reply.code, reply.retryAfter, reply.body)?.let { throw it }
+        if (reply.tooBig && !ignoreSize) throw GraphUnavailableException(ConnectionTrouble.SERVER)
+    }
+
+    private fun json(reply: Reply): JSONObject {
+        check(reply)
+        return try {
+            JSONObject(reply.body)
+        } catch (_: JSONException) {
+            // For example the login page of a wifi.
+            throw GraphUnavailableException(ConnectionTrouble.SERVER)
+        }
+    }
+
+    private fun errorCode(body: String) = try {
+        JSONObject(body).optJSONObject("error")?.text("code")
+    } catch (_: JSONException) {
+        null
+    }
+
+    private fun parseDelta(json: JSONObject): DeltaPage {
+        val changed = mutableListOf<String>()
+        val removed = mutableListOf<String>()
+        val items = json.optJSONArray("value")
+        if (items != null) {
+            for (i in 0 until items.length()) {
+                val item = items.getJSONObject(i)
+                val id = item.getString("id")
+                if (item.has("@removed")) removed += id else changed += id
+            }
+        }
+        return DeltaPage(
+            changed,
+            removed,
+            json.text("@odata.nextLink").ifEmpty { null },
+            json.text("@odata.deltaLink").ifEmpty { null },
+        )
+    }
+}
+
+/** Remembers where the last delta round ended. */
+interface GraphStateStore {
+    fun load(accountId: String): String?
+    fun save(accountId: String, deltaLink: String)
+    fun forget(accountId: String)
+}
+
+class PrefsGraphStateStore(context: Context) : GraphStateStore {
+    private val prefs = context.getSharedPreferences("graph-state", Context.MODE_PRIVATE)
+
+    override fun load(accountId: String): String? = prefs.getString(accountId, null)
+
+    // commit, not apply: a killed process must neither lose a new link nor keep a stale one.
+    @SuppressLint("ApplySharedPref", "UseKtx")
+    override fun save(accountId: String, deltaLink: String) {
+        prefs.edit().putString(accountId, deltaLink).commit()
+    }
+
+    @SuppressLint("ApplySharedPref", "UseKtx")
+    override fun forget(accountId: String) {
+        prefs.edit().remove(accountId).commit()
+    }
+}
+
+/** A text field; JSON null is no text (optString would give "null"). */
+private fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key)

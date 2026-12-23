@@ -1,0 +1,146 @@
+package com.prudii.mail.mail.imap
+
+import com.prudii.mail.data.db.AttachmentInfo
+import jakarta.mail.internet.MimeUtility
+import java.io.ByteArrayInputStream
+import java.nio.charset.Charset
+import java.util.Locale
+import org.eclipse.angus.mail.imap.protocol.BODYSTRUCTURE
+
+/** The most of one text part that is loaded. */
+internal const val MAX_PART_BYTES = 524_288
+
+/** A text part of a mail: where it is, and how to read it. */
+internal data class TextPart(val section: String, val encoding: String?, val charset: String?)
+
+/** What a mail consists of, from its BODYSTRUCTURE. Attachments are only described. */
+internal data class MailLayout(val plain: TextPart?, val html: TextPart?, val attachments: List<AttachmentInfo>)
+
+internal fun layoutOf(root: BODYSTRUCTURE?): MailLayout {
+    if (root == null) return MailLayout(null, null, emptyList())
+    var plain: TextPart? = null
+    var html: TextPart? = null
+    val attachments = mutableListOf<AttachmentInfo>()
+
+    fun leaf(part: BODYSTRUCTURE, section: String) {
+        val type = part.type.orEmpty().lowercase(Locale.ROOT)
+        val subtype = part.subtype.orEmpty().lowercase(Locale.ROOT)
+        val name = nameOf(part)
+        val isAttachment = part.disposition.equals("attachment", ignoreCase = true) ||
+            (type != "text" && name.isNotEmpty()) || type == "message"
+        if (isSignature(type, subtype, name)) return
+        if (isAttachment) {
+            attachments += AttachmentInfo(name, maxOf(part.size, 0).toLong())
+        } else if (type == "text") {
+            val text = TextPart(section, part.encoding, part.cParams?.get("charset"))
+            when (subtype) {
+                "plain" -> if (plain == null) plain = text
+                "html" -> if (html == null) html = text
+            }
+        }
+    }
+
+    fun walk(part: BODYSTRUCTURE, section: String) {
+        val children = part.bodies
+        if (part.isMulti && children != null) {
+            children.forEachIndexed { i, child ->
+                walk(child, if (section.isEmpty()) "${i + 1}" else "$section.${i + 1}")
+            }
+        } else {
+            leaf(part, section.ifEmpty { "1" })
+        }
+    }
+    walk(root, "")
+    return MailLayout(plain, html, attachments)
+}
+
+private fun nameOf(part: BODYSTRUCTURE): String {
+    val raw = part.dParams?.get("filename") ?: part.cParams?.get("name") ?: return ""
+    return try {
+        MimeUtility.decodeText(raw)
+    } catch (_: Exception) {
+        raw
+    }
+}
+
+/** A signature is mail metadata, not an attachment. */
+private fun isSignature(type: String, subtype: String, name: String): Boolean {
+    val lower = name.lowercase(Locale.ROOT)
+    return lower.endsWith(".p7s") || lower.endsWith(".p7m") ||
+        (type == "application" && ("pkcs7-signature" in subtype || "pkcs7-mime" in subtype || "pgp-signature" in subtype))
+}
+
+/**
+ * Text of a part as it came from the server. Never throws: a wrong character set or a cut-off
+ * encoding gives what is readable. [cut] says the part was cut at [MAX_PART_BYTES].
+ */
+internal fun decodeText(raw: ByteArray, part: TextPart, cut: Boolean): String {
+    val bytes = undoTransferEncoding(raw, part.encoding)
+    val text = String(bytes, charsetOf(part.charset))
+    // The cut may split a character.
+    return if (cut) text.trimEnd('\uFFFD') else text
+}
+
+private fun undoTransferEncoding(raw: ByteArray, encoding: String?): ByteArray =
+    when (encoding?.lowercase(Locale.ROOT)) {
+        "base64" -> try {
+            val clean = raw.filter { it.toInt().toChar() !in "\r\n \t" }.toByteArray()
+            // A cut-off part ends inside a group of four.
+            val whole = clean.copyOf(clean.size - clean.size % 4)
+            java.util.Base64.getMimeDecoder().decode(whole)
+        } catch (_: IllegalArgumentException) {
+            raw
+        }
+        "quoted-printable" -> try {
+            MimeUtility.decode(ByteArrayInputStream(raw), "quoted-printable").readBytes()
+        } catch (_: Exception) {
+            raw
+        }
+        else -> raw
+    }
+
+private fun charsetOf(name: String?): Charset {
+    if (name.isNullOrBlank()) return Charsets.UTF_8
+    return try {
+        Charset.forName(name.trim())
+    } catch (_: Exception) {
+        // Unknown name: every byte maps to a character, so nothing is lost for the reader.
+        Charsets.ISO_8859_1
+    }
+}
+
+private val DROPPED_BLOCKS = Regex("<(style|script|head|title)\\b[^>]*>.*?</\\1\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+private val COMMENTS = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
+private val LINE_BREAKS = Regex("<(br|/p|/div|/tr|/li|/h[1-6]|/table)\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val TAGS = Regex("<[^>]*>")
+private val ENTITY = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);")
+private val SPACES = Regex("[ \\t\\u00a0]+")
+private val BLANK_LINES = Regex("\\n[ \\t]*(\\n[ \\t]*)+")
+
+private val NAMED_ENTITIES = mapOf(
+    "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to " ",
+)
+
+/** Plain text of an HTML mail. Style, script and head content is dropped, not shown. */
+internal fun htmlToText(html: String): String {
+    val withoutHidden = html.replace(COMMENTS, "").replace(DROPPED_BLOCKS, "")
+    val withBreaks = withoutHidden.replace(LINE_BREAKS, "\n")
+    val withoutTags = withBreaks.replace(TAGS, "")
+    val decoded = withoutTags.replace(ENTITY) { m ->
+        val key = m.groupValues[1]
+        when {
+            key.startsWith("#x") || key.startsWith("#X") -> codePoint(key.drop(2), 16) ?: m.value
+            key.startsWith("#") -> codePoint(key.drop(1), 10) ?: m.value
+            else -> NAMED_ENTITIES[key.lowercase(Locale.ROOT)] ?: m.value
+        }
+    }
+    return decoded.replace("\r", "").replace(SPACES, " ")
+        .lines().joinToString("\n") { it.trim() }
+        .replace(BLANK_LINES, "\n\n")
+        .trim()
+}
+
+private fun codePoint(digits: String, radix: Int): String? {
+    val value = digits.toIntOrNull(radix) ?: return null
+    return if (Character.isValidCodePoint(value)) String(Character.toChars(value)) else null
+}

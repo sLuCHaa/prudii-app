@@ -1,0 +1,80 @@
+package com.prudii.mail
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.OlderResult
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.inbox.HostState
+import com.prudii.mail.inbox.InboxHost
+import com.prudii.mail.proto.AccountState
+import com.prudii.mail.proto.FetchOutcome
+import com.prudii.mail.proto.ProtoState
+import com.prudii.mail.proto.ProtoSync
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.shareIn
+
+/** Connects the mail list with the fetches. Logins and the battery are settled on the account screen. */
+internal class InboxBridge(
+    private val sync: ProtoSync,
+    online: Flow<Boolean>,
+    scope: CoroutineScope,
+    private val showAccounts: () -> Unit,
+) : InboxHost {
+    /** Worked out once for all who watch, and only while somebody does. */
+    override val states: Flow<HostState> = combine(sync.states, online, ::hostState).distinctUntilChanged()
+        .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+
+    override fun fetchAll() = sync.currentState().accounts.forEach { sync.fetch(it.account.id) }
+    override fun signInAgain(accountId: String) = showAccounts()
+    override fun fixPause() = showAccounts()
+    override fun openAccounts() = showAccounts()
+    override suspend fun openFolder(folderId: Long) = sync.mail.openFolder(folderId)
+    override suspend fun openAll(role: FolderRole) = sync.mail.openAll(role)
+    override suspend fun loadOlder(scope: MailScope): OlderResult = sync.mail.loadOlder(scope)
+}
+
+internal fun hostState(state: ProtoState, online: Boolean) = HostState(
+    online = online,
+    fetching = state.accounts.filter { it.fetching }.ids(),
+    needsLogin = state.accounts.filter { it.needsLogin }.associate { it.account.id to it.loginSince },
+    pause = state.pause,
+    failing = state.accounts.filter { it.outcome.isTrouble }.ids(),
+    known = state.accounts.ids(),
+    localOnly = state.accounts.filter { it.account.server.kind == AccountKind.POP3 }.ids(),
+    serverDelete = state.accounts.filter { it.account.server.kind == AccountKind.POP3 && it.account.server.pop3Rule.withLocal }.ids(),
+)
+
+private fun List<AccountState>.ids() = mapTo(mutableSetOf()) { it.account.id }
+
+private val FetchOutcome?.isTrouble
+    get() = when (this) {
+        is FetchOutcome.Failed, FetchOutcome.TimedOut, FetchOutcome.PasswordMissing, FetchOutcome.PasswordUnavailable -> true
+        is FetchOutcome.Ok, FetchOutcome.LoginRejected, FetchOutcome.Waiting, null -> false
+    }
+
+/** Whether there is a network at all; whether the server answers shows only when fetching. */
+internal fun onlineStates(context: Context): Flow<Boolean> = callbackFlow {
+    val manager = context.getSystemService(ConnectivityManager::class.java)
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            trySend(true)
+        }
+
+        override fun onLost(network: Network) {
+            trySend(false)
+        }
+    }
+    // Without a network, the callback says nothing. Before it, or this could overwrite something newer.
+    trySend(manager.activeNetwork != null)
+    manager.registerDefaultNetworkCallback(callback)
+    awaitClose { manager.unregisterNetworkCallback(callback) }
+}.distinctUntilChanged()

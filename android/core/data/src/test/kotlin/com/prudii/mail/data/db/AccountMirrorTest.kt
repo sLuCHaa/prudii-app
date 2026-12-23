@@ -1,0 +1,87 @@
+package com.prudii.mail.data.db
+
+import android.database.sqlite.SQLiteException
+import org.robolectric.RobolectricTestRunner
+import com.prudii.mail.data.AccountKind
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(RobolectricTestRunner::class)
+class AccountMirrorTest {
+    private lateinit var db: AppDatabase
+
+    @Before fun setUp() { db = openTestDb("mirror.db") }
+    @After fun tearDown() { db.close() }
+
+    @Test fun mirrorNeverDeletes() = runBlocking {
+        val mirror = AccountMirror(db)
+        mirror.update(listOf(AccountInfo("a", AccountKind.IMAP, "A")))
+        val folderId = db.accountDao().insertFolder(folder("a", "INBOX"))
+        db.accountDao().insertMail(mail("a", folderId, "1"))
+        mirror.update(emptyList())
+        assertEquals(1, db.accountDao().accounts().size)
+        assertEquals(1, db.accountDao().mailCount("a"))
+    }
+
+    @Test fun mirrorKeepsColor() = runBlocking {
+        val mirror = AccountMirror(db)
+        mirror.update(listOf(AccountInfo("a", AccountKind.IMAP, "A"), AccountInfo("b", AccountKind.GMAIL, "B")))
+        val before = db.accountDao().accounts().associateBy { it.id }
+        assertNotEquals(before.getValue("a").color, before.getValue("b").color)
+        assertEquals(ACCOUNT_COLORS[0], before.getValue("a").color)
+        assertEquals(ACCOUNT_COLORS[1], before.getValue("b").color)
+        mirror.update(listOf(AccountInfo("a", AccountKind.IMAP, "Renamed"), AccountInfo("b", AccountKind.GMAIL, "B")))
+        val after = db.accountDao().accounts().associateBy { it.id }
+        assertEquals("Renamed", after.getValue("a").name)
+        assertEquals(before.getValue("a").color, after.getValue("a").color)
+        mirror.update(listOf(AccountInfo("c", AccountKind.IMAP, "C")))
+        assertEquals(ACCOUNT_COLORS[2], db.accountDao().accounts().first { it.id == "c" }.color)
+    }
+
+    @Test fun deleteRemovesOnlyThisAccount() = runBlocking {
+        db.seedAccount("a")
+        db.seedAccount("b")
+        AccountMirror(db).delete("a")
+        val dao = db.accountDao()
+        assertEquals(listOf("b"), dao.accounts().map { it.id })
+        assertEquals(0, dao.folderCount("a"))
+        assertEquals(0, dao.mailCount("a"))
+        assertEquals(0, dao.bodyCount("a"))
+        assertEquals(0, dao.opCount("a"))
+        assertEquals(1, dao.folderCount("b"))
+        assertEquals(1, dao.mailCount("b"))
+        assertEquals(1, dao.bodyCount("b"))
+        assertEquals(1, dao.opCount("b"))
+    }
+
+    @Test fun searchFindsSubjectSenderAndText() = runBlocking {
+        val dao = db.accountDao()
+        dao.insertAccount(AccountEntity("a", AccountKind.IMAP, "A", ACCOUNT_COLORS[0], 0))
+        val folderId = dao.insertFolder(folder("a", "INBOX"))
+        val mailId = dao.insertMail(mail("a", folderId, "1"))
+        dao.insertBody(MailBodyEntity(mailId, "Rechnung", "Absender", "Gruss an Herrn Müller", null))
+        assertEquals(listOf(mailId), dao.searchMailIds("müller"))
+        assertEquals(listOf(mailId), dao.searchMailIds("rechnung"))
+        assertEquals(listOf(mailId), dao.searchMailIds("absender"))
+        dao.deleteMail(mailId)
+        assertTrue(dao.searchMailIds("müller").isEmpty())
+    }
+
+    @Test fun sameUidTwiceIsRefused() = runBlocking {
+        val dao = db.accountDao()
+        dao.insertAccount(AccountEntity("a", AccountKind.IMAP, "A", ACCOUNT_COLORS[0], 0))
+        val folderId = dao.insertFolder(folder("a", "INBOX"))
+        dao.insertMail(mail("a", folderId, "7"))
+        val refused = runCatching { dao.insertMail(mail("a", folderId, "7")) }.exceptionOrNull()
+        assertTrue(refused is SQLiteException)
+        dao.insertMail(mail("a", folderId, null))
+        dao.insertMail(mail("a", folderId, null))
+        assertEquals(3, dao.mailCount("a"))
+    }
+}

@@ -1,0 +1,64 @@
+package com.prudii.mail.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import com.prudii.mail.data.FolderRow
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Gmail copies (All Mail, Starred, Important) only count what has no other place in the account;
+ * a mail that is in the inbox counts there.
+ */
+private const val COUNTED_ONCE =
+    "(f.role NOT IN ('ALL', 'STARRED', 'IMPORTANT') OR m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
+        "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND fx.role NOT IN ('ALL', 'STARRED', 'IMPORTANT') AND " + VISIBLE_X + "))"
+
+@Dao
+interface FolderDao {
+    @Query("SELECT COUNT(*) FROM accounts WHERE id = :accountId")
+    suspend fun accountCount(accountId: String): Int
+
+    @Query("SELECT * FROM folders WHERE id = :id")
+    suspend fun folder(id: Long): FolderEntity?
+
+    @Query("SELECT * FROM folders WHERE accountId = :accountId")
+    suspend fun folders(accountId: String): List<FolderEntity>
+
+    @Insert suspend fun insert(folder: FolderEntity): Long
+
+    @Query("UPDATE folders SET name = :name, role = :role, selectable = :selectable WHERE id = :id")
+    suspend fun updateDescription(id: Long, name: String, role: FolderRole, selectable: Boolean)
+
+    @Query("DELETE FROM folders WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query(
+        "UPDATE folders SET uidValidity = :uidValidity, syncedUpTo = :syncedUpTo, backfillTo = :backfillTo, serverUidNext = :serverUidNext, " +
+            "serverMessages = :serverMessages, flagsCheckedAt = :flagsCheckedAt, syncedAt = :syncedAt WHERE id = :id",
+    )
+    suspend fun updateCursors(
+        id: Long, uidValidity: Long?, syncedUpTo: Long?, backfillTo: Long?, serverUidNext: Long?,
+        serverMessages: Int?, flagsCheckedAt: Long?, syncedAt: Long?,
+    )
+
+    @Query("UPDATE folders SET syncLink = :syncLink, syncedUpTo = :syncedUpTo, backfillTo = :backfillTo WHERE id = :id")
+    suspend fun updateLinkCursors(id: Long, syncLink: String?, syncedUpTo: Long?, backfillTo: Long?)
+
+    /** Only ever lowers the bound. */
+    @Query("UPDATE folders SET olderBound = :bound WHERE id = :id AND (olderBound IS NULL OR olderBound > :bound)")
+    suspend fun lowerOlderBound(id: Long, bound: Long)
+
+    @Query("UPDATE folders SET reloadSince = :reloadSince WHERE id = :id")
+    suspend fun updateReload(id: Long, reloadSince: Long?)
+
+    @Query(
+        "SELECT f.id AS id, f.accountId AS accountId, f.name AS name, f.role AS role, " +
+            "(SELECT COUNT(*) FROM mails m WHERE m.folderId = f.id AND " + VISIBLE_M + " AND " + READ_M + " = 0 AND " + COUNTED_ONCE + ") AS unread, " +
+            "f.syncedAt AS syncedAt, (f.syncedUpTo IS NULL) AS loading, " +
+            "(f.serverMessages IS NOT NULL AND f.serverMessages <= " +
+            "(SELECT COUNT(*) FROM mails s WHERE s.folderId = f.id AND s.remoteId IS NOT NULL)) AS complete " +
+            "FROM folders f WHERE f.selectable = 1 ORDER BY f.accountId, f.id",
+    )
+    fun rows(): Flow<List<FolderRow>>
+}

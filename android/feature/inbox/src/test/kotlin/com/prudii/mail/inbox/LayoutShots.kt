@@ -1,0 +1,138 @@
+package com.prudii.mail.inbox
+
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.adaptive.Posture
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.SavedStateHandle
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.MailRepository
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.ui.PrudiiTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
+
+private const val LETTER = """Hallo Alex,
+
+im Anhang ist der Entwurf, über den wir am Montag gesprochen haben. Die Standgebühr ist jetzt auf zwei Raten verteilt, wie du es wolltest.
+
+Bitte sieh dir besonders Abschnitt 4 an. Dort geht es um den Aufbau am Vorabend.
+
+Wenn alles passt, schicke ich die Unterlagen am Freitag los.
+
+Viele Grüße
+Mara"""
+
+/** Folders, list and mail together; pictures for the eye, not for a comparison. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LayoutShots(private val size: String, private val mode: String) {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val db = testDatabase()
+    private val box = TestMailbox(db)
+    private val host = FakeHost()
+    private lateinit var model: InboxViewModel
+    private var letter = 0L
+
+    @Before
+    fun setUp() {
+        assumeTrue(shotsWanted)
+        RuntimeEnvironment.setQualifiers("+$size-$mode")
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private fun shot(name: String, fontScale: Float = 1f, steps: () -> Unit = {}) {
+        RuntimeEnvironment.setFontScale(fontScale)
+        compose.activityRule.scenario.recreate()
+        model = InboxViewModel(MailRepository(db), testActions(db), host, SavedStateHandle(), { NOW }, { ZONE })
+        compose.setContent { PrudiiTheme { MailLayout(model, Posture()) } }
+        compose.waitForIdle()
+        steps()
+        compose.waitForIdle()
+        compose.saveShot("task-12", "$name-${size.filter { it.isDigit() || it == 'h' }}-$mode")
+    }
+
+    private fun menu() = compose.onNodeWithContentDescription("Menü").performClick()
+
+    private fun mailbox(vararg accounts: String = arrayOf("a", "b", "c")) = runBlocking {
+        val names = mapOf("a" to "Privat", "b" to "Arbeit", "c" to "Verein")
+        val colors = mapOf("a" to 0xFF3B82F6, "b" to 0xFF10B981, "c" to 0xFF8B5CF6)
+        for (id in accounts) {
+            box.account(id, names.getValue(id), color = colors.getValue(id))
+            val inbox = box.folder(id)
+            val roles = listOf(FolderRole.SENT, FolderRole.DRAFTS, FolderRole.ARCHIVE, FolderRole.TRASH)
+            for (role in roles) box.folder(id, role = role, path = role.name, onServer = 0)
+            val spam = box.folder(id, role = FolderRole.SPAM, path = "Junk")
+            box.mail(spam, "Gewonnen", from = "Lotto", read = false)
+            box.mail(inbox, "Mittagessen am Donnerstag?", at("2027-01-15T13:51"), "Jonas Weber", text = "Der neue Ramen-Laden am Fluss hat")
+            box.mail(inbox, "Fotos vom Samstag", at("2027-01-14T11:30"), "Lena Vogt", read = true, text = "Endlich sortiert. Hier sind")
+            if (id != "a") continue
+            val own = box.folder(id, role = FolderRole.CUSTOM, path = "Messe 2027")
+            box.folder(id, role = FolderRole.CUSTOM, path = "Rechnungen")
+            box.mail(own, "Standplan", from = "Mara Klein")
+            letter = box.mail(
+                inbox, "Vertragsentwurf für die Messe", at("2027-01-15T14:28"), "Mara Klein",
+                attachment = true, text = LETTER, to = "Alex Winter <alex@example.org>, Sam Carstens <sam@example.org>",
+            )
+        }
+    }
+
+    @Test fun nothingOpen() = mailbox().let { shot("liste") }
+
+    @Test fun mail() = mailbox().let { shot("mail") { model.openMail(letter) } }
+
+    @Test fun mailLarge() = mailbox().let { shot("mail-schrift200", 2f) { model.openMail(letter) } }
+
+    @Test fun mailGone() = mailbox().let {
+        shot("mail-weg") {
+            model.openMail(letter)
+            compose.waitForIdle()
+            runBlocking { box.remove(letter) }
+        }
+    }
+
+    @Test fun menuOfAll() = mailbox().let { shot("ordner-alle") { menu() } }
+
+    @Test fun menuLarge() = mailbox().let { shot("ordner-schrift200", 2f) { menu() } }
+
+    @Test fun menuOfOne() = mailbox().let {
+        shot("ordner-konto") {
+            model.choose("a")
+            menu()
+        }
+    }
+
+    @Test fun menuOfTheOnlyAccount() = mailbox("a").let { shot("ordner-ein-konto") { menu() } }
+
+    @Test fun menuWithStates() {
+        mailbox()
+        runBlocking { box.account("o", "Outlook-Konto", AccountKind.POP3, color = 0xFFF59E0B) }
+        host.change { it.copy(localOnly = setOf("o"), fetching = setOf("a"), needsLogin = mapOf("b" to null)) }
+        shot("ordner-zustaende") { menu() }
+    }
+
+    @Test fun emptyTrash() = mailbox().let {
+        shot("papierkorb-leer") { model.open(MailScope.AllOf(FolderRole.TRASH)) }
+    }
+
+    companion object {
+        @JvmStatic
+        @Parameters(name = "{0} {1}")
+        fun sizes() = InboxShots.sizes()
+    }
+}

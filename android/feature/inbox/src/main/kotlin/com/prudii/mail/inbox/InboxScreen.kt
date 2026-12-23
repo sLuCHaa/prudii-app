@@ -1,0 +1,245 @@
+package com.prudii.mail.inbox
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.prudii.mail.ui.LocalMailColors
+import kotlinx.coroutines.delay
+
+private const val SKELETONS = 6
+
+/** Marks the list for tests, as the mail next to it scrolls too. */
+internal const val MAIL_LIST = "mails"
+
+/** [navigation] is the start of the title line. [openMail]: shown next to the list. */
+@Composable
+fun InboxScreen(
+    viewModel: InboxViewModel,
+    onOpen: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    openMail: Long? = null,
+    navigation: @Composable () -> Unit,
+) {
+    val current by viewModel.state.collectAsStateWithLifecycle()
+    val places = rememberSaveableStateHolder()
+    FollowTheDay(viewModel)
+    Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        val state = current ?: return@Surface
+        val time = rememberMailTime(state)
+        val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        BoxWithConstraints(Modifier.windowInsetsPadding(sides)) {
+            // On a low screen or with large text, a fixed banner would leave no room for the list.
+            val fixedBanner = maxHeight / LocalDensity.current.fontScale >= 480.dp
+            Column {
+                if (state.selection.isEmpty()) InboxTopBar(state, time, viewModel::fetchAll, navigation) else SelectionBar(state, viewModel)
+                SyncEdge(state.colors.filterKeys { it in state.syncing }.values.map { Color(it) })
+                if (fixedBanner) state.banner?.let { InboxBanner(it, viewModel, time) }
+                if (state.hasAccounts) FilterChips(state.filter, viewModel::setFilter)
+                // Every list keeps its scroll place. As text, so that it can be saved.
+                places.SaveableStateProvider("${state.scope.saved()} ${state.filter}") {
+                    MailList(state, viewModel, time, if (fixedBanner) null else state.banner, openMail, onOpen)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberMailTime(state: InboxState): MailTime {
+    val context = LocalContext.current
+    return remember(context, state.today, state.zone) { MailTime(context, state.today, state.zone) }
+}
+
+@Composable
+private fun FollowTheDay(model: InboxViewModel) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(model, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                model.resumed()
+                delay(model.millisToMidnight().coerceAtLeast(1_000))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MailList(
+    state: InboxState,
+    model: InboxViewModel,
+    time: MailTime,
+    banner: Banner?,
+    openMail: Long?,
+    onOpen: (Long) -> Unit,
+) {
+    val mails = state.mails.collectAsLazyPagingItems()
+    // Stays true: a later reload must neither show the skeleton nor take away the empty state.
+    var settled by remember(state.mails) { mutableStateOf(false) }
+    if (!settled && mails.loadState.source.refresh is LoadState.NotLoading) SideEffect { settled = true }
+    val list = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    KeepTheTop(list, banner?.key ?: if (mails.itemCount > 0) mails.peek(0)?.key else null)
+
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(pulled) {
+        // The line under the title shows the progress; the indicator only answers the gesture.
+        if (pulled) {
+            withFrameNanos {}
+            pulled = false
+        }
+    }
+    PullToRefreshBox(
+        isRefreshing = pulled,
+        onRefresh = {
+            if (state.hasAccounts) {
+                pulled = true
+                model.fetchAll()
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            Modifier.fillMaxSize().testTag(MAIL_LIST),
+            list,
+            contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+        ) {
+            // Without the mails, it would be the whole list, and a restored place would be lost.
+            if (banner != null && (settled || mails.itemCount > 0)) item("banner", "banner") { InboxBanner(banner, model, time) }
+            when {
+                mails.itemCount > 0 -> {
+                    mails(mails, state, model, time, openMail, onOpen)
+                    older(state.older, model::loadOlder)
+                }
+                !settled -> Unit
+                state.firstFetch != null || (state.syncing.isNotEmpty() && state.syncedAt == null) ->
+                    items(SKELETONS, contentType = { "skeleton" }) { SkeletonRow() }
+                else -> {
+                    item("empty", "empty") {
+                        val height = if (state.older == Older.HIDDEN) 0.8f else 0.6f
+                        InboxEmpty(state, model::openAccounts, model::fetchAll, if (banner == null) Modifier.fillParentMaxHeight(height) else Modifier)
+                    }
+                    older(state.older, model::loadOlder)
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.mails(
+    mails: LazyPagingItems<InboxItem>,
+    state: InboxState,
+    model: InboxViewModel,
+    time: MailTime,
+    openMail: Long?,
+    onOpen: (Long) -> Unit,
+) = items(
+    mails.itemCount,
+    key = { mails.peek(it)?.key ?: "place-$it" },
+    contentType = { mails.peek(it)?.let { item -> item::class } },
+) { index ->
+    when (val item = mails[index]) {
+        null -> SkeletonRow()
+        is InboxItem.Header -> GroupHeading(item.group)
+        is InboxItem.Mail -> MailListRow(
+            item.row, time.inList(item.row.receivedAt, item.group), state, model, open = item.row.id == openMail,
+        ) { onOpen(item.row.id) }
+    }
+}
+
+private fun LazyListScope.older(older: Older, onLoad: () -> Unit) {
+    if (older != Older.HIDDEN) item("older", "older") { OlderMails(older, onLoad) }
+}
+
+private val InboxItem.key: String
+    get() = when (this) {
+        is InboxItem.Header -> "group-$group"
+        is InboxItem.Mail -> "mail-${row.id}"
+    }
+
+/** The list holds on to its first item. At the very top, what comes in above it should be seen instead. */
+@Composable
+private fun KeepTheTop(list: LazyListState, top: String?) {
+    val seen = remember { arrayOf(top) }
+    SideEffect {
+        if (seen[0] != top) {
+            if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 && seen[0] != null) {
+                list.requestScrollToItem(0)
+            }
+            seen[0] = top
+        }
+    }
+}
+
+@Composable
+private fun OlderMails(older: Older, onLoad: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        Arrangement.spacedBy(4.dp),
+        Alignment.CenterHorizontally,
+    ) {
+        if (older == Older.OFFLINE) Hint(stringResource(R.string.older_offline))
+        if (older == Older.FAILED) Hint(stringResource(R.string.older_failed))
+        if (older == Older.LOADING) {
+            Row(Modifier.padding(vertical = 14.dp)) { Hint(stringResource(R.string.older_loading)) }
+        } else {
+            TextButton(onLoad) { Text(stringResource(R.string.older_load)) }
+        }
+    }
+}
+
+@Composable
+private fun Hint(text: String) = Text(
+    text,
+    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    color = LocalMailColors.current.textFaint,
+    textAlign = TextAlign.Center,
+    style = MaterialTheme.typography.bodySmall,
+)

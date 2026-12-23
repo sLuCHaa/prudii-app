@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_channel_name">邮件检查</string>
+    <string name="sync_running_title">正在检查新邮件</string>
+    <string name="instant_channel_name">即时收信</string>
+    <string name="instant_waiting_title">Prudii 正在等待新邮件</string>
+</resources>

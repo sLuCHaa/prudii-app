@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_channel_name">Verificação de e-mail</string>
+    <string name="sync_running_title">Verificando novos e-mails</string>
+    <string name="instant_channel_name">E-mail instantâneo</string>
+    <string name="instant_waiting_title">O Prudii está aguardando novos e-mails</string>
+</resources>

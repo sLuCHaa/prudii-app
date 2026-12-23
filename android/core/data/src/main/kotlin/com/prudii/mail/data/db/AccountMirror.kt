@@ -1,0 +1,40 @@
+package com.prudii.mail.data.db
+
+import androidx.room.withTransaction
+import com.prudii.mail.data.AccountKind
+
+/** Same palette as the desktop settings, as opaque ARGB. */
+val ACCOUNT_COLORS: List<Int> = listOf(
+    0xFF3B82F6, 0xFF8B5CF6, 0xFFEC4899, 0xFFEF4444, 0xFFF97316,
+    0xFFEAB308, 0xFF22C55E, 0xFF14B8A6, 0xFF06B6D4, 0xFF6B7280,
+).map { it.toInt() }
+
+data class AccountInfo(val id: String, val kind: AccountKind, val name: String)
+
+class AccountMirror(private val db: AppDatabase) {
+    /** Adds and updates, never deletes. */
+    suspend fun update(accounts: List<AccountInfo>) {
+        db.withTransaction {
+            val dao = db.accountDao()
+            val known = dao.accounts().associateBy { it.id }.toMutableMap()
+            for (info in accounts) {
+                val old = known[info.id]
+                if (old != null) {
+                    val changed = old.copy(kind = info.kind, name = info.name)
+                    if (changed != old) dao.updateAccount(changed)
+                } else {
+                    val used = known.values.map { it.color }.toSet()
+                    val color = ACCOUNT_COLORS.firstOrNull { it !in used } ?: ACCOUNT_COLORS[known.size % ACCOUNT_COLORS.size]
+                    val created = AccountEntity(info.id, info.kind, info.name, color, (known.values.maxOfOrNull { it.position } ?: -1) + 1)
+                    dao.insertAccount(created)
+                    known[info.id] = created
+                }
+            }
+        }
+    }
+
+    /** Only when the user deletes the account. */
+    suspend fun delete(accountId: String) {
+        db.accountDao().deleteAccount(accountId)
+    }
+}

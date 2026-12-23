@@ -1,0 +1,107 @@
+package com.prudii.mail.inbox
+
+import androidx.paging.PagingData
+import com.prudii.mail.data.MailFilter
+import com.prudii.mail.data.MailRow
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.OlderResult
+import com.prudii.mail.data.db.FolderRole
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
+/** What the screens need from the app; implemented in `app`. */
+interface InboxHost {
+    val states: Flow<HostState>
+    fun fetchAll()
+    fun signInAgain(accountId: String)
+    fun fixPause()
+    fun openAccounts()
+
+    /** Fetches the folder unless it is fresh; returns when that is done. */
+    suspend fun openFolder(folderId: Long)
+
+    /** The same for the folders of this kind in all accounts, e.g. all inboxes. */
+    suspend fun openAll(role: FolderRole) = Unit
+
+    /** Loads the next older mails into the database. */
+    suspend fun loadOlder(scope: MailScope): OlderResult
+}
+
+data class HostState(
+    val online: Boolean,
+    val fetching: Set<String>,
+    /** Accounts whose login was refused, with the time if it is known. */
+    val needsLogin: Map<String, Long?>,
+    val pause: LongRange?,
+    /** Accounts whose last fetch went wrong for another reason than the login. */
+    val failing: Set<String> = emptySet(),
+    /** All accounts of the settings; a new one reaches the database a moment later. */
+    val known: Set<String> = emptySet(),
+    /** POP3 accounts: their folders and actions exist on this device only. */
+    val localOnly: Set<String> = emptySet(),
+    /** The POP3 accounts among them whose rule deletes on the server too when a mail is deleted for good. */
+    val serverDelete: Set<String> = emptySet(),
+)
+
+/** Only one is shown at a time. */
+sealed interface Banner {
+    data object Offline : Banner
+    data class LoginExpired(val accountId: String, val name: String, val since: Long?) : Banner
+    data class Paused(val from: Long, val to: Long) : Banner
+    data class FirstFetch(val name: String) : Banner
+    data class ActionsFailed(val count: Int) : Banner
+}
+
+/** The end of the list. */
+enum class Older { HIDDEN, READY, LOADING, OFFLINE, FAILED }
+
+data class InboxState(
+    /** The server's name of a folder; shown only if [role] is CUSTOM, the others have a word in every language. */
+    val title: String,
+    val role: FolderRole,
+    val scope: MailScope,
+    val filter: MailFilter,
+    val syncing: Set<String>,
+    val upToDate: Int,
+    /** Accounts in the scope. */
+    val accounts: Int,
+    val syncedAt: Long?,
+    val banner: Banner?,
+    val selection: Set<Long>,
+    /** The mails of [selection]; may lag behind it. */
+    val picked: List<MailRow>,
+    /** Null if the scope spans all accounts. */
+    val accountName: String?,
+    /** Names and colours of the accounts, in their order. */
+    val names: Map<String, String>,
+    val colors: Map<String, Int>,
+    val online: Boolean,
+    /** The first fetch of the inbox of an account is not finished. */
+    val firstFetch: String?,
+    val older: Older,
+    val today: LocalDate,
+    val zone: ZoneId,
+    val menu: FolderMenu,
+    /** Belongs to [scope] and [filter]: another flow means another list. */
+    val mails: Flow<PagingData<InboxItem>> = emptyFlow(),
+) {
+    /** The list the app starts with. */
+    val atHome: Boolean get() = scope == MailScope.AllOf(FolderRole.INBOX)
+    val hasAccounts: Boolean get() = accounts > 0
+}
+
+/** Where deleting for good takes effect; decides the question. MIXED: the mails of several kinds. */
+enum class DeleteKind { SERVER, DEVICE, DEVICE_AND_SERVER, MIXED }
+
+/** What lies over the list and the mail. */
+sealed interface Overlay {
+    data class DeleteForever(val mailIds: Set<Long>, val kind: DeleteKind) : Overlay
+    data object FailedActions : Overlay
+}
+
+sealed interface InboxItem {
+    data class Header(val group: DateGroup) : InboxItem
+    data class Mail(val row: MailRow, val group: DateGroup) : InboxItem
+}

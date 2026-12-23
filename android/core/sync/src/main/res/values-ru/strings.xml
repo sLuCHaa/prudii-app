@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_channel_name">Проверка почты</string>
+    <string name="sync_running_title">Проверка новых писем</string>
+    <string name="instant_channel_name">Мгновенная почта</string>
+    <string name="instant_waiting_title">Prudii ждёт новых писем</string>
+</resources>

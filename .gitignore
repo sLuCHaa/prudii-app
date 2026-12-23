@@ -34,3 +34,10 @@ Desktop.ini
 .env
 .env.*
 !.env.example
+
+# Messung (Android)
+docs/android/messung/adressen.txt
+docs/android/messung/sent.csv
+docs/android/messung/sync-log*.csv
+docs/android/messung/batterystats*.txt
+__pycache__/
