@@ -3,9 +3,9 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ['android/**', 'test-fixtures/**', 'src/lib/trackerDomains.json', '.github/workflows/android.yml']
+    paths: ['android/**', 'test-fixtures/**', 'src/lib/trackerDomains.json', '.github/workflows/android.yml', '.github/workflows/android-release.yml', 'scripts/android-*.sh', 'scripts/test-android-release.sh']
   pull_request:
-    paths: ['android/**', 'test-fixtures/**', 'src/lib/trackerDomains.json', '.github/workflows/android.yml']
+    paths: ['android/**', 'test-fixtures/**', 'src/lib/trackerDomains.json', '.github/workflows/android.yml', '.github/workflows/android-release.yml', 'scripts/android-*.sh', 'scripts/test-android-release.sh']
 
 permissions:
   contents: read
@@ -34,3 +34,24 @@ jobs:
 
       - name: Test, lint and build
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+
+  # Prueft alle Workflows (nicht nur die eigenen). actionlint ist auf Version und Pruefsumme gepinnt.
+  actionlint:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install actionlint
+        run: |
+          v=1.7.12
+          curl -sSfL -o al.tgz "https://github.com/rhysd/actionlint/releases/download/v$v/actionlint_${v}_linux_amd64.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  al.tgz" | sha256sum -c -
+          tar -xzf al.tgz actionlint
+
+      - name: Lint workflows
+        run: ./actionlint .github/workflows/android.yml .github/workflows/android-release.yml
+
+      - name: Release script tests
+        run: bash scripts/test-android-release.sh

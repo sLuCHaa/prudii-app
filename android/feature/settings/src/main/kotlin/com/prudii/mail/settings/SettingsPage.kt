@@ -16,11 +16,13 @@ object SettingsPages {
     const val SWIPE = "swipe"
     const val PRIVACY = "privacy"
     const val STORAGE = "storage"
+    const val IMPORT = "import"
+    const val UPDATES = "updates"
 }
 
 /** The list of the settings pages. */
 @Composable
-internal fun SettingsPage(onOpen: (String) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SettingsPage(onOpen: (String) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier, importAvailable: Boolean = false, updatesAvailable: Boolean = false) {
     SettingsScaffold(stringResource(R.string.settings_title), onBack, modifier) {
         PageRow(stringResource(R.string.notif_title), stringResource(R.string.settings_notifications_text)) { onOpen(SettingsPages.NOTIFICATIONS) }
         PageRow(stringResource(R.string.sync_title), stringResource(R.string.settings_sync_text)) { onOpen(SettingsPages.SYNC) }
@@ -28,6 +30,12 @@ internal fun SettingsPage(onOpen: (String) -> Unit, onBack: () -> Unit, modifier
         PageRow(stringResource(R.string.swipe_title), stringResource(R.string.settings_swipe_text)) { onOpen(SettingsPages.SWIPE) }
         PageRow(stringResource(R.string.privacy_title), stringResource(R.string.settings_privacy_text)) { onOpen(SettingsPages.PRIVACY) }
         PageRow(stringResource(R.string.storage_title), stringResource(R.string.settings_storage_text)) { onOpen(SettingsPages.STORAGE) }
+        if (importAvailable) {
+            PageRow(stringResource(R.string.import_title), stringResource(R.string.settings_import_text)) { onOpen(SettingsPages.IMPORT) }
+        }
+        if (updatesAvailable) {
+            PageRow(stringResource(R.string.update_title), stringResource(R.string.settings_updates_text)) { onOpen(SettingsPages.UPDATES) }
+        }
     }
 }
 
@@ -53,6 +61,8 @@ fun SettingsRoute(
         SettingsPages.SWIPE -> SwipeRoute(model, onBack, modifier)
         SettingsPages.PRIVACY -> PrivacyRoute(model, onBack, modifier)
         SettingsPages.STORAGE -> StorageRoute(model, onBack, modifier)
-        else -> SettingsPage(onOpen, onBack, modifier)
+        SettingsPages.IMPORT -> if (model.importAvailable) ImportRoute(model, onBack, modifier) else SettingsPage(onOpen, onBack, modifier)
+        SettingsPages.UPDATES -> if (model.updatesAvailable) UpdateRoute(model, onBack, modifier) else SettingsPage(onOpen, onBack, modifier, model.importAvailable)
+        else -> SettingsPage(onOpen, onBack, modifier, model.importAvailable, model.updatesAvailable)
     }
 }

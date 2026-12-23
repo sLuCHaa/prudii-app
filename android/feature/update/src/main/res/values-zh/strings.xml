@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_channel">应用更新</string>
+    <string name="update_note_title">有可用更新</string>
+    <string name="update_note_text">版本 %1$s 已就绪。打开 Prudii 进行安装。</string>
+</resources>

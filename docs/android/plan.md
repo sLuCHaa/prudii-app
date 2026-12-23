@@ -3182,6 +3182,8 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 ## Stand
 
+**23.12.2026, Etappe 8 geplant:** Der Bauplan steht in `docs/android/etappe-8.md` (Workers 8A bis 8E), sein Stand am Ende der Datei. Etappe 7 ist auf `main` (PR 64). Teil C (Schlüssel, Google-Konto) ist noch offen.
+
 **23.12.2026, Etappe 7, Worker 7B fertig:** Aufgaben 5 bis 7 (SMTP, Graph, Gesendet) lokal committet bis `8545428`, unabhängig geprüft und korrigiert in `89e30e0`, nicht gepusht. Details in 9.7. Als Nächstes Worker 7C.
 
 **23.12.2026, Etappe 7 geplant:** Der Bauplan steht in Abschnitt 9, sein Stand in 9.7. Etappe 6 ist auf `main` (PR #62), ihr Gerätetest 6F steht noch aus.

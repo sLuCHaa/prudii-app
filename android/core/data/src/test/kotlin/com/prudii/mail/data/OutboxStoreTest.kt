@@ -12,6 +12,7 @@ import com.prudii.mail.data.db.OutboxState
 import com.prudii.mail.rules.Recipient
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -460,7 +461,8 @@ class OutboxStoreTest {
         val d = draft()
         lateinit var job: Job
         queryHook = { sql -> if (sql.contains("INTO `outbox`")) job.cancel() }
-        job = launch(Dispatchers.Default) { store.queue(d, "c@example.test", 0) { it.writeText("x") } }
+        job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) { store.queue(d, "c@example.test", 0) { it.writeText("x") } }
+        job.start()
         job.join()
         queryHook = null
         val row = db.outboxDao().byDraft(d)
@@ -473,7 +475,8 @@ class OutboxStoreTest {
         val id = row(OutboxState.QUEUED, handedOver = true)
         lateinit var job: Job
         queryHook = { sql -> if (sql.contains("SET state = 'SENDING'")) job.cancel() }
-        job = launch(Dispatchers.Default) { store.claimNext("a") }
+        job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) { store.claimNext("a") }
+        job.start()
         job.join()
         queryHook = null
         get(id).let {

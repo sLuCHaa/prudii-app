@@ -3,6 +3,19 @@ package com.prudii.mail.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prudii.mail.data.SwipeAction
+import com.prudii.mail.data.backup.BackupException
+import com.prudii.mail.data.backup.ImportPreview
+import com.prudii.mail.data.backup.ImportProgress
+import com.prudii.mail.data.backup.ImportResult
+import com.prudii.mail.data.backup.ImportSelection
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.util.Arrays
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Palette
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +24,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** Where the screen "Take over from PC" stands. */
+sealed interface ImportUi {
+    data object Start : ImportUi
+    data object Reading : ImportUi
+    data class Password(val wrong: Boolean) : ImportUi
+    data class Preview(val preview: ImportPreview) : ImportUi
+    data object Applying : ImportUi
+    data class Done(val result: ImportResult) : ImportUi
+
+    /** [kind] is null if the file could not be copied or read at all. */
+    data class Failed(val kind: BackupException.Kind?) : ImportUi
+}
 
 data class SettingsState(
     val accounts: List<SettingsAccount>,
@@ -55,4 +81,126 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
     fun setLockScreenDetails(on: Boolean) = host.setLockScreenDetails(on)
     fun openChannel(accountId: String) = host.openChannel(accountId)
     fun askForNotifications() = host.askForNotifications()
+
+    // --- Updates of the app. ---
+
+    val updatesAvailable: Boolean get() = host.updater != null
+    val updater: UpdateHost? get() = host.updater
+
+    // --- Take over from PC. The copy of the backup lives in the cache only as long as the import runs. ---
+
+    /** Whether this build offers the import. */
+    val importAvailable: Boolean get() = host.importer != null
+
+    private val importUi = MutableStateFlow<ImportUi>(ImportUi.Start)
+    val import: StateFlow<ImportUi> = importUi
+
+    val importProgress: StateFlow<ImportProgress?> = host.importer?.progress ?: MutableStateFlow(null)
+
+    private var copy: File? = null
+    private var importJob: Job? = null
+
+    /** The password of the backup: only here, never in a saved state, overwritten as soon as it was used. */
+    private var passphrase: CharArray? = null
+
+    /** Copies the chosen file to [cache], then reads it. [open] gives the stream of the file the user chose. */
+    fun chooseBackup(cache: File, open: () -> InputStream?) {
+        importJob?.cancel()
+        importJob = viewModelScope.launch {
+            importUi.value = ImportUi.Reading
+            try {
+                withContext(Dispatchers.IO) {
+                    copy = cache
+                    val input = open() ?: throw IOException("no file")
+                    input.use { source -> cache.outputStream().use { source.copyTo(it) } }
+                }
+                read(null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                fail(null)
+            }
+        }
+    }
+
+    /** The passphrase was typed; [chars] is overwritten here. */
+    fun submitPassphrase(chars: CharArray) {
+        passphrase = chars
+        importJob = viewModelScope.launch {
+            read(chars)
+        }
+    }
+
+    private suspend fun read(chars: CharArray?) {
+        val importer = host.importer
+        val file = copy
+        if (importer == null || file == null) return fail(null)
+        try {
+            importUi.value = ImportUi.Reading
+            importUi.value = ImportUi.Preview(importer.read(file, chars))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BackupException) {
+            if (e.kind == BackupException.Kind.WRONG_PASSPHRASE) {
+                importUi.value = ImportUi.Password(wrong = chars != null && chars.isNotEmpty())
+            } else {
+                fail(e.kind)
+            }
+        } catch (_: IOException) {
+            fail(null)
+        } finally {
+            wipePassphrase()
+        }
+    }
+
+    fun applyImport(selection: ImportSelection) {
+        val importer = host.importer ?: return
+        importJob = viewModelScope.launch {
+            importUi.value = ImportUi.Applying
+            try {
+                importUi.value = ImportUi.Done(importer.apply(selection))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                importUi.value = ImportUi.Failed(null)
+            } finally {
+                deleteCopy()
+            }
+        }
+    }
+
+    fun signInImported(accountId: String) {
+        host.importer?.signIn(accountId)
+    }
+
+    /** The user backs out or leaves: nothing stays, neither the copy nor the passwords. */
+    fun cancelImport() {
+        importJob?.cancel()
+        host.importer?.cancel()
+        wipePassphrase()
+        deleteCopy()
+        importUi.value = ImportUi.Start
+    }
+
+    private fun fail(kind: BackupException.Kind?) {
+        host.importer?.cancel()
+        deleteCopy()
+        importUi.value = ImportUi.Failed(kind)
+    }
+
+    private fun wipePassphrase() {
+        passphrase?.let { Arrays.fill(it, '\u0000') }
+        passphrase = null
+    }
+
+    private fun deleteCopy() {
+        copy?.delete()
+        copy = null
+    }
+
+    override fun onCleared() {
+        host.importer?.cancel()
+        wipePassphrase()
+        deleteCopy()
+    }
 }

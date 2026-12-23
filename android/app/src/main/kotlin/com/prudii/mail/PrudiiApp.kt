@@ -37,5 +37,6 @@ open class PrudiiApp : Application(), SyncCoreProvider, OutboxProvider {
         // onCreate, and then the gap would be gone.
         runBlocking { sync.noticePause() }
         sync.reschedule()
+        scheduleUpdateCheck(this)
     }
 }

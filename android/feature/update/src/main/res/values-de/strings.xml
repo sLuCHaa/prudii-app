@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_channel">App-Updates</string>
+    <string name="update_note_title">Update verfügbar</string>
+    <string name="update_note_text">Version %1$s steht bereit. Öffne Prudii, um sie zu installieren.</string>
+</resources>

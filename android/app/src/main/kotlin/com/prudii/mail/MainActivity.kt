@@ -158,7 +158,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val settingsFactory by lazy {
-        viewModelFactory { initializer { SettingsViewModel(SettingsBridge(applicationContext, sync)) } }
+        viewModelFactory { initializer { SettingsViewModel(SettingsBridge(applicationContext, sync, screens::signInAgain)) } }
     }
     private val search by viewModels<SearchViewModel> {
         viewModelFactory { initializer { SearchViewModel(sync.mail.repository, SearchBridge(sync.settings), createSavedStateHandle()) } }

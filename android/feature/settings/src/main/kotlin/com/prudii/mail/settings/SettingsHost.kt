@@ -5,7 +5,13 @@ import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Palette
+import com.prudii.mail.data.backup.ImportPreview
+import com.prudii.mail.data.backup.ImportProgress
+import com.prudii.mail.data.backup.ImportResult
+import com.prudii.mail.data.backup.ImportSelection
+import java.io.File
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 data class SettingsAccount(
     val id: String,
@@ -48,8 +54,64 @@ data class Preferences(
 /** Bytes the app holds on the device. Only [attachments] can be removed without losing a mail. */
 data class StorageUse(val database: Long, val sources: Long, val attachments: Long)
 
+/** Taking over accounts from a desktop backup. */
+interface ImportHost {
+    /** Null while nothing is applied. */
+    val progress: StateFlow<ImportProgress?>
+
+    /** @throws com.prudii.mail.data.backup.BackupException; nothing is kept then. */
+    suspend fun read(file: File, passphrase: CharArray?): ImportPreview
+
+    suspend fun apply(selection: ImportSelection): ImportResult
+
+    /** Forgets what [read] kept (the passwords). */
+    fun cancel()
+
+    /** Opens the sign-in of an account that came without a login. */
+    fun signIn(accountId: String)
+}
+
+/** Why an update failed, as far as the user can do something about it. */
+enum class UpdateFailure { NETWORK, SPACE, INVALID }
+
+/** Where the check and update stand. */
+sealed interface UpdateUi {
+    data object Idle : UpdateUi
+    data object Checking : UpdateUi
+    data object UpToDate : UpdateUi
+    data class Available(val versionName: String, val notes: String) : UpdateUi
+    /** [total] is -1 if the size is not known. */
+    data class Downloading(val done: Long, val total: Long) : UpdateUi
+    data object Installing : UpdateUi
+    data class Action(val intent: android.content.Intent) : UpdateUi
+    /** [autoBlocker]: a Samsung phone, where the Auto Blocker is the likely cause. */
+    data class Blocked(val autoBlocker: Boolean) : UpdateUi
+    data class Failed(val reason: UpdateFailure) : UpdateUi
+}
+
+/** The update of the app itself. Absent in a build without the update module. */
+interface UpdateHost {
+    val versionName: String
+    val checkDaily: StateFlow<Boolean>
+    val state: StateFlow<UpdateUi>
+    fun setCheckDaily(on: Boolean)
+    fun check()
+
+    /** Loads and installs; only called after the user tapped "Update". */
+    fun update()
+
+    /** The user came back from the system dialog. */
+    fun settle()
+}
+
 /** What the settings pages need from the app. Extended in tasks 17 to 19. */
 interface SettingsHost {
+    /** Null: this build cannot take over a backup, and the page is not offered. */
+    val importer: ImportHost? get() = null
+
+    /** Null: this build does not update itself, and the page is not offered. */
+    val updater: UpdateHost? get() = null
+
     val accounts: Flow<List<SettingsAccount>>
     val notificationsAllowed: Flow<Boolean>
     val lockScreenDetails: Flow<Boolean>
