@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap
 val GRAPH_SCOPES = listOf("https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send")
 val OUTLOOK_IMAP_SCOPES = listOf("https://outlook.office.com/IMAP.AccessAsUser.All")
 
-enum class MicrosoftTrouble { NEEDS_LOGIN, DECLINED, CANCELLED, TEMPORARY, REFUSED }
+enum class MicrosoftTrouble { NEEDS_LOGIN, DECLINED, CANCELLED, TEMPORARY, REFUSED, ADMIN_CONSENT, OFFLINE }
 
 class MicrosoftAuthException(val trouble: MicrosoftTrouble, val code: String?) :
     Exception("microsoft auth $trouble")
@@ -29,6 +29,8 @@ interface MicrosoftAuthApi {
     suspend fun remove(loginId: String)
 }
 
+private val RETRY_GRAPH_ONLY = setOf(MicrosoftTrouble.DECLINED, MicrosoftTrouble.REFUSED, MicrosoftTrouble.ADMIN_CONSENT)
+
 /** Graph and Outlook IMAP tokens from MSAL. A token is valid for one resource, so each use asks alone. */
 class MicrosoftAuth(private val api: MicrosoftAuthApi) {
     private val mustRefresh = ConcurrentHashMap.newKeySet<Pair<String, TokenUse>>()
@@ -46,7 +48,7 @@ class MicrosoftAuth(private val api: MicrosoftAuthApi) {
             TokenResult.Ok(token)
         } catch (e: MicrosoftAuthException) {
             when (e.trouble) {
-                MicrosoftTrouble.NEEDS_LOGIN, MicrosoftTrouble.DECLINED -> TokenResult.NeedsLogin
+                MicrosoftTrouble.NEEDS_LOGIN, MicrosoftTrouble.DECLINED, MicrosoftTrouble.ADMIN_CONSENT -> TokenResult.NeedsLogin
                 else -> TokenResult.Offline
             }
         }
@@ -60,7 +62,7 @@ class MicrosoftAuth(private val api: MicrosoftAuthApi) {
     suspend fun signIn(activity: Activity, loginHint: String?): MicrosoftLogin = try {
         api.signIn(activity, GRAPH_SCOPES, OUTLOOK_IMAP_SCOPES, loginHint)
     } catch (e: MicrosoftAuthException) {
-        if (e.trouble != MicrosoftTrouble.DECLINED && e.trouble != MicrosoftTrouble.REFUSED) throw e
+        if (e.trouble !in RETRY_GRAPH_ONLY) throw e
         api.signIn(activity, GRAPH_SCOPES, emptyList(), loginHint)
     }
 

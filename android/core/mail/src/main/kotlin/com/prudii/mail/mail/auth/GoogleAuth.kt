@@ -16,7 +16,25 @@ sealed interface GoogleGrant {
     data class Consent(val intent: PendingIntent) : GoogleGrant
 }
 
-class GoogleAuthException(val code: Int) : Exception("google auth $code")
+enum class GoogleTrouble { CANCELLED, OFFLINE, NOT_ALLOWED, OTHER }
+
+class GoogleAuthException(val code: Int) : Exception("google auth $code") {
+    /** From the status code of the Play services; the number stays for the screen. */
+    val trouble: GoogleTrouble = when (code) {
+        CANCELED, SIGN_IN_CANCELLED -> GoogleTrouble.CANCELLED
+        NETWORK_ERROR, TIMEOUT -> GoogleTrouble.OFFLINE
+        SERVICE_DISABLED -> GoogleTrouble.NOT_ALLOWED
+        else -> GoogleTrouble.OTHER
+    }
+
+    private companion object {
+        const val SERVICE_DISABLED = 3
+        const val NETWORK_ERROR = 7
+        const val TIMEOUT = 15
+        const val CANCELED = 16
+        const val SIGN_IN_CANCELLED = 12501
+    }
+}
 
 interface GoogleAuthApi {
     fun isAvailable(): Boolean

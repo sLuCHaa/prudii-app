@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.prudii.mail.R
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.mail.auth.GoogleAuthException
+import com.prudii.mail.mail.auth.GoogleTrouble
 import com.prudii.mail.mail.auth.GoogleGrant
 import com.prudii.mail.mail.auth.MicrosoftAuthException
 import com.prudii.mail.mail.auth.MicrosoftLogin
@@ -39,9 +40,6 @@ import com.prudii.mail.mail.graph.OUTLOOK_IMAP_HOST
 import com.prudii.mail.data.MailSecurity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
-/** Status code of a cancelled Google dialog. */
-private const val GOOGLE_CANCELED = 16
 
 /** What the sign-in buttons need from the rest of the app. */
 class SignInActions(
@@ -116,7 +114,7 @@ internal fun SignInSection(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GoogleAuthException) {
-                if (e.code != GOOGLE_CANCELED) error = SignInError.Google(e.code)
+                if (e.trouble != GoogleTrouble.CANCELLED) error = SignInError.Google(e.code)
             } catch (e: MicrosoftAuthException) {
                 if (e.trouble != MicrosoftTrouble.CANCELLED) error = SignInError.Microsoft(e.code ?: e.trouble.name)
             } finally {

@@ -46,6 +46,15 @@ class GoogleAuthTest {
     }
 
     @Test
+    fun offline() {
+        assertEquals(GoogleTrouble.OFFLINE, GoogleAuthException(7).trouble)
+        assertEquals(GoogleTrouble.CANCELLED, GoogleAuthException(16).trouble)
+        val other = GoogleAuthException(10)
+        assertEquals(GoogleTrouble.OTHER, other.trouble)
+        assertEquals(10, other.code)
+    }
+
+    @Test
     fun aTokenIsOk(): Unit = runBlocking {
         val api = Fake().apply { grants["a@x"] = GoogleGrant.Token("t") }
         assertEquals(TokenResult.Ok("t"), GoogleAuth(api).token("a@x"))
