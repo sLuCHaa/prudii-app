@@ -126,6 +126,14 @@ class ScamStoreTest {
         assertTrue(mail.scamReasons.contains("link_mismatch"))
     }
 
+    @Test fun htmlArrivingLateIsCheckedOnRecheck() = runBlocking {
+        // Checked once (without links); the html is stored afterwards.
+        val id = put(inbox.getValue("a"), "a@x.example", level = "safe", html = """<a href="https://evil.example/x">www.shop.example</a>""")
+        assertFalse(db.mailDao().byId(id)!!.scamReasons.contains("link_mismatch"))
+        store.recheck(id)
+        assertTrue(db.mailDao().byId(id)!!.scamReasons.contains("link_mismatch"))
+    }
+
     @Test fun bulkMailKeepsItsLinks() = runBlocking {
         val id = put(
             inbox.getValue("a"), "a@x.example", html = """<a href="https://evil.example/x">www.shop.example</a>""",
