@@ -10,6 +10,7 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.DigestOutputStream
 import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,10 +20,10 @@ private const val TMP = ".tmp"
 private const val DAY = 24 * 60 * 60 * 1000L
 
 /** The source files of POP3 mails: one directory per account below [root]. */
-class Pop3Files(private val root: File) {
+class Pop3Files(private val root: File, val io: CoroutineDispatcher = Dispatchers.IO) {
     /** Temp file, fsync, rename, folder fsync. Returns length and sha256. */
     suspend fun write(accountId: String, name: String, fill: suspend (OutputStream) -> Unit): StoredFile =
-        withContext(Dispatchers.IO) {
+        withContext(io) {
             val dir = dir(accountId)
             checkName(name)
             if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw IOException("no directory")
@@ -94,7 +95,7 @@ class Pop3Files(private val root: File) {
     }
 
     /** Files without a row, older than one day. */
-    suspend fun sweep(accountId: String, known: Set<String>, now: Long) = withContext(Dispatchers.IO) {
+    suspend fun sweep(accountId: String, known: Set<String>, now: Long) = withContext(io) {
         for (file in dir(accountId).listFiles().orEmpty()) {
             if (file.isFile && file.name !in known && now - file.lastModified() > DAY) file.delete()
         }

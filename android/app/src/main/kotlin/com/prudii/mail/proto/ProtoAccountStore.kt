@@ -8,6 +8,8 @@ import com.prudii.mail.data.AccountSchedule
 import com.prudii.mail.data.AccountStore
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.SyncMode
+import com.prudii.mail.mail.pop3.Pop3Keep
+import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.mail.pop3.Pop3Security
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,8 @@ data class ServerSettings(
     val user: String,
     /** MSAL account id of an Outlook account; no secret. */
     val loginId: String? = null,
+    /** What a POP3 fetch does with the mail on the server; old account data without it reads as the default. */
+    val pop3Rule: Pop3Rule = Pop3Rule(),
 ) {
     fun sameMailboxAs(other: ServerSettings) =
         kind == other.kind && host == other.host && user == other.user && loginId == other.loginId
@@ -135,9 +139,27 @@ private fun ProtoAccount.toJson() = JSONObject()
     .put("security", server.security.name)
     .put("user", server.user)
     .put("loginId", server.loginId) // null leaves it out
+    .put("pop3Keep", server.pop3Rule.keep.name)
+    .put("pop3Days", server.pop3Rule.days)
+    .put("pop3WithLocal", server.pop3Rule.withLocal)
     .put("mode", mode.name)
     .put("idle", idle.name)
     .put("lastRunAt", lastRunAt) // null leaves it out
+
+/** Account data from before the rule existed has none; a damaged rule reads as the default too, never as "delete". */
+private fun readRule(json: JSONObject): Pop3Rule = try {
+    if (!json.has("pop3Keep")) {
+        Pop3Rule()
+    } else {
+        Pop3Rule(
+            keep = Pop3Keep.valueOf(json.getString("pop3Keep")),
+            days = json.getInt("pop3Days").coerceIn(1, 365),
+            withLocal = json.getBoolean("pop3WithLocal"),
+        )
+    }
+} catch (_: Exception) {
+    Pop3Rule()
+}
 
 /** Null for a damaged account. */
 private fun fromJson(json: JSONObject): ProtoAccount? = try {
@@ -150,6 +172,7 @@ private fun fromJson(json: JSONObject): ProtoAccount? = try {
             security = Pop3Security.valueOf(json.getString("security")),
             user = json.getString("user"),
             loginId = if (json.has("loginId")) json.getString("loginId") else null,
+            pop3Rule = readRule(json),
         ),
         mode = SyncMode.valueOf(json.getString("mode")),
         idle = IdleSupport.valueOf(json.getString("idle")),

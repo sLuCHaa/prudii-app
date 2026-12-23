@@ -10,6 +10,7 @@ import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.OpState
 import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.PendingOpEntity
+import com.prudii.mail.mail.graph.GraphUnavailableException
 import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapLoginException
@@ -19,7 +20,11 @@ import com.prudii.mail.proto.FetchOutcome
 import com.prudii.mail.proto.GMAIL
 import com.prudii.mail.proto.IMAP
 import com.prudii.mail.proto.OUTLOOK
+import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.pop3.Pop3Listing
+import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.proto.PASSWORD
+import com.prudii.mail.proto.START
 import com.prudii.mail.proto.POP3
 import com.prudii.mail.proto.ProtoSync
 import com.prudii.mail.proto.MIN
@@ -55,7 +60,10 @@ class MailCoreTest : ProtoTestBase() {
     private fun accountIds() = runBlocking { db.accountDao().accounts().map { it.id }.sorted() }
 
     private fun timedSync() =
-        ProtoSync(app, app.imap, app.pop3, { app.now }, StandardTestDispatcher(scheduler), database = db)
+        ProtoSync(
+            app, app.imap, app.pop3, { app.now }, StandardTestDispatcher(scheduler), app.google, app.microsoft, app.graph,
+            database = db,
+        )
 
     /** Two fetches: the first one only notes where the inbox stands, the second one loads what came after. */
     private fun accountWithMails(id: String = "a", server: ServerSettings = IMAP) {
@@ -178,17 +186,6 @@ class MailCoreTest : ProtoTestBase() {
         assertEquals(0, mails("a"))
         assertEquals(0, runBlocking { db.accountDao().folderCount("a") })
         assertEquals(0, runBlocking { db.accountDao().opCount("a") })
-    }
-
-    @Test
-    fun outlookAndPop3StillCount() {
-        addAccount("p", POP3)
-        assertEquals(SaveResult.SAVED, runBlocking { sync.saveSignIn("o", OUTLOOK) })
-
-        assertEquals(FetchOutcome.Ok(0), account("p").outcome)
-        assertEquals(FetchOutcome.Ok(0), account("o").outcome)
-        assertEquals(0, mails("p") + mails("o"))
-        assertTrue("Outlook goes over Graph", app.imap.configs.isEmpty())
     }
 
     @Test
@@ -326,17 +323,123 @@ class MailCoreTest : ProtoTestBase() {
         app.pop3.configs.clear()
     }
 
+    private fun addOutlook(id: String = "o") =
+        assertEquals(SaveResult.SAVED, runBlocking { sync.saveSignIn(id, OUTLOOK) })
+
     @Test
-    fun openingTheAppFetchesWhatWasNeverFetchedOnce() {
-        neverFetched("a" to IMAP, "p" to POP3)
+    fun outlookFetchesMails() {
+        app.graph.add("inbox", START - 1_000)
+        app.graph.add("inbox", START - 2_000)
+        addOutlook()
+        assertEquals(2, mails("o"))
+        assertEquals("the first fetch counts nothing", FetchOutcome.Ok(0), account("o").outcome)
+        assertTrue("Outlook goes over Graph", app.imap.configs.isEmpty())
+
+        app.graph.add("inbox", START - 500)
+        pass(1)
+        sync.fetch("o")
+
+        assertEquals(3, mails("o"))
+        assertEquals("only the new mail counts", FetchOutcome.Ok(1), account("o").outcome)
+    }
+
+    @Test
+    fun pop3FetchesMails() {
+        app.pop3.answer = { Pop3Listing.Uidls(listOf("a", "b"), null) }
+        addAccount("p", POP3)
+        assertEquals(2, mails("p"))
+        assertEquals("the first fetch counts nothing", FetchOutcome.Ok(0), account("p").outcome)
+
+        app.pop3.answer = { Pop3Listing.Uidls(listOf("a", "b", "c"), null) }
+        pass(1)
+        sync.fetch("p")
+
+        assertEquals(3, mails("p"))
+        assertEquals("only the new mail counts", FetchOutcome.Ok(1), account("p").outcome)
+    }
+
+    @Test
+    fun firstRunAfterUpdateIsQuiet() {
+        // As after the update: the old counters are there, the new database is empty.
+        app.pop3.answer = { throw Pop3UnavailableException("x") }
+        addAccount("p", POP3)
+        app.getSharedPreferences("pop3-state", Context.MODE_PRIVATE).edit()
+            .putString("uidls:p", "a\nb").commit()
+        app.pop3.answer = { Pop3Listing.Uidls(listOf("a", "b", "c", "d"), null) }
+        pass(1)
+        sync.fetch("p")
+        assertEquals(4, mails("p"))
+        assertEquals(FetchOutcome.Ok(0), account("p").outcome)
+
+        app.graph.hook = { throw GraphUnavailableException(ConnectionTrouble.SERVER) }
+        addOutlook()
+        app.graph.hook = {}
+        app.getSharedPreferences("graph-state", Context.MODE_PRIVATE).edit().putString("o", "old-link").commit()
+        app.graph.add("inbox", START - 1_000)
+        app.graph.add("inbox", START - 2_000)
+        pass(1)
+        sync.fetch("o")
+        assertEquals(2, mails("o"))
+        assertEquals(FetchOutcome.Ok(0), account("o").outcome)
+    }
+
+    /** Both accounts fail at first, so that nothing was ever fetched. */
+    private fun neverFetchedOutlookAndPop3() {
+        app.pop3.answer = { throw Pop3UnavailableException("x") }
+        app.graph.hook = { throw GraphUnavailableException(ConnectionTrouble.SERVER) }
+        addAccount("p", POP3)
+        addOutlook()
+        app.pop3.answer = { Pop3Listing.Uidls(listOf("a", "b"), null) }
+        app.graph.hook = {}
+        app.graph.add("inbox", START - 1_000)
+        app.pop3.configs.clear()
+    }
+
+    @Test
+    fun neverFetchedForAllKinds() {
+        neverFetched("a" to IMAP)
+        neverFetchedOutlookAndPop3()
 
         sync.returnedToApp()
         assertEquals(3, mails("a"))
-        assertTrue("POP3 has no list yet", app.pop3.configs.isEmpty())
+        assertEquals(2, mails("p"))
+        assertEquals(1, mails("o"))
+        val polled = app.pop3.configs.size
 
         sync.leftApp()
         sync.returnedToApp()
+        assertEquals("once only", polled, app.pop3.configs.size)
         assertEquals(1, app.imap.configs.size)
+    }
+
+    @Test
+    fun firstFetchGoesOn() {
+        // Two accounts of each kind; every mail takes 20 s, so that one run cannot load all of them.
+        val uidls = (1..10).map { "u$it" }
+        app.pop3.answer = { throw Pop3UnavailableException("x") }
+        app.graph.hook = { throw GraphUnavailableException(ConnectionTrouble.SERVER) }
+        addAccount("p", POP3)
+        addAccount("q", POP3.copy(host = "other.test"))
+        addOutlook("o")
+        app.pop3.answer = { Pop3Listing.Uidls(uidls, null) }
+        app.pop3.onRetrieve = { delay(20_000) }
+        repeat(10) { app.graph.add("inbox", START - 1_000 - it) }
+        app.graph.hook = { if (it.startsWith("delta")) delay(20_000) }
+        app.graph.pageSize = 2
+        val timed = timedSync()
+        timed.returnedToApp()
+        scheduler.advanceTimeBy(1)
+
+        scheduler.advanceTimeBy(150_000)
+        assertTrue("p had a turn", mails("p") > 0)
+        assertTrue("q had a turn", mails("q") > 0)
+        assertTrue("p is not finished", mails("p") < 10)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(10, mails("p"))
+        assertEquals(10, mails("q"))
+        assertEquals(10, mails("o"))
+        assertFalse(account("p", timed).fetching)
     }
 
     @Test
@@ -642,6 +745,110 @@ class MailCoreTest : ProtoTestBase() {
         app.now = until
         runBlocking { next.mail.actions.markRead(setOf(mail.id), true) }
         assertEquals("after the break it goes on", 2, remote.calls)
+    }
+
+    private fun inboxMail(id: String) = runBlocking {
+        db.mailDao().inRange(db.folderDao().folders(id).first { it.role == FolderRole.INBOX }.id, 0, Long.MAX_VALUE).first()
+    }
+
+    private fun waiting(id: String) = runBlocking { db.pendingOpDao().waitingCount(id) }
+
+    private fun holdUntil(id: String, until: Long) {
+        val pauses = com.prudii.mail.sync.SyncPauseStore(app) { app.now }
+        pauses.hold(id, until, app.now, pauses.loginVersion(id))
+    }
+
+    @Test
+    fun pop3ActionsDuringHold() {
+        app.pop3.answer = { Pop3Listing.Uidls(listOf("a", "b"), null) }
+        addAccount("p", POP3)
+        val mail = inboxMail("p")
+        holdUntil("p", app.now + 60 * MIN)
+
+        runBlocking { sync.mail.actions.archive(setOf(mail.id)) }
+        app.now += 6_000
+        // A later tap sends everything that is due.
+        runBlocking { sync.mail.actions.markRead(setOf(mail.id), true) }
+
+        assertEquals("a local action does not wait for the break", 0, waiting("p"))
+        val folder = runBlocking { db.folderDao().folder(db.mailDao().byId(mail.id)!!.folderId)!! }
+        assertEquals(FolderRole.ARCHIVE, folder.role)
+    }
+
+    @Test
+    fun outlookActionsDuringHold() {
+        app.graph.folder("archive", "Archive", wellKnown = "archive")
+        app.graph.add("inbox", START - 1_000)
+        app.graph.add("inbox", START - 2_000)
+        addOutlook()
+        val mail = inboxMail("o")
+        val until = app.now + 60 * MIN
+        holdUntil("o", until)
+
+        runBlocking { sync.mail.actions.archive(setOf(mail.id)) }
+        app.now += 6_000
+        runBlocking { sync.mail.actions.markRead(setOf(mail.id), true) }
+        assertEquals("both wait for the break", 2, waiting("o"))
+        assertFalse(app.graph.log.contains("move"))
+
+        app.now = until
+        runBlocking { sync.mail.actions.markRead(setOf(mail.id), true) }
+        assertEquals("after the break it is sent", 0, waiting("o"))
+        assertTrue(app.graph.log.contains("move"))
+    }
+
+    @Test
+    fun pop3ServerChanged() {
+        app.pop3.answer = { Pop3Listing.Uidls(listOf("a", "b"), null) }
+        addAccount("p", POP3)
+        assertEquals(2, mails("p"))
+        app.pop3.answer = { Pop3Listing.Uidls(emptyList(), null) }
+
+        assertEquals(SaveResult.SAVED, save("p", POP3.copy(host = "pop2.test")))
+
+        assertEquals("all mails stay", 2, mails("p"))
+        val rows = runBlocking { db.pop3MailDao().forAccount("p") }
+        assertEquals(2, rows.size)
+        assertTrue("the numbering of the old server is forgotten", rows.all { it.uidl == null })
+    }
+
+    @Test
+    fun outlookOtherUser() {
+        app.graph.add("inbox", START - 1_000)
+        addOutlook()
+        val first = inboxMail("o").id
+
+        // The same login renewed: nothing starts over.
+        assertEquals(SaveResult.SAVED, runBlocking { sync.saveSignIn("o", OUTLOOK) })
+        assertEquals(first, inboxMail("o").id)
+        assertTrue("it goes on with its link", app.graph.deltaCalls.last().second != null)
+
+        // Another login: the account starts from nothing.
+        app.microsoft.signIn = { com.prudii.mail.mail.auth.MicrosoftLogin("login-2", com.prudii.mail.proto.OUTLOOK_USER) }
+        val other = OUTLOOK.copy(loginId = "login-2")
+        assertEquals(SaveResult.SAVED, runBlocking { sync.saveSignIn("o", other) })
+        assertTrue("the delta starts anew", app.graph.deltaCalls.last().second == null)
+        assertEquals(1, mails("o"))
+    }
+
+    @Test
+    fun deleteAccountRemovesSources() {
+        app.pop3.answer = { Pop3Listing.Uidls(listOf("a", "b"), null) }
+        addAccount("p", POP3)
+        addAccount("q", POP3.copy(user = "carl"))
+        val root = java.io.File(app.filesDir, "pop3")
+        assertTrue(java.io.File(root, "p").list().orEmpty().isNotEmpty())
+        assertTrue(java.io.File(root, "q").list().orEmpty().isNotEmpty())
+
+        // Windows keeps a file that is still open; the parser may have left a stream to the garbage collector.
+        System.gc()
+        @Suppress("DEPRECATION") System.runFinalization()
+        System.gc()
+        Thread.sleep(300)
+        sync.delete("p")
+
+        assertEquals("the sources of the account are gone", emptyList<String>(), java.io.File(root, "p").list().orEmpty().toList())
+        assertTrue("those of the other account stay", java.io.File(root, "q").list().orEmpty().isNotEmpty())
     }
 
     @Test

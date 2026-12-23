@@ -32,11 +32,14 @@ class FakeGraphMailbox : GraphMailClient {
     var cap = 5000
 
     /** Called with the name of every request, before it is answered: `folders`, `wellKnown`, `delta:<id>`, `older:<id>`, `places`. */
-    var hook: (String) -> Unit = {}
+    var hook: suspend (String) -> Unit = {}
     val log = mutableListOf<String>()
+
+    /** The tokens `folders` was asked with. */
+    val tokens = mutableListOf<String>()
     val deltaCalls = mutableListOf<Pair<String, String?>>()
 
-    private fun call(name: String) {
+    private suspend fun call(name: String) {
         log += name
         hook(name)
     }
@@ -100,6 +103,7 @@ class FakeGraphMailbox : GraphMailClient {
     )
 
     override suspend fun folders(token: String): List<GraphFolder> {
+        tokens += token
         call("folders")
         return folderMap.values.map {
             val (total, unread) = frozen?.get(it.id) ?: counts(it.id)

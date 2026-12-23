@@ -45,10 +45,18 @@ import com.prudii.mail.mail.auth.TokenAccount
 import com.prudii.mail.mail.auth.TokenResult
 import com.prudii.mail.mail.auth.TokenUse
 import com.prudii.mail.mail.graph.BellState
-import com.prudii.mail.mail.graph.GraphClient
+import com.prudii.mail.mail.graph.GraphActions
+import com.prudii.mail.mail.graph.GraphCalls
+import com.prudii.mail.mail.graph.GraphMailClient
+import com.prudii.mail.mail.graph.GraphSyncer
 import com.prudii.mail.mail.graph.OkHttpGraphClient
 import com.prudii.mail.mail.graph.OutlookBell
 import com.prudii.mail.mail.graph.PrefsGraphStateStore
+import com.prudii.mail.mail.pop3.Pop3Actions
+import com.prudii.mail.mail.pop3.Pop3Files
+import com.prudii.mail.mail.pop3.Pop3Rule
+import com.prudii.mail.mail.pop3.Pop3Store
+import com.prudii.mail.mail.pop3.Pop3Syncer
 import com.prudii.mail.mail.RemoteActions
 import com.prudii.mail.mail.imap.AngusImapClient
 import com.prudii.mail.mail.imap.ImapConfig
@@ -124,7 +132,7 @@ class ProtoSync(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val googleApi: GoogleAuthApi = PlayGoogleAuthApi(context),
     microsoftApi: MicrosoftAuthApi = MsalMicrosoftAuthApi(context, R.raw.msal_config),
-    graph: GraphClient = OkHttpGraphClient(clock),
+    graph: GraphMailClient = OkHttpGraphClient(clock),
     database: AppDatabase = openDatabase(context),
     /** For tests: the syncers to use in place of the real ones. */
     syncers: ((AccountKind) -> MailboxSyncer?)? = null,
@@ -163,15 +171,38 @@ class ProtoSync(
     @Volatile private var visible = false
     private val imapSyncer = ImapSyncer(imapClient, { logins.imap(it) }, store, database, clock) {}
 
-    /** Outlook and POP3 have none yet. */
+    private val graphCalls = GraphCalls(tokens, graph)
+    private val graphSyncer = GraphSyncer(graphCalls, store, database, clock) {}
+    private val pop3Files = Pop3Files(File(appContext.filesDir, "pop3"), dispatcher)
+    private val pop3Store = Pop3Store(database, store, pop3Files, clock)
+    private val pop3Syncer = Pop3Syncer(
+        pop3Client, { logins.pop3(it) }, pop3States, pop3Store,
+        { accounts.find(it)?.server?.pop3Rule ?: Pop3Rule() }, database, log, clock, {},
+        { intervalMinutesOf(accounts.find(it)?.mode) },
+    )
+
+    private fun intervalMinutesOf(mode: SyncMode?): Int = when (mode) {
+        SyncMode.EVERY_15 -> 15
+        SyncMode.EVERY_30 -> 30
+        SyncMode.EVERY_60, SyncMode.MANUAL -> 60
+        else -> 5
+    }
+
     private val syncersOf: (AccountKind) -> MailboxSyncer? = syncers ?: { kind ->
-        imapSyncer.takeIf { kind == AccountKind.IMAP || kind == AccountKind.GMAIL }
+        when (kind) {
+            AccountKind.IMAP, AccountKind.GMAIL -> imapSyncer
+            AccountKind.OUTLOOK -> graphSyncer
+            AccountKind.POP3 -> pop3Syncer
+        }
     }
     private val syncer: AccountSyncer = AccountSyncer(
-        accounts, logins, pop3Client, pop3States, pauses, log, clock,
-        tokens, graph, graphStates, bell, database, store, locks, mirrorGate, syncersOf,
+        accounts, logins, pauses, log, clock,
+        bell, database, locks, mirrorGate, syncersOf,
         firstFetchOpen = ::goOn,
         remoteActions = actions ?: { config -> ImapActions(imapClient) { config } },
+        graphActions = GraphActions(graphCalls, clock) {},
+        pop3Actions = Pop3Actions(database, pop3Files),
+        pop3Files = pop3Files,
     )
 
     /** What the screens read and do with mails. */
@@ -306,10 +337,7 @@ class ProtoSync(
             .forEach { startFetch(it, replace = false) }
     }
 
-    /** Only for the accounts that have a mail list. */
     private suspend fun neverFetched(id: String): Boolean {
-        val kind = accounts.find(id)?.server?.kind
-        if (kind != AccountKind.IMAP && kind != AccountKind.GMAIL) return false
         return mail.db.folderDao().folders(id).none { it.role == FolderRole.INBOX && it.syncedAt != null }
     }
 
@@ -345,17 +373,30 @@ class ProtoSync(
         return locks.withAccount(id) {
             val before = accounts.find(id)?.server
             val result = logins.save(id, server, password)
-            val after = accounts.find(id)?.server
-            if (before != null && after != null && !before.sameMailboxAs(after)) store.resetAccount(id)
+            resetIfChanged(id, before, accounts.find(id)?.server)
             result
         }
+    }
+
+    /**
+     * A POP3 account that only changed server or user keeps its mails (the server's numbers are forgotten); every
+     * other change of the mailbox starts from nothing. Call under the lock of the account.
+     */
+    private suspend fun resetIfChanged(id: String, before: ServerSettings?, after: ServerSettings?) {
+        if (before == null || after == null || before.sameMailboxAs(after)) return
+        if (before.kind == AccountKind.POP3 && after.kind == AccountKind.POP3) {
+            pop3Store.forgetServer(id)
+            return
+        }
+        store.resetAccount(id)
+        if (before.kind == AccountKind.POP3) pop3Files.deleteAccount(id)
     }
 
     /** Goes on if the caller is cancelled. */
     suspend fun saveSignIn(id: String, server: ServerSettings): SaveResult =
         scope.async {
             val result = try {
-                logins.saveSignIn(id, server)
+                saveSignInAndReset(id, server)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -369,6 +410,19 @@ class ProtoSync(
             }
             result
         }.await()
+
+    /** As [saveAndReset]: a login of another user resets the account, the same login renewed does not. */
+    private suspend fun saveSignInAndReset(id: String, server: ServerSettings): SaveResult {
+        val known = accounts.find(id)?.server
+        if (known == null || known.sameMailboxAs(server)) return logins.saveSignIn(id, server)
+        synchronized(fetches) { fetches[id] }?.cancel()
+        return locks.withAccount(id) {
+            val before = accounts.find(id)?.server
+            val result = logins.saveSignIn(id, server)
+            if (result == SaveResult.SAVED) resetIfChanged(id, before, accounts.find(id)?.server)
+            result
+        }
+    }
 
     /** What the instant service does when the bell gives up; for tests. */
     internal suspend fun setIdle(id: String, idle: IdleSupport) = accounts.setIdle(id, idle)
@@ -424,7 +478,11 @@ class ProtoSync(
     fun delete(id: String) = change {
         logins.delete(id)
         // Under the lock of the account: a fetch that is still on has ended before the rows go.
-        locks.withAccount(id) { mirrorGate.delete(id) }
+        locks.withAccount(id) {
+            // The files first: nothing would sweep them once the account is gone.
+            pop3Files.deleteAccount(id)
+            mirrorGate.delete(id)
+        }
         syncer.report(id, null)
     }
 

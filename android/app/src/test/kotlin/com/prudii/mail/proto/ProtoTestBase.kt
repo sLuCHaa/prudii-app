@@ -26,8 +26,9 @@ import com.prudii.mail.mail.auth.MicrosoftAuthApi
 import com.prudii.mail.mail.auth.MicrosoftAuthException
 import com.prudii.mail.mail.auth.MicrosoftLogin
 import com.prudii.mail.mail.auth.MicrosoftTrouble
-import com.prudii.mail.mail.graph.DeltaPage
-import com.prudii.mail.mail.graph.GraphClient
+import com.prudii.mail.mail.graph.FakeGraphMailbox
+import com.prudii.mail.mail.pop3.Pop3Item
+import java.io.OutputStream
 import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.mail.imap.IdleEvent
 import com.prudii.mail.mail.imap.ImapAuth
@@ -172,8 +173,39 @@ class FakePop3 : Pop3Client {
         return answer()
     }
 
-    override suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T): Pop3Outcome<T> =
-        throw UnsupportedOperationException()
+    /** The UIDLs the sessions deleted. */
+    val deleted = mutableListOf<String>()
+
+    /** Runs before a mail of this UIDL is read. */
+    var onRetrieve: suspend (String) -> Unit = {}
+
+    /** [answer] drives it: a list of UIDLs is a mailbox with these mails, any other answer stops the session. */
+    override suspend fun <T> session(config: Pop3Config, work: suspend (Pop3Session) -> T): Pop3Outcome<T> {
+        configs += config
+        val listing = answer()
+        if (listing !is Pop3Listing.Uidls) return Pop3Outcome.Stopped(listing)
+        val uidls = listing.values
+        val session = object : Pop3Session {
+            override val items = uidls.mapIndexed { i, uidl -> Pop3Item(i + 1, uidl) }
+            override val loginDelaySeconds = listing.loginDelaySeconds
+            override suspend fun sizes() = items.associate { it.number to 100L }
+            override suspend fun headers(number: Int): ByteArray? = null
+            override suspend fun retrieve(number: Int, into: OutputStream, maxBytes: Long): Boolean {
+                val uidl = items.first { it.number == number }.uidl
+                onRetrieve(uidl)
+                into.write(
+                    ("From: a@example.test\r\nTo: b@example.test\r\nSubject: s $uidl\r\n" +
+                        "Message-ID: <$uidl@example.test>\r\nDate: Tue, 15 Jan 2027 10:00:00 +0000\r\n\r\ntext\r\n")
+                        .toByteArray(),
+                )
+                return true
+            }
+            override suspend fun delete(number: Int) {
+                deleted += items.first { it.number == number }.uidl
+            }
+        }
+        return Pop3Outcome.Done(work(session))
+    }
 }
 
 class FakeGoogle : GoogleAuthApi {
@@ -225,17 +257,6 @@ class FakeMicrosoft : MicrosoftAuthApi {
 
 fun microsoftTrouble(trouble: MicrosoftTrouble): () -> Nothing = { throw MicrosoftAuthException(trouble, "7") }
 
-class FakeGraph : GraphClient {
-    val tokens = mutableListOf<String>()
-    val links = mutableListOf<String?>()
-    var answer: suspend (String?) -> DeltaPage = { DeltaPage(emptyList(), emptyList(), null, "delta-1") }
-
-    override suspend fun inboxDelta(token: String, deltaLink: String?): DeltaPage {
-        tokens += token
-        links += deltaLink
-        return answer(deltaLink)
-    }
-}
 
 /** The real app without a network. Everything runs at once, on the calling thread. */
 class TestPrudiiApp : PrudiiApp() {
@@ -243,7 +264,9 @@ class TestPrudiiApp : PrudiiApp() {
     val pop3 = FakePop3()
     val google = FakeGoogle()
     val microsoft = FakeMicrosoft()
-    val graph = FakeGraph()
+    val graph = FakeGraphMailbox().also {
+        it.folder("inbox", "Inbox", wellKnown = "inbox")
+    }
     var now = START
 
     override fun onCreate() {

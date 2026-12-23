@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -192,12 +193,12 @@ class SignInTest : ProtoTestBase() {
     fun aNewAccountDoesNotUseTheOldGraphState() {
         addSignedIn("o", OUTLOOK)
         sync.fetch("o")
-        assertEquals("the delta link is used", "delta-1", app.graph.links.last())
+        assertNotNull("the delta link is used", app.graph.deltaCalls.last().second)
         prefs("outlook-bell").edit().putLong("retry:o", 1L).commit()
 
         val other = OUTLOOK.copy(loginId = "login-2")
         addSignedIn("o", other)
-        assertNull("a new login starts from scratch", app.graph.links.last())
+        assertNull("a new login starts from scratch", app.graph.deltaCalls.last().second)
         assertTrue(prefs("outlook-bell").all.isEmpty())
 
         prefs("outlook-bell").edit().putLong("retry:o", 1L).commit()

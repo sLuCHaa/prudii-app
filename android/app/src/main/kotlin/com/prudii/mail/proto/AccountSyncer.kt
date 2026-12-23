@@ -3,7 +3,6 @@ package com.prudii.mail.proto
 import com.prudii.mail.AccountMirrorGate
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.AccountLocks
-import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.db.AppDatabase
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.sync.PendingOpRunner
@@ -15,11 +14,7 @@ import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.SyncEvents
 import com.prudii.mail.data.SyncResult
-import com.prudii.mail.mail.auth.TokenProvider
 import com.prudii.mail.mail.graph.BellState
-import com.prudii.mail.mail.graph.GraphClient
-import com.prudii.mail.mail.graph.GraphStateStore
-import com.prudii.mail.mail.graph.OutlookProbe
 import com.prudii.mail.mail.RemoteActions
 import com.prudii.mail.mail.imap.ImapConfig
 import com.prudii.mail.mail.net.TroubleSink
@@ -28,9 +23,8 @@ import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3Outcome
-import com.prudii.mail.mail.pop3.Pop3Probe
+import com.prudii.mail.mail.pop3.Pop3Files
 import com.prudii.mail.mail.pop3.Pop3Session
-import com.prudii.mail.mail.pop3.Pop3StateStore
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.sync.SyncPauseStore
 import com.prudii.mail.sync.SyncWord
@@ -67,25 +61,25 @@ private const val FLUSH_LIMIT_MILLIS = 90_000L
 class AccountSyncer(
     private val accounts: ProtoAccountStore,
     private val logins: AccountLogins,
-    private val pop3Client: Pop3Client,
-    private val pop3States: Pop3StateStore,
     private val pauses: SyncPauseStore,
     private val events: SyncEvents,
     private val clock: () -> Long,
-    private val tokens: TokenProvider,
-    private val graph: GraphClient,
-    private val graphStates: GraphStateStore,
     private val bell: BellState,
     private val db: AppDatabase,
-    private val store: MailStore,
     private val locks: AccountLocks,
     private val gate: AccountMirrorGate,
-    /** The syncer for a kind of account. Outlook and POP3 have none yet and use their probes. */
+    /** The syncer for a kind of account. */
     private val syncers: (AccountKind) -> MailboxSyncer?,
     /** Told after a run of an IMAP account whose first fetch is not finished. True if it goes on at once. */
     private val firstFetchOpen: (accountId: String, gotFurther: Boolean) -> Boolean,
     /** Sends the waiting actions of an IMAP login. */
     private val remoteActions: (ImapConfig) -> RemoteActions,
+    /** The actions of an Outlook account (over Graph). */
+    private val graphActions: RemoteActions,
+    /** The actions of a POP3 account: they only change the device. */
+    private val pop3Actions: RemoteActions,
+    /** The source files of the POP3 accounts; swept after every fetch. */
+    private val pop3Files: Pop3Files,
 ) : MailSyncer {
     private val state = MutableStateFlow<Map<String, FetchOutcome>>(emptyMap())
 
@@ -102,15 +96,14 @@ class AccountSyncer(
         if (server.kind == AccountKind.OUTLOOK) tryTheBellAgain(accountId)
         // Null if there is nothing to tell.
         var outcome: FetchOutcome? = FetchOutcome.Failed(ConnectionTrouble.SERVER)
-        val before = if (server.isImap()) progress(accountId) else null
+        val before = progress(accountId)
         var timeLimit = false
         var ok = false
         try {
             val trouble = TroubleSink()
             val result = when (server.kind) {
                 AccountKind.POP3 -> pop3(accountId, trouble)
-                AccountKind.OUTLOOK -> OutlookProbe(tokens, graph, graphStates, clock) { trouble.last = it }
-                    .sync(accountId)
+                AccountKind.OUTLOOK -> outlook(accountId, trouble)
                 else -> imap(accountId, server.kind, trouble)
             }
             outcome = when (result) {
@@ -133,7 +126,7 @@ class AccountSyncer(
             if (accounts.find(accountId)?.server?.sameMailboxAs(server) == true) {
                 // Otherwise it is about the login the account had before.
                 if (outcome != null && loginVersion == pauses.loginVersion(accountId)) {
-                    val goesOn = before != null && (timeLimit || ok) &&
+                    val goesOn = (timeLimit || ok) &&
                         withContext(NonCancellable) { continueFirstFetch(accountId, before, timeLimit) }
                     // The time was up for this part only.
                     report(accountId, if (goesOn && timeLimit) null else outcome)
@@ -152,15 +145,13 @@ class AccountSyncer(
         events.record(AccountKind.OUTLOOK, SyncWord.BELL_RETRY)
     }
 
-    private fun ServerSettings.isImap() = kind == AccountKind.IMAP || kind == AccountKind.GMAIL
-
     /** Null without a readable password, as for [pop3]. Sends the waiting actions before it fetches. */
     private suspend fun imap(accountId: String, kind: AccountKind, trouble: TroubleSink): SyncResult? =
         locks.withAccount(accountId) {
             val config = logins.imap(accountId) ?: return@withAccount null
             val syncer = syncers(kind) ?: return@withAccount SyncResult.Failed
             gate.ensure(accountId)
-            val sent = sendActions(accountId, config)
+            val sent = sendActions(accountId, kind, remoteActions(config))
             if (sent.needsLogin) return@withAccount SyncResult.NeedsLogin
             // The server asked for a break: no fetch now either.
             sent.notBefore?.let { return@withAccount SyncResult.RetryLater(it) }
@@ -168,9 +159,12 @@ class AccountSyncer(
         }
 
     /** A break the server asked for lands in the pause store, so that nothing is sent or fetched before its end. */
-    private suspend fun sendActions(accountId: String, config: ImapConfig): PendingResult {
-        val remote = remoteActions(config)
-        val kinds = setOf(AccountKind.IMAP, AccountKind.GMAIL)
+    private suspend fun sendActions(accountId: String, kind: AccountKind, remote: RemoteActions): PendingResult {
+        val kinds = if (kind == AccountKind.IMAP || kind == AccountKind.GMAIL) {
+            setOf(AccountKind.IMAP, AccountKind.GMAIL)
+        } else {
+            setOf(kind)
+        }
         val loginVersion = pauses.loginVersion(accountId)
         val result = PendingOpRunner(db, { if (it in kinds) remote else null }, events, clock).run(accountId)
         result.notBefore?.let { pauses.hold(accountId, it, clock(), loginVersion) }
@@ -180,13 +174,24 @@ class AccountSyncer(
     /** Sends the waiting actions of an account now, unless a fetch is on; waits its turn. */
     suspend fun flush(accountId: String) {
         val server = accounts.find(accountId)?.server ?: return
-        if (!server.isImap() || pauses.needsLogin(accountId)) return
+        if (server.kind == AccountKind.POP3) {
+            // Local only: no login, no hold.
+            withTimeoutOrNull(FLUSH_LIMIT_MILLIS) {
+                locks.withAccount(accountId) { sendActions(accountId, AccountKind.POP3, pop3Actions) }
+            }
+            return
+        }
+        if (pauses.needsLogin(accountId)) return
         if (pauses.isOnHold(accountId, clock())) return
         val loginVersion = pauses.loginVersion(accountId)
         val result = withTimeoutOrNull(FLUSH_LIMIT_MILLIS) {
             locks.withAccount(accountId) {
-                val config = logins.imap(accountId) ?: return@withAccount null
-                sendActions(accountId, config)
+                if (server.kind == AccountKind.OUTLOOK) {
+                    sendActions(accountId, AccountKind.OUTLOOK, graphActions)
+                } else {
+                    val config = logins.imap(accountId) ?: return@withAccount null
+                    sendActions(accountId, server.kind, remoteActions(config))
+                }
             }
         }
         if (result?.needsLogin == true && pauses.loginRejected(accountId, loginVersion)) {
@@ -195,8 +200,10 @@ class AccountSyncer(
     }
 
     /** What the cursors of the folders say; changes when a run got further. */
-    private suspend fun progress(accountId: String): List<FolderProgress> =
-        db.folderDao().folders(accountId).map { FolderProgress(it.id, it.syncedUpTo, it.backfillTo, it.syncLink) }
+    private suspend fun progress(accountId: String): List<Any> =
+        db.folderDao().folders(accountId).map { FolderProgress(it.id, it.syncedUpTo, it.backfillTo, it.syncLink) } +
+            // POP3 moves no cursor while it loads mail after mail: the stored mails count as progress too.
+            db.accountDao().mailCount(accountId)
 
     /** The link is a cursor too: a run that only moved it did get further. */
     private data class FolderProgress(val id: Long, val syncedUpTo: Long?, val backfillTo: Long?, val syncLink: String?) {
@@ -205,7 +212,7 @@ class AccountSyncer(
 
     private suspend fun continueFirstFetch(
         accountId: String,
-        before: List<FolderProgress>,
+        before: List<Any>,
         timeLimit: Boolean,
     ): Boolean {
         val server = accounts.find(accountId)?.server ?: return false
@@ -222,10 +229,32 @@ class AccountSyncer(
         return firstFetchOpen(accountId, gotFurther)
     }
 
-    private suspend fun pop3(accountId: String, trouble: TroubleSink): SyncResult? {
-        val config = logins.pop3(accountId) ?: return null
-        val client = TroublePop3Client(pop3Client, trouble)
-        return Pop3Probe(client, { config }, pop3States, accounts, events, clock).sync(accountId)
+    /** Sends the waiting actions first (they only change the device, so a hold does not stop them), then fetches. */
+    private suspend fun pop3(accountId: String, trouble: TroubleSink): SyncResult? =
+        locks.withAccount(accountId) {
+            val syncer = syncers(AccountKind.POP3) ?: return@withAccount SyncResult.Failed
+            gate.ensure(accountId)
+            sendActions(accountId, AccountKind.POP3, pop3Actions)
+            logins.pop3(accountId) ?: return@withAccount null
+            val result = withContext(trouble) { syncer.sync(accountId) }
+            sweep(accountId)
+            result
+        }
+
+    private suspend fun outlook(accountId: String, trouble: TroubleSink): SyncResult? =
+        locks.withAccount(accountId) {
+            val syncer = syncers(AccountKind.OUTLOOK) ?: return@withAccount SyncResult.Failed
+            gate.ensure(accountId)
+            val sent = sendActions(accountId, AccountKind.OUTLOOK, graphActions)
+            if (sent.needsLogin) return@withAccount SyncResult.NeedsLogin
+            sent.notBefore?.let { return@withAccount SyncResult.RetryLater(it) }
+            withContext(trouble) { syncer.sync(accountId) }
+        }
+
+    /** Removes source files of mails that are gone. */
+    private suspend fun sweep(accountId: String) {
+        val known = db.pop3MailDao().forAccount(accountId).mapNotNull { it.source }.toSet()
+        pop3Files.sweep(accountId, known, clock())
     }
 }
 

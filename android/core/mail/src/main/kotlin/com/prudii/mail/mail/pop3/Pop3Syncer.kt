@@ -18,14 +18,13 @@ import java.io.IOException
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** The first fetch and every "load older" take this many mails. */
 private const val BATCH = 200
 private const val MAX_MAIL_BYTES = 100L * 1024 * 1024
 
-/** As in [Pop3Probe]: from this many mails on both sides, no known UIDL left means a renumbered mailbox. */
+/** From this many mails on both sides, no known UIDL left means a renumbered mailbox. */
 private const val UIDL_RESET_MIN_MESSAGES = 5
 private const val HEAD_BYTES = 256 * 1024
 private val HELD = setOf(RowState.STORED, RowState.DELETED, RowState.TOO_LARGE)
@@ -205,7 +204,7 @@ class Pop3Syncer(
                 if (row.state == RowState.DELETED) {
                     intact += row.id
                 } else if (db.mailDao().byId(row.mailId!!) != null &&
-                    withContext(Dispatchers.IO) { pop3.files.complete(accountId, row.source!!, row.sha256!!) }
+                    withContext(pop3.files.io) { pop3.files.complete(accountId, row.source!!, row.sha256!!) }
                 ) {
                     intact += row.id
                 }

@@ -4,12 +4,15 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.SyncMode
+import com.prudii.mail.mail.pop3.Pop3Keep
+import com.prudii.mail.mail.pop3.Pop3Rule
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,6 +53,30 @@ class ProtoAccountStoreTest {
         assertEquals("a", read.id)
         assertNull(read.server.loginId)
         assertEquals(IMAP, read.server)
+    }
+
+    @Test
+    fun oldAccountJson() {
+        prefs.edit().putString(
+            "accounts",
+            """[{"id":"p","kind":"POP3","host":"pop.test","port":995,"security":"TLS","user":"bert",""" +
+                """"mode":"EVERY_30","idle":"NO","lastRunAt":7}]""",
+        ).commit()
+
+        val read = ProtoAccountStore(context).accounts.value.single()
+        assertEquals(Pop3Rule(Pop3Keep.KEEP, 14, false), read.server.pop3Rule)
+        assertEquals(POP3, read.server)
+        assertEquals(SyncMode.EVERY_30, read.mode)
+        assertEquals(IdleSupport.NO, read.idle)
+        assertEquals(7L, read.lastRunAt)
+    }
+
+    @Test
+    fun theRuleIsStoredAndNotPartOfTheMailbox() {
+        val rule = Pop3Rule(Pop3Keep.AFTER_DAYS, 30, true)
+        store.putServer("p", POP3.copy(pop3Rule = rule))
+        assertEquals(rule, ProtoAccountStore(context).find("p")?.server?.pop3Rule)
+        assertTrue(POP3.sameMailboxAs(POP3.copy(pop3Rule = rule)))
     }
 
     @Test

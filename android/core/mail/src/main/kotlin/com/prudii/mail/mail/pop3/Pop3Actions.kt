@@ -6,7 +6,6 @@ import com.prudii.mail.data.db.Pop3State
 import com.prudii.mail.mail.ActionResult
 import com.prudii.mail.mail.RemoteActions
 import com.prudii.mail.mail.RemoteMailRef
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -44,7 +43,7 @@ class Pop3Actions(private val db: AppDatabase, private val files: Pop3Files) : R
         }
         if (!found) return ActionResult.Gone
         // The marker is written: cancelling now must not leave the source file behind.
-        withContext(NonCancellable + Dispatchers.IO) { files.delete(accountId, source) }
+        withContext(NonCancellable + files.io) { files.delete(accountId, source) }
         return ActionResult.Done
     }
 }
