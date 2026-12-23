@@ -1,6 +1,7 @@
 package com.prudii.mail.mail.imap
 
 import android.os.SystemClock
+import com.prudii.mail.mail.check.ServerReply
 import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.net.trouble
 import java.io.IOException
@@ -49,7 +50,7 @@ data class FolderState(val uidValidity: Long, val uidNext: Long, val messages: I
 sealed class ImapException(message: String) : IOException(message)
 
 /** The server refused the login itself. Trying again with the same login is pointless. */
-class ImapLoginException : ImapException("login refused")
+class ImapLoginException(val reply: ServerReply? = null) : ImapException("login refused")
 
 /** Network, certificate or server trouble, including a temporarily refused login. */
 class ImapUnavailableException(

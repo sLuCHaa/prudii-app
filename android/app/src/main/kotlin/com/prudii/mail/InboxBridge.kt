@@ -1,5 +1,7 @@
 package com.prudii.mail
 
+import com.prudii.mail.account.FetchOutcome
+import com.prudii.mail.proto.*
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -9,10 +11,6 @@ import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.inbox.HostState
 import com.prudii.mail.inbox.InboxHost
-import com.prudii.mail.proto.AccountState
-import com.prudii.mail.proto.FetchOutcome
-import com.prudii.mail.proto.ProtoState
-import com.prudii.mail.proto.ProtoSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -24,25 +22,25 @@ import kotlinx.coroutines.flow.shareIn
 
 /** Connects the mail list with the fetches. Logins and the battery are settled on the account screen. */
 internal class InboxBridge(
-    private val sync: ProtoSync,
+    private val sync: AppSync,
     online: Flow<Boolean>,
     scope: CoroutineScope,
-    private val showAccounts: () -> Unit,
+    private val targets: AccountTargets,
 ) : InboxHost {
     /** Worked out once for all who watch, and only while somebody does. */
     override val states: Flow<HostState> = combine(sync.states, online, ::hostState).distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
     override fun fetchAll() = sync.currentState().accounts.forEach { sync.fetch(it.account.id) }
-    override fun signInAgain(accountId: String) = showAccounts()
-    override fun fixPause() = showAccounts()
-    override fun openAccounts() = showAccounts()
+    override fun signInAgain(accountId: String) = targets.signInAgain(accountId)
+    override fun fixPause() = targets.fixPause()
+    override fun openAccounts() = targets.openAccounts()
     override suspend fun openFolder(folderId: Long) = sync.mail.openFolder(folderId)
     override suspend fun openAll(role: FolderRole) = sync.mail.openAll(role)
     override suspend fun loadOlder(scope: MailScope): OlderResult = sync.mail.loadOlder(scope)
 }
 
-internal fun hostState(state: ProtoState, online: Boolean) = HostState(
+internal fun hostState(state: AppState, online: Boolean) = HostState(
     online = online,
     fetching = state.accounts.filter { it.fetching }.ids(),
     needsLogin = state.accounts.filter { it.needsLogin }.associate { it.account.id to it.loginSince },
@@ -55,7 +53,7 @@ internal fun hostState(state: ProtoState, online: Boolean) = HostState(
 
 private fun List<AccountState>.ids() = mapTo(mutableSetOf()) { it.account.id }
 
-private val FetchOutcome?.isTrouble
+internal val FetchOutcome?.isTrouble
     get() = when (this) {
         is FetchOutcome.Failed, FetchOutcome.TimedOut, FetchOutcome.PasswordMissing, FetchOutcome.PasswordUnavailable -> true
         is FetchOutcome.Ok, FetchOutcome.LoginRejected, FetchOutcome.Waiting, null -> false

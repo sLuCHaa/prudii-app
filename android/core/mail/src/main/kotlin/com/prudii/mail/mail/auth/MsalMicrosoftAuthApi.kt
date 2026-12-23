@@ -156,14 +156,20 @@ class MsalMicrosoftAuthApi(context: Context, private val configResource: Int) : 
     }
 }
 
+private val ADMIN_CONSENT_CODES = Regex("AADSTS(90094|90095|65001)(?!\\d)")
+private val OFFLINE_CODES = setOf("device_network_not_available", "io_error")
+
 internal fun MsalException.toTrouble(): MicrosoftAuthException {
+    // Only the number leaves this function, never the text around it.
+    val consent = ADMIN_CONSENT_CODES.find(message.orEmpty())
+    if (consent != null) return MicrosoftAuthException(MicrosoftTrouble.ADMIN_CONSENT, "AADSTS" + consent.groupValues[1])
     val trouble = when (this) {
         is MsalUiRequiredException -> MicrosoftTrouble.NEEDS_LOGIN
         is MsalDeclinedScopeException -> MicrosoftTrouble.DECLINED
         is MsalUserCancelException -> MicrosoftTrouble.CANCELLED
         is MsalServiceException ->
             if (httpStatusCode >= 500 || httpStatusCode == 429) MicrosoftTrouble.TEMPORARY else MicrosoftTrouble.REFUSED
-        is MsalClientException -> MicrosoftTrouble.TEMPORARY
+        is MsalClientException -> if (errorCode in OFFLINE_CODES) MicrosoftTrouble.OFFLINE else MicrosoftTrouble.TEMPORARY
         else -> MicrosoftTrouble.REFUSED
     }
     return MicrosoftAuthException(trouble, errorCode)

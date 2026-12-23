@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.account.*
+import com.prudii.mail.*
 import android.app.Activity
 import android.app.AlarmManager
 import android.content.Context
@@ -40,7 +42,7 @@ import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.Pop3Config
 import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3Outcome
-import com.prudii.mail.mail.pop3.Pop3Security
+import com.prudii.mail.data.MailSecurity
 import com.prudii.mail.mail.pop3.Pop3Session
 import java.time.Duration
 import java.time.LocalDate
@@ -68,13 +70,13 @@ internal const val FAKE_TOKEN = "tok-geheim-9f3a-4711"
 internal const val GMAIL_USER = "gerda@gmail.test"
 internal const val OUTLOOK_USER = "olaf@outlook.test"
 
-internal val GMAIL = ServerSettings(AccountKind.GMAIL, "imap.gmail.com", 993, Pop3Security.TLS, GMAIL_USER)
+internal val GMAIL = ServerSettings(AccountKind.GMAIL, "imap.gmail.com", 993, MailSecurity.TLS, GMAIL_USER)
 internal val OUTLOOK = ServerSettings(
-    AccountKind.OUTLOOK, "outlook.office365.com", 993, Pop3Security.TLS, OUTLOOK_USER, "login-1",
+    AccountKind.OUTLOOK, "outlook.office365.com", 993, MailSecurity.TLS, OUTLOOK_USER, "login-1",
 )
 
-internal val IMAP = ServerSettings(AccountKind.IMAP, "imap.test", 993, Pop3Security.TLS, "anna")
-internal val POP3 = ServerSettings(AccountKind.POP3, "pop.test", 995, Pop3Security.TLS, "bert")
+internal val IMAP = ServerSettings(AccountKind.IMAP, "imap.test", 993, MailSecurity.TLS, "anna")
+internal val POP3 = ServerSettings(AccountKind.POP3, "pop.test", 995, MailSecurity.TLS, "bert")
 
 class FakeImap : ImapClient {
     val configs = mutableListOf<ImapConfig>()
@@ -283,7 +285,7 @@ class TestPrudiiApp : PrudiiApp() {
     }
 
     public override fun createSync() =
-        ProtoSync(
+        AppSync(
             this, imap, pop3, { now }, Executor { it.run() }.asCoroutineDispatcher(),
             google, microsoft, graph, testDatabase(this),
         )
@@ -310,7 +312,7 @@ private class IdleWorkerFactory : WorkerFactory() {
 @Config(application = TestPrudiiApp::class)
 abstract class ProtoTestBase {
     protected val app: TestPrudiiApp get() = ApplicationProvider.getApplicationContext()
-    protected val sync: ProtoSync get() = app.sync
+    protected val sync: AppSync get() = app.sync
 
     @After
     fun closeWorkDatabase() = WorkManagerTestInitHelper.closeWorkDatabase()
@@ -324,7 +326,7 @@ abstract class ProtoTestBase {
     protected fun addAccount(id: String, server: ServerSettings = IMAP) =
         assertEquals(SaveResult.SAVED, save(id, server))
 
-    protected fun account(id: String, of: ProtoSync = sync): AccountState =
+    protected fun account(id: String, of: AppSync = sync): AccountState =
         of.currentState().accounts.single { it.account.id == id }
 
     /** Lets time pass, by default with the device switched on. */

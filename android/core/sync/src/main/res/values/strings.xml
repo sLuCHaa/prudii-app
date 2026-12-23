@@ -4,4 +4,7 @@
     <string name="sync_running_title">Checking for new mail</string>
     <string name="instant_channel_name">Instant mail</string>
     <string name="instant_waiting_title">Prudii is waiting for new mail</string>
+    <string name="login_channel_name">Sign-in</string>
+    <string name="login_needed_title">Sign-in needed</string>
+    <string name="login_needed_public">Prudii: Sign-in needed</string>
 </resources>

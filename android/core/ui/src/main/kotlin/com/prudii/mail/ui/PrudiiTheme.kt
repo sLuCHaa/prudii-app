@@ -1,6 +1,7 @@
 package com.prudii.mail.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
@@ -40,7 +41,11 @@ private val AppTypography = Typography().run {
 @Composable
 fun PrudiiTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
+    val scheme = if (dark) DarkScheme else LightScheme
     CompositionLocalProvider(LocalMailColors provides if (dark) DarkMail else LightMail) {
-        MaterialTheme(if (dark) DarkScheme else LightScheme, typography = AppTypography, content = content)
+        MaterialTheme(scheme, typography = AppTypography) {
+            // Pages that only paint a background have no Surface: their text would stay black in the dark theme.
+            CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+        }
     }
 }

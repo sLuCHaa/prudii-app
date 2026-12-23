@@ -1,6 +1,7 @@
 package com.prudii.mail.mail.imap
 
 import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.net.forFetch
 import com.prudii.mail.mail.net.trouble
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -48,7 +49,7 @@ internal class IdleConnection(
             currentCoroutineContext().ensureActive()
             return IdleEvent.Lost(
                 readyAt?.let { elapsedMillis() - it } ?: 0,
-                (e as? ImapUnavailableException)?.trouble ?: e.trouble(),
+                ((e as? ImapUnavailableException)?.trouble ?: e.trouble()).forFetch(),
             )
         } finally {
             session.close()

@@ -209,6 +209,7 @@ open class MailStore(private val db: AppDatabase) {
         db.withTransaction {
             db.pendingOpDao().failWaiting(accountId, OpReason.NOT_FOUND)
             for (folder in db.folderDao().folders(accountId)) db.folderDao().delete(folder.id)
+            db.pop3MailDao().deleteAll(accountId)
         }
     }
 

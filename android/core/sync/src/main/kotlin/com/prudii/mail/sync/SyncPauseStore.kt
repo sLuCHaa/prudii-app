@@ -6,7 +6,12 @@ import android.content.SharedPreferences
 import java.util.concurrent.ConcurrentHashMap
 
 /** Accounts that must not be fetched at the moment. Survives the end of the process. */
-class SyncPauseStore(context: Context, private val clock: () -> Long = System::currentTimeMillis) {
+class SyncPauseStore(
+    context: Context,
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** [needed] is true when the login turned from good to needed, false when it was renewed or the account deleted. */
+    private val onLogin: (accountId: String, needed: Boolean) -> Unit = { _, _ -> },
+) {
     private val prefs = context.getSharedPreferences("sync-pauses", Context.MODE_PRIVATE)
     private val loginVersions = ConcurrentHashMap<String, Int>()
 
@@ -27,6 +32,7 @@ class SyncPauseStore(context: Context, private val clock: () -> Long = System::c
             remove(heldAtKey(accountId))
             remove(missedKey(accountId))
         }
+        announce(accountId, false)
     }
 
     /** Changes with every [loginChanged]: tells results of an old login from those of the new one. */
@@ -46,7 +52,17 @@ class SyncPauseStore(context: Context, private val clock: () -> Long = System::c
             putBoolean(loginKey(accountId), true)
             putLong(loginAtKey(accountId), clock())
         }
+        announce(accountId, true)
         return true
+    }
+
+    // Called under the lock, so that "needed" and "renewed" reach [onLogin] in the order they happened.
+    // The pause is on disk by now; a failing listener must not undo it.
+    private fun announce(accountId: String, needed: Boolean) {
+        try {
+            onLogin(accountId, needed)
+        } catch (_: Exception) {
+        }
     }
 
     /** A fetch was dropped because the account was on hold: it is made up for when the break ends. */

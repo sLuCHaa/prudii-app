@@ -214,4 +214,36 @@ class SyncPlannerTest {
         assertTrue(dueEarly(SyncMode.EVERY_5, 200_000))
         assertFalse(dueEarly(SyncMode.EVERY_5, 199_999))
     }
+
+    @Test
+    fun currentMinutesAgreesWithThePlanner() {
+        val kinds = listOf(AccountKind.IMAP, AccountKind.GMAIL, AccountKind.OUTLOOK, AccountKind.POP3)
+        for (kind in kinds) for (mode in SyncMode.entries) for (idle in IdleSupport.entries) for (free in listOf(true, false)) {
+            val account = account(mode, kind = kind, idle = idle)
+            val device = DeviceState(NOW, unrestricted = free, keepAlive = false)
+            val plan = planSync(listOf(account), device)
+            val minutes = currentMinutes(account.copy(), free)
+            val label = "$kind $mode $idle $free"
+            when {
+                mode == SyncMode.MANUAL -> assertNull(label, minutes)
+                "a" in plan.idleAccounts -> assertNull(label, minutes)
+                else -> assertEquals(label, intervalMinutes(account, device), minutes)
+            }
+            // The reason for a slower pace is given exactly when the real pace differs from the chosen one.
+            if (plan.slower.containsKey("a")) assertEquals(label, intervalMinutes(account, device), minutes)
+        }
+    }
+
+    @Test
+    fun currentMinutesOfTheUsualCases() {
+        assertEquals(15, currentMinutes(account(SyncMode.INSTANT), unrestricted = false))
+        assertNull(currentMinutes(account(SyncMode.INSTANT), unrestricted = true))
+        assertEquals(5, currentMinutes(account(SyncMode.INSTANT, idle = IdleSupport.NO), unrestricted = true))
+        assertEquals(
+            2, currentMinutes(account(SyncMode.INSTANT, kind = AccountKind.OUTLOOK, idle = IdleSupport.NO), true),
+        )
+        assertEquals(5, currentMinutes(account(SyncMode.INSTANT, kind = AccountKind.POP3), true))
+        assertEquals(30, currentMinutes(account(SyncMode.EVERY_30), false))
+        assertNull(currentMinutes(account(SyncMode.MANUAL), true))
+    }
 }

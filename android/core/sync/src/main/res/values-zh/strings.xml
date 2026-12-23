@@ -4,4 +4,7 @@
     <string name="sync_running_title">正在检查新邮件</string>
     <string name="instant_channel_name">即时收信</string>
     <string name="instant_waiting_title">Prudii 正在等待新邮件</string>
+    <string name="login_channel_name">登录</string>
+    <string name="login_needed_title">需要登录</string>
+    <string name="login_needed_public">Prudii:需要登录</string>
 </resources>

@@ -32,7 +32,7 @@ class SyncPauseStoreTest : SyncTestBase() {
     @Test
     fun theFirstRefusalTellsSinceWhen() {
         var now = START
-        val pauses = SyncPauseStore(app) { now }
+        val pauses = SyncPauseStore(app, { now })
         assertNull(pauses.loginSince("a"))
         pauses.pauseForLogin("a", version = 0)
         now += 10 * MIN

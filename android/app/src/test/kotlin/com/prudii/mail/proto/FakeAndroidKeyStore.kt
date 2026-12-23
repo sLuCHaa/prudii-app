@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.account.*
+import com.prudii.mail.*
 import android.security.keystore.KeyGenParameterSpec
 import java.io.InputStream
 import java.io.OutputStream

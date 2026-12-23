@@ -4,4 +4,7 @@
     <string name="sync_running_title">Neue Mails werden abgerufen</string>
     <string name="instant_channel_name">Sofort-Empfang</string>
     <string name="instant_waiting_title">Prudii wartet auf neue Mails</string>
+    <string name="login_channel_name">Anmeldung</string>
+    <string name="login_needed_title">Anmeldung nötig</string>
+    <string name="login_needed_public">Prudii: Anmeldung nötig</string>
 </resources>

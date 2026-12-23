@@ -1,5 +1,6 @@
 package com.prudii.mail.mail.imap
 
+import com.prudii.mail.mail.check.ServerReply
 import com.prudii.mail.mail.net.CancellableSocket
 import com.prudii.mail.mail.net.trouble
 import java.io.PrintStream
@@ -102,9 +103,13 @@ internal class ImapSession(tls: SSLSocketFactory, private val timeouts: ImapTime
                 else -> throw ImapUnavailableException("no usable login method")
             }
         } catch (e: CommandFailedException) {
-            throw if (isTemporary(e)) ImapUnavailableException("login unavailable") else ImapLoginException()
+            throw if (isTemporary(e)) ImapUnavailableException("login unavailable") else ImapLoginException(ServerReply.of(replyText(e)))
         }
     }
+
+    /** The words after the status and an optional response code. */
+    private fun replyText(refusal: CommandFailedException): String? =
+        refusal.response?.rest?.trim()?.replace(Regex("^\\[[^\\]]*\\]\\s*"), "")
 
     private fun isTemporary(refusal: CommandFailedException) = isTemporaryRefusal(refusal)
 

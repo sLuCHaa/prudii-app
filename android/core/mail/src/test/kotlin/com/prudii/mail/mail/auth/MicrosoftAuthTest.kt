@@ -6,6 +6,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import com.microsoft.identity.client.exception.MsalClientException
+import com.microsoft.identity.client.exception.MsalServiceException
 import org.junit.Test
 
 class MicrosoftAuthTest {
@@ -57,6 +59,44 @@ class MicrosoftAuthTest {
             val api = Fake().apply { silentFailures += trouble }
             assertEquals(trouble.name, result, MicrosoftAuth(api).token("id", TokenUse.GRAPH))
         }
+    }
+
+    @Test
+    fun adminConsent() {
+        for (number in listOf("90094", "90095", "65001")) {
+            val secret = "AADSTS$number: me@example.test needs approval, trace private-text"
+            val e = MsalServiceException("invalid_grant", secret, 400, null).toTrouble()
+            assertEquals(number, MicrosoftTrouble.ADMIN_CONSENT, e.trouble)
+            assertEquals("AADSTS$number", e.code)
+            val shown = e.toString() + e.message.orEmpty() + (e.code ?: "")
+            assertFalse(shown, "example.test" in shown || "private-text" in shown || "approval" in shown)
+        }
+        val other = MsalServiceException("invalid_grant", "AADSTS70000: nope", 400, null).toTrouble()
+        assertEquals(MicrosoftTrouble.REFUSED, other.trouble)
+    }
+
+    @Test
+    fun graphOnlyFirst(): Unit = runBlocking {
+        val api = Fake().apply { signInFailures += MicrosoftTrouble.ADMIN_CONSENT }
+        MicrosoftAuth(api).signIn(activity, null)
+        assertEquals(2, api.signInCalls.size)
+        assertTrue(api.signInCalls[1].also.isEmpty())
+
+        val both = Fake().apply { signInFailures += listOf(MicrosoftTrouble.ADMIN_CONSENT, MicrosoftTrouble.ADMIN_CONSENT) }
+        try {
+            MicrosoftAuth(both).signIn(activity, null)
+            fail()
+        } catch (e: MicrosoftAuthException) {
+            assertEquals(MicrosoftTrouble.ADMIN_CONSENT, e.trouble)
+        }
+    }
+
+    @Test
+    fun offline() {
+        for (code in listOf("device_network_not_available", "io_error")) {
+            assertEquals(code, MicrosoftTrouble.OFFLINE, MsalClientException(code, "me@example.test").toTrouble().trouble)
+        }
+        assertEquals(MicrosoftTrouble.TEMPORARY, MsalClientException("other", "x").toTrouble().trouble)
     }
 
     @Test

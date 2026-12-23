@@ -35,5 +35,6 @@ dependencies {
 
     testImplementation(libs.bundles.unit.test)
     testImplementation(libs.greenmail)
+    testFixturesImplementation(libs.greenmail)
     testImplementation(libs.mockwebserver3)
 }
