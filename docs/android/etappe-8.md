@@ -252,10 +252,10 @@ class UpdateChecker(client: OkHttpClient, url: String, currentVersionCode: Int) 
 ```
 `url` muss `https://` und Host `github.com` oder `objects.githubusercontent.com` haben, sonst wird sie abgelehnt. `sha256` ist genau 64 Hex-Zeichen. Antwort höchstens 64 KiB.
 
-- [ ] Test `newerVersionIsReturned`; `sameOrOlderIsNull` (Review Focus 5); `emptyOrBrokenJsonIsNull`; `missingFieldIsNull`; `badShaIsNull`; `httpUrlIsNull`; `foreignHostIsNull`; `hugeResponseIsNull`.
-- [ ] Test `sendsNoUserData`: Anfrage hat nur die Standard-Header, keinen `Authorization`, keine Cookies, `User-Agent: Prudii-Android`.
-- [ ] Implementiere; Modul hängt nur von `core/data` ab (Plan 4.2), damit es für den Play Store wegfallen kann (`app` bindet es über `ServiceLoader`-freie Schnittstelle `UpdateFeature`, die ohne das Modul leer ist: `if (BuildConfig.UPDATES)` als Build-Schalter, ab Werk an).
-- [ ] Commit `feat(android): update check`.
+- [x] Test `newerVersionIsReturned`; `sameOrOlderIsNull` (Review Focus 5); `emptyOrBrokenJsonIsNull`; `missingFieldIsNull`; `badShaIsNull`; `httpUrlIsNull`; `foreignHostIsNull`; `hugeResponseIsNull`.
+- [x] Test `sendsNoUserData`: Anfrage hat nur die Standard-Header, keinen `Authorization`, keine Cookies, `User-Agent: Prudii-Android`.
+- [x] Implementiere; Modul hängt nur von `core/data` ab (Plan 4.2), damit es für den Play Store wegfallen kann (`app` bindet es über `ServiceLoader`-freie Schnittstelle `UpdateFeature`, die ohne das Modul leer ist: `if (BuildConfig.UPDATES)` als Build-Schalter, ab Werk an).
+- [x] Commit `feat(android): update check`.
 
 ### Aufgabe 9: Laden und Prüfen der APK
 
@@ -270,10 +270,10 @@ class ApkVerifier(context: Context) {
 ```
 Datei in `cacheDir/updates/`, nur `.apk` mit festem Namen; vor jedem Laden wird der Ordner geleert. `sha256` wird beim Laden mitgerechnet.
 
-- [ ] Test `wrongShaIsInvalidAndDeleted`; `foreignAppIdIsInvalid`; `lowerVersionCodeIsInvalid`; `truncatedFileIsDeleted` (Review Focus 4); `cancelDeletesPartialFile`; `outOfSpaceIsReported` (Fake-Dateisystem, `IOException`).
-- [ ] Test `redirectStaysOnAllowedHosts`: GitHub leitet zu `objects.githubusercontent.com` um; ein Sprung auf einen fremden Host bricht ab.
-- [ ] Implementiere; App-ID und `versionCode` über `PackageManager.getPackageArchiveInfo`.
-- [ ] Commit `feat(android): download and verify update`.
+- [x] Test `wrongShaIsInvalidAndDeleted`; `foreignAppIdIsInvalid`; `lowerVersionCodeIsInvalid`; `truncatedFileIsDeleted` (Review Focus 4); `cancelDeletesPartialFile`; `outOfSpaceIsReported` (Fake-Dateisystem, `IOException`).
+- [x] Test `redirectStaysOnAllowedHosts`: GitHub leitet zu `objects.githubusercontent.com` um; ein Sprung auf einen fremden Host bricht ab.
+- [x] Implementiere; App-ID und `versionCode` über `PackageManager.getPackageArchiveInfo`.
+- [x] Commit `feat(android): download and verify update`.
 
 ### Aufgabe 10: Installieren
 
@@ -287,22 +287,22 @@ interface OutboxGate { suspend fun awaitNoSending() } // wartet, bis keine Zeile
 ```
 `PackageInstaller.SessionParams.MODE_FULL_INSTALL`, `setRequireUserAction(USER_ACTION_NOT_REQUIRED)` (ab API 31, ab Werk nur wenn erlaubt), Ergebnis über `BroadcastReceiver` mit `PendingIntent.FLAG_MUTABLE` (nötig für `EXTRA_INTENT`). Manifest: `REQUEST_INSTALL_PACKAGES`. `STATUS_PENDING_USER_ACTION` → `NeedsUserAction`; `STATUS_FAILURE_BLOCKED`/`_INVALID`/`_CONFLICT`/`_ABORTED` → `Blocked`, `Invalid`.
 
-- [ ] Test `waitsWhileSending` (Plan: „Update während `SENDING` → wartet“): Fake-Gate hält, `install` startet erst danach; Timeout 10 min → `Blocked`, Datei bleibt.
-- [ ] Test `invalidFileNeverReachesSession`: `verify` falsch → `Invalid`, Datei weg, keine Sitzung geöffnet.
-- [ ] Test `abortShowsAutoBlockerHint`: `STATUS_FAILURE_ABORTED` und `STATUS_FAILURE_BLOCKED` auf Samsung (`Build.MANUFACTURER == "samsung"`) → `Blocked(autoBlocker = true)`; auf anderen Herstellern nur allgemeiner Hinweis.
-- [ ] Test `firstTimePermissionAndLaterSilent`: `canRequestPackageInstalls()` falsch → `NeedsUserAction` zur Einstellung (`ACTION_MANAGE_UNKNOWN_APP_SOURCES`); Ergebnis `STATUS_SUCCESS` ohne Dialog → `Done`. Beide Pfade laufen (Plan 4.6, Q22).
-- [ ] Implementiere; `Done` wird nur gemeldet, wenn die App danach neu startet (`MY_PACKAGE_REPLACED` baut den Abruf neu auf: `SyncScheduler.rebuildAll()` aus dem vorhandenen `BootReceiver`-Weg, hier Test `rebuildsSyncAfterReplace`).
-- [ ] Commit `feat(android): install update`.
+- [x] Test `waitsWhileSending` (Plan: „Update während `SENDING` → wartet“): Fake-Gate hält, `install` startet erst danach; Timeout 10 min → `Blocked`, Datei bleibt.
+- [x] Test `invalidFileNeverReachesSession`: `verify` falsch → `Invalid`, Datei weg, keine Sitzung geöffnet.
+- [x] Test `abortShowsAutoBlockerHint`: `STATUS_FAILURE_ABORTED` und `STATUS_FAILURE_BLOCKED` auf Samsung (`Build.MANUFACTURER == "samsung"`) → `Blocked(autoBlocker = true)`; auf anderen Herstellern nur allgemeiner Hinweis.
+- [x] Test `firstTimePermissionAndLaterSilent`: `canRequestPackageInstalls()` falsch → `NeedsUserAction` zur Einstellung (`ACTION_MANAGE_UNKNOWN_APP_SOURCES`); Ergebnis `STATUS_SUCCESS` ohne Dialog → `Done`. Beide Pfade laufen (Plan 4.6, Q22).
+- [x] Implementiere; `Done` wird nur gemeldet, wenn die App danach neu startet (`MY_PACKAGE_REPLACED` baut den Abruf neu auf: `SyncScheduler.rebuildAll()` aus dem vorhandenen `BootReceiver`-Weg, hier Test `rebuildsSyncAfterReplace`).
+- [x] Commit `feat(android): install update`.
 
 ### Aufgabe 11: Bildschirm, Hinweis und Tagesprüfung
 
 **Dateien:** `UpdateScreen.kt`, `UpdateWorker.kt` (täglich, `UniquePeriodicWork`, nur mit Netz, keine Akkuausnahme nötig), Seite „Updates“ in `feature/settings` (Schalter „Nach Updates suchen“, Knopf „Jetzt suchen“, Version, Hinweis zum Auto Blocker mit Weg und Nachteil), Texte in 7 Sprachen.
 
-- [ ] Test `dailyCheckCanBeSwitchedOff`: Schalter aus → `UpdateWorker` plant nicht, `check()` wird nie aufgerufen (Test mit Fake-Client, null Anfragen).
-- [ ] Test `noInstallWithoutTap`: Worker lädt keine APK, zeigt nur einen Hinweis; geladen wird erst nach „Aktualisieren“.
-- [ ] Test `layoutAt400And700And1280dp`, `StringsTest`, `DarkTextTest`.
-- [ ] Test `failedUpdateShowsAutoBlockerSteps` (Text „Einstellungen → Sicherheit und Datenschutz → Auto Blocker“).
-- [ ] Commit `feat(android): update screen and daily check`.
+- [x] Test `dailyCheckCanBeSwitchedOff`: Schalter aus → `UpdateWorker` plant nicht, `check()` wird nie aufgerufen (Test mit Fake-Client, null Anfragen).
+- [x] Test `noInstallWithoutTap`: Worker lädt keine APK, zeigt nur einen Hinweis; geladen wird erst nach „Aktualisieren“.
+- [x] Test `layoutAt400And700And1280dp`, `StringsTest`, `DarkTextTest`.
+- [x] Test `failedUpdateShowsAutoBlockerSteps` (Text „Einstellungen → Sicherheit und Datenschutz → Auto Blocker“).
+- [x] Commit `feat(android): update screen and daily check`.
 
 ---
 
@@ -427,3 +427,19 @@ Neuinstallation und ein Update auf Handy und Tablet nach `docs/android/installie
 **Abweichungen vom Plan:** `mapAccounts` und `apply` liegen im Modul `app` (nicht in `BackupImporter`), weil `MailAccount`, `SenderSettings` und `Pop3Store` aus `core:data` nicht sichtbar sind. `apply(selection)` ohne Vorschau-Parameter (nimmt `importer.pending`); `BackupImporter` hat dafür `Pending.passwordOf` und `withArchive`. Die 50-Mails-Gruppierung in einer Transaktion fehlt (jedes `pop3.save` ist eine eigene Transaktion). Sync-Modus: Intervall 1 bis 14 und nicht POP3 gibt EVERY_5, sonst EVERY_15. Passphrase-Fehler und „nicht lesbar“ zeigt der Bildschirm ohne Detail. `pop3_uidls.state` hat `stored`/`restored`/`server_deleted` (geklärt). Teil-Agenten gab es nicht.
 
 **Offen / für 8E:** Gerätetest der Übernahme mit einem echten Desktop-Backup (die Fixtures sind aus Python, nicht vom Desktop); „Jetzt anmelden“ bei Google/Microsoft öffnet nur die Kontenseite, der OAuth-Gang selbst ist dort nicht neu getestet; nach dem Import eines POP3-Kontos löscht der erste Abruf lokale Zeilen, deren UIDL nicht mehr auf dem Server steht (`?gone:`), das ist das normale Verhalten. Der letzte Worker prüft Lint/Tests einmal ganz und öffnet den PR.
+
+**23.12.2026, Worker 8C fertig (Aufgaben 8 bis 11), lokal committet (4 Commits), nicht gepusht.** Grün: `:feature:update:testDebugUnitTest`+`lintDebug`, `:feature:settings:testDebugUnitTest`+`lintDebug`, `:app:testDebugUnitTest`+`lintDebug`+`assembleDebug`, `-PwithoutUpdates :app:compileDebugKotlin`.
+
+**Gebaut:**
+- Modul `android/feature/update` (Paket `com.prudii.mail.update`, hängt nur von `core:data`, plus OkHttp und WorkManager). `UpdateInfo.kt` (`HostPolicy`, `get()` mit Hand-Weiterleitung, jede Station geprüft), `UpdateChecker` (Manifest-Felder `versionCode` (Zahl), `versionName`, `url`, `sha256`, optional `notes`; APK-URL nur `https://github.com` oder `objects.githubusercontent.com`; 64 KiB), `UpdateDownloader` + `ApkVerifier` + `UpdateException` (Datei `cacheDir/updates/prudii-update.apk`, 200 MiB Grenze), `ApkInstaller` (+ `InstallResult`, `OutboxGate`, interne `InstallSessions`/`PackageInstallerSessions`), `UpdateController` (`check()`, `update()` erst nach Tipp), `UpdateWorker` + `UpdateScheduler` + `UpdateSettings` + `DailyCheck` (1 Tag, nur mit Netz, Hinweis als Benachrichtigung, dieselbe Version nur einmal), Texte der Benachrichtigung in 7 Sprachen. `REQUEST_INSTALL_PACKAGES` steht nur im Manifest dieses Moduls.
+- `feature/settings`: `UpdateHost`/`UpdateUi`/`UpdateFailure` in `SettingsHost.kt`, `SettingsHost.updater` (null = Seite fehlt), `UpdatePage.kt` (Schalter, Version, „Jetzt suchen“, Aktualisieren, Fortschritt, Auto-Blocker-Weg und Nachteil), `SettingsPages.UPDATES`, 22 Texte in 7 Sprachen.
+- `app`: Build-Schalter `-PwithoutUpdates` (Modul weg, `BuildConfig.UPDATES` false; Quellordner `src/updates` oder `src/noupdates` mit `UpdateWiring.kt`), `SettingsBridge.updater`, `PrudiiApp` plant die Tagesprüfung, `AppSync.isSendingNow()` für das Warten.
+- Tests: `UpdateCheckerTest` (10), `UpdateDownloaderTest` (9), `ApkInstallerTest` (6), `UpdateWorkerTest` (3, mit WorkManager-Test), `UpdatePageTest` (6, inkl. 400/700/1280 dp, Dunkeltext). `StringsTest` deckt die neuen Texte ab.
+
+**Abweichungen vom Plan:** `UpdateScreen.kt` gibt es nicht im Modul: die Seite liegt in `feature/settings` (`UpdatePage.kt`), weil Settings das Modul nicht sehen darf (es muss wegfallen können). `rebuildsSyncAfterReplace` ist kein neuer Test: `RescheduleReceiver` hört schon auf `MY_PACKAGE_REPLACED`, getestet in `AlarmChainTest.rescheduleOnPackageReplaced` (`SyncScheduler.rebuildAll()` gibt es nicht). Der Opus-Review der Installationslogik lief nicht. Nach `PENDING_USER_ACTION` bleibt der Empfänger für das Endergebnis registriert; es kommt über `ApkInstaller.later` (noch nicht in der Oberfläche gezeigt, der Nutzer sieht nach dem Dialog wieder „Aktualisieren“). `ArchiveInfo` prüft keine Signatur (das macht Android beim Einspielen).
+
+**Für 8D:** Das Manifest `android-latest.json` muss genau diese Felder haben: `{"versionCode": <Zahl>, "versionName": "...", "url": "https://github.com/sLuCHaa/prudii-app/releases/download/<tag>/<apk>", "sha256": "<64 Hex>", "notes": "..."}`. URL des Manifests: Konstante `UPDATE_MANIFEST_URL` in `UpdateWorker.kt` (Repo `sLuCHaa/prudii-app` stimmt mit `git remote`). Play-Store-Bau: `-PwithoutUpdates`.
+
+**Offen / für 8E:** Echter Installationslauf auf dem Gerät (Sitzung, `USER_ACTION_NOT_REQUIRED`, Samsung Auto Blocker) ist nur mit Fakes getestet. Ob R8 im Release-Bau die Modulklassen (WorkManager-Worker per Name) behält, ist noch ungeprüft (8D, Aufgabe 12).
+
+**Nächster Schritt:** Worker 8D (Aufgaben 12 bis 14).
