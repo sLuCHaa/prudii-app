@@ -185,4 +185,10 @@
         <item quantity="one">%1$d message moved</item>
         <item quantity="other">%1$d messages moved</item>
     </plurals>
+    <string name="outbox_item">Outbox (%1$d)</string>
+    <string name="drafts_item">Drafts on this device (%1$d)</string>
+    <plurals name="outbox_trouble">
+        <item quantity="one">%1$d mail needs you in the outbox</item>
+        <item quantity="other">%1$d mails need you in the outbox</item>
+    </plurals>
 </resources>

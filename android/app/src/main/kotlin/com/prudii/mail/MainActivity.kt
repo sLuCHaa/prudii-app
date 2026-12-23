@@ -151,6 +151,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private val boxFactory by lazy {
+        viewModelFactory {
+            initializer { com.prudii.mail.compose.OutboxViewModel(sync.boxes) }
+            initializer { com.prudii.mail.compose.DraftsViewModel(sync.boxes) }
+        }
+    }
     private val settingsFactory by lazy {
         viewModelFactory { initializer { SettingsViewModel(SettingsBridge(applicationContext, sync)) } }
     }
@@ -236,11 +242,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** The outbox notification: the outbox screen does not exist yet (Task 17), so the mail list shows. The extra goes once used. */
+    /** The outbox notification opens the outbox page, for all accounts. The extra goes once used. */
     private fun showOutboxIfAsked(intent: Intent?) {
         if (intent?.hasExtra(EXTRA_OPEN_OUTBOX) != true) return
         intent.removeExtra(EXTRA_OPEN_OUTBOX)
-        screens.showInbox()
+        screens.openOutbox()
     }
 
     /** The notification names an account: "Sign in again" of it. An unknown id leads to the list of accounts. */
@@ -300,6 +306,14 @@ class MainActivity : ComponentActivity() {
             } else {
                 compose(Modifier)
             }
+        } else if (screen is Screen.Outbox) {
+            val model = ViewModelProvider(this, boxFactory)["outbox", com.prudii.mail.compose.OutboxViewModel::class.java]
+            com.prudii.mail.compose.OutboxScreen(
+                model, onBack = screens::closeBox, onEdit = screens::openDraft, onOpenAccount = screens::signInAgain,
+            )
+        } else if (screen is Screen.Drafts) {
+            val model = ViewModelProvider(this, boxFactory)["drafts", com.prudii.mail.compose.DraftsViewModel::class.java]
+            com.prudii.mail.compose.DraftsScreen(model, onBack = screens::closeBox, onOpen = screens::openDraft)
         } else if (shown is Screen.Settings) {
             val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
             BackHandler { screens.back() }

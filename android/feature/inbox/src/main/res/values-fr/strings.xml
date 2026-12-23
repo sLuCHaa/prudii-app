@@ -194,4 +194,11 @@
         <item quantity="many">%1$d messages déplacés</item>
         <item quantity="other">%1$d messages déplacés</item>
     </plurals>
+    <string name="outbox_item">Boîte d’envoi (%1$d)</string>
+    <string name="drafts_item">Brouillons sur cet appareil (%1$d)</string>
+    <plurals name="outbox_trouble">
+        <item quantity="one">%1$d message de la boîte d’envoi a besoin de vous</item>
+        <item quantity="many">%1$d messages de la boîte d’envoi ont besoin de vous</item>
+        <item quantity="other">%1$d messages de la boîte d’envoi ont besoin de vous</item>
+    </plurals>
 </resources>

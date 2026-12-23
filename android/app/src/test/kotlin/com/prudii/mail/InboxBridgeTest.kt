@@ -47,6 +47,10 @@ class LosingNetwork : ShadowConnectivityManager() {
 internal class RecordedTargets : AccountTargets {
     val seen = mutableListOf<String>()
 
+    override fun openOutbox() {}
+
+    override fun openDrafts() {}
+
     override fun openAccounts() {
         seen += "list"
     }

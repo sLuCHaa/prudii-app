@@ -194,4 +194,11 @@
         <item quantity="many">%1$d mensajes movidos</item>
         <item quantity="other">%1$d mensajes movidos</item>
     </plurals>
+    <string name="outbox_item">Bandeja de salida (%1$d)</string>
+    <string name="drafts_item">Borradores en este dispositivo (%1$d)</string>
+    <plurals name="outbox_trouble">
+        <item quantity="one">%1$d correo de la bandeja de salida te necesita</item>
+        <item quantity="many">%1$d correos de la bandeja de salida te necesitan</item>
+        <item quantity="other">%1$d correos de la bandeja de salida te necesitan</item>
+    </plurals>
 </resources>

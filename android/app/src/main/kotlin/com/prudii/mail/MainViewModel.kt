@@ -22,6 +22,10 @@ internal interface AccountTargets {
 
     /** Opens the area "This device". */
     fun fixPause()
+
+    /** The pages of the outbox and of the drafts on this device. */
+    fun openOutbox()
+    fun openDrafts()
 }
 
 /** The bar at the bottom after sending. [at] is when it appeared. Nothing here holds an address or a subject. */
@@ -155,6 +159,32 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     /** A mail was asked for from outside: the list with it opens above whatever is shown, back leads there. */
     fun showInbox() {
         navigation.push(Screen.Inbox)
+        update()
+    }
+
+    /** The outbox page above what is shown; back leads there. */
+    override fun openOutbox() {
+        if (navigation.top != Screen.Outbox) navigation.push(Screen.Outbox)
+        update()
+    }
+
+    override fun openDrafts() {
+        if (navigation.top != Screen.Drafts) navigation.push(Screen.Drafts)
+        update()
+    }
+
+    /** A draft of the outbox or of the drafts page: it gets a writing state of its own, the old one may be closed. */
+    fun openDraft(draftId: Long) {
+        saved["composeSession"] = composeSession + 1
+        navigation.push(Screen.Compose(draftId))
+        update()
+    }
+
+    /** One page of the outbox or the drafts is over. */
+    fun closeBox() {
+        if (navigation.top == Screen.Outbox || navigation.top == Screen.Drafts) {
+            if (!navigation.pop()) navigation.reset(Screen.Inbox)
+        }
         update()
     }
 

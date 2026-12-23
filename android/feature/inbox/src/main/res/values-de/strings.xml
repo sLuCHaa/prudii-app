@@ -185,4 +185,10 @@
         <item quantity="one">%1$d Nachricht verschoben</item>
         <item quantity="other">%1$d Nachrichten verschoben</item>
     </plurals>
+    <string name="outbox_item">Postausgang (%1$d)</string>
+    <string name="drafts_item">Entwürfe auf diesem Gerät (%1$d)</string>
+    <plurals name="outbox_trouble">
+        <item quantity="one">%1$d Mail im Postausgang braucht dich</item>
+        <item quantity="other">%1$d Mails im Postausgang brauchen dich</item>
+    </plurals>
 </resources>

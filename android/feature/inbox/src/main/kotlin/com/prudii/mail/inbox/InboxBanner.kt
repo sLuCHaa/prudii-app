@@ -99,6 +99,12 @@ private fun Banner.look(model: InboxViewModel, time: MailTime): Look {
             null, scheme.errorContainer, scheme.error, scheme.onSurface,
             listOf(stringResource(R.string.failed_show) to { model.showFailed() }),
         )
+        is Banner.OutboxTrouble -> Look(
+            PrudiiIcons.Warning,
+            pluralStringResource(R.plurals.outbox_trouble, count, count),
+            null, scheme.errorContainer, scheme.error, scheme.onSurface,
+            listOf(stringResource(R.string.failed_show) to { model.openOutbox() }),
+        )
         is Banner.Paused -> Look(
             PrudiiIcons.Paused,
             stringResource(R.string.paused_title),

@@ -203,4 +203,12 @@
         <item quantity="many">Перемещено писем: %1$d</item>
         <item quantity="other">Перемещено писем: %1$d</item>
     </plurals>
+    <string name="outbox_item">Исходящие (%1$d)</string>
+    <string name="drafts_item">Черновики на этом устройстве (%1$d)</string>
+    <plurals name="outbox_trouble">
+        <item quantity="one">%1$d письмо в исходящих требует внимания</item>
+        <item quantity="few">%1$d письма в исходящих требуют внимания</item>
+        <item quantity="many">%1$d писем в исходящих требуют внимания</item>
+        <item quantity="other">%1$d письма в исходящих требуют внимания</item>
+    </plurals>
 </resources>

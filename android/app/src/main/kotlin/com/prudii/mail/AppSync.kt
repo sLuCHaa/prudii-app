@@ -397,6 +397,9 @@ class AppSync(
     /** What the screens do with the outbox. */
     val outbox = OutboxBridge(database, outboxStore, outboxMails, { accounts.find(it) }, dispatcher) { outboxScheduler.now(it) }
 
+    /** The outbox page, the drafts page and their numbers. */
+    internal val boxes: BoxScreens by lazy { BoxScreens(this, clock) }
+
     /** Wakes the sender if a mail is due or an Outlook draft is left to delete. Never throws. */
     private suspend fun wakeOutboxIfDue() = guarded("Outbox") {
         val next = outboxStore.nextWork()

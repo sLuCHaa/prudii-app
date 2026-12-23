@@ -20,6 +20,10 @@ interface InboxHost {
     fun fixPause()
     fun openAccounts()
 
+    /** The pages of the mails that wait to go out and of the drafts on this device. */
+    fun openOutbox() = Unit
+    fun openDrafts() = Unit
+
     /** Fetches the folder unless it is fresh; returns when that is done. */
     suspend fun openFolder(folderId: Long)
 
@@ -46,6 +50,11 @@ data class HostState(
     val serverDelete: Set<String> = emptySet(),
     /** What swiping a row does; the settings decide. */
     val swipe: SwipeSides = SwipeSides(),
+    /** Mails in the outbox that still count, and drafts on this device; both for all accounts. */
+    val outbox: Int = 0,
+    val drafts: Int = 0,
+    /** Mails in the outbox that failed or need an answer. */
+    val outboxTrouble: Int = 0,
 )
 
 /** Only one is shown at a time. */
@@ -55,6 +64,7 @@ sealed interface Banner {
     data class Paused(val from: Long, val to: Long) : Banner
     data class FirstFetch(val name: String) : Banner
     data class ActionsFailed(val count: Int) : Banner
+    data class OutboxTrouble(val count: Int) : Banner
 }
 
 /** The end of the list. */

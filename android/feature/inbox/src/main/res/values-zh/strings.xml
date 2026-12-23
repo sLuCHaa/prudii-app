@@ -176,4 +176,9 @@
     <plurals name="moved_many">
         <item quantity="other">已移动 %1$d 封邮件</item>
     </plurals>
+    <string name="outbox_item">发件箱（%1$d）</string>
+    <string name="drafts_item">此设备上的草稿（%1$d）</string>
+    <plurals name="outbox_trouble">
+        <item quantity="other">发件箱中有 %1$d 封邮件需要处理</item>
+    </plurals>
 </resources>

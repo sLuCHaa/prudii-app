@@ -14,7 +14,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -103,12 +111,37 @@ private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onC
             for (folder in menu.folders) {
                 if (folder.role != FolderRole.CUSTOM) FolderIcon(folder, folder.scope == scope) { actions.open(folder.scope) }
             }
+            if (menu.outbox > 0) BoxIcon(PrudiiIcons.Sent, stringResource(R.string.outbox_item, menu.outbox), menu.outbox, actions.openOutbox)
+            if (menu.drafts > 0) BoxIcon(PrudiiIcons.Drafts, stringResource(R.string.drafts_item, menu.drafts), menu.drafts, actions.openDrafts)
         }
         IconButton(actions.openAccounts) {
             Icon(
                 painterResource(PrudiiIcons.Settings),
                 stringResource(R.string.open_accounts),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxIcon(@DrawableRes icon: Int, spoken: String, count: Int, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = spoken },
+        Alignment.Center,
+    ) {
+        Icon(painterResource(icon), null, tint = scheme.onSurfaceVariant)
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(2.dp).background(scheme.primaryContainer, RoundedCornerShape(20.dp))
+                .widthIn(min = 18.dp).padding(horizontal = 5.dp),
+            Alignment.Center,
+        ) {
+            Text(
+                if (count > 99) "99+" else "$count", Modifier.clearAndSetSemantics {},
+                color = scheme.onPrimaryContainer, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             )
         }
     }
