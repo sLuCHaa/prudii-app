@@ -2,6 +2,7 @@ package com.prudii.mail.data
 
 import android.content.SharedPreferences
 import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.MailEntity
 import com.prudii.mail.rules.HeaderSignals
 import com.prudii.mail.rules.LinkCheck
@@ -97,6 +98,20 @@ class ScamStore internal constructor(
             }
         }
         dao.setScam(mail.id, level.name.lowercase(), reasonsJson(reasons))
+    }
+
+    /** Checks one inbox mail again, e.g. when it is opened and its HTML has come late. Other folders are left alone. */
+    suspend fun recheck(mailId: Long) {
+        val dao = db.mailDao()
+        val mail = dao.byId(mailId) ?: return
+        if (db.folderDao().folder(mail.folderId)?.role != FolderRole.INBOX) return
+        try {
+            check(mail, context())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The old result stands.
+        }
     }
 
     /** The user trusts this mail's sender: all mails of that sender are checked again, without the link rule. */

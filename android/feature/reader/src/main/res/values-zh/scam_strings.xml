@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from src/locales/*.json (scam.*); placeholders are {{name}}. -->
+<resources>
+    <string name="scam_warning_title">当心：这封邮件看起来像诈骗</string>
+    <string name="scam_caution_title">这封邮件看起来不寻常</string>
+    <string name="scam_allow">没问题</string>
+    <string name="scam_move_to_spam">移到垃圾邮件</string>
+    <string name="scam_reason_name_has_other_address">名称中含有地址 {{address}}，但邮件来自 {{domain}}</string>
+    <string name="scam_reason_auth_fail">{{domain}} 的发件人验证（{{failed}}）未通过</string>
+    <string name="scam_reason_lookalike_domain">域名 {{domain}} 看起来像 {{similar_to}}</string>
+    <string name="scam_reason_link_mismatch">链接显示 {{shown}}，实际指向 {{real}}</string>
+    <string name="scam_reason_name_brand_mismatch">名称提到 {{brand}}，但地址属于 {{domain}}</string>
+    <string name="scam_reason_reply_to_differs">回复会发送到 {{domain}} 上的另一个地址</string>
+    <string name="scam_reason_new_address_on_known_domain">{{domain}} 上出现了你以前没见过的新地址</string>
+    <string name="scam_reason_punycode_domain">域名 {{domain}} 使用了可能造成误导的特殊字符</string>
+</resources>

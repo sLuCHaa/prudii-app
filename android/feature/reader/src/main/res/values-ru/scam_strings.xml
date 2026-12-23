@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from src/locales/*.json (scam.*); placeholders are {{name}}. -->
+<resources>
+    <string name="scam_warning_title">Осторожно: это письмо похоже на мошенничество</string>
+    <string name="scam_caution_title">Это письмо выглядит необычно</string>
+    <string name="scam_allow">Всё в порядке</string>
+    <string name="scam_move_to_spam">Переместить в Спам</string>
+    <string name="scam_reason_name_has_other_address">В имени указан адрес {{address}}, но письмо пришло с {{domain}}</string>
+    <string name="scam_reason_auth_fail">Проверка отправителя ({{failed}}) для {{domain}} не пройдена</string>
+    <string name="scam_reason_lookalike_domain">Домен {{domain}} похож на {{similar_to}}</string>
+    <string name="scam_reason_link_mismatch">Ссылка показывает {{shown}}, но ведёт на {{real}}</string>
+    <string name="scam_reason_name_brand_mismatch">В имени указан {{brand}}, но адрес принадлежит {{domain}}</string>
+    <string name="scam_reason_reply_to_differs">Ответы уходят на другой адрес на {{domain}}</string>
+    <string name="scam_reason_new_address_on_known_domain">Новый адрес на {{domain}}, которого вы раньше не видели</string>
+    <string name="scam_reason_punycode_domain">Домен {{domain}} содержит особые символы, которые могут ввести в заблуждение</string>
+</resources>
