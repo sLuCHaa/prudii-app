@@ -25,10 +25,11 @@ class AccountLoginsTest : ProtoTestBase() {
     private val accounts = MailAccountStore(context)
     private val secrets = CredentialStore(context)
     private var tokenAsks = 0
+    private var tokenAnswer: TokenResult = TokenResult.Ok(FAKE_TOKEN)
     private val tokens = object : TokenProvider {
         override suspend fun token(accountId: String, use: TokenUse): TokenResult {
             tokenAsks++
-            return TokenResult.Ok(FAKE_TOKEN)
+            return tokenAnswer
         }
 
         override suspend fun refused(accountId: String, use: TokenUse) = Unit
@@ -91,6 +92,25 @@ class AccountLoginsTest : ProtoTestBase() {
     private val anna =MailAccount("n", IMAP, "anna@example.test")
 
     private val smtpSettings = com.prudii.mail.data.SmtpSettings("smtp.example.test", 587, com.prudii.mail.data.MailSecurity.STARTTLS)
+
+    @Test
+    fun smtpTokenTroubleIsTyped() = runTest {
+        val gmailSmtp = com.prudii.mail.data.SmtpSettings("smtp.gmail.com", 587, com.prudii.mail.data.MailSecurity.STARTTLS)
+        assertEquals(SaveResult.SAVED, logins.add(MailAccount("go", GMAIL, GMAIL_USER, smtp = gmailSmtp), null))
+
+        tokenAnswer = TokenResult.NeedsLogin
+        try {
+            logins.smtp("go")
+            org.junit.Assert.fail("no login: the sender must hear of it")
+        } catch (_: com.prudii.mail.mail.imap.ImapLoginException) {
+        }
+        tokenAnswer = TokenResult.Offline
+        try {
+            logins.smtp("go")
+            org.junit.Assert.fail("no network: the sender must hear of it")
+        } catch (_: com.prudii.mail.mail.imap.ImapUnavailableException) {
+        }
+    }
 
     @Test
     fun smtpLogin() = runTest {

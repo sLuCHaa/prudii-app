@@ -18,6 +18,9 @@ class FakeMailServer {
     /** Kind and Message-ID of every mail the server took. */
     val delivered: MutableList<Pair<AccountKind, String>> = Collections.synchronizedList(mutableListOf())
 
+    /** The text of every mail the server took (without files). Tests use only example addresses. */
+    val texts: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
     fun deliveredOf(kind: AccountKind) = delivered.filter { it.first == kind }.map { it.second }
 
     fun sender(kind: AccountKind): MailSender = object : MailSender {
@@ -26,6 +29,7 @@ class FakeMailServer {
             if (!loginOk) return SendResult.NeedsLogin
             steps.handOver()
             delivered += kind to messageId
+            texts += java.io.ByteArrayOutputStream().also { mail.writeSlim(it) }.toString(Charsets.UTF_8)
             return SendResult.Sent
         }
     }

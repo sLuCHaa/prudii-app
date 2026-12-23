@@ -293,7 +293,7 @@ class AppSync(
     internal val drafts = DraftStore(database, draftsRoot, clock)
     private val outboxStore = OutboxStore(database, outboxRoot, draftsRoot, clock, UUID.randomUUID().toString())
     private val outboxScheduler = OutboxScheduler(appContext)
-    private val outboxMails = OutboxMails(database,{ accounts.find(it) }, outboxRoot, draftsRoot)
+    private val outboxMails = OutboxMails(database, { accounts.find(it) }, outboxRoot, draftsRoot, clock)
 
     /** One sender per kind; its outcome goes to the log as one word. */
     private val senderOf: (AccountKind) -> MailSender? = { kind ->
@@ -362,7 +362,7 @@ class AppSync(
     )
 
     /** What the screens do with the outbox. */
-    val outbox = OutboxBridge(database, outboxStore, outboxMails, { accounts.find(it) }) { outboxScheduler.now(it) }
+    val outbox = OutboxBridge(database, outboxStore, outboxMails, { accounts.find(it) }, dispatcher) { outboxScheduler.now(it) }
 
     /** Wakes the sender if a mail is due or an Outlook draft is left to delete. Never throws. */
     private suspend fun wakeOutboxIfDue() = guarded("Outbox") {
@@ -389,7 +389,8 @@ class AppSync(
         scope.launch {
             guarded("Outbox start") {
                 outboxStore.sweep()
-                if (outboxStore.nextWork() != null || outboxStore.cleanups().isNotEmpty()) outboxScheduler.now()
+                // A mail left in SENDING by a dead process is only recovered by a run.
+                outboxScheduler.now()
             }
         }
     }
@@ -441,6 +442,7 @@ class AppSync(
             accounts = accounts, logins = logins, check = check, mailbox = MailboxCheck(graph, check),
             microsoft = microsoft, scope = scope,
             savePassword = ::saveAndReset, saveSignIn = ::saveSignInAndReset,
+            signedIn = ::signedInAgain,
             saved = { id ->
                 scope.launch {
                     guarded("Added") {

@@ -1,6 +1,12 @@
 package com.prudii.mail.proto
 
+import androidx.work.WorkManager
 import com.prudii.mail.account.SaveResult
+import com.prudii.mail.accounts.ServerDraft
+import com.prudii.mail.accounts.SetupResult
+import com.prudii.mail.data.MailSecurity
+import com.prudii.mail.sync.OUTBOX_NOW
+import com.prudii.mail.sync.SyncTrigger
 import com.prudii.mail.account.ServerSettings
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.QueueMail
@@ -105,13 +111,93 @@ class OutboxBridgeTest : ProtoTestBase() {
 
         // Signs in again with the same password; the server takes it now.
         app.server.loginOk = true
-        assertEquals(SaveResult.SAVED, save("a", MINE))
+        assertEquals(SetupResult.Done, runBlocking { sync.setup.signInAgain("a", PASSWORD) })
+        assertTrue(outboxWorkWaiting())
         run()
 
         assertEquals(2, app.server.delivered.size)
         assertEquals(2, app.server.delivered.map { it.second }.toSet().size)
         assertTrue(items().isEmpty())
     }
+
+    @Test
+    fun outgoingServerChangedReleasesTheQueue() {
+        addAccount("a", MINE)
+        queue("a")
+        app.now += UNDO_MILLIS + 1_000
+        app.server.loginOk = false
+        run()
+        assertEquals(1, items().size)
+
+        // Only the outgoing server changes: no new fetch, but the mail may go on.
+        app.server.loginOk = true
+        val smtp = ServerDraft("smtp.example.test", 587, MailSecurity.STARTTLS)
+        val result = runBlocking {
+            sync.setup.changeServers("a", MINE.user, ServerDraft(MINE.host, MINE.port, MINE.security), smtp, PASSWORD, true)
+        }
+        assertEquals(SetupResult.Done, result)
+        run()
+
+        assertEquals(1, app.server.delivered.size)
+        assertTrue(items().isEmpty())
+    }
+
+    @Test
+    fun startWakesTheSender() {
+        addAccount("a", MINE)
+        WorkManager.getInstance(app).cancelAllWork().result.get()
+        assertFalse(outboxWorkWaiting())
+
+        // A mail that a dead process left in SENDING is only recovered by a run.
+        app.createSync()
+        assertTrue(outboxWorkWaiting())
+    }
+
+    @Test
+    fun fetchWakesTheSender() {
+        addAccount("a", MINE)
+        queue("a")
+        app.now += UNDO_MILLIS + 1_000
+        WorkManager.getInstance(app).cancelAllWork().result.get()
+        assertFalse(outboxWorkWaiting())
+
+        runBlocking { sync.core.runner.runAccounts(setOf("a"), SyncTrigger.SERVICE) }
+        assertTrue(outboxWorkWaiting())
+    }
+
+    @Test
+    fun htmlQuoteAndAddressOnlyInFrom() {
+        addAccount("a", MINE)
+        val id = runBlocking {
+            sync.drafts.create(
+                DraftEntity(
+                    accountId = "a", kind = DraftKind.REPLY, originalId = null, inReplyTo = null, references = emptyList(),
+                    to = listOf(Recipient("to@example.test")), cc = emptyList(), bcc = emptyList(),
+                    subject = "Betreff", text = "Hallo", quoteText = "altes", quoteHtml = "<p>altes-html</p>",
+                    createdAt = 0, updatedAt = 0,
+                ),
+            )
+        }
+        runBlocking { sync.outbox.queue(id) }
+        app.now += UNDO_MILLIS + 1_000
+        run()
+
+        val sent = app.server.texts.single()
+        assertTrue(sent, sent.contains("text/html"))
+        assertTrue(sent, sent.contains("altes-html"))
+        assertTrue(sent, Regex("(?m)^From: <?anna@example\\.test>?\\s*$").containsMatchIn(sent))
+    }
+
+    @Test
+    fun gonePartsGiveATypedAnswer() {
+        addAccount("a", MINE)
+        val id = draft("a")
+        runBlocking { sync.mail.db.draftDao().delete(id) }
+        assertEquals(QueueMail.DraftGone, runBlocking { sync.outbox.queue(id) })
+    }
+
+    private fun outboxWorkWaiting() =
+        WorkManager.getInstance(app).getWorkInfosForUniqueWork(OUTBOX_NOW).get().any { !it.state.isFinished }
 
     @Test
     fun wifiOnlyStillSends() {

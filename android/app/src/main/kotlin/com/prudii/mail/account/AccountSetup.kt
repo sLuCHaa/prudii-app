@@ -53,6 +53,8 @@ class AccountSetup(
     /** Saves server and password; a change of the mailbox also resets what the old server left (the app wires that in). */
     private val savePassword: suspend (String, ServerSettings, String) -> SaveResult = logins::save,
     private val saveSignIn: suspend (String, ServerSettings) -> SaveResult = logins::saveSignIn,
+    /** A new login or new servers are saved for an existing account: what waited for them may go on. */
+    private val signedIn: suspend (String) -> Unit = {},
 ) {
     fun nextColor(): Int {
         val used = accounts.accounts.value.mapNotNull { it.color }.toSet()
@@ -245,9 +247,13 @@ class AccountSetup(
             } catch (_: IOException) {
                 return@async SetupResult.NotSaved
             }
-            if (!mailboxChanged) return@async SetupResult.Done
+            if (!mailboxChanged) {
+                signedIn(id)
+                return@async SetupResult.Done
+            }
             when (savePassword(id, server, password)) {
                 SaveResult.SAVED -> {
+                    signedIn(id)
                     saved(id)
                     SetupResult.Done
                 }
@@ -280,6 +286,7 @@ class AccountSetup(
     private suspend fun finish(id: String, save: suspend () -> SaveResult): SetupResult = scope.async {
         when (save()) {
             SaveResult.SAVED -> {
+                signedIn(id)
                 saved(id)
                 SetupResult.Done
             }

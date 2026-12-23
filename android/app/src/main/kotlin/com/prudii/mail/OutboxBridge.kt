@@ -18,7 +18,10 @@ import com.prudii.mail.mail.send.newMessageId
 import com.prudii.mail.rules.Recipient
 import com.prudii.mail.sync.UNDO_MILLIS
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 /**
  * Builds the mail of a draft. [queue] and the runner use the same code, so the file that was written at "send" and what the
@@ -29,6 +32,7 @@ internal class OutboxMails(
     private val accounts: (String) -> MailAccount?,
     private val outboxRoot: File,
     private val draftsRoot: File,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     /** Null: the draft or the account is gone, or a file is not there. */
     private fun composed(
@@ -43,12 +47,16 @@ internal class OutboxMails(
             if (file.state != FileState.READY) return null
             ComposedFile(File(File(draftsRoot, draft.id.toString()), name), file.name, file.mime, file.contentId)
         }
-        // Plain text only: the quote travels as text below the answer.
+        // The quote travels as text below the answer; with an HTML original also as HTML (inline images included).
         val text = if (draft.quoteText.isNullOrEmpty()) draft.text else draft.text + "\r\n\r\n" + draft.quoteText
+        val html = draft.quoteHtml?.takeIf { it.isNotBlank() }?.let { quote ->
+            "<div>" + escapeHtml(draft.text).replace("\r\n", "\n").replace("\n", "<br>") + "</div><br><br>" + quote
+        }
+        // The in-app label of the account is not a sender name: only the address goes into From.
         return ComposedMail(
-            messageId = messageId, date = date, from = Recipient(sender(account), account.displayName),
+            messageId = messageId, date = date, from = Recipient(sender(account), ""),
             to = draft.to, cc = draft.cc, bcc = draft.bcc, subject = draft.subject,
-            inReplyTo = draft.inReplyTo, references = draft.references, text = text, html = null, files = composedFiles,
+            inReplyTo = draft.inReplyTo, references = draft.references, text = text, html = html, files = composedFiles,
         )
     }
 
@@ -56,7 +64,7 @@ internal class OutboxMails(
     suspend fun forFile(draftId: Long, messageId: String): ((File) -> Unit)? {
         val draft = db.draftDao().byId(draftId) ?: return null
         val account = accounts(draft.accountId) ?: return null
-        val mail = composed(account, draft, db.draftDao().files(draftId), messageId, System.currentTimeMillis()) ?: return null
+        val mail = composed(account, draft, db.draftDao().files(draftId), messageId, clock()) ?: return null
         val outlook = account.server.kind == AccountKind.OUTLOOK
         return { target -> target.outputStream().buffered().use { MimeBuilder.write(mail, withBcc = outlook, withFiles = true, out = it) } }
     }
@@ -78,6 +86,9 @@ internal class OutboxMails(
     }
 }
 
+private fun escapeHtml(text: String) =
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
 /** The address mails go out from; an account without its own address uses the login name. */
 private fun sender(account: MailAccount) = account.address.ifBlank { account.server.user }
 
@@ -88,24 +99,27 @@ class OutboxBridge internal constructor(
     private val mails: OutboxMails,
     private val accounts: (String) -> MailAccount?,
     /** [com.prudii.mail.sync.OutboxScheduler.now]. */
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val wake: (delayMillis: Long) -> Unit,
 ) {
-    /** The mail is built and kept as a file; it goes out after [UNDO_MILLIS], so that "undo" still works. */
-    suspend fun queue(draftId: Long): QueueMail {
-        val draft = db.draftDao().byId(draftId) ?: return QueueMail.DraftGone
-        val account = accounts(draft.accountId) ?: return QueueMail.DraftGone
+    /**
+     * The mail is built and kept as a file; it goes out after [UNDO_MILLIS], so that "undo" still works.
+     * A draft with a file that is not loaded yet, or one that is gone, is [QueueMail.DraftGone]: nothing is left out silently.
+     */
+    suspend fun queue(draftId: Long): QueueMail = withContext(dispatcher) {
+        val draft = db.draftDao().byId(draftId) ?: return@withContext QueueMail.DraftGone
+        val account = accounts(draft.accountId) ?: return@withContext QueueMail.DraftGone
         val messageId = newMessageId(sender(account))
-        // A file that is not loaded yet must not be left out of the mail without a word.
-        val write = mails.forFile(draftId, messageId) ?: throw IllegalStateException("draft cannot be sent yet")
+        val write = mails.forFile(draftId, messageId) ?: return@withContext QueueMail.DraftGone
         val result = store.queue(draftId, messageId, UNDO_MILLIS) { write(it) }
         if (result is QueueMail.Queued) wake(UNDO_MILLIS)
-        return result
+        result
     }
 
     fun items(): Flow<List<OutboxItem>> = store.all()
 
     /** True: nothing was sent and the draft is back. */
-    suspend fun undo(id: Long): Boolean = store.backToDraft(id)
+    suspend fun undo(id: Long): Boolean = withContext(dispatcher) { store.backToDraft(id) }
 
     /** "Erneut senden". */
     suspend fun resend(id: Long) {
@@ -125,12 +139,12 @@ class OutboxBridge internal constructor(
         if (store.arrived(id)) wake(0)
     }
 
-    suspend fun discard(id: Long): Boolean = store.discard(id)
+    suspend fun discard(id: Long): Boolean = withContext(dispatcher) { store.discard(id) }
 
     /** The id of the draft that is editable again; null if the mail cannot be edited now. */
-    suspend fun edit(id: Long): Long? {
-        val row = db.outboxDao().byId(id) ?: return null
-        return if (store.backToDraft(id)) row.draftId else null
+    suspend fun edit(id: Long): Long? = withContext(dispatcher) {
+        val row = db.outboxDao().byId(id) ?: return@withContext null
+        if (store.backToDraft(id)) row.draftId else null
     }
 
     suspend fun isSending(): Boolean = store.isSending()
