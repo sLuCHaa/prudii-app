@@ -495,6 +495,29 @@ class GraphSyncerTest {
         assertEquals(SyncResult.Ok(0), sync())
     }
 
+    @Test fun openingFolderLeavesMarksForTheRun() {
+        box.folder("PROJ", "Project")
+        box.add("INBOX", NOW - 1 * DAY)
+        box.add("PROJ", NOW - 1 * DAY)
+        assertEquals(SyncResult.Ok(0), sync())
+        now += HOUR
+        box.add("INBOX", now - 10 * MINUTE)
+        box.add("INBOX", now - 9 * MINUTE)
+        box.add("PROJ", now - 8 * MINUTE)
+        box.hook = { if (it == "delta:PROJ") throw CancellationException("cancelled") }
+        try {
+            sync()
+            fail("expected a cancellation")
+        } catch (_: CancellationException) {
+            // as it should be
+        }
+        box.hook = {}
+        // The user opens the inbox: it reports nothing and must not use up the marks.
+        assertEquals(SyncResult.Ok(0), runBlocking { syncer.syncFolder("a", folder("INBOX").id) })
+        now += HOUR
+        assertEquals(SyncResult.Ok(2), sync())
+    }
+
     @Test fun editedDraftIsUpdated() {
         box.folder("DRAFTS", "Entwürfe", wellKnown = "drafts")
         val draft = box.add("DRAFTS", NOW - 1 * DAY)

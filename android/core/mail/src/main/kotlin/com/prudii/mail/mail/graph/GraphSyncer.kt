@@ -69,7 +69,8 @@ class GraphSyncer(
                 ?: return@guarded SyncResult.Ok(0)
             var known: Known? = null
             syncOne(accountId, folder, null) { known ?: knownFolders(accountId).also { known = it } }
-            SyncResult.Ok(if (folder.role == FolderRole.INBOX) store.takeUnannounced(folder.id) else 0)
+            // The marks stay: only a normal run reports the count, so that an aborted run's news is not lost here.
+            SyncResult.Ok(0)
         }
 
     /**
