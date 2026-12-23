@@ -73,6 +73,7 @@ class Pop3SyncerTest {
     private var noTop = false
     private var topFailAfter = Int.MAX_VALUE
     private val lying = HashSet<Int>()
+    private val refused = HashSet<Int>()
     private val bigSizes = HashMap<Int, Long>()
     private var now = START
 
@@ -100,6 +101,7 @@ class Pop3SyncerTest {
 
         override suspend fun retrieve(number: Int, into: OutputStream, maxBytes: Long): Boolean {
             if (retrieved.size >= failAfter) throw Pop3UnavailableException("cut", ConnectionTrouble.SERVER)
+            if (number in refused) throw Pop3UnavailableException("retrieve refused", ConnectionTrouble.SERVER)
             retrieved += number
             val bytes = msgs[number - 1].raw.toByteArray()
             into.write(bytes)
@@ -200,6 +202,22 @@ class Pop3SyncerTest {
         assertEquals(201, retrieved.toSet().size)
         assertEquals(201, ids().toSet().size)
         assertEquals(201, count(RowState.STORED))
+    }
+
+    @Test fun refusedMailDoesNotBlockOlderOnes() {
+        add(5)
+        refused += 5
+        assertEquals(SyncResult.Failed, sync())
+        assertEquals(0, mailCount())
+        // The failed mail now waits at the end: the older four come first.
+        assertEquals(SyncResult.Failed, sync())
+        assertEquals(4, mailCount())
+        assertEquals(1, count(RowState.OPEN))
+        // It stays tryable: once the server gives it, nothing is lost.
+        refused.clear()
+        assertEquals(SyncResult.Ok(0), sync())
+        assertEquals(5, mailCount())
+        assertEquals(5, count(RowState.STORED))
     }
 
     @Test fun newMailsCount() {

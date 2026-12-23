@@ -29,6 +29,8 @@ data class Pop3State(
     val failures: Int = 0,
     val notBefore: Long = 0,
     val waitSetAt: Long = 0,
+    /** UIDL -> failed fetches in a row. A mail with failures is fetched after all others; success clears it. */
+    val fetchFailures: Map<String, Int> = emptyMap(),
 )
 
 /** Holds nothing secret. */
@@ -50,6 +52,12 @@ class PrefsPop3StateStore(context: Context) : Pop3StateStore {
         failures = prefs.getInt(failuresKey(accountId), 0),
         notBefore = prefs.getLong(notBeforeKey(accountId), 0),
         waitSetAt = prefs.getLong(waitSetAtKey(accountId), 0),
+        // "uidl TAB count" per line; a UIDL has no tab.
+        fetchFailures = prefs.getString(fetchFailuresKey(accountId), null)?.lineSequence()?.mapNotNull {
+            val at = it.lastIndexOf('\t')
+            val count = if (at > 0) it.substring(at + 1).toIntOrNull() else null
+            count?.let { c -> it.substring(0, at) to c }
+        }?.toMap() ?: emptyMap(),
     )
 
     // commit, not apply: otherwise the same mails could count again after the process ended.
@@ -60,6 +68,10 @@ class PrefsPop3StateStore(context: Context) : Pop3StateStore {
             .putInt(failuresKey(accountId), state.failures)
             .putLong(notBeforeKey(accountId), state.notBefore)
             .putLong(waitSetAtKey(accountId), state.waitSetAt)
+            .putString(
+                fetchFailuresKey(accountId),
+                state.fetchFailures.entries.joinToString("\n") { "${it.key}\t${it.value}" }.takeIf { it.isNotEmpty() },
+            )
             .commit()
     }
 
@@ -68,10 +80,12 @@ class PrefsPop3StateStore(context: Context) : Pop3StateStore {
         .remove(failuresKey(accountId))
         .remove(notBeforeKey(accountId))
         .remove(waitSetAtKey(accountId))
+        .remove(fetchFailuresKey(accountId))
         .apply()
 
     private fun uidlsKey(id: String) = "uidls:$id"
     private fun failuresKey(id: String) = "failures:$id"
     private fun notBeforeKey(id: String) = "notBefore:$id"
     private fun waitSetAtKey(id: String) = "waitSetAt:$id"
+    private fun fetchFailuresKey(id: String) = "fetchFailures:$id"
 }

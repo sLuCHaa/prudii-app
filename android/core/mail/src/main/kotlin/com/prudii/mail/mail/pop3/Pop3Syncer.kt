@@ -363,19 +363,40 @@ class Pop3Syncer(
             val open = dao.forAccount(accountId).filter { it.state == RowState.OPEN && it.uidl in numbers }
                 .sortedByDescending { numbers.getValue(it.uidl!!) }
             if (open.isEmpty()) return false
+            // A mail that failed before waits behind all others (stable sort keeps newest first), so it cannot block older ones.
+            val failures = states.load(accountId).fetchFailures.filterKeys { it in numbers }
+            val ordered = open.sortedBy { failures[it.uidl] ?: 0 }
             val sizes = session.sizes()
-            for (row in open) {
+            for (row in ordered) {
                 val number = numbers.getValue(row.uidl!!)
-                val saved = if ((sizes[number] ?: 0) > MAX_MAIL_BYTES) saveTooLarge(session, row, number) else saveMail(session, row, number)
+                val saved = try {
+                    if ((sizes[number] ?: 0) > MAX_MAIL_BYTES) saveTooLarge(session, row, number) else saveMail(session, row, number)
+                } catch (e: Pop3UnavailableException) {
+                    if (!local) noteFailure(row.uidl!!, numbers.keys)
+                    throw e
+                }
                 if (saved == Saved.FAILED) return true
                 if (saved == Saved.YES) {
                     fetched += row.id
                     markProgress(inboxId)
+                    if (row.uidl in failures) forgetFailure(row.uidl!!, numbers.keys)
                 }
                 // The server cut the session at the limit; the mails below wait for the next run.
                 if (over) break
             }
             return false
+        }
+
+        /** Counts a failed fetch of [uidl]; entries of mails the server no longer lists are dropped. */
+        private suspend fun noteFailure(uidl: String, listed: Set<String>) {
+            val current = states.load(accountId)
+            val next = current.fetchFailures.filterKeys { it in listed } + (uidl to (current.fetchFailures[uidl] ?: 0) + 1)
+            states.save(accountId, current.copy(fetchFailures = next))
+        }
+
+        private suspend fun forgetFailure(uidl: String, listed: Set<String>) {
+            val current = states.load(accountId)
+            states.save(accountId, current.copy(fetchFailures = current.fetchFailures.filterKeys { it != uidl && it in listed }))
         }
 
         private suspend fun saveMail(session: Pop3Session, row: Pop3MailEntity, number: Int): Saved {
