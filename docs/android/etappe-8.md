@@ -478,3 +478,11 @@ Neuinstallation und ein Update auf Handy und Tablet nach `docs/android/installie
 - `OutboxNotifierTest.onlyWhenTheAppIsNotOpen` fiel einmal in drei Läufen aus, unabhängig von diesen Änderungen; noch nicht behoben.
 
 **Nächster Schritt:** PR ist offen; die Wache übernimmt CI.
+
+**24.12.2026, Nachprüfung (Branch `sLuCHaa/android-etappe8-pruefung`).** Drei Punkte aus der Opus-Prüfung behoben, je mit Test: (a) Import-Vorschau zeigt je Konto die Server (`ImportAccount.incoming/outgoing`, `ServerLine`; Gmail/Outlook keine, SMTP ohne Verschlüsselung nicht, wie die Übernahme es verwirft); (b) `android-release.yml`: Job `build` mit `contents: read`, nur Job `publish` mit `contents: write` (lädt das Artefakt, legt Releases an); `test-android-release.sh` prüft das; (c) `android-latest-check.sh` löscht nur bei gelungener Abfrage mit Latest ohne `v*`, nicht bei Abfragefehler oder leerer Antwort. Dazu: numerische HTML-Entities (`&#10;`) in Zitaten bei Antwort/Weiterleiten und in Signaturen beim Import werden jetzt decodiert (`decodeHtmlEntities`).
+
+**Emulator (Teil-Agent, `prudii_tab`, Variante `-PprudiiLokal`):** geprüft und ohne Fehler: Import mit Python-Fixture (falsches Passwort, Version 99, `../` im ZIP: je klare Meldung; richtiges Passwort: Vorschau mit Servern, 4 Konten da, Google/Outlook „neu anmelden“, 2 POP3-Mails); Vorschau, Ergebnis und Update-Seite bei 400/700/1280 dp, Drehen, Schrift 200 %, dunkles Thema. Kleinigkeiten ohne Fehler: „Übernehmen“ sitzt bei 400 dp/200 % eng über der Navigationsleiste; „Jetzt suchen“ wirkt im dunklen Thema blass. Emulator beendet.
+
+**Nicht geprüft:** Backup mit dem echten Desktop-Exportcode (kein `cargo`/MSVC auf diesem Rechner; Fixtures weiter aus Python). Update-Lauf mit zwei APKs gegen lokalen Server: nicht möglich ohne Änderung am Produktionscode, `UPDATE_MANIFEST_URL` ist fest `https://github.com/...` und die Host-Regel lässt nur GitHub zu; Update bleibt durch Unit-Tests mit Fakes abgedeckt. Kontenzahl vor/nach Fehlversuch nicht einzeln gezählt (Liste erst nach Erfolg geöffnet). Abruf der importierten Konten (kein Server), Samsung, OAuth, echter Release-Lauf, Release-Schlüssel (Teil C) weiter offen. `actionlint` lokal nicht vorhanden, `android-release.yml` nur per Skript-Test geprüft.
+
+**Nächster Schritt:** PR ist offen; die Wache übernimmt CI.
