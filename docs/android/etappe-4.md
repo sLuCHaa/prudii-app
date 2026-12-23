@@ -585,4 +585,22 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 **Offene Kleinigkeiten (nicht dringend):** `AccountSyncer.store` ist ungenutzt (mit Argument in `ProtoSync` entfernbar); `ImapSyncer.guarded` meldet über zwei Wege; `moveMail`/`removeMail` ohne eigenen Test; ein später eintreffendes `Moved` nach neuerem Tipp schickt noch einmal dasselbe Verschieben.
 
-**Nächster Schritt:** Worker 4B, Aufgabe 4.
+**Worker 4B fertig (23.12.2026), lokal auf `sLuCHaa/android-plan`, nicht gepusht.** Aufgaben 4 bis 6, je Aufgabe Prüfung durch frischen Teil-Agenten, danach Gesamtprüfung (Opus) und eine Fix-Welle. Commits: `c8eb138` und `0b48be2` (Graph-Client), `acff526` und `3f0952d` (Syncer), `840b643` (Aktionen, `FakeGraphMailbox` nach `core/mail/src/testFixtures`, von `core/sync` als `testFixtures` eingebunden), `fb1a5ba` (Fixes der Gesamtprüfung). `./gradlew testDebugUnitTest lintDebug` war nach dem letzten Commit grün. Zwischen den Fix-Runden gab es keine eigene Wiederprüfung; die Gesamtprüfung lief vor der Fix-Welle.
+
+**Für 4C und 4D wichtig:**
+- Neue Klassen in `MAIL/graph/`: `GraphClient.kt` (`GraphMailClient`, `OkHttpGraphClient`), `GraphModels.kt`, `GraphCalls.kt`, `GraphSyncer.kt`, `GraphActions.kt`. Aufgabe 11 muss sie verdrahten (`ProtoSync` liefert für OUTLOOK noch `null`) und dabei `AccountLocks` für Syncer **und** Aktionen setzen; `AccountSyncer` nutzt für Outlook sonst noch `OutlookProbe`.
+- `MailStore.moveMail` behandelt jetzt eine Zielzeile mit gleicher `remoteId` (Zwilling wird entfernt, Aktionen wandern). `MailDao.countUnreadSince` zählt den Posteingang aus der Datenbank.
+- Der Ungelesen-Zähler eines Graph-Ordners liegt in `FolderEntity.serverUidNext` (beim nächsten Schemaeingriff eigenes Feld).
+- `PendingOpRunner`: Nach erfolgreichem `DELETE` löscht er bei Outlook die Zeile und setzt wartende Aktionen auf `FAILED/NOT_FOUND`; IMAP unverändert.
+- Ein 429 im Nebenordner nach einem Posteingang mit Neuem liefert `Ok(n)` statt `RetryLater`.
+
+**Geparkt aus der Gesamtprüfung (nicht behoben):**
+- B3: „Ältere laden“ startet bei `MIN(receivedAt)` des Ordners; eine alte, hineinverschobene Mail lässt die Grenze zurückspringen, und Mails dazwischen sind nicht mehr ladbar. Braucht eine eigene Untergrenze je Ordner (Änderung an Entscheidung 13).
+- B4: Zähler über `syncedAt` und Geräteuhr: kann Mails zu wenig oder doppelt zählen (Uhr geht nach; verschobene Mails im Posteingang). Besser „neu angelegt, noch nicht gemeldet“ dauerhaft merken.
+- B6: Zeitlimit oder Abbruch in einem Nebenordner verliert den Zähler des schon gestempelten Posteingangs.
+- B7: Bekannte Zeilen bekommen nur Ordner und Flags, keinen neuen Inhalt (am PC bearbeiteter Entwurf bleibt alt).
+- B10: `PendingOpRunner` verwirft `READ`/`STAR` still (`OP_MOOT`), wenn die Mail am Server fehlt; das widerspricht „nie still“ (Bestand aus Etappe 3).
+- Kleinigkeit: Eine Mail, die in einen erst kürzlich angelegten Ordner entfernt wird, wird lokal gelöscht und kommt mit dessen erster Runde zurück.
+- Im Probelauf zu prüfen: ob `GET /me/messages/{id}` für endgültig am PC gelöschte Mails (Recoverable Items) 200 oder 404 liefert.
+
+**Nächster Schritt:** Worker 4C, Aufgabe 7.
