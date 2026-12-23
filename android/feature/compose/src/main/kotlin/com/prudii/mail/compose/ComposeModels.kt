@@ -1,0 +1,81 @@
+package com.prudii.mail.compose
+
+import android.net.Uri
+import com.prudii.mail.data.AddResult
+import com.prudii.mail.data.DraftWithFiles
+import com.prudii.mail.data.QueueMail
+import com.prudii.mail.data.db.DraftEntity
+import com.prudii.mail.data.db.DraftFileEntity
+import com.prudii.mail.rules.Recipient
+import com.prudii.mail.rules.parseAddresses
+import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.flow.Flow
+
+/** An account a mail can go out from. [color] is the dot next to the address. Address and title never appear in logs. */
+data class SenderAccount(val id: String, val address: String, val title: String, val color: Int, val canSend: Boolean) {
+    override fun toString() = "SenderAccount(redacted)"
+}
+
+/** What the screen needs from the app. Nothing here may throw with addresses, subjects or texts. */
+interface ComposeHost {
+    fun draft(id: Long): Flow<DraftWithFiles?>
+    fun accounts(): Flow<List<SenderAccount>>
+
+    /** False: the draft is in the outbox or gone; nothing was changed. */
+    suspend fun save(draft: DraftEntity): Boolean
+    suspend fun discard(draftId: Long)
+    suspend fun suggestions(typed: String): List<Recipient>
+    suspend fun addFile(draftId: Long, uri: Uri): AddResult
+    suspend fun removeFile(fileId: Long)
+    suspend fun useOriginal(fileId: Long, on: Boolean)
+    suspend fun send(draftId: Long): QueueMail
+}
+
+enum class ComposeField { FROM, TO, CC, BCC, SUBJECT, BODY }
+
+/** Why the screen goes away; the activity tells the user. */
+enum class ComposeClosed { EMPTY, KEPT, DISCARDED, ACCOUNT_GONE, GONE }
+
+enum class ComposeNotice { SAVE_FAILED, TOO_LARGE, NO_SPACE, UNREADABLE }
+
+/** The fields as the user sees them. Addresses are text until they are saved. */
+data class ComposeForm(
+    val accountId: String,
+    val to: TextFieldValue,
+    val cc: TextFieldValue,
+    val bcc: TextFieldValue,
+    val subject: TextFieldValue,
+    val body: TextFieldValue,
+    val showCopies: Boolean,
+) {
+    override fun toString() = "ComposeForm(redacted)"
+}
+
+sealed interface ComposeUi {
+    data object Loading : ComposeUi
+    data class Editing(
+        val form: ComposeForm,
+        val files: List<DraftFileEntity>,
+        val accounts: List<SenderAccount>,
+        /** When the last save worked; null: not yet. */
+        val savedAt: Long?,
+        val notice: ComposeNotice?,
+        val focus: ComposeField?,
+    ) : ComposeUi {
+        override fun toString() = "Editing(redacted)"
+    }
+}
+
+internal fun recipientsText(list: List<Recipient>): String = list.joinToString(", ") {
+    if (it.name.isBlank()) it.address else "\"${it.name.replace("\\", "\\\\").replace("\"", "\\\"")}\" <${it.address}>"
+}
+
+internal fun recipientsOf(text: String): List<Recipient> = parseAddresses(text)
+
+/** Empty: no recipient, no subject, no file, and a text that is blank or only the signature. */
+internal fun isEmptyDraft(form: ComposeForm, files: List<DraftFileEntity>, signature: String): Boolean {
+    if (files.isNotEmpty()) return false
+    if (form.to.text.isNotBlank() || form.cc.text.isNotBlank() || form.bcc.text.isNotBlank() || form.subject.text.isNotBlank()) return false
+    val text = form.body.text.trim()
+    return text.isEmpty() || (signature.isNotBlank() && text == signature.trim())
+}

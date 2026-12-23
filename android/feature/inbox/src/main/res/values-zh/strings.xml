@@ -11,6 +11,7 @@
     <string name="folder_important">重要</string>
     <string name="all_accounts">所有账户</string>
     <string name="open_accounts">账户与收取</string>
+    <string name="compose_new">写邮件</string>
     <string name="fetch_now">立即同步</string>
     <string name="sync_done">%1$s · %2$s 已同步</string>
     <string name="sync_running">正在同步…</string>

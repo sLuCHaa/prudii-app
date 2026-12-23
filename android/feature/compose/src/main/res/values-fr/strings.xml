@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_title">Nouveau message</string>
+    <string name="compose_saved">Enregistré %1$s</string>
+    <string name="compose_close">Fermer</string>
+    <string name="compose_attach">Joindre un fichier</string>
+    <string name="compose_send">Envoyer</string>
+    <string name="compose_more">Plus</string>
+    <string name="compose_discard">Supprimer le brouillon</string>
+    <string name="compose_discard_title">Supprimer ce brouillon ?</string>
+    <string name="compose_discard_text">Le brouillon et ses fichiers sont supprimés.</string>
+    <string name="compose_discard_yes">Supprimer</string>
+    <string name="compose_cancel">Annuler</string>
+    <string name="compose_from">De</string>
+    <string name="compose_from_pick">De, choisir l’expéditeur</string>
+    <string name="compose_to">À</string>
+    <string name="compose_cc">Cc</string>
+    <string name="compose_bcc">Cci</string>
+    <string name="compose_cc_bcc">Cc Cci</string>
+    <string name="compose_subject">Objet</string>
+    <string name="compose_body">Écrivez votre message</string>
+    <string name="compose_remove_file">Retirer %1$s</string>
+    <string name="compose_original">Envoyer l’original</string>
+    <string name="compose_location_removed">Position supprimée</string>
+    <string name="compose_file_loading">Chargement</string>
+    <string name="compose_file_failed">Chargement impossible</string>
+    <string name="compose_notice_save">Le brouillon n’a pas pu être enregistré</string>
+    <string name="compose_notice_large">Tous les fichiers ensemble ne doivent pas dépasser 25 Mo</string>
+    <string name="compose_notice_space">Espace insuffisant sur l’appareil</string>
+    <string name="compose_notice_unreadable">Ce fichier n’a pas pu être lu</string>
+    <string name="compose_dismiss">OK</string>
+    <string name="compose_draft_saved">Brouillon enregistré</string>
+    <string name="compose_account_gone">Le compte a été retiré, son brouillon aussi</string>
+    <string name="compose_draft_gone">Ce brouillon n’existe plus</string>
+</resources>

@@ -36,6 +36,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.compose.ComposeClosed
+import com.prudii.mail.compose.ComposeScreen
+import com.prudii.mail.compose.ComposeViewModel
 import com.prudii.mail.reader.ReaderActions
 import com.prudii.mail.reader.ReaderScreen
 import com.prudii.mail.reader.ReaderUi
@@ -231,7 +234,26 @@ class MainActivity : ComponentActivity() {
         // The list above a screen the user came from (a mail was opened from outside): back leads there.
         BackHandler(enabled = stack.size > 1 && stack.last() == Screen.Inbox) { screens.back() }
         val shown by screens.shown.collectAsStateWithLifecycle()
-        if (shown is Screen.Settings) {
+        val screen = shown
+        if (screen is Screen.Compose) {
+            val factory = remember(screen.draftId) {
+                viewModelFactory { initializer { ComposeViewModel(composeHost, screen.draftId, createSavedStateHandle()) } }
+            }
+            val model = ViewModelProvider(this, factory)["compose${screen.draftId}", ComposeViewModel::class.java]
+            ComposeScreen(
+                model,
+                onClosed = { why ->
+                    val told = when (why) {
+                        ComposeClosed.KEPT -> com.prudii.mail.compose.R.string.compose_draft_saved
+                        ComposeClosed.ACCOUNT_GONE -> com.prudii.mail.compose.R.string.compose_account_gone
+                        ComposeClosed.GONE -> com.prudii.mail.compose.R.string.compose_draft_gone
+                        else -> null
+                    }
+                    if (told != null) Toast.makeText(this@MainActivity, told, Toast.LENGTH_SHORT).show()
+                    screens.closeCompose()
+                },
+            )
+        } else if (shown is Screen.Settings) {
             val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
             BackHandler { screens.back() }
             SettingsRoute(model, (shown as Screen.Settings).page, onOpen = screens::openSettings, onBack = { screens.back() })
@@ -264,11 +286,15 @@ class MainActivity : ComponentActivity() {
             )
         } else {
             // The list is at the same place when the user comes back.
-            places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }, search = search) }
+            places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }, search = search, onCompose = ::startMail) }
         }
     }
 
     private val readerHost by lazy { ReaderBridge(applicationContext, sync) }
+    private val composeHost by lazy { ComposeBridge(applicationContext, sync) }
+
+    /** Starts an empty draft and opens the writing screen on it. */
+    private fun startMail(accountId: String?) = screens.openCompose { composeHost.newDraft(accountId) }
 
     @Composable
     private fun Reader(id: Long, onBack: (() -> Unit)?, modifier: Modifier) {

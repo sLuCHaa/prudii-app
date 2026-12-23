@@ -11,6 +11,9 @@ sealed interface Screen {
     data class Settings(val page: String?) : Screen
     data class Accounts(val id: String?) : Screen
     data object Setup : Screen
+    data class Compose(val draftId: Long) : Screen
+    data object Outbox : Screen
+    data object Drafts : Screen
 }
 
 private const val STACK = "screenStack"
@@ -60,12 +63,18 @@ class MailNavigation(private val saved: SavedStateHandle, first: Screen = Screen
         Screen.Setup -> "setup"
         is Screen.Settings -> "settings:" + screen.page.orEmpty()
         is Screen.Accounts -> "accounts:" + screen.id.orEmpty()
+        is Screen.Compose -> "compose:" + screen.draftId
+        Screen.Outbox -> "outbox"
+        Screen.Drafts -> "drafts"
     }
 
     private fun decode(text: String): Screen? = when {
         text == "inbox" -> Screen.Inbox
         text == "search" -> Screen.Search
         text == "setup" -> Screen.Setup
+        text == "outbox" -> Screen.Outbox
+        text == "drafts" -> Screen.Drafts
+        text.startsWith("compose:") -> text.removePrefix("compose:").toLongOrNull()?.let { Screen.Compose(it) }
         text.startsWith("settings:") -> Screen.Settings(text.removePrefix("settings:").ifEmpty { null })
         text.startsWith("accounts:") -> Screen.Accounts(text.removePrefix("accounts:").ifEmpty { null })
         else -> null

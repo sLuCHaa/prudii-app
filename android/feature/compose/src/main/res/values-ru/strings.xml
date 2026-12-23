@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_title">Новое сообщение</string>
+    <string name="compose_saved">Сохранено %1$s</string>
+    <string name="compose_close">Закрыть</string>
+    <string name="compose_attach">Прикрепить файл</string>
+    <string name="compose_send">Отправить</string>
+    <string name="compose_more">Ещё</string>
+    <string name="compose_discard">Удалить черновик</string>
+    <string name="compose_discard_title">Удалить этот черновик?</string>
+    <string name="compose_discard_text">Черновик и его файлы будут удалены.</string>
+    <string name="compose_discard_yes">Удалить</string>
+    <string name="compose_cancel">Отмена</string>
+    <string name="compose_from">От</string>
+    <string name="compose_from_pick">От, выбрать отправителя</string>
+    <string name="compose_to">Кому</string>
+    <string name="compose_cc">Копия</string>
+    <string name="compose_bcc">Скрытая копия</string>
+    <string name="compose_cc_bcc">Копия, скрытая копия</string>
+    <string name="compose_subject">Тема</string>
+    <string name="compose_body">Напишите сообщение</string>
+    <string name="compose_remove_file">Убрать %1$s</string>
+    <string name="compose_original">Отправить оригинал</string>
+    <string name="compose_location_removed">Место съёмки удалено</string>
+    <string name="compose_file_loading">Загрузка</string>
+    <string name="compose_file_failed">Не удалось загрузить</string>
+    <string name="compose_notice_save">Не удалось сохранить черновик</string>
+    <string name="compose_notice_large">Все файлы вместе не могут быть больше 25 МБ</string>
+    <string name="compose_notice_space">На устройстве не хватает места</string>
+    <string name="compose_notice_unreadable">Не удалось прочитать этот файл</string>
+    <string name="compose_dismiss">ОК</string>
+    <string name="compose_draft_saved">Черновик сохранён</string>
+    <string name="compose_account_gone">Учётная запись удалена, её черновик тоже</string>
+    <string name="compose_draft_gone">Этого черновика больше нет</string>
+</resources>

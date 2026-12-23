@@ -32,4 +32,6 @@ object PrudiiIcons {
     @DrawableRes val Warning = R.drawable.ic_warning_circle
     @DrawableRes val Paused = R.drawable.ic_battery_warning
     @DrawableRes val Download = R.drawable.ic_download_simple
+    @DrawableRes val Compose = R.drawable.ic_pencil_simple
+    @DrawableRes val CaretDown = R.drawable.ic_caret_down
 }

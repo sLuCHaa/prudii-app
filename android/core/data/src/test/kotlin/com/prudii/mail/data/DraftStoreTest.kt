@@ -233,6 +233,13 @@ class DraftStoreTest {
         assertEquals(listOf(a, b), store.openDrafts().first().map { it.draft.id })
     }
 
+    @Test fun saveKeepsTheChosenSender() = runBlocking {
+        db.account("b")
+        val id = store.create(draft())
+        assertTrue(store.save(store.draft(id).first()!!.draft.copy(accountId = "b")))
+        assertEquals("b", store.draft(id).first()!!.draft.accountId)
+    }
+
     @Test fun sweepRemovesOldStrays() = runBlocking {
         val id = store.create(draft())
         put(id, "a", 3)

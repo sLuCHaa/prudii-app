@@ -1,0 +1,258 @@
+package com.prudii.mail.compose
+
+import android.net.Uri
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.prudii.mail.data.AddResult
+import com.prudii.mail.data.DraftWithFiles
+import com.prudii.mail.data.db.DraftEntity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+internal const val DRAFT_ID = "draftId"
+
+/**
+ * One draft being written. The saved state holds the draft id and nothing else: the text lives in the database, the model
+ * keeps it for a turn of the screen. Saves 500 ms after the last change, at once on stop and on close. Nothing here logs.
+ */
+class ComposeViewModel(
+    private val host: ComposeHost,
+    val draftId: Long,
+    saved: SavedStateHandle,
+    /** The signature of an account (Task 16); a text that is only this counts as empty. */
+    private val signature: (accountId: String) -> String = { "" },
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val saveDelayMillis: Long = 500,
+) : ViewModel() {
+    private val state = MutableStateFlow<ComposeUi>(ComposeUi.Loading)
+    val ui: StateFlow<ComposeUi> = state.asStateFlow()
+
+    private val ends = Channel<ComposeClosed>(Channel.BUFFERED)
+
+    /** Tells once why the screen is to go. */
+    val closing: Flow<ComposeClosed> = ends.receiveAsFlow()
+
+    private var base: DraftEntity? = null
+    private var dirty = false
+    private var leaving = false
+    private var saveJob: Job? = null
+    private val saving = Mutex()
+
+    init {
+        saved[DRAFT_ID] = draftId
+        viewModelScope.launch {
+            combine(host.draft(draftId), host.accounts()) { draft, accounts -> draft to accounts }.collect { (draft, accounts) ->
+                apply(draft, accounts)
+            }
+        }
+    }
+
+    private fun apply(draft: DraftWithFiles?, accounts: List<SenderAccount>) {
+        if (leaving) return
+        val current = state.value
+        if (draft == null) {
+            finish(if (current is ComposeUi.Editing) ComposeClosed.ACCOUNT_GONE else ComposeClosed.GONE)
+            return
+        }
+        val form = (current as? ComposeUi.Editing)?.form
+        val account = form?.accountId ?: draft.draft.accountId
+        if (accounts.none { it.id == draft.draft.accountId }) {
+            // The list may be empty for a moment; a draft whose account is not in it cannot be sent from.
+            finish(ComposeClosed.ACCOUNT_GONE)
+            return
+        }
+        base = draft.draft
+        state.value = if (current is ComposeUi.Editing) {
+            current.copy(files = draft.files, accounts = accounts)
+        } else {
+            val d = draft.draft
+            ComposeUi.Editing(
+                form = ComposeForm(
+                    accountId = account,
+                    to = TextFieldValue(recipientsText(d.to)), cc = TextFieldValue(recipientsText(d.cc)),
+                    bcc = TextFieldValue(recipientsText(d.bcc)), subject = TextFieldValue(d.subject), body = TextFieldValue(d.text),
+                    showCopies = d.cc.isNotEmpty() || d.bcc.isNotEmpty(),
+                ),
+                files = draft.files, accounts = accounts, savedAt = null, notice = null, focus = null,
+            )
+        }
+    }
+
+    private fun finish(reason: ComposeClosed) {
+        if (leaving) return
+        leaving = true
+        saveJob?.cancel()
+        ends.trySend(reason)
+    }
+
+    private fun edit(change: (ComposeForm) -> ComposeForm) {
+        if (leaving) return
+        val current = state.value as? ComposeUi.Editing ?: return
+        val form = change(current.form)
+        if (form == current.form) return
+        state.value = current.copy(form = form)
+        if (form.textsDiffer(current.form)) {
+            dirty = true
+            schedule()
+        }
+    }
+
+    private fun ComposeForm.textsDiffer(other: ComposeForm) =
+        accountId != other.accountId || to.text != other.to.text || cc.text != other.cc.text || bcc.text != other.bcc.text ||
+            subject.text != other.subject.text || body.text != other.body.text
+
+    private fun schedule() {
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(saveDelayMillis)
+            flush()
+        }
+    }
+
+    fun setTo(value: TextFieldValue) = edit { it.copy(to = value) }
+    fun setCc(value: TextFieldValue) = edit { it.copy(cc = value) }
+    fun setBcc(value: TextFieldValue) = edit { it.copy(bcc = value) }
+    fun setSubject(value: TextFieldValue) = edit { it.copy(subject = value) }
+    fun setBody(value: TextFieldValue) = edit { it.copy(body = value) }
+    fun setAccount(id: String) = edit { it.copy(accountId = id) }
+    fun showCopies() = edit { it.copy(showCopies = true) }
+
+    fun focused(field: ComposeField) = state.update { if (it is ComposeUi.Editing) it.copy(focus = field) else it }
+
+    /** True: nothing is left to save. A failing save is told to the user, the text stays. */
+    private suspend fun flush(): Boolean = withContext(NonCancellable) {
+        saving.withLock {
+            val current = state.value as? ComposeUi.Editing ?: return@withLock true
+            val stored = base ?: return@withLock true
+            if (!dirty) return@withLock true
+            dirty = false
+            val form = current.form
+            val draft = stored.copy(
+                accountId = form.accountId, to = recipientsOf(form.to.text), cc = recipientsOf(form.cc.text),
+                bcc = recipientsOf(form.bcc.text), subject = form.subject.text, text = form.body.text,
+            )
+            try {
+                if (host.save(draft)) {
+                    state.update { if (it is ComposeUi.Editing) it.copy(savedAt = clock(), notice = it.notice.takeUnless { n -> n == ComposeNotice.SAVE_FAILED }) else it }
+                    true
+                } else {
+                    // In the outbox or gone: there is nothing to keep here.
+                    finish(ComposeClosed.GONE)
+                    true
+                }
+            } catch (e: CancellationException) {
+                dirty = true
+                throw e
+            } catch (e: Exception) {
+                dirty = true
+                state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.SAVE_FAILED) else it }
+                false
+            }
+        }
+    }
+
+    /** The screen goes out of sight: nothing may wait for the 500 ms. */
+    fun onStop() {
+        viewModelScope.launch {
+            saveJob?.cancel()
+            flush()
+        }
+    }
+
+    fun close() {
+        viewModelScope.launch {
+            saveJob?.cancel()
+            val current = state.value as? ComposeUi.Editing ?: return@launch finish(ComposeClosed.GONE)
+            if (isEmptyDraft(current.form, current.files, signature(current.form.accountId))) {
+                leaving = true
+                try {
+                    host.discard(draftId)
+                } catch (e: CancellationException) {
+                    leaving = false
+                    throw e
+                } catch (e: Exception) {
+                    leaving = false
+                    state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.SAVE_FAILED) else it }
+                    return@launch
+                }
+                leaving = false
+                finish(ComposeClosed.EMPTY)
+            } else if (flush()) {
+                finish(ComposeClosed.KEPT)
+            }
+        }
+    }
+
+    fun discard() {
+        viewModelScope.launch {
+            saveJob?.cancel()
+            leaving = true
+            try {
+                host.discard(draftId)
+            } catch (e: CancellationException) {
+                leaving = false
+                throw e
+            } catch (e: Exception) {
+                leaving = false
+                state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.SAVE_FAILED) else it }
+                return@launch
+            }
+            leaving = false
+            finish(ComposeClosed.DISCARDED)
+        }
+    }
+
+    fun addFile(uri: Uri) {
+        viewModelScope.launch {
+            val notice = try {
+                when (host.addFile(draftId, uri)) {
+                    is AddResult.Added -> null
+                    AddResult.TooLarge -> ComposeNotice.TOO_LARGE
+                    AddResult.NoSpace -> ComposeNotice.NO_SPACE
+                    AddResult.Unreadable -> ComposeNotice.UNREADABLE
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ComposeNotice.UNREADABLE
+            }
+            if (notice != null) state.update { if (it is ComposeUi.Editing) it.copy(notice = notice) else it }
+        }
+    }
+
+    fun removeFile(fileId: Long) {
+        viewModelScope.launch { guarded { host.removeFile(fileId) } }
+    }
+
+    fun useOriginal(fileId: Long, on: Boolean) {
+        viewModelScope.launch { guarded { host.useOriginal(fileId, on) } }
+    }
+
+    fun dismissNotice() = state.update { if (it is ComposeUi.Editing) it.copy(notice = null) else it }
+
+    private suspend fun guarded(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.UNREADABLE) else it }
+        }
+    }
+}

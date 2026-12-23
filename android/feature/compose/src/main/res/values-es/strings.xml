@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_title">Mensaje nuevo</string>
+    <string name="compose_saved">Guardado %1$s</string>
+    <string name="compose_close">Cerrar</string>
+    <string name="compose_attach">Adjuntar archivo</string>
+    <string name="compose_send">Enviar</string>
+    <string name="compose_more">Más</string>
+    <string name="compose_discard">Descartar borrador</string>
+    <string name="compose_discard_title">¿Descartar este borrador?</string>
+    <string name="compose_discard_text">El borrador y sus archivos se eliminan.</string>
+    <string name="compose_discard_yes">Descartar</string>
+    <string name="compose_cancel">Cancelar</string>
+    <string name="compose_from">De</string>
+    <string name="compose_from_pick">De, elegir remitente</string>
+    <string name="compose_to">Para</string>
+    <string name="compose_cc">Cc</string>
+    <string name="compose_bcc">Cco</string>
+    <string name="compose_cc_bcc">Cc Cco</string>
+    <string name="compose_subject">Asunto</string>
+    <string name="compose_body">Escribe tu mensaje</string>
+    <string name="compose_remove_file">Quitar %1$s</string>
+    <string name="compose_original">Enviar original</string>
+    <string name="compose_location_removed">Ubicación eliminada</string>
+    <string name="compose_file_loading">Cargando</string>
+    <string name="compose_file_failed">No se pudo cargar</string>
+    <string name="compose_notice_save">No se pudo guardar el borrador</string>
+    <string name="compose_notice_large">Todos los archivos juntos pueden pesar 25 MB como máximo</string>
+    <string name="compose_notice_space">No hay suficiente espacio en el dispositivo</string>
+    <string name="compose_notice_unreadable">No se pudo leer este archivo</string>
+    <string name="compose_dismiss">Aceptar</string>
+    <string name="compose_draft_saved">Borrador guardado</string>
+    <string name="compose_account_gone">Se quitó la cuenta y con ella su borrador</string>
+    <string name="compose_draft_gone">Este borrador ya no existe</string>
+</resources>

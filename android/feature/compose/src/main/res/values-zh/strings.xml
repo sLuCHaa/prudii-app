@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_title">新邮件</string>
+    <string name="compose_saved">已保存 %1$s</string>
+    <string name="compose_close">关闭</string>
+    <string name="compose_attach">添加附件</string>
+    <string name="compose_send">发送</string>
+    <string name="compose_more">更多</string>
+    <string name="compose_discard">丢弃草稿</string>
+    <string name="compose_discard_title">丢弃此草稿？</string>
+    <string name="compose_discard_text">草稿及其文件将被删除。</string>
+    <string name="compose_discard_yes">丢弃</string>
+    <string name="compose_cancel">取消</string>
+    <string name="compose_from">发件人</string>
+    <string name="compose_from_pick">发件人，选择发件账户</string>
+    <string name="compose_to">收件人</string>
+    <string name="compose_cc">抄送</string>
+    <string name="compose_bcc">密送</string>
+    <string name="compose_cc_bcc">抄送 密送</string>
+    <string name="compose_subject">主题</string>
+    <string name="compose_body">写下你的邮件</string>
+    <string name="compose_remove_file">移除 %1$s</string>
+    <string name="compose_original">发送原图</string>
+    <string name="compose_location_removed">已移除位置信息</string>
+    <string name="compose_file_loading">正在加载</string>
+    <string name="compose_file_failed">无法加载</string>
+    <string name="compose_notice_save">无法保存草稿</string>
+    <string name="compose_notice_large">所有文件合计最多 25 MB</string>
+    <string name="compose_notice_space">设备存储空间不足</string>
+    <string name="compose_notice_unreadable">无法读取此文件</string>
+    <string name="compose_dismiss">确定</string>
+    <string name="compose_draft_saved">草稿已保存</string>
+    <string name="compose_account_gone">账户已移除，其草稿也随之删除</string>
+    <string name="compose_draft_gone">此草稿已不存在</string>
+</resources>

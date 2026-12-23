@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_title">New message</string>
+    <string name="compose_saved">Saved %1$s</string>
+    <string name="compose_close">Close</string>
+    <string name="compose_attach">Attach file</string>
+    <string name="compose_send">Send</string>
+    <string name="compose_more">More</string>
+    <string name="compose_discard">Discard draft</string>
+    <string name="compose_discard_title">Discard this draft?</string>
+    <string name="compose_discard_text">The draft and its files are deleted.</string>
+    <string name="compose_discard_yes">Discard</string>
+    <string name="compose_cancel">Cancel</string>
+    <string name="compose_from">From</string>
+    <string name="compose_from_pick">From, choose the sender</string>
+    <string name="compose_to">To</string>
+    <string name="compose_cc">Cc</string>
+    <string name="compose_bcc">Bcc</string>
+    <string name="compose_cc_bcc">Cc Bcc</string>
+    <string name="compose_subject">Subject</string>
+    <string name="compose_body">Write your message</string>
+    <string name="compose_remove_file">Remove %1$s</string>
+    <string name="compose_original">Send original</string>
+    <string name="compose_location_removed">Location removed</string>
+    <string name="compose_file_loading">Loading</string>
+    <string name="compose_file_failed">Could not be loaded</string>
+    <string name="compose_notice_save">The draft could not be saved</string>
+    <string name="compose_notice_large">All files together may be 25 MB at most</string>
+    <string name="compose_notice_space">Not enough storage on this device</string>
+    <string name="compose_notice_unreadable">This file could not be read</string>
+    <string name="compose_dismiss">OK</string>
+    <string name="compose_draft_saved">Draft saved</string>
+    <string name="compose_account_gone">The account was removed, so its draft is gone</string>
+    <string name="compose_draft_gone">This draft is gone</string>
+</resources>

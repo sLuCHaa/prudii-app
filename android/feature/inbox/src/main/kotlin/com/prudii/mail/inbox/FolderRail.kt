@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.collapse
@@ -45,7 +48,14 @@ import com.prudii.mail.ui.PrudiiIcons
 
 /** Accounts and folders as icons; the menu button unfolds it to the names, where the user's own folders are too. */
 @Composable
-internal fun FolderRail(menu: FolderMenu, scope: MailScope?, time: MailTime?, actions: MenuActions, modifier: Modifier = Modifier) {
+internal fun FolderRail(
+    menu: FolderMenu,
+    scope: MailScope?,
+    time: MailTime?,
+    actions: MenuActions,
+    modifier: Modifier = Modifier,
+    onCompose: (() -> Unit)? = null,
+) {
     var unfolded by rememberSaveable { mutableStateOf(false) }
     val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
     val scheme = MaterialTheme.colorScheme
@@ -54,7 +64,7 @@ internal fun FolderRail(menu: FolderMenu, scope: MailScope?, time: MailTime?, ac
             // Large text needs more room, or words break.
             val width = if (LocalDensity.current.fontScale > 1.3f) 320.dp else 272.dp
             if (unfolded) FolderList(menu, scope, time, actions, Modifier.width(width)) { MenuButton(unfolded = true) { unfolded = false } }
-            else Icons(menu, scope, actions) { unfolded = true }
+            else Icons(menu, scope, actions, onCompose) { unfolded = true }
         }
     }
 }
@@ -72,9 +82,14 @@ internal fun MenuButton(unfolded: Boolean? = null, onClick: () -> Unit) = IconBu
 }
 
 @Composable
-private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onUnfold: () -> Unit) {
+private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onCompose: (() -> Unit)?, onUnfold: () -> Unit) {
     Column(Modifier.width(88.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         MenuButton(unfolded = false, onUnfold)
+        if (onCompose != null) {
+            FloatingActionButton(onCompose, Modifier.padding(top = 8.dp).testTag("compose-rail"), shape = CircleShape) {
+                Icon(painterResource(PrudiiIcons.Compose), stringResource(R.string.compose_new))
+            }
+        }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
             Arrangement.spacedBy(4.dp),

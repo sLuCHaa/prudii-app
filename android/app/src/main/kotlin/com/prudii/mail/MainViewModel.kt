@@ -2,6 +2,9 @@ package com.prudii.mail
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -96,6 +99,38 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     /** A mail was asked for from outside: the list with it opens above whatever is shown, back leads there. */
     fun showInbox() {
         navigation.push(Screen.Inbox)
+        update()
+    }
+
+    private var creating = false
+
+    /**
+     * Opens a new draft above what is shown. [create] makes it; a second call while one is being made does nothing, so that
+     * Ctrl+N twice in a row opens one screen. No draft (null) or a failure opens nothing.
+     */
+    fun openCompose(create: suspend () -> Long?) {
+        if (creating) return
+        creating = true
+        viewModelScope.launch {
+            try {
+                val id = create()
+                if (id != null) {
+                    navigation.push(Screen.Compose(id))
+                    update()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Nothing opens; the user may try again.
+            } finally {
+                creating = false
+            }
+        }
+    }
+
+    /** The draft screen is over: back to what was below it, or to the list. */
+    fun closeCompose() {
+        if (navigation.top is Screen.Compose && !navigation.pop()) navigation.reset(Screen.Inbox)
         update()
     }
 

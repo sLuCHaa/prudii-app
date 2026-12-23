@@ -56,6 +56,15 @@ class AppSettings(context: Context) {
 
     fun setNotify(accountId: String, on: Boolean) = prefs.edit().putBoolean(notifyKey(accountId), on).apply()
 
+    /** The account a mail was last written from; null: none yet. */
+    var lastSender: String?
+        get() = try {
+            prefs.getString(LAST_SENDER, null)
+        } catch (_: ClassCastException) {
+            null
+        }
+        set(value) = prefs.edit().apply { if (value == null) remove(LAST_SENDER) else putString(LAST_SENDER, value) }.apply()
+
     /** Whether the lock screen may show sender and subject. */
     var lockScreenDetails: Boolean
         get() = bool(LOCK_DETAILS, false)
@@ -85,8 +94,10 @@ class AppSettings(context: Context) {
     }
 
     /** The account is gone: so are its settings. */
-    fun forget(accountId: String) =
+    fun forget(accountId: String) {
         prefs.edit().remove(notifyKey(accountId)).remove(imagesKey(accountId)).remove(toldKey(accountId)).apply()
+        if (lastSender == accountId) lastSender = null
+    }
 
     private fun bool(key: String, default: Boolean): Boolean =
         try {
@@ -119,6 +130,7 @@ class AppSettings(context: Context) {
         const val SWIPE_LEFT = "swipe_left"
         const val STRIP_TRACKING = "strip_tracking"
         const val RECENT = "recent_searches"
+        const val LAST_SENDER = "last_sender"
         const val MAX_SEARCHES = 10
     }
 }

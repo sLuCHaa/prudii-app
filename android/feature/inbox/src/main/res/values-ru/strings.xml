@@ -11,6 +11,7 @@
     <string name="folder_important">Важные</string>
     <string name="all_accounts">Все аккаунты</string>
     <string name="open_accounts">Аккаунты и получение почты</string>
+    <string name="compose_new">Написать письмо</string>
     <string name="fetch_now">Синхронизировать сейчас</string>
     <string name="sync_done">%1$s · синхронизировано: %2$s</string>
     <string name="sync_running">Синхронизация…</string>

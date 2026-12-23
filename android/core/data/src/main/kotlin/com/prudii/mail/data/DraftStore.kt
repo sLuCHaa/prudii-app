@@ -80,7 +80,7 @@ class DraftStore(private val db: AppDatabase, private val root: File, private va
         val stored = editable(draft.id) ?: return@withTransaction false
         dao.update(
             stored.copy(
-                originalId = draft.originalId, inReplyTo = draft.inReplyTo, references = draft.references, to = draft.to, cc = draft.cc,
+                accountId = draft.accountId, originalId = draft.originalId, inReplyTo = draft.inReplyTo, references = draft.references, to = draft.to, cc = draft.cc,
                 bcc = draft.bcc, subject = draft.subject, text = draft.text, quoteText = draft.quoteText, quoteHtml = draft.quoteHtml,
                 updatedAt = clock(),
             ),

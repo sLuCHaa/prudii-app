@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_title">Neue Nachricht</string>
+    <string name="compose_saved">Gespeichert %1$s</string>
+    <string name="compose_close">Schließen</string>
+    <string name="compose_attach">Datei anhängen</string>
+    <string name="compose_send">Senden</string>
+    <string name="compose_more">Mehr</string>
+    <string name="compose_discard">Entwurf verwerfen</string>
+    <string name="compose_discard_title">Entwurf verwerfen?</string>
+    <string name="compose_discard_text">Der Entwurf und seine Dateien werden gelöscht.</string>
+    <string name="compose_discard_yes">Verwerfen</string>
+    <string name="compose_cancel">Abbrechen</string>
+    <string name="compose_from">Von</string>
+    <string name="compose_from_pick">Von, Absender wählen</string>
+    <string name="compose_to">An</string>
+    <string name="compose_cc">Cc</string>
+    <string name="compose_bcc">Bcc</string>
+    <string name="compose_cc_bcc">Cc Bcc</string>
+    <string name="compose_subject">Betreff</string>
+    <string name="compose_body">Nachricht schreiben</string>
+    <string name="compose_remove_file">%1$s entfernen</string>
+    <string name="compose_original">Original senden</string>
+    <string name="compose_location_removed">Standort entfernt</string>
+    <string name="compose_file_loading">Wird geladen</string>
+    <string name="compose_file_failed">Konnte nicht geladen werden</string>
+    <string name="compose_notice_save">Entwurf konnte nicht gespeichert werden</string>
+    <string name="compose_notice_large">Alle Dateien zusammen dürfen höchstens 25 MB groß sein</string>
+    <string name="compose_notice_space">Nicht genug Speicher auf dem Gerät</string>
+    <string name="compose_notice_unreadable">Diese Datei konnte nicht gelesen werden</string>
+    <string name="compose_dismiss">OK</string>
+    <string name="compose_draft_saved">Entwurf gespeichert</string>
+    <string name="compose_account_gone">Das Konto wurde entfernt, damit auch sein Entwurf</string>
+    <string name="compose_draft_gone">Dieser Entwurf ist nicht mehr da</string>
+</resources>
