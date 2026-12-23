@@ -409,9 +409,10 @@ class OutboxRunnerTest {
     @Test fun cancelledInResendLookIsAskedAgain() = runBlocking {
         val before = insertRow(OutboxState.UNCERTAIN, handedOver = true, checks = MAX_CHECKS)
         assertTrue(store.resend(before.id))
-        box.findHook = { awaitCancellation() }
+        val inLook = CompletableDeferred<Unit>()
+        box.findHook = { inLook.complete(Unit); awaitCancellation() }
         val job = launch(Dispatchers.Default) { runner().run() }
-        while (row(before.id)!!.state != OutboxState.SENDING) delay(5)
+        inLook.await()
         job.cancelAndJoin()
         assertEquals(OutboxState.UNCERTAIN, row(before.id)!!.state)
         assertEquals(0, sender.calls.size)
