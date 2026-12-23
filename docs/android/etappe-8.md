@@ -396,4 +396,22 @@ Neuinstallation und ein Update auf Handy und Tablet nach `docs/android/installie
 - Ob `REQUEST_INSTALL_PACKAGES` die Play-Store-Prüfung stört; nur im Update-Modul-Manifest eintragen, damit es mit dem Modul wegfällt.
 - Ob R8 für Release schon einmal gebaut wurde (Aufgabe 12): bisher nur Debug-Builds in CI.
 
-**Nächster Schritt:** Worker 8A (Aufgaben 1 bis 3).
+**Nächster Schritt:** siehe unten (8A erledigt).
+
+**23.12.2026, Worker 8A fertig (Aufgaben 1 bis 3), lokal committet, nicht gepusht.** `:core:data:testDebugUnitTest` und `:core:data:lintDebug` sind grün.
+
+**Gebaut** (Paket `com.prudii.mail.data.backup` in `android/core/data/src/main/kotlin/...`):
+- `BackupArchive.kt`: `open`, `json`, `entries`, `stream`, `BackupException(kind)`, `BackupManifest`, `SUPPORTED_BACKUP_SCHEMA = 52`. Grenzen: Eintrag 100 MiB (`stream`), einzelne JSON-Datei 32 MiB (`MAX_JSON_FILE`, strenger als der Plan, damit ein Bomben-Eintrag nicht 100 MiB in den Speicher lädt), alle JSON zusammen 64 MiB, 100.000 Einträge, Verhältnis 200 (Untergrenze 64 KiB). `LimitedStream.available()` gibt 0 zurück, sonst reserviert `readBytes()` die ganze entpackte Größe.
+- `BackupCrypto.kt`: `decrypt(envelope, passphrase)` und `StoredSecret` (mit `wipe()`). Falsches Passwort, falscher Tag und falsche Iterationen im AAD sind `WRONG_PASSPHRASE`; Version, KDF, Iterationen außerhalb 1 bis 10.000.000, kaputtes Base64/JSON sind `DAMAGED` (vor der Ableitung).
+- `ImportPreview.kt` (`ImportPreview`, `ImportAccount`, `Skipped`, `Note.POP3_DELETE_OFF`) und `BackupImporter.kt`: `read(file, passphrase)`, `cancel()`, `pending: Pending(file, preview, secrets)`, `kindOf(accountJson)`, `fun interface KnownAccounts { exists(address, host) }` (Konstruktorargument, 8B reicht den echten Abgleich mit `MailAccountStore` hinein). `AccountKind` ist das vorhandene Enum aus `AccountSchedule.kt` (`IMAP, GMAIL, OUTLOOK, POP3`).
+- Vorschau-Regeln: Google = `provider google` + `auth_type` ungleich `password`, Microsoft analog; POP3 = `incoming_protocol pop3`; sonst IMAP. `needsSignIn` = OAuth-Konto oder kein Passwort für die ID im entschlüsselten Teil. `alreadyHere` = `KnownAccounts` kennt Adresse+Host, oder dieselbe Adresse+Host steht im Backup schon früher (Groß/Klein egal). `pop3Mails` = UIDL-Zeilen des Kontos, deren `mail_id` als `mail_sources/<id>.eml` existiert. `Skipped` kommt aus `manifest.includes` plus nicht leere `drafts.json`/`mail_rules.json`.
+- Tests: `BackupArchiveTest`, `BackupCryptoTest`, `BackupImporterReadTest`, Hilfen in `BackupTestSupport.kt` (`fixture()`, `zipOf()`); sie laufen mit Robolectric, weil sie echtes `org.json` brauchen.
+
+**Abweichungen vom Plan, offen für 8E/Besitzer:**
+- `cargo` gibt es auf diesem Rechner nicht. Die Fixtures in `test-fixtures/android/backup/` (`desktop-min.zip`, `credentials-sample.enc` + `.expected.json`, `credentials-umlaut.enc`) schreibt deshalb `make_fixtures.py` (Python, `cryptography` als unabhängige AES-GCM-Gegenprobe, Format nach `crypto.rs`/`backup.rs`), nicht ein Rust-Test. Sie sind also **nicht** vom Desktop-Programm geschrieben. Wo `cargo` da ist, sollte der `#[ignore]`-Test `write_android_fixture` nachgezogen und die Fixtures verglichen werden (Aufgabe 1, letzter Punkt noch offen).
+- `desktop-min.zip` hat keine Zugangsdaten; der Importer-Test fügt `credentials.enc` im Test hinzu.
+- Den Opus-Krypto-Review (Aufgabe 2) habe ich nicht als Teil-Agent laufen lassen (Auftrag: keine Teil-Agenten); die Gegenprobe gegen Python deckt AAD, PBKDF2 und UTF-8-Passwörter ab. Wer will, lässt `BackupCrypto.kt` noch einmal lesen.
+
+**Geklärt aus „Nicht geprüft“:** `provider` ist `google`/`microsoft`, `auth_type` `oauth` (`accounts.rs:31-33`, `send.rs:222`); Gmail mit App-Passwort (`auth_type password`) bleibt IMAP. Noch offen: `pop3_uidls.state` (Werte `stored`/`deleted`?) und der POP3-Ablageweg (`mails`/`mail_bodies`) für 8B, sowie die übrigen Punkte oben für 8C/8D.
+
+**Nächster Schritt:** Worker 8B (Aufgaben 4 bis 7): `ImportBridge`, `apply`, Bildschirm. `BackupImporter.pending.secrets` ist `internal` in `core:data`; `apply` gehört in dieselbe Klasse.
