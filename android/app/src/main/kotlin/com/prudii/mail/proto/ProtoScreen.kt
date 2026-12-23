@@ -95,7 +95,7 @@ class ProtoActions(
 )
 
 @Composable
-fun ProtoRoute(sync: AppSync) {
+fun ProtoRoute(sync: AppSync, onAdd: () -> Unit = {}) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -150,7 +150,7 @@ fun ProtoRoute(sync: AppSync) {
             }
         },
     )
-    ProtoScreen(state, actions, messages)
+    ProtoScreen(state, actions, messages, onAdd)
 }
 
 /** Android only shows its dialog a few times; after that, [openSettings] is the only way. */
@@ -174,32 +174,23 @@ private fun notificationRequest(onAnswer: () -> Unit, openSettings: () -> Unit):
 }
 
 @Composable
-fun ProtoScreen(state: AppState, actions: ProtoActions, messages: SnackbarHostState) {
+fun ProtoScreen(state: AppState, actions: ProtoActions, messages: SnackbarHostState, onAdd: () -> Unit = {}) {
     // Kept above the layout, so that a rotation between one and two panes does not lose it.
-    var form by rememberSaveable(stateSaver = AccountForm.Saver) { mutableStateOf(null) }
+    var relogin by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
 
     val accounts: @Composable (Modifier) -> Unit = { modifier ->
         AccountsPane(
             state, actions, modifier,
-            onAdd = { form = AccountForm(UUID.randomUUID().toString()) },
-            onEdit = { form = AccountForm(it) },
+            onAdd = onAdd,
+            onRelogin = { relogin = it.id },
             onDelete = { deleting = it.id },
         )
     }
-    val formPane: @Composable (AccountForm, Modifier) -> Unit = { open, modifier ->
+    val formPane: @Composable (MailAccount, Modifier) -> Unit = { open, modifier ->
         // Another account must not take over the progress and the result of this one.
         key(open.id) {
-            AccountFormPane(
-                form = open,
-                saved = state.accounts.find { it.account.id == open.id }?.account,
-                onChange = { form = it },
-                onSave = { server, password -> actions.saveAccount(open.id, server, password) },
-                signIn = actions.signIn,
-                // A late answer must not close the form of another account.
-                onClose = { if (form?.id == open.id) form = null },
-                modifier = modifier,
-            )
+            ReloginPane(open, actions, onClose = { if (relogin == open.id) relogin = null }, modifier = modifier)
         }
     }
 
@@ -211,7 +202,7 @@ fun ProtoScreen(state: AppState, actions: ProtoActions, messages: SnackbarHostSt
             Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val open = form
+            val open = state.accounts.find { it.account.id == relogin }?.account
             if (maxWidth >= TWO_PANES_FROM) {
                 Row(Modifier.fillMaxSize()) {
                     Pane(Modifier.weight(1f)) { accounts(Modifier) }
@@ -237,7 +228,7 @@ fun ProtoScreen(state: AppState, actions: ProtoActions, messages: SnackbarHostSt
             name = account.account.server.user,
             onDelete = {
                 actions.deleteAccount(account.account.id)
-                if (form?.id == account.account.id) form = null
+                if (relogin == account.account.id) relogin = null
                 deleting = null
             },
             onCancel = { deleting = null },
@@ -258,7 +249,7 @@ private fun AccountsPane(
     actions: ProtoActions,
     modifier: Modifier,
     onAdd: () -> Unit,
-    onEdit: (MailAccount) -> Unit,
+    onRelogin: (MailAccount) -> Unit,
     onDelete: (MailAccount) -> Unit,
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Text(
@@ -269,7 +260,7 @@ private fun AccountsPane(
     Heading(stringResource(R.string.accounts_title))
     if (state.accounts.isEmpty()) Hint(stringResource(R.string.accounts_empty))
     for (account in state.accounts) {
-        AccountCard(account, actions, { onEdit(account.account) }, { onDelete(account.account) })
+        AccountCard(account, actions, { onRelogin(account.account) }, { onDelete(account.account) })
     }
     OutlinedButton(onAdd) { Text(stringResource(R.string.account_add)) }
 }
@@ -278,7 +269,7 @@ private fun AccountsPane(
 private fun AccountCard(
     state: AccountState,
     actions: ProtoActions,
-    onEdit: () -> Unit,
+    onRelogin: () -> Unit,
     onDelete: () -> Unit,
 ) = Section {
     val account = state.account
@@ -309,20 +300,16 @@ private fun AccountCard(
     }
     FetchStatus(state)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.needsLogin && account.server.kind.signsIn()) {
-            Button(onEdit) { Text(stringResource(R.string.login_again)) }
+        if (state.needsLogin) {
+            Button(onRelogin) { Text(stringResource(R.string.login_again)) }
         }
         val fetchLabel = stringResource(R.string.fetch_now_label, name)
-        val editLabel = stringResource(R.string.edit_label, name)
         val deleteLabel = stringResource(R.string.delete_label, name)
         Button(
             { actions.fetch(account.id) },
             Modifier.semantics { contentDescription = fetchLabel },
             enabled = !state.fetching,
         ) { Text(stringResource(R.string.fetch_now)) }
-        TextButton(onEdit, Modifier.semantics { contentDescription = editLabel }) {
-            Text(stringResource(R.string.edit))
-        }
         TextButton(onDelete, Modifier.semantics { contentDescription = deleteLabel }) {
             Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
         }

@@ -174,71 +174,9 @@ internal fun LinkButton(text: String, url: String, modifier: Modifier = Modifier
     TextButton({ runCatching { handler.openUri(url) } }, modifier) { Text(text) }
 }
 
-/** What the screen says about a problem: a title, a text, the reply of the server, and a hint for a field. */
-internal data class ProblemTexts(val title: Int, val body: Int, val reply: String? = null, val warning: Boolean = false)
-
-internal fun SetupProblem.texts(): ProblemTexts = when (this) {
-    is SetupProblem.Failed -> result.texts()
-    is SetupProblem.Google, SetupProblem.GoogleAskedAgain, is SetupProblem.Microsoft ->
-        ProblemTexts(R.string.problem_other_title, R.string.problem_other)
-}
-
-private fun SetupResult.texts(): ProblemTexts = when (this) {
-    is SetupResult.Refused -> ProblemTexts(R.string.problem_login_title, R.string.problem_login, reply?.text)
-    is SetupResult.Trouble -> result.texts()
-    SetupResult.Offline -> ProblemTexts(R.string.problem_offline_title, R.string.problem_offline)
-    is SetupResult.AlreadyThere, SetupResult.OtherAccount ->
-        ProblemTexts(R.string.problem_exists_title, R.string.problem_exists)
-    SetupResult.NotSaved -> ProblemTexts(R.string.problem_notsaved_title, R.string.problem_notsaved)
-    SetupResult.NoMailbox, SetupResult.Done -> ProblemTexts(R.string.problem_other_title, R.string.problem_other)
-}
-
-private fun CheckResult.texts(): ProblemTexts = when (this) {
-    is CheckResult.LoginRefused -> ProblemTexts(R.string.problem_login_title, R.string.problem_login, reply?.text)
-    CheckResult.Locked -> ProblemTexts(R.string.problem_locked_title, R.string.problem_locked, warning = true)
-    CheckResult.TryLater -> ProblemTexts(R.string.problem_later_title, R.string.problem_later, warning = true)
-    CheckResult.NoUidl -> ProblemTexts(R.string.problem_uidl_title, R.string.problem_uidl)
-    CheckResult.Ok -> ProblemTexts(R.string.problem_other_title, R.string.problem_other)
-    is CheckResult.Failed -> when (trouble) {
-        ConnectionTrouble.HOST_NOT_FOUND -> ProblemTexts(R.string.problem_host_title, R.string.problem_host)
-        ConnectionTrouble.UNREACHABLE -> ProblemTexts(R.string.problem_unreachable_title, R.string.problem_unreachable)
-        ConnectionTrouble.INSECURE -> ProblemTexts(R.string.problem_insecure_title, R.string.problem_insecure)
-        ConnectionTrouble.NO_ENCRYPTION ->
-            ProblemTexts(R.string.problem_noencryption_title, R.string.problem_noencryption)
-        ConnectionTrouble.SERVER -> ProblemTexts(R.string.problem_server_title, R.string.problem_server)
-    }
-}
-
 /** True if the host that was not found should get the hint about typing errors. */
 internal fun SetupProblem?.hostNotFound(): Boolean =
     (this as? SetupProblem.Failed)?.result.let { it is SetupResult.Trouble && (it.result as? CheckResult.Failed)?.trouble == ConnectionTrouble.HOST_NOT_FOUND }
-
-/** Icon, frame, title and text, so that the colour is not the only sign. Above the fields. */
-@Composable
-internal fun ProblemBanner(texts: ProblemTexts, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(8.dp)
-    Row(
-        modifier.fillMaxWidth()
-            .background(colors.errorContainer, shape)
-            .border(1.dp, colors.error, shape)
-            .padding(12.dp)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(painterResource(PrudiiIcons.Warning), null, tint = colors.error)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                stringResource(texts.title), color = colors.onErrorContainer,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(stringResource(texts.body), color = colors.onErrorContainer)
-            if (texts.reply != null) {
-                Text(stringResource(R.string.problem_reply, texts.reply), color = colors.onErrorContainer)
-            }
-        }
-    }
-}
 
 /** A quiet note: the password is gone, or the browser sign-in was interrupted. */
 @Composable

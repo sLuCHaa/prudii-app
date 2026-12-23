@@ -146,8 +146,8 @@ class ProtoScreenTest : ProtoTestBase() {
 
     @Test
     fun changingTheModeDoesNotDenyTheLastFetch() {
-        launch()
         addAccount("a")
+        launch()
         label("15 Min., Konto anna").assertIsSelected()
         label("30 Min., Konto anna").tap()
         text("Abruf hat geklappt: keine neuen Mails").assertExists()
@@ -300,25 +300,8 @@ class ProtoScreenTest : ProtoTestBase() {
     }
 
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-land")
-    fun theFormOfAnotherAccountStartsFresh() {
-        addAccount("a")
-        addAccount("b", IMAP.copy(user = "bea"))
-        launch()
-        label("Konto anna bearbeiten").tap()
-        FakeAndroidKeyStore.broken = true
-        field("Passwort").performTextInput("neu")
-        button("Speichern").tap()
-        val notSaved = hasText("Das Konto wurde nicht gespeichert", substring = true)
-        compose.onNode(notSaved).assertExists()
-
-        label("Konto bea bearbeiten").tap()
-        field("Benutzername").assertTextContains("bea")
-        compose.onNode(notSaved).assertDoesNotExist()
-    }
-
-    @Test
     fun keepAliveIsASwitch() {
+        addAccount("a")
         launch()
         text(
             "Nur nötig, wenn Abrufe ausbleiben. Wirkt nur bei Konten, die öfter als alle 15 Minuten " +
@@ -328,72 +311,6 @@ class ProtoScreenTest : ProtoTestBase() {
         compose.onNode(hasText("Dauerhaft aktiv halten") and hasClickAction()).tap()
 
         assertTrue(sync.core.settings.keepAlive)
-    }
-
-    @Test
-    fun anAccountIsAddedThroughTheForm() {
-        launch()
-        assertFalse(secure())
-        button("Konto hinzufügen").tap()
-        assertTrue("no screenshots of the form", secure())
-        button("Speichern").tap()
-        text("Gib den Server an, zum Beispiel imap.example.org.").assertExists()
-        text("Gib den Benutzernamen ein.").assertExists()
-        text("Gib das Passwort ein.").assertExists()
-
-        field("Server").performTextInput("imap.test")
-        field("Benutzername").performTextInput("anna")
-        field("Passwort").performTextInput(PASSWORD)
-        val shown = field("Passwort").fetchSemanticsNode().config
-        assertTrue(SemanticsProperties.Password in shown)
-        assertFalse(PASSWORD in shown[SemanticsProperties.EditableText].text)
-        button("Speichern").tap()
-
-        assertFalse(secure())
-        assertEquals(IMAP, sync.currentState().accounts.single().account.server)
-        assertEquals(ImapAuth.Password(PASSWORD), app.imap.configs.single().auth)
-        text("anna").assertExists()
-    }
-
-    @Test
-    fun editingNeverShowsTheStoredPassword() {
-        addAccount("a")
-        launch()
-        label("Konto anna bearbeiten").tap()
-        field("Server").assertTextContains("imap.test")
-        val shown = field("Passwort").fetchSemanticsNode().config
-        assertEquals("", shown[SemanticsProperties.EditableText].text)
-
-        field("Server").performTextReplacement("other.test")
-        button("Speichern").tap()
-        text("Server oder Benutzername sind neu. Gib das Passwort noch einmal ein.").assertExists()
-        assertEquals("imap.test", account("a").account.server.host)
-    }
-
-    @Test
-    fun rotationKeepsTheFormButNotThePassword() {
-        launch()
-        button("Konto hinzufügen").tap()
-        field("Server").performTextInput("imap.test")
-        field("Benutzername").performTextInput("anna")
-        field("Passwort").performTextInput(PASSWORD)
-
-        val state = Bundle()
-        scenario.onActivity { it.callSaveState(state) }
-        val parcel = Parcel.obtain().apply { writeBundle(state) }
-        val bytes = parcel.marshall()
-        for (charset in listOf(Charsets.UTF_8, Charsets.UTF_16LE)) {
-            assertFalse(PASSWORD in String(bytes, charset))
-        }
-        assertFalse(PASSWORD in deepText(state))
-        assertTrue("the check must see other fields", "imap.test" in deepText(state))
-
-        scenario.recreate()
-        field("Server").assertTextContains("imap.test")
-        text("Gib das Passwort noch einmal ein.").assertExists()
-        assertTrue(secure())
-        button("Speichern").tap()
-        assertTrue(sync.currentState().accounts.isEmpty())
     }
 
     @Test
@@ -428,6 +345,7 @@ class ProtoScreenTest : ProtoTestBase() {
     @Test
     @Config(sdk = [32])
     fun olderAndroidNeedsNoNotificationPermission() {
+        addAccount("a")
         launch()
 
         button("Benachrichtigungen erlauben").assertDoesNotExist()
@@ -473,13 +391,13 @@ class ProtoScreenTest : ProtoTestBase() {
     fun narrowScreensPutTheSetupBelowTheAccounts() {
         for (size in listOf("w400dp-h800dp-port", "w700dp-h1000dp-port", "w800dp-h360dp-land")) {
             RuntimeEnvironment.setQualifiers(size)
+            addAccount("a")
             launch()
             val setup = text("Dieses Gerät").getUnclippedBoundsInRoot()
             val accounts = text("Konten").getUnclippedBoundsInRoot()
             assertTrue(size, setup.top > accounts.bottom)
             button("Konto hinzufügen").tap()
-            text("Konten").assertDoesNotExist()
-            button("Speichern").performScrollTo().assertIsDisplayed()
+            text("Dieses Gerät").assertDoesNotExist()
             scenario.close()
         }
     }
@@ -488,13 +406,13 @@ class ProtoScreenTest : ProtoTestBase() {
     fun wideScreensShowTwoPanes() {
         for (size in listOf("w1280dp-h800dp-land", "w900dp-h400dp-land")) {
             RuntimeEnvironment.setQualifiers(size)
+            addAccount("a")
             launch()
             val setup = text("Dieses Gerät").getUnclippedBoundsInRoot()
             val accounts = text("Konten").getUnclippedBoundsInRoot()
             assertTrue(size, setup.left > accounts.right)
             button("Konto hinzufügen").tap()
-            text("Konten").assertIsDisplayed()
-            button("Speichern").performScrollTo().assertIsDisplayed()
+            text("Dieses Gerät").assertDoesNotExist()
             scenario.close()
         }
     }
@@ -515,50 +433,6 @@ class ProtoScreenTest : ProtoTestBase() {
         launch()
         button("Konto hinzufügen").tap()
         button(kind).tap()
-    }
-
-    @Test
-    fun aCancelledSignInLeavesTheFormUsable() {
-        app.microsoft.signIn = microsoftTrouble(MicrosoftTrouble.CANCELLED)
-        openSignInForm("Outlook")
-        button("Mit Microsoft anmelden").tap()
-        compose.waitForIdle()
-
-        assertTrue(sync.currentState().accounts.isEmpty())
-        button("Mit Microsoft anmelden").assertIsEnabled()
-        compose.onNode(hasText("Microsoft hat die Anmeldung abgelehnt", substring = true)).assertDoesNotExist()
-        assertEquals(1, app.microsoft.signIns)
-
-        // The activity is rebuilt: kind and account id are kept, no field is shown.
-        scenario.recreate()
-        compose.waitForIdle()
-        button("Mit Microsoft anmelden").assertIsEnabled()
-        field("Server").assertDoesNotExist()
-
-        app.microsoft.signIn = { MicrosoftLogin("login-1", OUTLOOK_USER) }
-        button("Mit Microsoft anmelden").tap()
-        compose.waitForIdle()
-        assertEquals(OUTLOOK, sync.currentState().accounts.single().account.server)
-    }
-
-    @Test
-    fun aRefusedSignInNamesTheNumber() {
-        app.microsoft.signIn = microsoftTrouble(MicrosoftTrouble.REFUSED)
-        openSignInForm("Outlook")
-        button("Mit Microsoft anmelden").tap()
-        compose.waitForIdle()
-
-        text("Microsoft hat die Anmeldung abgelehnt (Fehler 7).").assertExists()
-        assertTrue(sync.currentState().accounts.isEmpty())
-    }
-
-    @Test
-    fun withoutPlayServicesTheFormExplainsTheAppPassword() {
-        app.google.available = false
-        openSignInForm("Gmail")
-
-        text("Dieses Gerät hat keine Google-Dienste. Nimm IMAP mit einem App-Passwort.").assertExists()
-        button("Mit Google anmelden").assertDoesNotExist()
     }
 
     @Test

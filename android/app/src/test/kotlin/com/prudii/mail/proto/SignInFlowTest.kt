@@ -81,25 +81,13 @@ class SignInHost : ComponentActivity() {
         )
         setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                var form by rememberSaveable(stateSaver = AccountForm.Saver) {
-                    mutableStateOf<AccountForm?>(AccountForm("form-1"))
-                }
-                val open = form
-                if (open == null) {
-                    Text("zu")
-                } else {
-                    AccountFormPane(
-                        form = open,
-                        saved = null,
-                        onChange = { form = it },
-                        onSave = { _, _ -> SaveResult.FAILED },
-                        signIn = actions,
-                        onClose = {
-                            FlowHost.closed++
-                            form = null
-                        },
-                    )
-                }
+                SignInSection(
+                    kind = AccountKind.GMAIL,
+                    id = "form-1",
+                    saved = null,
+                    actions = actions,
+                    onSaved = { FlowHost.closed++ },
+                )
             }
         }
     }
@@ -118,7 +106,6 @@ class SignInFlowTest : ProtoTestBase() {
         FlowHost.closed = 0
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, SignInHost::class.java))
         scenario = ActivityScenario.launch(SignInHost::class.java)
-        compose.onNodeWithText("Gmail").performClick()
     }
 
     @After

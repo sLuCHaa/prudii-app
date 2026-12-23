@@ -25,6 +25,8 @@ class FakeAccountsHost : AccountsHost {
 
     var microsoftGate: CompletableDeferred<Unit>? = null
     var microsoftCalls = 0
+    var microsoftError: Exception? = null
+    var stepsBeforeGate: List<SetupStep> = listOf(SetupStep.FIND_SERVER)
     var login = MicrosoftLogin("login", "user@example.test")
 
     var authorizeGrant: GoogleGrant = GoogleGrant.Token("token")
@@ -36,7 +38,7 @@ class FakeAccountsHost : AccountsHost {
 
     override suspend fun add(draft: AccountDraft, password: String, smtpAnyway: Boolean, onStep: (SetupStep) -> Unit): SetupResult {
         adds += Triple(draft, password, smtpAnyway)
-        onStep(SetupStep.FIND_SERVER)
+        stepsBeforeGate.forEach(onStep)
         gate?.await()
         return result
     }
@@ -62,6 +64,7 @@ class FakeAccountsHost : AccountsHost {
     override suspend fun microsoftSignIn(activity: Activity, loginHint: String?): MicrosoftLogin {
         microsoftCalls++
         microsoftGate?.await()
+        microsoftError?.let { throw it }
         return login
     }
 

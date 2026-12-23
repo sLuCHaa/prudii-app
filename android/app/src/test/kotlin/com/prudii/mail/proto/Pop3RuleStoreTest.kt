@@ -49,40 +49,8 @@ private const val AFTER_FETCH = "Nach dem Abruf vom Server löschen"
 private const val WITH_LOCAL = "Endgültig gelöschte Mails auch auf dem Server löschen"
 
 class Pop3RuleStoreTest : ProtoTestBase() {
-    @get:Rule
-    val compose = createEmptyComposeRule()
-
-    private lateinit var scenario: ActivityScenario<MainActivity>
-
-    private fun launch() {
-        scenario = ActivityScenario.launch(MainActivity::class.java)
-        compose.waitForIdle()
-        label(app.getString(InboxR.string.menu)).performClick()
-        button(app.getString(InboxR.string.open_accounts)).performClick()
-        compose.waitForIdle()
-    }
-
-    @After
-    fun close() {
-        if (::scenario.isInitialized) scenario.close()
-    }
-
-    private fun text(text: String) = compose.onNodeWithText(text)
-    private fun label(label: String) = compose.onNodeWithContentDescription(label)
-    private fun button(text: String) = compose.onNode(hasText(text) and hasClickAction())
-    private fun field(label: String) = compose.onNode(hasText(label) and hasSetTextAction())
-    private fun switch() = compose.onNode(hasText(WITH_LOCAL) and isToggleable())
-    private fun SemanticsNodeInteraction.tap() = performScrollTo().performClick()
-    private fun warning() = compose.onNode(hasText(WARNING, substring = true))
-    private fun daysChip() = compose.onNode(hasText("vom Server löschen", substring = true) and !hasText("Abruf", substring = true) and hasClickAction())
-
     private val stored: Pop3Rule get() = account("p").account.server.pop3Rule
 
-    private fun openPop3Form() {
-        addAccount("p", POP3)
-        launch()
-        label("Konto bert bearbeiten").tap()
-    }
     @Test
     fun oldAccountDataReadsAsTheDefault() {
         addAccount("p", POP3.copy(pop3Rule = Pop3Rule(Pop3Keep.AFTER_FETCH, 30, true)))
@@ -92,41 +60,6 @@ class Pop3RuleStoreTest : ProtoTestBase() {
         prefs.edit().putString("accounts", old).commit()
 
         assertEquals(Pop3Rule(), MailAccountStore(app).find("p")!!.server.pop3Rule)
-    }
-    @Test
-    fun otherEditsKeepTheStoredRule() {
-        val rule = Pop3Rule(Pop3Keep.AFTER_DAYS, 30, true)
-        addAccount("p", POP3.copy(pop3Rule = rule))
-        launch()
-        label("Konto bert bearbeiten").tap()
-        button("Speichern").tap() // nothing typed at all
-        assertEquals(rule, stored)
-
-        label("Konto bert bearbeiten").tap()
-        field("Passwort").performTextInput("neu")
-        button("Speichern").tap()
-        assertEquals(rule, stored)
-        assertEquals("neu", app.pop3.configs.last().password)
-
-        label("Konto bert bearbeiten").tap()
-        field("Port").performTextReplacement("1995")
-        field("Passwort").performTextInput("noch-neu")
-        button("Speichern").tap()
-        assertEquals(1995, account("p").account.server.port)
-        assertEquals(rule, stored)
-    }
-
-    @Test
-    fun theFormCarriesTheRuleThrough() {
-        val rule = Pop3Rule(Pop3Keep.AFTER_DAYS, 30, true)
-        val account = MailAccount("p", POP3.copy(pop3Rule = rule), "")
-        val form = AccountForm(account)
-        assertEquals(account.server, form.server())
-        assertEquals(rule, form.copy(host = "pop.other.test").server()?.pop3Rule)
-        assertEquals(rule, AccountForm.Saver.let { saver ->
-            val saved = with(saver) { SaverScope { true }.save(form) }!!
-            saver.restore(saved)!!.server()?.pop3Rule
-        })
     }
 
     @Test
@@ -157,14 +90,5 @@ class Pop3RuleStoreTest : ProtoTestBase() {
         assertEquals("pop.other.test", account("p").account.server.host)
         // The fetch after the save found the mail again by its content: the numbers were forgotten before.
         assertEquals(listOf(true), runBlocking { db.forAccount("p") }.map { it.matched })
-    }
-    @Test
-    fun noRuleForOtherKinds() {
-        addAccount("i", IMAP)
-        launch()
-        label("Konto anna bearbeiten").tap()
-        text("Mails auf dem Server").assertDoesNotExist()
-        assertNull(AccountForm(MailAccount("i", IMAP, "")).server()?.pop3Rule?.takeIf { it != Pop3Rule() })
-        assertEquals(AccountKind.IMAP, account("i").account.server.kind)
-    }
+}
 }

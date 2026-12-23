@@ -15,10 +15,13 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.prudii.mail.accounts.SetupRoute
+import com.prudii.mail.accounts.SetupViewModel
 import com.prudii.mail.inbox.InboxViewModel
 import com.prudii.mail.inbox.MailLayout
 import com.prudii.mail.proto.ProtoRoute
@@ -48,7 +51,16 @@ private const val REFRESH_MILLIS = 5_000L
 class MainActivity : ComponentActivity() {
     private val sync get() = (application as PrudiiApp).sync
     private val screens by viewModels<MainViewModel> {
-        viewModelFactory { initializer { MainViewModel(createSavedStateHandle()) } }
+        viewModelFactory {
+            initializer { MainViewModel(createSavedStateHandle(), sync.currentState().accounts.isEmpty()) }
+        }
+    }
+    private val setupFactory by lazy {
+        viewModelFactory {
+            initializer {
+                SetupViewModel(AccountsBridge(sync, onlineStates(applicationContext)), createSavedStateHandle())
+            }
+        }
     }
     private val inbox by viewModels<InboxViewModel> {
         viewModelFactory {
@@ -92,10 +104,17 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Screens() {
         val accountsOpen by screens.accountsOpen.collectAsStateWithLifecycle()
+        val setupOpen by screens.setupOpen.collectAsStateWithLifecycle()
         val places = rememberSaveableStateHolder()
-        if (accountsOpen) {
+        if (setupOpen) {
+            val setup = ViewModelProvider(this, setupFactory)["setup${screens.setupSession}", SetupViewModel::class.java]
+            // Without an account there is nothing behind the setup: leaving ends the app.
+            val close = { if (sync.currentState().accounts.isEmpty()) finish() else screens.closeSetup() }
+            BackHandler(onBack = close)
+            SetupRoute(setup, onClose = close)
+        } else if (accountsOpen) {
             BackHandler(onBack = screens::closeAccounts)
-            ProtoRoute(sync)
+            ProtoRoute(sync, onAdd = screens::openSetup)
         } else {
             // The list is at the same place when the user comes back.
             places.SaveableStateProvider("inbox") { MailLayout(inbox) }

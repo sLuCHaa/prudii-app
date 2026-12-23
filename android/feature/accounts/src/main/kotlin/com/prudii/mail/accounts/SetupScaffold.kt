@@ -140,6 +140,7 @@ fun SetupFormPage(
     onMicrosoft: () -> Unit,
     modifier: Modifier = Modifier,
     googleAvailable: Boolean = true,
+    onReopen: (() -> Unit)? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val wide = isWide()
@@ -153,6 +154,11 @@ fun SetupFormPage(
     }
     Box(modifier) {
         when {
+            state.page == SetupPage.CHECK && state.busy -> CheckPage(state, model::cancel)
+            state.page == SetupPage.BROWSER && (state.busy || state.problem != null) -> {
+                val google = state.form.preset?.signIn == com.prudii.mail.data.SignInWay.GOOGLE
+                BrowserPage(state, onReopen ?: { if (google) onGoogle() else onMicrosoft() }, back)
+            }
             state.busy || page.waits() -> WorkingPage(page, back)
             page == SetupPage.WELCOME -> WelcomePage(model)
             page == SetupPage.PROVIDER -> ProviderPage(state, model, back)

@@ -367,6 +367,22 @@ class SetupViewModel(
         }
     }
 
+    val googleAvailable: Boolean get() = host.googleAvailable()
+
+    fun googleChooser(): Intent = host.googleChooser()
+
+    /** "Open the browser again": ends the old attempt first, so only one is left. */
+    fun reopenBrowser(activity: Activity) {
+        resetBrowser()
+        signInWithMicrosoft(activity)
+    }
+
+    fun resetBrowser() {
+        job?.cancel()
+        job = null
+        update { it.copy(busy = false, problem = null, consent = null) }
+    }
+
     fun signInWithMicrosoft(activity: Activity) {
         if (job?.isActive == true) return
         val form = _state.value.form

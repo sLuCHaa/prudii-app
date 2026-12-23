@@ -27,7 +27,7 @@ import com.prudii.mail.data.SignInWay
 @Composable
 internal fun ColumnScope.Banners(state: SetupState) {
     state.notice?.let { NoticeBanner(it) }
-    state.problem?.let { ProblemBanner(it.texts()) }
+    state.problem?.let { ProblemWithLink(it.problem(state.form.preset, state.form.kind)) }
 }
 
 /** The main button: "Connect" or "Next", or after a failed check "Try again" and maybe "Connect anyway". */
