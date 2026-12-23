@@ -1,7 +1,10 @@
 """Kleiner POP3-Testserver (TLS) mit erfundenen Mails. Nur Standardbibliothek.
 
 Aufruf: python testpop3.py --port 3995 --certfile cert.pem --keyfile key.pem --count 5000 --days 90
-        [--user test --password test] [--control-port 3996]
+        [--user test --password test] [--control-port 3996] [--deliver-from <ordner>]
+
+  --deliver-from <ordner>  .eml-Dateien (zum Beispiel aus testsmtp.py --accept) liefert der Server als Mails
+                           aus; der Ordner wird bei jeder Anmeldung neu gelesen, jede Datei kommt einmal.
 
 Lauscht nur auf 127.0.0.1 und verweigert jede andere Adresse. Alle Inhalte sind erfunden.
 Steuerbefehle (eine Zeile pro Verbindung, nur 127.0.0.1) am Steuerport:
@@ -13,6 +16,7 @@ Steuerbefehle (eine Zeile pro Verbindung, nur 127.0.0.1) am Steuerport:
 """
 
 import argparse
+import os
 import socket
 import ssl
 import threading
@@ -49,6 +53,8 @@ class Box:
         self.fail_retr = set()
         self.drop_next = False
         self.next_id = 1
+        self.scanned = set()
+        self.folder = None
         now = datetime.now(timezone.utc)
         for i in range(count):
             self.add(now - timedelta(days=days) + timedelta(seconds=i * days * 86400 / max(count, 1)))
@@ -58,6 +64,23 @@ class Box:
         n = self.next_id
         self.next_id += 1
         self.mails[n] = build_mail(n, sent)
+
+    def scan(self, folder):
+        """Neue .eml-Dateien aus dem Ordner als Mails hinzufügen. Gibt die Zahl der neuen zurück."""
+        added = 0
+        if not folder or not os.path.isdir(folder):
+            return 0
+        with self.lock:
+            for name in sorted(os.listdir(folder)):
+                if not name.endswith(".eml") or name in self.scanned:
+                    continue
+                with open(os.path.join(folder, name), "rb") as f:
+                    data = f.read()
+                self.scanned.add(name)
+                self.mails[self.next_id] = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+                self.next_id += 1
+                added += 1
+        return added
 
     def visible(self):
         return [i for i in sorted(self.mails) if i not in self.deleted]
@@ -103,6 +126,7 @@ def serve_client(conn, box, user, password):
             elif cmd == "PASS" and not authed:
                 if authed_user == user and " ".join(parts[1:]) == password:
                     authed = True
+                    box.scan(box.folder)
                     with box.lock:
                         snapshot = box.visible()
                         drop = box.drop_next
@@ -211,11 +235,13 @@ def main(argv=None):
     p.add_argument("--keyfile", required=True)
     p.add_argument("--count", type=int, default=200)
     p.add_argument("--days", type=int, default=30)
+    p.add_argument("--deliver-from")
     p.add_argument("--user", default="test")
     p.add_argument("--password", default="test")
     a = p.parse_args(argv)
     check_host(a.host)
     box = Box(a.count, a.days)
+    box.folder = a.deliver_from
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(a.certfile, a.keyfile)
     if a.control_port:

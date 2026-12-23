@@ -13,11 +13,22 @@ Steuerbefehle (POST, nur von 127.0.0.1):
   /_control/gone                     nächste Antwort 410 (syncStateNotFound)
   /_control/throttle?seconds=120     bis zum Ablauf antwortet alles mit 429 + Retry-After
   /_control/drop                     nächste Antwort wird mitten im Body abgebrochen
-  /_control/state                    JSON: Zähler je Ordner
+  /_control/state                    JSON: Zähler je Ordner, dazu "sent" (angenommene Mails)
+
+Senden (nur mit --accept <ordner>; sonst antworten die Schreibwege mit 403):
+  POST /me/messages (text/plain, Base64-MIME) legt einen Entwurf an; Anhänge einzeln oder über eine
+  Upload-Sitzung; POST .../send nimmt ihn an (202), verschiebt ihn unter derselben ID nach "Sent Items"
+  und legt die MIME als .eml (Anhänge als .attN) im Ordner ab.
+  --cut before-send|after-send   Verbindung beim /send ohne Antwort schließen, entweder ohne die Mail
+                                 anzunehmen oder nach dem Annehmen
+  --cut-every <n>                nur jedes n-te /send abbrechen (Vorgabe 1)
 """
 
 import argparse
 import base64
+import email
+import os
+import uuid
 import json
 import math
 import re
@@ -67,6 +78,10 @@ def parse_iso(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc)
 
 
+class Abort(Exception):
+    """Die Verbindung wird ohne Antwort geschlossen."""
+
+
 class ApiError(Exception):
     def __init__(self, status, code, headers=None):
         super().__init__(code)
@@ -85,7 +100,16 @@ def decode_token(text):
 
 
 class GraphState:
-    def __init__(self, count=100, days=90, now=None):
+    def __init__(self, count=100, days=90, now=None, accept_dir=None, cut=None, cut_every=1):
+        if cut not in (None, "before-send", "after-send"):
+            raise SystemExit("--cut: before-send oder after-send")
+        if cut and not accept_dir:
+            raise SystemExit("--cut braucht --accept")
+        self.accept_dir, self.cut, self.cut_every = accept_dir, cut, max(1, cut_every)
+        self.sends = 0
+        self.sent = 0
+        self.drafts_made = 0
+        self.uploads = {}
         self.lock = threading.RLock()
         self.clock = lambda: now or datetime.now(timezone.utc)
         self.seq = 0
@@ -168,7 +192,8 @@ class GraphState:
                 "hasAttachments": bool(m["attachments"]), "internetMessageId": m["internetMessageId"],
                 "conversationId": m["conversation"],
                 "body": {"contentType": "html" if m["html"] else "text", "content": m["content"]},
-                "parentFolderId": self.folders[m["folder"]]["id"]}
+                "parentFolderId": self.folders[m["folder"]]["id"], "isDraft": m["folder"] == "drafts",
+                "internetMessageHeaders": m.get("headers", [])}
 
     def get_message(self, mid):
         m = self.messages.get(unquote(mid))
@@ -210,12 +235,55 @@ class GraphState:
             self._log(m["folder"], m["id"], "r")
             del self.messages[m["id"]]
 
+    # ---- Senden ----
+
+    def create_draft(self, mime):
+        """Legt einen Entwurf aus MIME-Bytes an. Message-ID und X-Prudii-Id bleiben, wie sie in der MIME stehen."""
+        with self.lock:
+            msg = email.message_from_bytes(mime)
+            self.drafts_made += 1
+            mid = f"AAMk-d{self.drafts_made:05d}-{uuid.uuid4().hex[:6]}"
+            headers = [{"name": k, "value": str(v)} for k, v in msg.items()]
+            self.messages[mid] = {
+                "id": mid, "folder": "drafts", "received": self.clock(), "read": True, "flagged": False,
+                "subject": "(Entwurf)", "from": ("Test", "test@example.test"), "to": [], "cc": [], "html": False,
+                "content": "", "attachments": [], "internetMessageId": (msg.get("Message-ID") or "").strip(),
+                "conversation": "conv-send", "mime": bytes(mime), "headers": headers, "files": []}
+            self._log("drafts", mid, "c")
+            return mid
+
+    def send_draft(self, mid):
+        """/send: nimmt den Entwurf an. Gibt zurück, ob die Verbindung ohne Antwort enden soll."""
+        with self.lock:
+            m = self.get_message(mid)
+            if m["folder"] != "drafts" or "mime" not in m:
+                raise ApiError(404, "ErrorItemNotFound")
+            self.sends += 1
+            cut = self.cut is not None and self.sends % self.cut_every == 0
+            if cut and self.cut == "before-send":
+                raise Abort()
+            self._store(m)
+            self.move(mid, "sentitems")
+            self.sent += 1
+            if cut:
+                raise Abort()
+
+    def _store(self, m):
+        if not self.accept_dir:
+            return
+        base = os.path.join(self.accept_dir, f"{self.sent + 1:05d}-{uuid.uuid4().hex[:8]}")
+        with open(base + ".eml", "wb") as out:
+            out.write(m["mime"])
+        for i, f in enumerate(m["files"], 1):
+            if os.path.exists(f):
+                os.replace(f, f"{base}.att{i}")
+
     def counts(self):
         with self.lock:
             return {"folders": {k: {"total": len(self.messages_in(k)),
                                     "unread": sum(1 for m in self.messages_in(k) if not m["read"])}
                                 for k in self.folders},
-                    "seq": self.seq}
+                    "seq": self.seq, "sent": self.sent}
 
     # ---- Seiten ----
 
@@ -261,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    do_GET = do_POST = do_PATCH = do_DELETE = lambda self: self.dispatch()
+    do_GET = do_POST = do_PATCH = do_DELETE = do_PUT = lambda self: self.dispatch()
 
     def dispatch(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -269,12 +337,21 @@ class Handler(BaseHTTPRequestHandler):
         u = urlsplit(self.path)
         query = {k: v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items()}
         try:
-            if u.path.startswith("/_control/"):
+            if u.path.startswith("/_upload/"):
+                status, body, headers = self.upload(u.path[len("/_upload/"):], raw)
+            elif u.path.startswith("/_control/"):
                 status, body, headers = self.control(u.path[len("/_control/"):], query)
             else:
                 status, body, headers = self.api(self.command, u.path, query, raw)
         except ApiError as e:
             status, body, headers = e.status, {"error": {"code": e.code, "message": e.code}}, e.headers
+        except Abort:
+            self.close_connection = True
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            return
         self.respond(status, body, headers)
 
     def respond(self, status, body, headers=None):
@@ -330,6 +407,31 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(404, "unknownControl")
         return 200, {"ok": True}, {}
 
+    def need_accept(self):
+        if not self.state.accept_dir:
+            raise ApiError(403, "ErrorAccessDenied")
+
+    def upload(self, sid, raw):
+        """PUT einer Upload-Sitzung: 202 bis zum letzten Stück, dann 201."""
+        s = self.state
+        with s.lock:
+            up = s.uploads.get(sid)
+            if up is None or self.command != "PUT":
+                raise ApiError(404, "ErrorItemNotFound")
+            m = re.match(r"bytes (\d+)-(\d+)/(\d+)$", self.headers.get("Content-Range") or "")
+            if not m:
+                raise ApiError(400, "BadRequest")
+            start, end, total = map(int, m.groups())
+            if start != up["got"] or end - start + 1 != len(raw):
+                raise ApiError(416, "InvalidContentRange")
+            os.makedirs(s.accept_dir, exist_ok=True)
+            with open(up["path"], "ab") as out:
+                out.write(raw)
+            up["got"] = end + 1
+            if up["got"] >= total:
+                return 201, {"id": "att-" + sid}, {}
+            return 202, {"nextExpectedRanges": [f"{up['got']}-{total - 1}"]}, {}
+
     # ---- API ----
 
     def api(self, method, path, q, raw):
@@ -366,6 +468,22 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, self.mail_page(key, q, select, prefer, delta=True), {}
             if seg[3:] == ["messages"] and method == "GET":
                 return 200, self.mail_page(key, q, select, prefer, delta=False), {}
+        if seg == ["me", "messages"]:
+            if method == "POST":
+                self.need_accept()
+                if not (self.headers.get("Content-Type") or "").startswith("text/plain"):
+                    raise ApiError(400, "BadRequest")
+                try:
+                    mime = base64.b64decode(raw, validate=False)
+                except ValueError:
+                    raise ApiError(400, "BadRequest")
+                mid = s.create_draft(mime)
+                return 201, {"id": mid, "isDraft": True}, {}
+            if method == "GET":
+                f = re.search(r"internetMessageId eq '((?:[^']|'')*)'", q.get("$filter", ""))
+                found = [m for m in s.messages.values()
+                         if f and m["internetMessageId"] == f.group(1).replace("''", "'")]
+                return 200, {"value": [select_fields(s.mail_json(m), select) for m in found[:int(q.get("$top") or 10)]]}, {}
         if seg[:2] == ["me", "messages"] and len(seg) >= 3:
             mid = seg[2]
             if len(seg) == 3:
@@ -381,6 +499,28 @@ class Handler(BaseHTTPRequestHandler):
                     if "flag" in body:
                         s.set_flag(mid, (body["flag"] or {}).get("flagStatus") == "flagged")
                     return 200, s.mail_json(s.get_message(mid)), {}
+            if seg[3:] == ["send"] and method == "POST":
+                self.need_accept()
+                s.send_draft(mid)
+                return 202, None, {}
+            if seg[3:] == ["attachments"] and method == "POST":
+                self.need_accept()
+                m = s.get_message(mid)
+                item = json.loads(raw or b"{}")
+                path = os.path.join(s.accept_dir, f"att-{uuid.uuid4().hex[:8]}.part")
+                os.makedirs(s.accept_dir, exist_ok=True)
+                with open(path, "wb") as out:
+                    out.write(base64.b64decode(item.get("contentBytes", "")))
+                m["files"].append(path)
+                return 201, {"id": "att-" + uuid.uuid4().hex[:6]}, {}
+            if seg[3:] == ["attachments", "createUploadSession"] and method == "POST":
+                self.need_accept()
+                m = s.get_message(mid)
+                sid = uuid.uuid4().hex
+                path = os.path.join(s.accept_dir, f"up-{sid[:8]}.part")
+                s.uploads[sid] = {"got": 0, "path": path}
+                m["files"].append(path)
+                return 200, {"uploadUrl": f"{self.base()}/_upload/{sid}"}, {}
             if seg[3:] == ["move"] and method == "POST":
                 dest = json.loads(raw or b"{}").get("destinationId", "")
                 return 200, s.mail_json(s.move(mid, dest)), {}
@@ -482,9 +622,14 @@ def main(argv=None):
     p.add_argument("--keyfile")
     p.add_argument("--count", type=int, default=100)
     p.add_argument("--days", type=int, default=90)
+    p.add_argument("--accept")
+    p.add_argument("--cut")
+    p.add_argument("--cut-every", type=int, default=1)
     a = p.parse_args(argv)
     check_host(a.host)
-    server = make_server(GraphState(a.count, a.days), a.host, a.port, a.certfile, a.keyfile or a.certfile)
+    if a.accept:
+        os.makedirs(a.accept, exist_ok=True)
+    server = make_server(GraphState(a.count, a.days, accept_dir=a.accept, cut=a.cut, cut_every=a.cut_every), a.host, a.port, a.certfile, a.keyfile or a.certfile)
     print(f"Graph-Testserver auf {a.host}:{server.server_address[1]}, {a.count} Mails im Posteingang", flush=True)
     try:
         server.serve_forever()

@@ -43,9 +43,9 @@ class FakeConn:
         pass
 
 
-def run(lines, refuse=False):
+def run(lines, refuse=False, opts=None):
     c = FakeConn(lines)
-    testsmtp.serve_client(c, "test", "test", refuse=refuse)
+    testsmtp.serve_client(c, "test", "test", refuse=refuse, opts=opts)
     return c.out.getvalue().decode()
 
 
@@ -87,6 +87,63 @@ class SmtpLineTest(unittest.TestCase):
     def test_mail_from_rejected_before_login(self):
         out = run(["EHLO x", "MAIL FROM:<a@example.invalid>", "QUIT"])
         self.assertRegex(out, r"\r\n5\d\d ")
+
+
+AUTH = "AUTH PLAIN " + b64("\0test\0test")
+MAIL = ["EHLO x", AUTH, "MAIL FROM:<a@example.test>", "RCPT TO:<b@example.test>", "DATA",
+        "Message-ID: <m1@example.test>", "", "..punkt", ".", "QUIT"]
+
+
+class AcceptTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def files(self):
+        return sorted(os.listdir(self.dir))
+
+    def test_default_takes_nothing(self):
+        out = run(MAIL)
+        self.assertIn("550 ", out)
+        self.assertEqual(self.files(), [])
+
+    def test_accept_stores_mail(self):
+        out = run(MAIL, opts=testsmtp.Options(self.dir))
+        self.assertIn("250 2.0.0 queued", out)
+        (name,) = self.files()
+        with open(os.path.join(self.dir, name), "rb") as f:
+            self.assertEqual(f.read(), b"Message-ID: <m1@example.test>\r\n\r\n.punkt\r\n")
+
+    def test_cut_before_dot_stores_nothing_and_gives_no_answer(self):
+        out = run(MAIL, opts=testsmtp.Options(self.dir, cut="before-dot"))
+        self.assertEqual(self.files(), [])
+        self.assertNotIn("250 2.0.0", out)
+
+    def test_cut_after_dot_stores_but_gives_no_answer(self):
+        out = run(MAIL, opts=testsmtp.Options(self.dir, cut="after-dot"))
+        self.assertEqual(len(self.files()), 1)
+        self.assertNotIn("250 2.0.0", out)
+
+    def test_cut_every_third(self):
+        o = testsmtp.Options(self.dir, cut="after-dot", cut_every=3)
+        answered = [("250 2.0.0" in run(MAIL, opts=o)) for _ in range(6)]
+        self.assertEqual(answered, [True, True, False, True, True, False])
+
+    def test_refuse_rcpt(self):
+        lines = MAIL[:3] + ["RCPT TO:<Bad@example.test>", "RCPT TO:<ok@example.test>", "QUIT"]
+        out = run(lines, opts=testsmtp.Options(self.dir, refuse_rcpt="bad@example.test"))
+        self.assertIn("550 5.1.1", out)
+        self.assertEqual(out.count("250 ok"), 2)  # MAIL und das zweite RCPT
+
+    def test_size_announced_and_enforced(self):
+        o = testsmtp.Options(self.dir, size=1000)
+        out = run(["EHLO x", AUTH, "MAIL FROM:<a@example.test> SIZE=5000", "QUIT"], opts=o)
+        self.assertIn("250-SIZE 1000", out)
+        self.assertIn("552 ", out)
+
+    def test_cut_needs_accept(self):
+        with self.assertRaises(SystemExit):
+            testsmtp.Options(None, cut="after-dot")
 
 
 @unittest.skipUnless(find_openssl(), "openssl fehlt")
