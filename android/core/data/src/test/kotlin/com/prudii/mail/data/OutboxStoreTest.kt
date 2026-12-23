@@ -13,9 +13,11 @@ import com.prudii.mail.rules.Recipient
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,13 +42,15 @@ class OutboxStoreTest {
     private lateinit var drafts: DraftStore
     private lateinit var store: OutboxStore
     private var now = 1_000_000_000L
+    @Volatile private var queryHook: ((String) -> Unit)? = null
 
     @Before fun setUp() = runBlocking {
         context.deleteDatabase(dbName)
         base = File(context.cacheDir, "outbox-test-${System.nanoTime()}")
         root = File(base, "outbox")
         draftsRoot = File(base, "drafts")
-        db = Room.databaseBuilder(context, AppDatabase::class.java, dbName).allowMainThreadQueries().build()
+        db = Room.databaseBuilder(context, AppDatabase::class.java, dbName).allowMainThreadQueries()
+            .setQueryCallback({ sql, _ -> queryHook?.invoke(sql) }, Runnable::run).build()
         db.account("a")
         db.account("b")
         drafts = DraftStore(db, draftsRoot) { now }
@@ -173,6 +177,7 @@ class OutboxStoreTest {
                 "copyFailed" to { store.copyFailed(it) }, "retryCopy" to { store.retryCopy(it) }, "filed" to { store.filed(it) },
                 "recover" to { store.recover() }, "recoverOther" to { other().recover() }, "backToDraft" to { store.backToDraft(it) },
                 "discard" to { store.discard(it) }, "otherHandOver" to { other().handOver(it) }, "otherLater" to { other().later(it, 0, null, true) },
+                "sentFromUncertain" to { store.sentFromUncertain(it, true) }, "unclearAgain" to { store.unclear(it, false) },
                 "otherFailed" to { other().failed(it, OutboxReason.LOGIN) }, "otherSent" to { other().sent(it, false) },
             )
             for ((name, call) in calls) {
@@ -441,5 +446,80 @@ class OutboxStoreTest {
         assertFalse(old.exists())
         assertTrue(fresh.exists())
         assertTrue(File(root, get(id).source).exists())
+    }
+
+    @Test fun cancelAfterQueueCommit() = runBlocking {
+        val d = draft()
+        lateinit var job: Job
+        queryHook = { sql -> if (sql.contains("INTO `outbox`")) job.cancel() }
+        job = launch(Dispatchers.Default) { store.queue(d, "c@example.test", 0) { it.writeText("x") } }
+        job.join()
+        queryHook = null
+        val row = db.outboxDao().byDraft(d)
+        assertNotNull(row)
+        assertTrue(File(root, row!!.source).exists())
+        assertEquals(1, root.listFiles().orEmpty().size)
+    }
+
+    @Test fun cancelAfterClaim() = runBlocking {
+        val id = row(OutboxState.QUEUED, handedOver = true)
+        lateinit var job: Job
+        queryHook = { sql -> if (sql.contains("SET state = 'SENDING'")) job.cancel() }
+        job = launch(Dispatchers.Default) { store.claimNext("a") }
+        job.join()
+        queryHook = null
+        get(id).let {
+            assertEquals(OutboxState.QUEUED, it.state)
+            assertNull(it.owner)
+            assertTrue(it.handedOver)
+        }
+        assertEquals(id, store.claimNext("a")!!.id)
+    }
+
+    @Test fun sentFromUncertain() = runBlocking {
+        val u = row(OutboxState.UNCERTAIN, handedOver = true)
+        store.sentFromUncertain(u, true)
+        get(u).let {
+            assertEquals(OutboxState.SENT, it.state)
+            assertTrue(it.filed)
+            assertEquals(0, it.attempts)
+            assertTrue(it.handedOver)
+        }
+        val q = row(OutboxState.QUEUED)
+        val f = row(OutboxState.FAILED)
+        store.sentFromUncertain(q, true)
+        store.sentFromUncertain(f, true)
+        assertEquals(OutboxState.QUEUED, get(q).state)
+        assertEquals(OutboxState.FAILED, get(f).state)
+    }
+
+    @Test fun unclearOnUncertain() = runBlocking {
+        val u = row(OutboxState.UNCERTAIN, handedOver = true, reason = OutboxReason.NO_ANSWER)
+        val before = get(u)
+        store.unclear(u, true)
+        assertEquals(before.checks, get(u).checks)
+        store.unclear(u, false)
+        get(u).let {
+            assertEquals(OutboxState.UNCERTAIN, it.state)
+            assertEquals(MAX_CHECKS, it.checks)
+            assertTrue(it.handedOver)
+            assertEquals(before.changedAt, it.changedAt)
+        }
+    }
+
+    @Test fun unclearClearsReason() = runBlocking {
+        val id = row(OutboxState.SENDING, owner = "me", handedOver = true, reason = OutboxReason.NO_SERVER)
+        store.unclear(id, true)
+        assertNull(get(id).reason)
+    }
+
+    @Test fun copyAttempts() = runBlocking {
+        val id = row(OutboxState.SENT)
+        val start = get(id).attempts
+        store.copyLater(id, now + 5)
+        assertEquals(start + 1, get(id).attempts)
+        store.copyFailed(id)
+        store.retryCopy(id)
+        assertEquals(0, get(id).attempts)
     }
 }

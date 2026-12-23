@@ -13,6 +13,10 @@ import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
@@ -73,27 +77,32 @@ class OutboxStore(
             part.delete(); target.delete(); throw e
         }
         val now = clock()
-        try {
-            val result = db.withTransaction {
-                val gone = verdict(draftId)
-                if (gone != null) return@withTransaction gone
-                val draft = db.draftDao().byId(draftId) ?: return@withTransaction QueueMail.DraftGone
-                val id = dao.insert(
-                    OutboxEntity(
-                        accountId = draft.accountId, draftId = draftId, messageId = messageId, source = name, state = OutboxState.QUEUED, owner = null,
-                        handedOver = false, attempts = 0, checks = 0, notBefore = now + delayMillis, reason = null, remoteId = null, remoteReady = false,
-                        filed = false, queuedAt = now, changedAt = now,
-                    ),
-                )
-                QueueMail.Queued(id)
+        // From the insert on, the row and its file belong together: a cancel must not split them.
+        return withContext(NonCancellable) {
+            try {
+                val result = db.withTransaction {
+                    val gone = verdict(draftId)
+                    if (gone != null) return@withTransaction gone
+                    val draft = db.draftDao().byId(draftId) ?: return@withTransaction QueueMail.DraftGone
+                    val id = dao.insert(
+                        OutboxEntity(
+                            accountId = draft.accountId, draftId = draftId, messageId = messageId, source = name, state = OutboxState.QUEUED, owner = null,
+                            handedOver = false, attempts = 0, checks = 0, notBefore = now + delayMillis, reason = null, remoteId = null, remoteReady = false,
+                            filed = false, queuedAt = now, changedAt = now,
+                        ),
+                    )
+                    QueueMail.Queued(id)
+                }
+                if (result !is QueueMail.Queued) target.delete()
+                result
+            } catch (e: SQLiteConstraintException) {
+                target.delete()
+                QueueMail.AlreadyQueued
+            } catch (e: Throwable) {
+                // Delete the file only if no row points to it.
+                if (runCatching { dao.sources() }.getOrNull()?.contains(name) == false) target.delete()
+                throw e
             }
-            if (result !is QueueMail.Queued) target.delete()
-            return result
-        } catch (e: SQLiteConstraintException) {
-            target.delete()
-            return QueueMail.AlreadyQueued
-        } catch (e: Throwable) {
-            target.delete(); throw e
         }
     }
 
@@ -129,13 +138,25 @@ class OutboxStore(
     }
 
     suspend fun claimNext(accountId: String): OutboxEntity? {
-        while (true) {
-            val now = clock()
-            val id = dao.nextDue(accountId, now, MAX_WAIT_MILLIS) ?: return null
-            if (dao.claim(id, owner, now, MAX_WAIT_MILLIS) == 1) {
-                return dao.byId(id)?.takeIf { it.state == OutboxState.SENDING && it.owner == owner }
+        // Claim and read are one step: a cancel in between must not leave a SENDING row nobody holds.
+        val row = withContext(NonCancellable) {
+            while (true) {
+                val now = clock()
+                val id = dao.nextDue(accountId, now, MAX_WAIT_MILLIS) ?: return@withContext null
+                if (dao.claim(id, owner, now, MAX_WAIT_MILLIS) == 1) {
+                    return@withContext dao.byId(id)?.takeIf { it.state == OutboxState.SENDING && it.owner == owner }
+                }
             }
+            @Suppress("UNREACHABLE_CODE") null
         }
+        try {
+            currentCoroutineContext().ensureActive()
+        } catch (e: CancellationException) {
+            // Cancelled while claiming: the caller never gets the row, so it goes back as it was.
+            if (row != null) withContext(NonCancellable) { dao.release(row.id, owner, clock()) }
+            throw e
+        }
+        return row
     }
 
     suspend fun setRemote(id: Long, remoteId: String?, ready: Boolean) {
@@ -151,14 +172,19 @@ class OutboxStore(
         dao.sent(id, owner, filed, clock())
     }
 
-    /** [canLook] false: checks = MAX_CHECKS, the user is asked at once. */
+    /** [canLook] false: checks = MAX_CHECKS, the user is asked at once; also for a row that is UNCERTAIN already. */
     suspend fun unclear(id: Long, canLook: Boolean) {
-        dao.unclear(id, owner, if (canLook) 0 else MAX_CHECKS, clock())
+        if (dao.unclear(id, owner, if (canLook) 0 else MAX_CHECKS, clock()) == 0 && !canLook) dao.unclearAgain(id, MAX_CHECKS)
     }
 
     /** SENDING -> QUEUED, handedOver = false: the server certainly did not take it. */
     suspend fun later(id: Long, notBefore: Long, reason: OutboxReason?, countAttempt: Boolean) {
         dao.later(id, owner, notBefore, reason, if (countAttempt) 1 else 0, clock())
+    }
+
+    /** Task 8: the user-visible UNCERTAIN row turned out to be in Sent. handedOver stays. */
+    suspend fun sentFromUncertain(id: Long, filed: Boolean) {
+        dao.sentFromUncertain(id, filed, clock())
     }
 
     suspend fun failed(id: Long, reason: OutboxReason) {

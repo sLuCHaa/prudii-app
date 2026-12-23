@@ -73,8 +73,19 @@ interface OutboxDao {
     @Query("UPDATE outbox SET state = 'SENT', owner = NULL, filed = :filed, attempts = 0, checks = 0, reason = NULL, notBefore = :now, changedAt = :now WHERE id = :id AND state = 'SENDING' AND owner = :owner")
     suspend fun sent(id: Long, owner: String, filed: Boolean, now: Long): Int
 
-    @Query("UPDATE outbox SET state = 'UNCERTAIN', owner = NULL, checks = :checks, notBefore = :now, changedAt = :now WHERE id = :id AND state = 'SENDING' AND owner = :owner")
+    @Query("UPDATE outbox SET state = 'SENT', owner = NULL, filed = :filed, attempts = 0, checks = 0, reason = NULL, notBefore = :now, changedAt = :now WHERE id = :id AND state = 'UNCERTAIN'")
+    suspend fun sentFromUncertain(id: Long, filed: Boolean, now: Long): Int
+
+    @Query("UPDATE outbox SET state = 'UNCERTAIN', owner = NULL, checks = :checks, reason = NULL, notBefore = :now, changedAt = :now WHERE id = :id AND state = 'SENDING' AND owner = :owner")
     suspend fun unclear(id: Long, owner: String, checks: Int, now: Long): Int
+
+    /** The user is asked at once: only raises checks, keeps handedOver and the time of the doubt. */
+    @Query("UPDATE outbox SET checks = :checks, reason = NULL WHERE id = :id AND state = 'UNCERTAIN'")
+    suspend fun unclearAgain(id: Long, checks: Int): Int
+
+    /** A claim that was never handed to the caller goes back as it was; handedOver stays. */
+    @Query("UPDATE outbox SET state = 'QUEUED', owner = NULL, changedAt = :now WHERE id = :id AND state = 'SENDING' AND owner = :owner")
+    suspend fun release(id: Long, owner: String, now: Long): Int
 
     @Query(
         "UPDATE outbox SET state = 'QUEUED', owner = NULL, handedOver = 0, notBefore = :notBefore, reason = :reason, attempts = attempts + :attempt, changedAt = :now " +
@@ -113,13 +124,13 @@ interface OutboxDao {
     @Query("UPDATE outbox SET notBefore = :notBefore, checks = MIN(checks + :count, :max) WHERE id = :id AND state = 'UNCERTAIN'")
     suspend fun checked(id: Long, notBefore: Long, count: Int, max: Int): Int
 
-    @Query("UPDATE outbox SET notBefore = :notBefore WHERE id = :id AND state = 'SENT'")
+    @Query("UPDATE outbox SET notBefore = :notBefore, attempts = attempts + 1 WHERE id = :id AND state = 'SENT'")
     suspend fun copyLater(id: Long, notBefore: Long): Int
 
     @Query("UPDATE outbox SET reason = 'COPY', changedAt = :now WHERE id = :id AND state = 'SENT'")
     suspend fun copyFailed(id: Long, now: Long): Int
 
-    @Query("UPDATE outbox SET reason = NULL, notBefore = :now, changedAt = :now WHERE id = :id AND state = 'SENT' AND reason = 'COPY'")
+    @Query("UPDATE outbox SET reason = NULL, attempts = 0, notBefore = :now, changedAt = :now WHERE id = :id AND state = 'SENT' AND reason = 'COPY'")
     suspend fun retryCopy(id: Long, now: Long): Int
 
     @Query("UPDATE outbox SET state = 'UNCERTAIN', owner = NULL, checks = 0, notBefore = :now, changedAt = :now WHERE state = 'SENDING' AND handedOver = 1 AND (owner IS NULL OR owner != :owner)")
