@@ -163,7 +163,7 @@ class Pop3Syncer(
                 }
                 register(
                     fresh.filter { it.number !in matched },
-                    matched.keys.maxOrNull(), first, reset,
+                    matched.keys.maxOrNull(), first, reset, capped = resetPossible && !reset,
                 )
             }
             var loaded = 0
@@ -302,17 +302,20 @@ class Pop3Syncer(
         }
 
         /** Rows for what is new; the first fetch, and mails below the matched ones, ask for no notification. */
-        private suspend fun register(fresh: List<Pop3Item>, newestMatched: Int?, quietAll: Boolean, reset: Boolean) {
+        private suspend fun register(
+            fresh: List<Pop3Item>, newestMatched: Int?, quietAll: Boolean, reset: Boolean, capped: Boolean = false,
+        ) {
             if (fresh.isEmpty()) return
             val sorted = fresh.sortedByDescending { it.number }
             db.withTransaction {
                 sorted.forEachIndexed { index, item ->
+                    // [capped]: new mails after a UIDL change that found no old mail: counted, but only the newest BATCH.
                     val open = when {
-                        quietAll -> index < BATCH
+                        quietAll || capped -> index < BATCH
                         reset -> newestMatched == null || item.number > newestMatched
                         else -> true
                     }
-                    val quiet = quietAll || (reset && !open)
+                    val quiet = quietAll || (reset && !open) || (capped && !open)
                     dao.insert(
                         Pop3MailEntity(
                             accountId = accountId, uidl = item.uidl, mailId = null, messageId = null, date = null, source = null,

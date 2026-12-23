@@ -328,6 +328,20 @@ class Pop3CleanupTest {
         assertTrue(server.isEmpty())
     }
 
+    @Test fun unmatchedNewServerKeepsFirstFetchLimit() {
+        add(5)
+        sync()
+        server.clear()
+        for (i in 1..1000) server += CMsg("x$i", raw("n$i"))
+        assertEquals(SyncResult.Ok(200), sync())
+        assertEquals(205, rows().count { it.state == RowState.STORED })
+        assertEquals(800, rows().count { it.state == RowState.OLDER })
+        assertTrue(rows().filter { it.state == RowState.OLDER }.all { it.quiet })
+        assertTrue("uidl-reset" !in logged)
+        // The newest 200 by number were fetched.
+        assertTrue(rows().filter { it.state == RowState.STORED && it.uidl!!.startsWith("x") }.all { it.uidl!!.removePrefix("x").toInt() > 800 })
+    }
+
     @Test fun tooLargeMarkerStays() {
         rule = Pop3Rule(Pop3Keep.KEEP, withLocal = true)
         add(3)
