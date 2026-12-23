@@ -164,7 +164,7 @@ class AppSync(
     private val googleApi: GoogleAuthApi = PlayGoogleAuthApi(context),
     microsoftApi: MicrosoftAuthApi = MsalMicrosoftAuthApi(context, R.raw.msal_config),
     graph: GraphMailClient = OkHttpGraphClient(clock),
-    database: AppDatabase = openDatabase(context),
+    private val database: AppDatabase = openDatabase(context),
     /** For tests: the syncers to use in place of the real ones. */
     syncers: ((AccountKind) -> MailboxSyncer?)? = null,
     /** For tests: the remote actions of an IMAP login in place of the real ones. */
@@ -484,17 +484,24 @@ class AppSync(
             microsoft = microsoft, scope = scope,
             savePassword = ::saveAndReset, saveSignIn = ::saveSignInAndReset,
             signedIn = ::signedInAgain,
-            saved = { id ->
-                scope.launch {
-                    guarded("Added") {
-                        syncer.report(id, null)
-                        applyChanges()
-                        startFetch(id, replace = true)
-                    }
-                }
-            },
+            saved = ::accountSaved,
         )
     }
+
+    /** The account is saved: starts its first fetch. */
+    private fun accountSaved(id: String) {
+        scope.launch {
+            guarded("Added") {
+                syncer.report(id, null)
+                applyChanges()
+                startFetch(id, replace = true)
+            }
+        }
+    }
+
+    /** Takes accounts from a desktop backup; [openSignIn] shows the sign-in of an account that came without one. */
+    internal fun importBridge(openSignIn: (String) -> Unit = {}, saved: (String) -> Unit = ::accountSaved) =
+        ImportBridge(accounts, logins, settings, database, pop3Store, pauses, clock, saved, openSignIn)
 
     /** The running fetches by hand and first fetches; also guards [fetching], [rest] and [tried]. */
     private val fetches = HashMap<String, Job>()

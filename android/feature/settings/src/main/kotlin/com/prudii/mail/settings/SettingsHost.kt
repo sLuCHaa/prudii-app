@@ -5,7 +5,13 @@ import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Palette
+import com.prudii.mail.data.backup.ImportPreview
+import com.prudii.mail.data.backup.ImportProgress
+import com.prudii.mail.data.backup.ImportResult
+import com.prudii.mail.data.backup.ImportSelection
+import java.io.File
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 data class SettingsAccount(
     val id: String,
@@ -48,8 +54,28 @@ data class Preferences(
 /** Bytes the app holds on the device. Only [attachments] can be removed without losing a mail. */
 data class StorageUse(val database: Long, val sources: Long, val attachments: Long)
 
+/** Taking over accounts from a desktop backup. */
+interface ImportHost {
+    /** Null while nothing is applied. */
+    val progress: StateFlow<ImportProgress?>
+
+    /** @throws com.prudii.mail.data.backup.BackupException; nothing is kept then. */
+    suspend fun read(file: File, passphrase: CharArray?): ImportPreview
+
+    suspend fun apply(selection: ImportSelection): ImportResult
+
+    /** Forgets what [read] kept (the passwords). */
+    fun cancel()
+
+    /** Opens the sign-in of an account that came without a login. */
+    fun signIn(accountId: String)
+}
+
 /** What the settings pages need from the app. Extended in tasks 17 to 19. */
 interface SettingsHost {
+    /** Null: this build cannot take over a backup, and the page is not offered. */
+    val importer: ImportHost? get() = null
+
     val accounts: Flow<List<SettingsAccount>>
     val notificationsAllowed: Flow<Boolean>
     val lockScreenDetails: Flow<Boolean>
