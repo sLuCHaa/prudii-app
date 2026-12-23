@@ -29,7 +29,8 @@ internal const val FOLDER_LIST_SQL = SELECT_ROW + "WHERE m.folderId = :folderId 
 private const val DETAIL =
     "SELECT m.id AS id, m.accountId AS accountId, a.color AS accountColor, m.fromName AS fromName, m.fromAddress AS fromAddress, " +
         "m.subject AS subject, m.preview AS preview, m.receivedAt AS receivedAt, " + READ_M + " AS read, " + STAR_M + " AS starred, " +
-        "(m.attachments <> '[]') AS hasAttachments, f.role AS folder, m.recipients AS recipients, COALESCE(b.text, '') AS text, m.attachments AS attachments " +
+        "(m.attachments <> '[]') AS hasAttachments, f.role AS folder, m.recipients AS recipients, COALESCE(b.text, '') AS text, m.attachments AS attachments, b.html AS html, " +
+        "m.inlineParts AS inlineParts, m.scamLevel AS scamLevel, m.scamReasons AS scamReasons, m.complete AS complete, m.threadKey AS threadKey " +
         "FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId LEFT JOIN mail_bodies b ON b.mailId = m.id " +
         "WHERE m.id = :id AND " + VISIBLE_M
 
@@ -37,6 +38,8 @@ data class MailDetailRow(
     val id: Long, val accountId: String, val accountColor: Int, val fromName: String, val fromAddress: String, val subject: String,
     val preview: String, val receivedAt: Long, val read: Boolean, val starred: Boolean, val hasAttachments: Boolean, val folder: FolderRole,
     val recipients: String, val text: String, val attachments: List<AttachmentInfo>,
+    val html: String?, val inlineParts: List<AttachmentInfo>, val scamLevel: String?, val scamReasons: String, val complete: Boolean,
+    val threadKey: String?,
 )
 
 @Dao
@@ -65,6 +68,32 @@ interface MailDao {
 
     @Query(DETAIL)
     fun detail(id: Long): Flow<MailDetailRow?>
+
+    /** The other mails of the conversation of [id] in the same account, oldest first. Not the trash; Gmail copies of one mail count once. */
+    @Query(
+        SELECT_ROW + "WHERE m.accountId = (SELECT accountId FROM mails WHERE id = :id) AND m.id <> :id AND m.threadKey IS NOT NULL " +
+            "AND m.threadKey = (SELECT threadKey FROM mails WHERE id = :id) AND f.role <> 'TRASH' AND " + VISIBLE_M +
+            " AND (m.gmailId IS NULL OR (m.gmailId IS NOT (SELECT gmailId FROM mails WHERE id = :id) " +
+            "AND NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId " +
+            "AND x.id < m.id AND fx.role <> 'TRASH' AND " + VISIBLE_X + "))) ORDER BY m.receivedAt ASC, m.id ASC",
+    )
+    fun thread(id: Long): Flow<List<MailRow>>
+
+    /** The mail below [id] in its folder's list (older), or null at the end. */
+    @Query(
+        "SELECT m.id FROM mails m WHERE m.folderId = (SELECT folderId FROM mails WHERE id = :id) AND " + VISIBLE_M +
+            " AND (m.receivedAt < (SELECT receivedAt FROM mails WHERE id = :id) OR (m.receivedAt = (SELECT receivedAt FROM mails WHERE id = :id) AND m.id < :id))" +
+            " ORDER BY m.receivedAt DESC, m.id DESC LIMIT 1",
+    )
+    suspend fun olderThan(id: Long): Long?
+
+    /** The mail above [id] in its folder's list (newer), or null at the top. */
+    @Query(
+        "SELECT m.id FROM mails m WHERE m.folderId = (SELECT folderId FROM mails WHERE id = :id) AND " + VISIBLE_M +
+            " AND (m.receivedAt > (SELECT receivedAt FROM mails WHERE id = :id) OR (m.receivedAt = (SELECT receivedAt FROM mails WHERE id = :id) AND m.id > :id))" +
+            " ORDER BY m.receivedAt ASC, m.id ASC LIMIT 1",
+    )
+    suspend fun newerThan(id: Long): Long?
 
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId = :remoteId")
     suspend fun byRemote(folderId: Long, remoteId: String): MailEntity?

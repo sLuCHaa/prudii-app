@@ -177,4 +177,11 @@
         <item quantity="one">%1$d email is deleted on the server too. It cannot be restored after that.</item>
         <item quantity="other">%1$d emails are deleted on the server too. They cannot be restored after that.</item>
     </plurals>
+    <string name="moved">Message moved</string>
+    <string name="late_folder">You will find the email in the other folder.</string>
+    <string name="late_folder_many">You will find the emails in the other folder.</string>
+    <plurals name="moved_many">
+        <item quantity="one">%1$d message moved</item>
+        <item quantity="other">%1$d messages moved</item>
+    </plurals>
 </resources>

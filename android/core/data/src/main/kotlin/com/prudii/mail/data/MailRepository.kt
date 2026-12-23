@@ -5,6 +5,7 @@ import com.prudii.mail.data.db.AccountEntity
 import com.prudii.mail.data.db.AppDatabase
 import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.data.db.MailDetailRow
 import com.prudii.mail.data.db.OpReason
 import com.prudii.mail.data.db.OpType
 import kotlinx.coroutines.flow.Flow
@@ -65,6 +66,12 @@ class MailRepository(private val db: AppDatabase) {
             )
         }
     }
+    /** Everything the reader shows; null if the mail is gone or waits to be moved. */
+    fun detail(id: Long): Flow<MailDetailRow?> = db.mailDao().detail(id)
+    /** The other mails of the conversation, oldest first. */
+    fun thread(id: Long): Flow<List<MailRow>> = db.mailDao().thread(id)
+    /** The mail next to [id] in the list of its folder: [older] below it, else above it. Null at the end. */
+    suspend fun neighbour(id: Long, older: Boolean): Long? = if (older) db.mailDao().olderThan(id) else db.mailDao().newerThan(id)
     /** Those of the mails that are seen somewhere, in no order. */
     fun rows(ids: Set<Long>): Flow<List<MailRow>> =
         if (ids.isEmpty()) flowOf(emptyList())

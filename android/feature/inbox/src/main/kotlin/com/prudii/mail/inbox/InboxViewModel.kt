@@ -196,6 +196,16 @@ class InboxViewModel(
     fun clearSelection() = unselect(view.value.selection)
 
     /** True once the mails are on their way; false if they stay where they are. */
+    /** Moves mails to a folder of their account. Mails of another account stay where they are and the user is told. */
+    fun moveTo(mailIds: Set<Long>, folderId: Long): Deferred<Boolean> =
+        move(mailIds, { actions.moveTo(it, folderId) }) { Went.FOLDER }
+
+    /** Opens the mail below ([older]) or above the open one in its folder. Nothing happens at the end of the list. */
+    fun step(older: Boolean) {
+        val id = openId.value ?: return
+        viewModelScope.launch { repository.neighbour(id, older)?.let(::openMail) }
+    }
+
     fun archive(mailIds: Set<Long>): Deferred<Boolean> = move(mailIds, actions::archive) { targets ->
         when {
             FolderRole.ALL !in targets -> Went.ARCHIVE

@@ -185,4 +185,12 @@
         <item quantity="many">%1$d e-mails sont aussi supprimés sur le serveur. Ils ne pourront plus être récupérés ensuite.</item>
         <item quantity="other">%1$d e-mails sont aussi supprimés sur le serveur. Ils ne pourront plus être récupérés ensuite.</item>
     </plurals>
+    <string name="moved">Message déplacé</string>
+    <string name="late_folder">Le message se trouve dans l\'autre dossier.</string>
+    <string name="late_folder_many">Les messages se trouvent dans l\'autre dossier.</string>
+    <plurals name="moved_many">
+        <item quantity="one">%1$d message déplacé</item>
+        <item quantity="many">%1$d messages déplacés</item>
+        <item quantity="other">%1$d messages déplacés</item>
+    </plurals>
 </resources>

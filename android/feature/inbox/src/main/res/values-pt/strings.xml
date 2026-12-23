@@ -185,4 +185,12 @@
         <item quantity="many">%1$d e-mails também são excluídos no servidor. Depois disso, não podem ser recuperados.</item>
         <item quantity="other">%1$d e-mails também são excluídos no servidor. Depois disso, não podem ser recuperados.</item>
     </plurals>
+    <string name="moved">Mensagem movida</string>
+    <string name="late_folder">Você encontrará o e-mail na outra pasta.</string>
+    <string name="late_folder_many">Você encontrará os e-mails na outra pasta.</string>
+    <plurals name="moved_many">
+        <item quantity="one">%1$d mensagem movida</item>
+        <item quantity="many">%1$d mensagens movidas</item>
+        <item quantity="other">%1$d mensagens movidas</item>
+    </plurals>
 </resources>

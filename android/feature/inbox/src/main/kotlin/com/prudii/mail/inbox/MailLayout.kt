@@ -32,6 +32,7 @@ import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +57,8 @@ fun MailLayout(
     viewModel: InboxViewModel,
     modifier: Modifier = Modifier,
     actions: (@Composable RowScope.(MailText) -> Unit)? = null,
-) = MailLayout(viewModel, currentWindowAdaptiveInfoV2().windowPosture, modifier, actions)
+    detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)? = null,
+) = MailLayout(viewModel, currentWindowAdaptiveInfoV2().windowPosture, modifier, actions, detail)
 
 @Composable
 internal fun MailLayout(
@@ -64,6 +66,7 @@ internal fun MailLayout(
     posture: Posture,
     modifier: Modifier = Modifier,
     actions: (@Composable RowScope.(MailText) -> Unit)? = null,
+    detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)? = null,
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val mail by viewModel.openMail.collectAsStateWithLifecycle()
@@ -123,7 +126,7 @@ internal fun MailLayout(
                 }
                 val beside = if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
                 Box(Modifier.weight(1f).then(beside)) {
-                    Panes(viewModel, mail, time, twoPanes, if (rail) 384.dp else 336.dp, hinges, actions) {
+                    Panes(viewModel, mail, time, twoPanes, if (rail) 384.dp else 336.dp, hinges, actions, detail) {
                         if (rail) Spacer(Modifier.width(6.dp)) else MenuButton { scope.launch { drawer.open() } }
                     }
                     notice?.let { NoticeBar(it, viewModel, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)) }
@@ -149,6 +152,7 @@ private fun Panes(
     listWidth: Dp,
     hinges: List<Rect>,
     actions: (@Composable RowScope.(MailText) -> Unit)?,
+    detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)?,
     navigation: @Composable () -> Unit,
 ) {
     // A list that makes way for a mail comes back at the same place.
@@ -188,8 +192,15 @@ private fun Panes(
             AnimatedPane {
                 Row {
                     if (twoPanes) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    MailTextScreen(
-                        if (twoPanes) mail else last,
+                    val shown = if (twoPanes) mail else last
+                    if (detail != null) {
+                        if (shown != null) {
+                            val inset = if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
+                            // One reader per mail: its loads and open parts belong to that mail.
+                            key(shown.id) { detail(shown.id, if (twoPanes) null else viewModel::closeMail, inset) }
+                        }
+                    } else MailTextScreen(
+                        shown,
                         time,
                         if (twoPanes) null else viewModel::closeMail,
                         if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier,

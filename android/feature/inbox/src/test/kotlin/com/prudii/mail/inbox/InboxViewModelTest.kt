@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -404,6 +405,61 @@ class InboxViewModelTest {
         assertEquals("it has its whole time", 0, model.age(late))
         model.hide(late)
         assertNull(model.notice.value)
+    }
+
+    @Test
+    fun moveToAFolderCanBeTakenBack() = runTest(StandardTestDispatcher()) {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        box.account("a", "Arbeit")
+        val inbox = box.folder("a")
+        val projects = box.folder("a", role = FolderRole.CUSTOM, path = "Projekte")
+        val id = box.mail(inbox, "Mail")
+        val model = model()
+        assertTrue(model.moveTo(setOf(id), projects.id).await().also { advanceUntilIdle() })
+        advanceUntilIdle()
+        val moved = model.notice.value as Notice.Moved
+        assertEquals(Went.FOLDER, moved.went)
+        model.undo(moved)
+        advanceUntilIdle()
+        assertTrue(db.pendingOpDao().forMail(id).isEmpty())
+    }
+
+    @Test
+    fun moveToAFolderOfAnotherAccountMovesNothing() = runTest(StandardTestDispatcher()) {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        val inbox = box.folder("a")
+        val other = box.folder("b", role = FolderRole.CUSTOM, path = "Projekte")
+        val id = box.mail(inbox, "Mail")
+        val model = model()
+        assertFalse(model.moveTo(setOf(id), other.id).await())
+        advanceUntilIdle()
+        assertNull(model.notice.value)
+        assertTrue(db.pendingOpDao().forMail(id).isEmpty())
+    }
+
+    @Test
+    fun stepOpensTheNextMailOfTheFolder() = runTest(StandardTestDispatcher()) {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        box.account("a", "Arbeit")
+        val inbox = box.folder("a")
+        val (newest, middle, oldest) = List(3) { box.mail(inbox, "Mail $it") }
+        val model = model()
+        backgroundScope.launch { model.openMail.collect {} }
+        model.openMail(middle)
+        advanceUntilIdle()
+        model.step(older = true)
+        advanceUntilIdle()
+        assertEquals(oldest, model.openMail.value?.id)
+        model.step(older = true)
+        advanceUntilIdle()
+        assertEquals("nothing below the last one", oldest, model.openMail.value?.id)
+        model.step(older = false)
+        advanceUntilIdle()
+        model.step(older = false)
+        advanceUntilIdle()
+        assertEquals(newest, model.openMail.value?.id)
     }
 
     @Test
