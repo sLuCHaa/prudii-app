@@ -588,4 +588,42 @@ class GraphClientTest {
         assertEquals(listOf("B"), client.idsByOwnHeader("t", "v2"))
         assertEquals("50", server.takeRequest().url.queryParameter("\$top"))
     }
+
+    @Test
+    fun sendDraftIsNotFollowedUp() = runBlocking {
+        // OkHttp asks 503 with Retry-After 0 and 408 again by itself; a redirect is never followed.
+        val answers = listOf(
+            fail(503, "{}", "Retry-After" to "0"),
+            fail(408),
+            fail(307, "{}", "Location" to server.url("/other").toString()),
+            fail(308, "{}", "Location" to server.url("/other").toString()),
+        )
+        for (answer in answers) {
+            val before = server.requestCount
+            server.enqueue(answer)
+            // A second request would find this and succeed.
+            server.enqueue(MockResponse.Builder().code(202).build())
+            try {
+                client.sendDraft("t", "D1")
+                org.junit.Assert.fail("must not succeed")
+            } catch (_: GraphException) {
+            }
+            assertEquals(before + 1, server.requestCount)
+            server.takeRequest()
+            // empty the trap
+            client.sendDraft("t", "D1")
+            server.takeRequest()
+        }
+    }
+
+    @Test
+    fun aDraftStateNeedsItsField() = runBlocking {
+        server.enqueue(json("""{"parentFolderId":"F1"}"""))
+        assertThrows(GraphUnavailableException::class.java) { runBlocking { client.draftState("t", "D1") } }
+        server.enqueue(json("""{"isDraft":null,"parentFolderId":"F1"}"""))
+        assertThrows(GraphUnavailableException::class.java) { runBlocking { client.draftState("t", "D1") } }
+        server.enqueue(json("""{"value":[{"id":"A","parentFolderId":"F1"}]}"""))
+        assertThrows(GraphUnavailableException::class.java) { runBlocking { client.idsByMessageId("t", "<a@example.test>") } }
+        Unit
+    }
 }

@@ -97,6 +97,7 @@ private const val DIRECT_LIMIT = 3_000_000L
 private const val CHUNK = 12 * 327_680
 
 
+private class Exchanges { val n = java.util.concurrent.atomic.AtomicInteger() }
 private class Reply(val code: Int, val retryAfter: Long?, val body: String, val tooBig: Boolean)
 private class Part(val status: Int, val retryAfter: Long?, val body: JSONObject?)
 
@@ -125,7 +126,15 @@ class OkHttpGraphClient internal constructor(
         .build()
 
     /** For a request that must never be repeated: no silent retry after a connection failure. */
-    private val once = http.newBuilder().retryOnConnectionFailure(false).build()
+    private val once = http.newBuilder()
+        .retryOnConnectionFailure(false)
+        // OkHttp also asks again on its own after 408 or 503 with Retry-After; a second exchange of one call is never made.
+        .addNetworkInterceptor { chain ->
+            val count = chain.request().tag(Exchanges::class.java)
+            if (count != null && count.n.incrementAndGet() > 1) throw IOException("second exchange")
+            chain.proceed(chain.request())
+        }
+        .build()
 
     private fun String.toHttpUrl(): HttpUrl = toHttpUrlOrNull() ?: throw GraphUnavailableException(ConnectionTrouble.SERVER)
 
@@ -567,7 +576,8 @@ class OkHttpGraphClient internal constructor(
         }
     }
 
-    private fun stateOf(item: JSONObject) = DraftState(item.optBoolean("isDraft"), item.text("parentFolderId"))
+    /** A missing or null isDraft is no answer: it must not read as "sent". */
+    private fun stateOf(item: JSONObject) = DraftState(item.getBoolean("isDraft"), item.text("parentFolderId"))
 
     override suspend fun idsByMessageId(token: String, messageId: String): List<Pair<String, DraftState>> = guard {
         val url = v1("me/messages")
@@ -611,6 +621,7 @@ class OkHttpGraphClient internal constructor(
         if (token != null) builder.header("Authorization", "Bearer $token")
         if (prefer != null) builder.header("Prefer", prefer)
         if (range != null) builder.header("Content-Range", range)
+        if (!repeat) builder.tag(Exchanges::class.java, Exchanges())
         val request = builder.method(method, body ?: json?.toRequestBody(JSON_TYPE)).build()
         val call = (if (repeat) http else once).newCall(request)
         return coroutineScope {

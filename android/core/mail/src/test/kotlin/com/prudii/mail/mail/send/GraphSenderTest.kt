@@ -75,9 +75,10 @@ class GraphSenderTest {
         )
     }
 
-    private class Steps(val log: MutableList<String> = mutableListOf()) : SendSteps {
+    private class Steps(val log: MutableList<String> = mutableListOf(), val failRemote: Boolean = false) : SendSteps {
         var handedOver = 0
         override suspend fun remote(id: String?, ready: Boolean) {
+            if (failRemote) throw java.io.IOException("disk")
             log += "remote:$id:$ready"
         }
 
@@ -218,6 +219,36 @@ class GraphSenderTest {
     }
 
     @Test
+    fun aStateWithoutIsDraftIsNoAnswer() {
+        val server = newServer()
+        server.enqueue(json("""{"parentFolderId":"F1"}"""))
+        assertEquals(SendResult.Later(false), run(sender(wire(server)), mail(remoteId = "d9", ready = true)))
+        assertEquals(1, server.requestCount)
+        val other = newServer()
+        other.enqueue(json("""{"value":[{"id":"A","parentFolderId":"F1"}]}"""))
+        assertEquals(SendResult.Later(false), run(sender(wire(other)), mail()))
+        assertEquals(1, other.requestCount)
+    }
+
+    @Test
+    fun anUntrustedDraftThatIsNoDraftIsNotDeleted() {
+        val box = FakeGraphMailbox()
+        box.add("sent", 0L, id = "old")
+        box.msgs.getValue("old").messageId = "<1@example.test>"
+        assertEquals(SendResult.Sent, run(sender(box), mail(remoteId = "old", ready = false)))
+        assertFalse(box.changes.contains("delete"))
+        assertTrue(box.sent.isEmpty())
+    }
+
+    @Test
+    fun anErrorOfTheStepsIsLaterNotAThrow() {
+        val box = FakeGraphMailbox()
+        val steps = Steps(failRemote = true)
+        assertEquals(SendResult.Later(false), run(sender(box), mail(), steps))
+        assertTrue(box.sent.isEmpty())
+    }
+
+    @Test
     fun lostDraftAnswer() {
         val box = FakeGraphMailbox()
         box.loseAnswerOf = "createDraft"
@@ -290,7 +321,6 @@ class GraphSenderTest {
         server.enqueue(empty)
         server.enqueue(created)
         server.enqueue(json("""{"uploadUrl":"${server.url("/upload/x?authtoken=SECRET")}"}""", 201))
-        server.enqueue(status(200)) // cleanup: the draft is deleted, or not; whatever comes
         assertEquals(
             SendResult.Refused(OutboxReason.REJECTED),
             run(sender(wire(server, httpsOnly = true)), mail(sourceSize = 4_000_000, sizes = listOf(3_500_000))),

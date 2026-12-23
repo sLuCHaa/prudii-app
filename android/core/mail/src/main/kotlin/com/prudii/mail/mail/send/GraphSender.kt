@@ -33,9 +33,9 @@ class GraphSender(
             id = prepare(mail, messageId, steps) ?: return SendResult.Sent
         } catch (e: CancellationException) {
             throw e
-        } catch (e: GraphException) {
+        } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
-            return before(e)
+            return if (e is GraphException) before(e) else SendResult.Later(offline = false)
         }
         try {
             steps.handOver()
@@ -72,7 +72,9 @@ class GraphSender(
                 }
             } else {
                 // The app died while the draft was filled: it is not trusted.
-                dropDraft(account, id)
+                // Only a draft is deleted; a message that is none any more was sent, and the search below finds it.
+                val state = calls.call(account) { token -> draftState(token, id!!) }
+                if (state?.isDraft == true) dropDraft(account, id)
                 steps.remote(null, false)
                 id = null
             }
@@ -122,7 +124,6 @@ class GraphSender(
             413 -> SendResult.Refused(OutboxReason.TOO_LARGE)
             else -> SendResult.Refused(OutboxReason.REJECTED)
         }
-        is GraphStatusException -> SendResult.Later(offline = false)
         else -> SendResult.Later(offline = false)
     }
 
