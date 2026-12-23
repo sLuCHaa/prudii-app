@@ -2195,6 +2195,14 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 - **Aus 6B noch zu tun (Aufgabe 9/10):** Fehlt beim Abruf der HTML-Text (nur Köpfe, z. B. Outlook-Delta), muss der Leser beim Öffnen `MailContentLoader.complete` aufrufen und danach `LinkCheck.mismatches`/`add_reasons` und `LinkCheck.check/stripTracking` laufen lassen.
 - **Rust-Test ungelaufen:** Auf diesem Rechner gibt es weiterhin kein `cargo` (`which cargo`, `~/.cargo/bin`, `where rustc` leer). Vor dem Push auf einem Rechner mit Rust `cargo test --test scam_fixtures` in `src-tauri` ausführen (42 Fälle in `test-fixtures/scam/`).
 
+**23.12.2026, Worker 6C2 fertig (Aufgaben 9 bis 12), nur lokal.** Commits auf `5aad7cb`: `ef305b5` (Tracker, Betrugswarnung, Link-Blatt), `4500268` (Anhänge öffnen, teilen, speichern), `175b1e0` (Faden, Verschieben, Tastatur), `88d1143` (HTML-Mails), dazu ein Test-Commit für die Link-Nachprüfung. **Die Commits sind nach Thema geschnitten, nur der letzte baut vollständig.** `./gradlew testDebugUnitTest lintDebug` war vor den Commits grün. Nicht gepusht. Der nächste Schritt ist Worker 6D, Aufgabe 13.
+
+**Hinweise von 6C2:**
+- Neues Modul `feature/reader` (unabhängig von `feature/inbox`; die App verdrahtet beide in `MainActivity`/`ReaderBridge`). WebView ohne JavaScript, `shouldInterceptRequest` beantwortet jede Anfrage selbst (`WebPolicy`), Inline-Bilder unter `https://inline.prudii.invalid/<nr>`, CSP-Meta, heller Hintergrund.
+- Abweichungen: `MailTextScreen` bleibt Vorgabe, der Leser kommt über den Slot `MailLayout(detail = …)`. `ReaderHost` weicht vom Plan ab (`part(mailId, part, onBytes)`, `recheck`, `folders` mit `FolderRow`, `openLink`, `shareName`). Fremdbilder sind nie erlaubt (`remoteImagesAllowed = flowOf(false)`), bis es die Einstellung gibt. Spam = `moveTo` in den SPAM-Ordner des Kontos. `step` nutzt eine DAO-Nachbarabfrage im Ordner (`olderThan/newerThan`). Der Faden kommt aus `MailDao.thread` (ohne Papierkorb, Gmail-Kopien entdoppelt). Neue Meldung `Went.FOLDER`. `typing` ist bis Ctrl+F (Aufgabe 16) eine Konstante `false`.
+- Link-Nachprüfung aus 6B: `ScamStore.recheck(mailId)` prüft eine Posteingangs-Mail neu (mit `LinkCheck.mismatches`, sobald HTML da ist); Test `htmlArrivingLateIsCheckedOnRecheck`.
+- Offen: `cargo test --test scam_fixtures` vor dem Push. IMAP-`part` (512 KB) und Graph-`attachment` ohne eigenen Test. `parseRawMail` hält unter Windows weiter die `.eml` offen (Kinder des `SharedFileInputStream` lassen sich nicht schließen; nicht behoben, unter Android kein Problem). Kopien in `cacheDir/export/<uuid>/` räumt nur das System auf. Die Tests von `ReaderViewModel` entstanden nach dem Code, nicht rot zuerst. Handprüfung des Lesers auf dem Gerät und der TalkBack-Reihenfolge fehlt.
+
 **Schon ausgewertet, nicht noch einmal lesen:** Etappe 5 samt 7.7, die Mockups (Zeilen in 8 und in den Aufgaben), der Android-Code (8.3), die PC-Vorlagen für Betrug und Links.
 
 **Nicht geprüft, beim Bauen klären:**
