@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 private const val SESSION = "setupSession"
 private const val ACCOUNTS_SESSION = "accountsSession"
@@ -41,16 +42,36 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     private val signAgain = MutableStateFlow<String?>(null)
     private val top = MutableStateFlow<Screen>(Screen.Inbox)
 
+    // Every notice waits its turn: the newest is shown, the one before comes back when it goes, so no "Undo" is lost.
+    private val pendingNotices = MutableStateFlow<List<SendNotice>>(emptyList())
     private val sendNotice = MutableStateFlow<SendNotice?>(null)
     val sendNotices: StateFlow<SendNotice?> = sendNotice.asStateFlow()
 
     fun showSendNotice(notice: SendNotice) {
+        pendingNotices.value = pendingNotices.value + notice
         sendNotice.value = notice
     }
 
-    /** Only if [notice] is still the one shown. */
-    fun hideSendNotice(notice: SendNotice) {
-        sendNotice.compareAndSet(notice, null)
+    /** Takes [notice] away. True only for the call that really removed it. */
+    fun hideSendNotice(notice: SendNotice): Boolean {
+        var removed = false
+        pendingNotices.update { list -> if (list.any { it === notice }) { removed = true; list.filterNot { it === notice } } else list }
+        sendNotice.value = pendingNotices.value.lastOrNull()
+        return removed
+    }
+
+    /** Undo runs in the model, so a turn of the screen cannot leave a restored draft unopened. A second tap does nothing. */
+    fun undoSend(notice: SendNotice.Sending, undo: suspend (Long) -> Undone) {
+        if (!hideSendNotice(notice)) return
+        viewModelScope.launch {
+            when (undo(notice.draftId)) {
+                Undone.BACK -> {
+                    navigation.push(Screen.Compose(notice.draftId))
+                    update()
+                }
+                Undone.TOO_LATE -> showSendNotice(SendNotice.TooLate(System.currentTimeMillis()))
+            }
+        }
     }
 
     /** Counts the writing screens: a screen of the same draft that opens again (after "Undo") gets a new state. */
@@ -153,7 +174,6 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
 
     /** The draft screen is over: back to what was below it, or to the list. */
     fun closeCompose() {
-        saved["composeSession"] = composeSession + 1
         if (navigation.top is Screen.Compose && !navigation.pop()) navigation.reset(Screen.Inbox)
         update()
     }

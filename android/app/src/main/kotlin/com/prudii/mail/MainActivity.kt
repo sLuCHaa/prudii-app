@@ -342,13 +342,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun undoSend(notice: SendNotice.Sending) {
-        screens.hideSendNotice(notice)
-        lifecycleScope.launch {
-            when (composeHost.undoSend(notice.draftId)) {
-                Undone.BACK -> screens.openCompose { notice.draftId }
-                Undone.TOO_LATE -> screens.showSendNotice(SendNotice.TooLate(System.currentTimeMillis()))
-            }
-        }
+        screens.undoSend(notice) { composeHost.undoSend(it) }
     }
 
     private val readerHost by lazy { ReaderBridge(applicationContext, sync) }

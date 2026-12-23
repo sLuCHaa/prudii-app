@@ -206,6 +206,7 @@ class ComposeScreenTest {
         compose.onNodeWithContentDescription("Send").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Attach file").assertIsNotEnabled()
         h.sendGate!!.complete(Unit)
         compose.waitForIdle()
         assertEquals(listOf(ComposeClosed.SENT), closed)

@@ -524,4 +524,29 @@ class ComposeViewModelTest {
         assertEquals(saves, h.saves.size)
         assertEquals(listOf(ComposeClosed.SENT), closed)
     }
+
+    @Test fun filesAreFrozenWhileSending() = runTest(dispatcher) {
+        val h = ready()
+        h.sendGate = kotlinx.coroutines.CompletableDeferred()
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        m.addFile(android.net.Uri.parse("content://example.test/a"))
+        m.removeFile(5)
+        m.useOriginal(5, true)
+        runCurrent()
+        assertTrue(h.addedTo.isEmpty())
+        assertTrue(h.originals.isEmpty())
+        assertTrue(h.removed.isEmpty())
+    }
+
+    @Test fun anExceptionAfterTheRowWasWrittenStillCounts() = runTest(dispatcher) {
+        val h = ready()
+        h.sendFails = true
+        h.queuedDespiteFailure = true
+        val m = model(h = h)
+        m.send()
+        runCurrent()
+        assertEquals(listOf(ComposeClosed.SENT), closed)
+    }
 }

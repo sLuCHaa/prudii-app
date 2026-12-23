@@ -219,6 +219,7 @@ internal fun RecipientField(
     modifier: Modifier = Modifier,
     focusOnStart: Boolean = false,
     onFocused: () -> Unit = {},
+    readOnly: Boolean = false,
 ) {
     // The field keeps the chips in its own state, like the other fields keep their text: the model only stores it.
     val entry = remember { RecipientEntry(value) }
@@ -266,11 +267,13 @@ internal fun RecipientField(
                     Chip(
                         recipient, entry.selected == index,
                         onEdit = {
+                            if (readOnly) return@Chip
                             entry.edit(index)
                             settle()
                             runCatching { requester.requestFocus() }
                         },
                         onRemove = {
+                            if (readOnly) return@Chip
                             entry.remove(index)
                             settle()
                         },
@@ -278,6 +281,7 @@ internal fun RecipientField(
                 }
                 BasicTextField(
                     value = field,
+                    readOnly = readOnly,
                     onValueChange = {
                         entry.typed(it.text, pasted = it.text.length - field.text.length > 1)
                         field = if (it.text == entry.input) it else TextFieldValue(entry.input, TextRange(entry.input.length))

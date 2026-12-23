@@ -142,7 +142,7 @@ private fun TopBar(model: ComposeViewModel, ui: ComposeUi.Editing?) {
         }
         val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> uris.forEach(model::addFile) }
         val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> uris.forEach(model::addFile) }
-        IconButton({ sheet = true }, enabled = ui != null) {
+        IconButton({ sheet = true }, enabled = ui != null && !ui.sending) {
             Icon(painterResource(PrudiiIcons.Attachment), stringResource(R.string.compose_attach))
         }
         if (sheet) {
@@ -210,14 +210,14 @@ private fun Form(model: ComposeViewModel, ui: ComposeUi.Editing, onOpenAccount: 
                 FromRow(ui, model::setAccount)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(verticalAlignment = Alignment.Top) {
-                    Recipients(ComposeField.TO, stringResource(R.string.compose_to), form.to, ui.focus, model, model::setTo, Modifier.weight(1f))
+                    Recipients(ComposeField.TO, stringResource(R.string.compose_to), form.to, ui.focus, model, model::setTo, Modifier.weight(1f), ui.sending)
                     if (!form.showCopies) {
                         TextButton(model::showCopies, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.compose_cc_bcc)) }
                     }
                 }
                 if (form.showCopies) {
-                    Recipients(ComposeField.CC, stringResource(R.string.compose_cc), form.cc, ui.focus, model, model::setCc, Modifier.fillMaxWidth())
-                    Recipients(ComposeField.BCC, stringResource(R.string.compose_bcc), form.bcc, ui.focus, model, model::setBcc, Modifier.fillMaxWidth())
+                    Recipients(ComposeField.CC, stringResource(R.string.compose_cc), form.cc, ui.focus, model, model::setCc, Modifier.fillMaxWidth(), ui.sending)
+                    Recipients(ComposeField.BCC, stringResource(R.string.compose_bcc), form.bcc, ui.focus, model, model::setBcc, Modifier.fillMaxWidth(), ui.sending)
                 }
                 Field(ComposeField.SUBJECT, stringResource(R.string.compose_subject), form.subject, ui.focus, model, model::setSubject, Modifier.fillMaxWidth(), readOnly = ui.sending)
                 Field(
@@ -249,10 +249,12 @@ private fun Recipients(
     model: ComposeViewModel,
     onChange: (TextFieldValue) -> Unit,
     modifier: Modifier,
+    readOnly: Boolean,
 ) {
     RecipientField(
         label = label, value = value.text, onValueChange = { onChange(TextFieldValue(it)) }, suggest = model::suggest,
         tag = "field-${field.name}", modifier = modifier, focusOnStart = focus == field, onFocused = { model.focused(field) },
+        readOnly = readOnly,
     )
 }
 

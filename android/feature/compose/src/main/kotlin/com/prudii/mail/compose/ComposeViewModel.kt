@@ -200,7 +200,10 @@ class ComposeViewModel(
             accountId = form.accountId, to = recipientsOf(form.to.text), cc = recipientsOf(form.cc.text),
             bcc = recipientsOf(form.bcc.text), subject = form.subject.text, text = form.body.text,
         )
-        if (account == null || draft == null) return
+        if (account == null || draft == null) {
+            state.value = current.copy(notice = ComposeNotice.SEND_FAILED)
+            return
+        }
         val blocker = current.pending.firstOrNull()?.let {
             when (it.state) {
                 PendingState.LOADING -> SendBlocker.FileLoading
@@ -243,7 +246,14 @@ class ComposeViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return unlock(ComposeNotice.SEND_FAILED)
+            val queued = try {
+                withContext(NonCancellable) { host.isQueued(draftId) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            return if (queued) finish(ComposeClosed.SENT) else unlock(ComposeNotice.SEND_FAILED)
         }
         when (result) {
             is QueueMail.Queued, QueueMail.AlreadyQueued -> finish(ComposeClosed.SENT)
@@ -310,6 +320,7 @@ class ComposeViewModel(
 
     /** Takes a picked file into the draft; a row shows while it is copied and prepared. */
     fun addFile(uri: Uri) {
+        if (sendStarted) return
         viewModelScope.launch {
             val key = nextKey++
             val name = try {
@@ -324,6 +335,7 @@ class ComposeViewModel(
     }
 
     fun retryFile(key: Long) {
+        if (sendStarted) return
         val row = (state.value as? ComposeUi.Editing)?.pending?.find { it.key == key } ?: return
         viewModelScope.launch { attach(key, row.name, row.uri) }
     }
@@ -355,10 +367,12 @@ class ComposeViewModel(
         state.update { if (it is ComposeUi.Editing) it.copy(pending = change(it.pending)) else it }
 
     fun removeFile(fileId: Long) {
+        if (sendStarted) return
         viewModelScope.launch { guarded { host.removeFile(fileId) } }
     }
 
     fun useOriginal(fileId: Long, on: Boolean) {
+        if (sendStarted) return
         viewModelScope.launch { guarded { host.useOriginal(fileId, on) } }
     }
 

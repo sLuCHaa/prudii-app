@@ -31,6 +31,9 @@ interface ComposeHost {
     suspend fun removeFile(fileId: Long)
     suspend fun useOriginal(fileId: Long, on: Boolean)
     suspend fun send(draftId: Long): QueueMail
+
+    /** Whether the draft already sits in the outbox (after a send that ended in an error). */
+    suspend fun isQueued(draftId: Long): Boolean = false
 }
 
 enum class ComposeField { FROM, TO, CC, BCC, SUBJECT, BODY }

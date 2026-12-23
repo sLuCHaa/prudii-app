@@ -48,7 +48,10 @@ class FakeComposeHost(draft: DraftEntity? = blankDraft(), accounts: List<SenderA
         gate?.await()
         return added
     }
-    override suspend fun removeFile(fileId: Long) = Unit
+    val removed = mutableListOf<Long>()
+    override suspend fun removeFile(fileId: Long) { removed += fileId }
+    var queuedDespiteFailure = false
+    override suspend fun isQueued(draftId: Long) = queuedDespiteFailure
     val originals = mutableListOf<Pair<Long, Boolean>>()
     override suspend fun useOriginal(fileId: Long, on: Boolean) { originals += fileId to on }
     val sent = mutableListOf<DraftWithFiles?>()

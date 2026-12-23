@@ -161,6 +161,8 @@ internal class ComposeBridge(private val context: Context, private val sync: App
      * "Undo": takes the mail out of the outbox so that the draft is editable again. [Undone.TOO_LATE]: the sender has taken it
      * (or it is gone); nothing changes and no second draft appears.
      */
+    override suspend fun isQueued(draftId: Long): Boolean = sync.mail.db.outboxDao().byDraft(draftId) != null
+
     suspend fun undoSend(draftId: Long): Undone {
         val row = sync.mail.db.outboxDao().byDraft(draftId) ?: return Undone.TOO_LATE
         return if (sync.outbox.undo(row.id)) Undone.BACK else Undone.TOO_LATE
