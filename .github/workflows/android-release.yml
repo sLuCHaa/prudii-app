@@ -41,7 +41,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'android-v0.0.0' }}
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'android-v0.0.1' }}
       PUBLISH: ${{ github.event_name == 'push' || inputs.dry_run == false }}
     steps:
       - name: Checkout
@@ -130,12 +130,8 @@ jobs:
           jq -n --argjson code "$CODE" --arg name "$NAME" --arg url "$url" --arg sha "$sha" --arg notes "$notes" \
             '{versionCode:$code, versionName:$name, url:$url, sha256:$sha, notes:$notes}' > android-latest.json
           cat android-latest.json
-          {
-            echo "apk=$apk"
-            echo "notes<<EOF"
-            echo "$notes"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$notes" > "$RUNNER_TEMP/notes.txt"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
 
       - name: Upload build as artifact
         if: env.PUBLISH != 'true'
@@ -150,20 +146,23 @@ jobs:
         if: env.PUBLISH == 'true'
         env:
           APK: ${{ steps.pack.outputs.apk }}
-          NOTES: ${{ steps.pack.outputs.notes }}
         run: |
-          gh release create "$TAG" --latest=false --title "Prudii Mail Android ${TAG#android-v}" \
-            --notes "$NOTES" "$APK" "$APK.sha256"
+          # --target: Fehlt der Tag noch (workflow_dispatch), zeigt er auf den gebauten Stand.
+          gh release create "$TAG" --latest=false --target "$GITHUB_SHA" --title "Prudii Mail Android ${TAG#android-v}" \
+            --notes-file "$RUNNER_TEMP/notes.txt" "$APK" "$APK.sha256"
           DELETE_TAG="$TAG" scripts/android-latest-check.sh
 
       - name: Update android-stable manifest
         if: env.PUBLISH == 'true'
         run: |
+          created=
           if ! gh release view android-stable >/dev/null 2>&1; then
+            created=android-stable
             gh release create android-stable --latest=false --title "Android stable" \
               --notes "Manifest fuer den Update-Check der Android-App. Nicht loeschen." android-latest.json
           else
             gh release upload android-stable android-latest.json --clobber
             gh release edit android-stable --latest=false
           fi
-          scripts/android-latest-check.sh
+          # Nur ein eben angelegtes android-stable darf die Pruefung wieder loeschen.
+          DELETE_TAG="$created" scripts/android-latest-check.sh
