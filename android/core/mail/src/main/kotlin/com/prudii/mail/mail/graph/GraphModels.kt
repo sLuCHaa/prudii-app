@@ -3,6 +3,8 @@ package com.prudii.mail.mail.graph
 import com.prudii.mail.data.MailFlags
 import com.prudii.mail.data.NewMail
 import com.prudii.mail.mail.SinkException
+import com.prudii.mail.mail.send.ComposedFile
+import java.io.File
 import java.io.OutputStream
 
 /** Names and links stay out of [toString]. */
@@ -26,6 +28,14 @@ data class MailPage(
 data class MailPlace(val folderId: String, val flags: MailFlags) {
     override fun toString() = "MailPlace(redacted)"
 }
+
+/** Where a message is. [isDraft] false: it has been sent (or never was a draft). */
+data class DraftState(val isDraft: Boolean, val folderId: String) {
+    override fun toString() = "DraftState(redacted)"
+}
+
+/** Bigger MIME text is not sent as a whole; the files go one by one. */
+const val MIME_LIMIT = 3_000_000L
 
 interface GraphMailClient {
     /** All folders with their children, without search folders. */
@@ -53,4 +63,23 @@ interface GraphMailClient {
     /** Writes the decoded bytes of one attachment to [out]. A write error of [out] stays a [SinkException]. */
     suspend fun attachment(token: String, messageId: String, attachmentId: String, out: OutputStream): Unit =
         throw UnsupportedOperationException("attachment")
+
+    /** Creates a draft from the MIME text in [mime]; returns its immutable id. */
+    suspend fun createDraft(token: String, mime: File): String = throw UnsupportedOperationException("createDraft")
+
+    /** Adds one file to a draft: directly below 3 MB, over an upload session above. */
+    suspend fun addFile(token: String, draftId: String, file: ComposedFile): Unit = throw UnsupportedOperationException("addFile")
+
+    /** Exactly one request, never repeated by OkHttp. 202 is the only success; any other answer is a [GraphStatusException]. */
+    suspend fun sendDraft(token: String, draftId: String): Unit = throw UnsupportedOperationException("sendDraft")
+
+    /** Null: gone. */
+    suspend fun draftState(token: String, id: String): DraftState? = throw UnsupportedOperationException("draftState")
+
+    /** Messages with this Message-ID, in any folder. */
+    suspend fun idsByMessageId(token: String, messageId: String): List<Pair<String, DraftState>> =
+        throw UnsupportedOperationException("idsByMessageId")
+
+    /** The last 50 messages of Sent Items that carry a header with this value. */
+    suspend fun idsByOwnHeader(token: String, value: String): List<String> = throw UnsupportedOperationException("idsByOwnHeader")
 }

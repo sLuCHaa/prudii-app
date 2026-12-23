@@ -10,6 +10,11 @@ import com.prudii.mail.data.NewMail
 class FakeGraphMailbox : GraphMailClient {
     class Msg(val id: String, var folder: String, val received: Long, var read: Boolean, var starred: Boolean, var version: Long) {
         var subject = "subject $id"
+        var isDraft = false
+        var messageId: String? = null
+
+        /** Names of the files added to a draft. */
+        val files = mutableListOf<String>()
     }
 
     private class Gone(val folder: String, val id: String, val version: Long)
@@ -209,5 +214,68 @@ class FakeGraphMailbox : GraphMailClient {
         call("delete")
         msg(id)
         delete(id)
+    }
+
+    // ---- sending ----
+
+    /** The name of a request whose answer is lost once: it is done, then fails like a cut connection. */
+    var loseAnswerOf: String? = null
+
+    /** Drafts are made in this folder, sent mails land in [sentFolder]. */
+    var draftsFolder = "drafts"
+    var sentFolder = "sent"
+    private var draftCounter = 0
+
+    /** Ids of the drafts that were sent, in order. */
+    val sent = mutableListOf<String>()
+
+    private fun lose(name: String) {
+        if (loseAnswerOf == name) {
+            loseAnswerOf = null
+            throw GraphUnavailableException(com.prudii.mail.mail.net.ConnectionTrouble.UNREACHABLE)
+        }
+    }
+
+    override suspend fun createDraft(token: String, mime: java.io.File): String {
+        call("createDraft")
+        val text = mime.readText(Charsets.ISO_8859_1)
+        val id = "d${++draftCounter}"
+        val msg = Msg(id, draftsFolder, 0L, read = true, starred = false, version = ++seq)
+        msg.isDraft = true
+        msg.messageId = Regex("(?im)^Message-ID:\\s*(\\S+)").find(text)?.groupValues?.get(1)
+        msgs[id] = msg
+        lose("createDraft")
+        return id
+    }
+
+    override suspend fun addFile(token: String, draftId: String, file: com.prudii.mail.mail.send.ComposedFile) {
+        call("addFile")
+        msg(draftId).files += file.name
+        lose("addFile")
+    }
+
+    override suspend fun sendDraft(token: String, draftId: String) {
+        call("send")
+        val msg = msg(draftId)
+        msg.isDraft = false
+        msg.folder = sentFolder
+        msg.version = ++seq
+        sent += draftId
+        lose("send")
+    }
+
+    override suspend fun draftState(token: String, id: String): DraftState? {
+        call("draftState")
+        return msgs[id]?.let { DraftState(it.isDraft, it.folder) }
+    }
+
+    override suspend fun idsByMessageId(token: String, messageId: String): List<Pair<String, DraftState>> {
+        call("idsByMessageId")
+        return msgs.values.filter { it.messageId == messageId }.map { it.id to DraftState(it.isDraft, it.folder) }
+    }
+
+    override suspend fun idsByOwnHeader(token: String, value: String): List<String> {
+        call("idsByOwnHeader")
+        return emptyList()
     }
 }

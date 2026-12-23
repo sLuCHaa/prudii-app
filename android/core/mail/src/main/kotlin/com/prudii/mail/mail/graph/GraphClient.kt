@@ -15,20 +15,26 @@ import com.prudii.mail.mail.imap.htmlToText
 import com.prudii.mail.mail.imap.parseHeaderFields
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import com.prudii.mail.mail.send.ComposedFile
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import com.prudii.mail.mail.SinkException
+import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
+import java.util.Base64
 import java.io.OutputStream
 import java.time.Instant
 import java.time.format.DateTimeParseException
 import java.util.concurrent.TimeUnit
+import okio.BufferedSink
 
 /** One page of changes. The links are secrets of sorts: they stay out of [toString]. */
 data class DeltaPage(
@@ -58,7 +64,10 @@ class GraphUnavailableException(val trouble: ConnectionTrouble) : GraphException
 class GraphGoneException : GraphException("graph item gone")
 
 /** Any other 4xx. */
-class GraphRefusedException : GraphException("graph refused")
+class GraphRefusedException(val code: Int = 400) : GraphException("graph refused")
+
+/** The answer of a request that must not be repeated: only the status counts. */
+class GraphStatusException(val code: Int, val retryAfterSeconds: Long?) : GraphException("graph status $code")
 
 interface GraphClient {
     /** [deltaLink] may also be a next link; null starts a new round. */
@@ -78,6 +87,15 @@ private const val MAIL_SELECT =
         "conversationId,replyTo,internetMessageHeaders"
 private const val FOLDER_SELECT = "id,displayName,parentFolderId,totalItemCount,unreadItemCount,childFolderCount"
 private val JSON_TYPE = "application/json".toMediaType()
+private val TEXT_TYPE = "text/plain".toMediaType()
+private val BYTES_TYPE = "application/octet-stream".toMediaType()
+
+/** Below this a file goes into one request; above, over an upload session. */
+private const val DIRECT_LIMIT = 3_000_000L
+
+/** A multiple of 320 KiB (12 times) and below the 4 MB Microsoft recommends. */
+private const val CHUNK = 12 * 327_680
+
 
 private class Reply(val code: Int, val retryAfter: Long?, val body: String, val tooBig: Boolean)
 private class Part(val status: Int, val retryAfter: Long?, val body: JSONObject?)
@@ -85,12 +103,17 @@ private class Part(val status: Int, val retryAfter: Long?, val body: JSONObject?
 class OkHttpGraphClient internal constructor(
     private val clock: () -> Long,
     baseUrl: String,
+    /** Upload sessions must be https. Only the tests of this module switch it off. */
+    private val uploadHttpsOnly: Boolean,
     configure: OkHttpClient.Builder.() -> Unit,
 ) : GraphClient, GraphMailClient {
-    constructor(clock: () -> Long) : this(clock, GRAPH_BASE, {})
+    constructor(clock: () -> Long) : this(clock, GRAPH_BASE, true, {})
 
     /** Another host; for the local test variant only. */
-    constructor(clock: () -> Long, baseUrl: String) : this(clock, baseUrl, {})
+    constructor(clock: () -> Long, baseUrl: String) : this(clock, baseUrl, false, {})
+
+    internal constructor(clock: () -> Long, baseUrl: String, configure: OkHttpClient.Builder.() -> Unit) :
+        this(clock, baseUrl, false, configure)
 
     private val base: HttpUrl = baseUrl.toHttpUrl()
     private val http = OkHttpClient.Builder()
@@ -100,6 +123,9 @@ class OkHttpGraphClient internal constructor(
         .readTimeout(30, TimeUnit.SECONDS)
         .apply(configure)
         .build()
+
+    /** For a request that must never be repeated: no silent retry after a connection failure. */
+    private val once = http.newBuilder().retryOnConnectionFailure(false).build()
 
     private fun String.toHttpUrl(): HttpUrl = toHttpUrlOrNull() ?: throw GraphUnavailableException(ConnectionTrouble.SERVER)
 
@@ -464,15 +490,129 @@ class OkHttpGraphClient internal constructor(
         }
     }
 
+    // ---- sending ----
+
+    override suspend fun createDraft(token: String, mime: File): String = guard {
+        val body = object : RequestBody() {
+            override fun contentType() = TEXT_TYPE
+            override fun contentLength() = (mime.length() + 2) / 3 * 4
+            override fun writeTo(sink: BufferedSink) {
+                Base64.getEncoder().wrap(sink.outputStream()).use { out -> mime.inputStream().use { it.copyTo(out) } }
+            }
+        }
+        val reply = send(token, v1("me/messages").build(), "POST", null, prefer(null), MAX_BODY, body = body)
+        json(reply).getString("id")
+    }
+
+    override suspend fun addFile(token: String, draftId: String, file: ComposedFile) {
+        val size = file.file.length()
+        if (size < DIRECT_LIMIT) {
+            val item = JSONObject().put("@odata.type", "#microsoft.graph.fileAttachment").put("name", file.name)
+                .put("contentType", file.mime).put("contentBytes", Base64.getEncoder().encodeToString(file.file.readBytes()))
+            if (file.contentId != null) item.put("isInline", true).put("contentId", file.contentId)
+            check(send(token, messageUrl(draftId, "attachments"), "POST", item.toString(), minimal(), MAX_BODY), ignoreSize = true)
+            return
+        }
+        val item = JSONObject().put("attachmentType", "file").put("name", file.name).put("size", size).put("contentType", file.mime)
+        if (file.contentId != null) item.put("isInline", true).put("contentId", file.contentId)
+        val answer = guard {
+            json(
+                send(token, messageUrl(draftId, "attachments/createUploadSession"), "POST", JSONObject().put("AttachmentItem", item).toString(), prefer(null), MAX_BODY),
+            )
+        }
+        // The address is a secret of its own; it only goes into requests, never into a message.
+        val url = (answer.text("uploadUrl").toHttpUrlOrNull() ?: throw GraphUnavailableException(ConnectionTrouble.SERVER))
+        var start = 0L
+        while (start < size) {
+            val end = minOf(start + CHUNK, size)
+            val part = start
+            val body = object : RequestBody() {
+                override fun contentType() = BYTES_TYPE
+                override fun contentLength() = end - part
+                override fun writeTo(sink: BufferedSink) {
+                    RandomAccessFile(file.file, "r").use { raf ->
+                        raf.seek(part)
+                        val buffer = ByteArray(64 * 1024)
+                        var left = end - part
+                        while (left > 0) {
+                            val n = raf.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                            if (n < 0) throw IOException("file shorter than announced")
+                            sink.write(buffer, 0, n)
+                            left -= n
+                        }
+                    }
+                }
+            }
+            check(send(null, url, "PUT", null, null, MAX_BODY, body = body, range = "bytes $start-${end - 1}/$size"), ignoreSize = true)
+            start = end
+        }
+    }
+
+    override suspend fun sendDraft(token: String, draftId: String) {
+        val reply = send(token, messageUrl(draftId, "send"), "POST", "", null, MAX_BODY, repeat = false)
+        when (reply.code) {
+            202 -> return
+            // Nothing was sent: the caller may renew the token and ask again.
+            401 -> throw GraphLoginException()
+            else -> throw GraphStatusException(reply.code, reply.retryAfter)
+        }
+    }
+
+    override suspend fun draftState(token: String, id: String): DraftState? = guard {
+        val url = messageUrl(id).newBuilder().addQueryParameter("\$select", "isDraft,parentFolderId").build()
+        try {
+            stateOf(json(send(token, url, "GET", null, prefer(null), MAX_BODY)))
+        } catch (_: GraphGoneException) {
+            null
+        }
+    }
+
+    private fun stateOf(item: JSONObject) = DraftState(item.optBoolean("isDraft"), item.text("parentFolderId"))
+
+    override suspend fun idsByMessageId(token: String, messageId: String): List<Pair<String, DraftState>> = guard {
+        val url = v1("me/messages")
+            .addQueryParameter("\$filter", "internetMessageId eq '${messageId.replace("'", "''")}'")
+            .addQueryParameter("\$select", "id,isDraft,parentFolderId").addQueryParameter("\$top", "20").build()
+        val items = json(send(token, url, "GET", null, prefer(null), MAX_BODY)).optJSONArray("value") ?: return emptyList()
+        (0 until items.length()).map { items.getJSONObject(it).let { item -> item.getString("id") to stateOf(item) } }
+    }
+
+    override suspend fun idsByOwnHeader(token: String, value: String): List<String> = guard {
+        val url = v1("me/mailFolders/sentitems/messages")
+            .addQueryParameter("\$select", "id,internetMessageHeaders").addQueryParameter("\$orderby", "sentDateTime desc")
+            .addQueryParameter("\$top", "50").build()
+        val items = json(send(token, url, "GET", null, prefer(null), PAGE_BODY)).optJSONArray("value") ?: return emptyList()
+        val found = mutableListOf<String>()
+        for (i in 0 until items.length()) {
+            val item = items.getJSONObject(i)
+            val headers = item.optJSONArray("internetMessageHeaders") ?: continue
+            if ((0 until headers.length()).any { headers.optJSONObject(it)?.text("value")?.trim() == value }) found += item.getString("id")
+        }
+        found
+    }
+
     // ---- wire ----
 
-    private suspend fun send(token: String, url: HttpUrl, method: String, json: String?, prefer: String?, limit: Long): Reply {
-        // The token must never leave graph.microsoft.com, not even by a link it hands out.
-        if (!isGraph(url)) throw GraphUnavailableException(ConnectionTrouble.SERVER)
-        val builder = Request.Builder().url(url).header("Authorization", "Bearer $token")
+    /**
+     * [token] null: no Authorization, for the address of an upload session (which has its own secret in it, and which must be
+     * https). [repeat] false: OkHttp may not send it a second time.
+     */
+    private suspend fun send(
+        token: String?, url: HttpUrl, method: String, json: String?, prefer: String?, limit: Long,
+        body: RequestBody? = null, repeat: Boolean = true, range: String? = null,
+    ): Reply {
+        if (token != null) {
+            // The token must never leave graph.microsoft.com, not even by a link it hands out.
+            if (!isGraph(url)) throw GraphUnavailableException(ConnectionTrouble.SERVER)
+        } else if (uploadHttpsOnly && url.scheme != "https") {
+            throw GraphRefusedException(400)
+        }
+        val builder = Request.Builder().url(url)
+        if (token != null) builder.header("Authorization", "Bearer $token")
         if (prefer != null) builder.header("Prefer", prefer)
-        val request = builder.method(method, json?.toRequestBody(JSON_TYPE)).build()
-        val call = http.newCall(request)
+        if (range != null) builder.header("Content-Range", range)
+        val request = builder.method(method, body ?: json?.toRequestBody(JSON_TYPE)).build()
+        val call = (if (repeat) http else once).newCall(request)
         return coroutineScope {
             val work = async(Dispatchers.IO) {
                 try {
@@ -509,7 +649,7 @@ class OkHttpGraphClient internal constructor(
         code == 404 -> GraphGoneException()
         code == 410 -> DeltaExpiredException()
         code == 429 || code == 503 || code == 504 -> GraphBusyException(retryAfter)
-        code in 400..499 -> GraphRefusedException()
+        code in 400..499 -> GraphRefusedException(code)
         else -> GraphUnavailableException(ConnectionTrouble.SERVER)
     }
 
