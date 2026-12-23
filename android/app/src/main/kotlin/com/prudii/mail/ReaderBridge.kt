@@ -45,7 +45,7 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
             ReaderMail(
                 it.id, it.accountId, it.subject, it.fromName, it.fromAddress, it.recipients, it.receivedAt, it.read, it.starred, it.folder,
                 it.text, it.html, it.attachments, it.inlineParts,
-                runCatching { ScamLevel.valueOf(it.scamLevel ?: "NONE") }.getOrDefault(ScamLevel.NONE),
+                runCatching { ScamLevel.valueOf((it.scamLevel ?: "none").uppercase()) }.getOrDefault(ScamLevel.NONE),
                 ScamStore.reasonsOf(it.scamReasons), it.complete, it.accountColor,
             )
         }

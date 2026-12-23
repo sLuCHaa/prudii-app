@@ -126,7 +126,9 @@ fun MailWeb(
     onBroken: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val policy = remember(inline, remote) { WebPolicy(inline, remote) }
+    val inlineNow by rememberUpdatedState(inline)
+    val remoteNow by rememberUpdatedState(remote)
+    val policy = remember { WebPolicy({ inlineNow(it) }, { remoteNow(it) }) }
     val link by rememberUpdatedState(onLink)
     val broken by rememberUpdatedState(onBroken)
     var told = remember { booleanArrayOf(false) }
@@ -137,6 +139,7 @@ fun MailWeb(
             newWeb(context, policy, { link(it, null) }, tell) ?: run { failed[0] = true; android.view.View(context) }
         },
         modifier = modifier,
+        onRelease = { view -> (view as? WebView)?.destroy() },
         update = { view ->
             if (view is WebView && view.tag != html) {
                 view.tag = html

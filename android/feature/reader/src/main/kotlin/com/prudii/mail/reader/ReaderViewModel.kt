@@ -131,7 +131,7 @@ class ReaderViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val folders: StateFlow<List<com.prudii.mail.data.FolderRow>> = host.mail(mailId).map { it?.accountId }.distinctUntilChanged()
         .flatMapLatest { if (it == null) flowOf(emptyList()) else host.folders(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Opens the mail's thread: the others of it, oldest first, with this mail in its place; only the newest [shown] show. */
     @OptIn(ExperimentalCoroutinesApi::class)
