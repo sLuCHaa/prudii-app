@@ -1,5 +1,7 @@
 package com.prudii.mail
 
+import com.prudii.mail.account.FetchOutcome
+import com.prudii.mail.proto.*
 import android.content.Context
 import android.net.ConnectivityManager
 import com.prudii.mail.data.AccountKind
@@ -16,7 +18,6 @@ import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapLoginException
 import com.prudii.mail.mail.imap.ImapUnavailableException
 import com.prudii.mail.proto.FakeSyncer
-import com.prudii.mail.proto.FetchOutcome
 import com.prudii.mail.proto.GMAIL
 import com.prudii.mail.proto.IMAP
 import com.prudii.mail.proto.OUTLOOK
@@ -26,11 +27,10 @@ import com.prudii.mail.mail.pop3.Pop3UnavailableException
 import com.prudii.mail.proto.PASSWORD
 import com.prudii.mail.proto.START
 import com.prudii.mail.proto.POP3
-import com.prudii.mail.proto.ProtoSync
 import com.prudii.mail.proto.MIN
 import com.prudii.mail.proto.ProtoTestBase
-import com.prudii.mail.proto.SaveResult
-import com.prudii.mail.proto.ServerSettings
+import com.prudii.mail.account.SaveResult
+import com.prudii.mail.account.ServerSettings
 import com.prudii.mail.sync.SyncTrigger
 import java.util.concurrent.Executor
 import kotlinx.coroutines.CompletableDeferred
@@ -60,7 +60,7 @@ class MailCoreTest : ProtoTestBase() {
     private fun accountIds() = runBlocking { db.accountDao().accounts().map { it.id }.sorted() }
 
     private fun timedSync() =
-        ProtoSync(
+        AppSync(
             app, app.imap, app.pop3, { app.now }, StandardTestDispatcher(scheduler), app.google, app.microsoft, app.graph,
             database = db,
         )
@@ -512,7 +512,7 @@ class MailCoreTest : ProtoTestBase() {
     }
 
     /** The account exists; its next fetch notes the inbox, then hangs while loading the window, once. */
-    private fun unfinishedFirstFetch(): ProtoSync {
+    private fun unfinishedFirstFetch(): AppSync {
         app.imap.onConnect = { throw ImapUnavailableException("x") }
         addAccount("a")
         app.imap.onConnect = {}
@@ -580,7 +580,7 @@ class MailCoreTest : ProtoTestBase() {
     }
 
     /** The real app, with [fake] doing the syncing in place of IMAP. Everything runs at once. */
-    private fun fakeSync(fake: FakeSyncer) = ProtoSync(
+    private fun fakeSync(fake: FakeSyncer) = AppSync(
         app, app.imap, app.pop3, { app.now }, Executor { it.run() }.asCoroutineDispatcher(),
         database = db, syncers = { fake },
     )
@@ -716,7 +716,7 @@ class MailCoreTest : ProtoTestBase() {
         val mail = runBlocking { db.mailDao().inRange(db.folderDao().folders("a").single().id, 0, Long.MAX_VALUE).first() }
         val until = app.now + 5_000
         val remote = FakeRemote { com.prudii.mail.mail.ActionResult.Pause(until) }
-        val next = ProtoSync(
+        val next = AppSync(
             app, app.imap, app.pop3, { app.now }, Executor { it.run() }.asCoroutineDispatcher(),
             database = db, actions = { remote },
         )

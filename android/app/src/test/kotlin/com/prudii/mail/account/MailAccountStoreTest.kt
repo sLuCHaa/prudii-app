@@ -1,5 +1,7 @@
-package com.prudii.mail.proto
+package com.prudii.mail.account
 
+import com.prudii.mail.proto.*
+import com.prudii.mail.*
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.data.IdleSupport
@@ -15,9 +17,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ProtoAccountStoreTest : ProtoTestBase() {
+class MailAccountStoreTest : ProtoTestBase() {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val store = ProtoAccountStore(context)
+    private val store = MailAccountStore(context)
     private val prefs = context.getSharedPreferences("proto-accounts", Context.MODE_PRIVATE)
 
     @Test
@@ -42,10 +44,10 @@ class ProtoAccountStoreTest : ProtoTestBase() {
         store.markRun("a", 42)
 
         val expected = listOf(
-            ProtoAccount("a", IMAP, SyncMode.INSTANT, IdleSupport.YES, 42),
-            ProtoAccount("b", POP3),
+            MailAccount("a", IMAP, SyncMode.INSTANT, IdleSupport.YES, 42),
+            MailAccount("b", POP3),
         )
-        assertEquals(expected, ProtoAccountStore(context).accounts.value)
+        assertEquals(expected, MailAccountStore(context).accounts.value)
         assertEquals(expected.map { it.schedule() }, store.schedules())
     }
 
@@ -57,7 +59,7 @@ class ProtoAccountStoreTest : ProtoTestBase() {
                 """"mode":"EVERY_15","idle":"UNKNOWN"}]""",
         ).commit()
 
-        val read = ProtoAccountStore(context).accounts.value.single()
+        val read = MailAccountStore(context).accounts.value.single()
         assertEquals("a", read.id)
         assertNull(read.server.loginId)
         assertEquals(IMAP, read.server)
@@ -71,7 +73,7 @@ class ProtoAccountStoreTest : ProtoTestBase() {
                 """"mode":"EVERY_30","idle":"NO","lastRunAt":7}]""",
         ).commit()
 
-        val read = ProtoAccountStore(context).accounts.value.single()
+        val read = MailAccountStore(context).accounts.value.single()
         assertEquals(Pop3Rule(Pop3Keep.KEEP, 14, false), read.server.pop3Rule)
         assertEquals(POP3, read.server)
         assertEquals(SyncMode.EVERY_30, read.mode)
@@ -83,14 +85,14 @@ class ProtoAccountStoreTest : ProtoTestBase() {
     fun theRuleIsStoredAndNotPartOfTheMailbox() {
         val rule = Pop3Rule(Pop3Keep.AFTER_DAYS, 30, true)
         store.putServer("p", POP3.copy(pop3Rule = rule))
-        assertEquals(rule, ProtoAccountStore(context).find("p")?.server?.pop3Rule)
+        assertEquals(rule, MailAccountStore(context).find("p")?.server?.pop3Rule)
         assertTrue(POP3.sameMailboxAs(POP3.copy(pop3Rule = rule)))
     }
 
     @Test
     fun theLoginIdIsStoredAndPartOfTheMailbox() {
         store.putServer("o", OUTLOOK)
-        assertEquals("login-1", ProtoAccountStore(context).find("o")?.server?.loginId)
+        assertEquals("login-1", MailAccountStore(context).find("o")?.server?.loginId)
         assertFalse(OUTLOOK.sameMailboxAs(OUTLOOK.copy(loginId = "login-2")))
     }
 
@@ -105,7 +107,7 @@ class ProtoAccountStoreTest : ProtoTestBase() {
         ).map { work -> thread { for (i in 1..50) work(i) } }
         workers.forEach { it.join() }
 
-        val saved = ProtoAccountStore(context).accounts.value
+        val saved = MailAccountStore(context).accounts.value
         assertEquals(52, saved.size)
         assertEquals(50L, saved.single { it.id == "a" }.lastRunAt)
         assertEquals(IdleSupport.NO, saved.single { it.id == "b" }.idle)
@@ -118,7 +120,7 @@ class ProtoAccountStoreTest : ProtoTestBase() {
         store.markRun("a", 42)
         store.setIdle("a", IdleSupport.YES)
 
-        assertEquals(emptyList<ProtoAccount>(), store.accounts.value)
+        assertEquals(emptyList<MailAccount>(), store.accounts.value)
     }
 
     @Test
@@ -149,15 +151,15 @@ class ProtoAccountStoreTest : ProtoTestBase() {
         store.putServer("b", POP3)
         val json = prefs.getString("accounts", null)!!
         prefs.edit().putString("accounts", json.replace("\"IMAP\"", "\"??\"")).commit()
-        assertEquals(listOf("b"), ProtoAccountStore(context).accounts.value.map { it.id })
+        assertEquals(listOf("b"), MailAccountStore(context).accounts.value.map { it.id })
 
         prefs.edit().putString("accounts", "{broken").commit()
-        assertEquals(emptyList<ProtoAccount>(), ProtoAccountStore(context).accounts.value)
+        assertEquals(emptyList<MailAccount>(), MailAccountStore(context).accounts.value)
     }
 
     @Test
     fun textsForLogsShowNoServerAndNoUser() {
-        val text = ProtoAccount("a", IMAP).toString()
+        val text = MailAccount("a", IMAP).toString()
 
         assertFalse(text, IMAP.host in text || IMAP.user in text)
     }

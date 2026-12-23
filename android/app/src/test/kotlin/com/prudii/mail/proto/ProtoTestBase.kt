@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.account.*
+import com.prudii.mail.*
 import android.app.Activity
 import android.app.AlarmManager
 import android.content.Context
@@ -283,7 +285,7 @@ class TestPrudiiApp : PrudiiApp() {
     }
 
     public override fun createSync() =
-        ProtoSync(
+        AppSync(
             this, imap, pop3, { now }, Executor { it.run() }.asCoroutineDispatcher(),
             google, microsoft, graph, testDatabase(this),
         )
@@ -310,7 +312,7 @@ private class IdleWorkerFactory : WorkerFactory() {
 @Config(application = TestPrudiiApp::class)
 abstract class ProtoTestBase {
     protected val app: TestPrudiiApp get() = ApplicationProvider.getApplicationContext()
-    protected val sync: ProtoSync get() = app.sync
+    protected val sync: AppSync get() = app.sync
 
     @After
     fun closeWorkDatabase() = WorkManagerTestInitHelper.closeWorkDatabase()
@@ -324,7 +326,7 @@ abstract class ProtoTestBase {
     protected fun addAccount(id: String, server: ServerSettings = IMAP) =
         assertEquals(SaveResult.SAVED, save(id, server))
 
-    protected fun account(id: String, of: ProtoSync = sync): AccountState =
+    protected fun account(id: String, of: AppSync = sync): AccountState =
         of.currentState().accounts.single { it.account.id == id }
 
     /** Lets time pass, by default with the device switched on. */

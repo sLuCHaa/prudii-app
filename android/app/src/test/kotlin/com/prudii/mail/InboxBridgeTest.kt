@@ -1,5 +1,6 @@
 package com.prudii.mail
 
+import com.prudii.mail.account.FetchOutcome
 import android.net.ConnectivityManager
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.mail.net.ConnectionTrouble
@@ -7,9 +8,8 @@ import com.prudii.mail.mail.imap.ImapLoginException
 import com.prudii.mail.mail.imap.ImapUnavailableException
 import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.mail.pop3.Pop3Security
-import com.prudii.mail.proto.FetchOutcome
 import com.prudii.mail.proto.ProtoTestBase
-import com.prudii.mail.proto.ServerSettings
+import com.prudii.mail.account.ServerSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

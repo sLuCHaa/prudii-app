@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.*
+import com.prudii.mail.account.*
 import androidx.compose.runtime.saveable.Saver
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.mail.pop3.Pop3Keep
@@ -26,7 +28,7 @@ data class AccountForm(
     /** Errors only show after the first try to save. */
     val submitted: Boolean = false,
 ) {
-    constructor(account: ProtoAccount) : this(
+    constructor(account: MailAccount) : this(
         id = account.id,
         kind = account.server.kind,
         host = account.server.host,

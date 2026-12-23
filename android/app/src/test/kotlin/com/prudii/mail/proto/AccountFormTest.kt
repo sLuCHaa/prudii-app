@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.*
+import com.prudii.mail.account.*
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.mail.pop3.Pop3Keep
 import com.prudii.mail.mail.pop3.Pop3Rule
@@ -76,7 +78,7 @@ class AccountFormTest {
     @Test
     fun theRuleSurvivesEveryOtherEdit() {
         val rule = Pop3Rule(Pop3Keep.AFTER_DAYS, 30, true)
-        val form = AccountForm(ProtoAccount("a", POP3.copy(pop3Rule = rule)))
+        val form = AccountForm(MailAccount("a", POP3.copy(pop3Rule = rule)))
         assertEquals(rule, form.server()?.pop3Rule)
         assertEquals(rule, form.copy(host = "pop.other.test", passwordTyped = true, submitted = true).server()?.pop3Rule)
         assertEquals(rule, form.withSecurity(Pop3Security.STARTTLS).server()?.pop3Rule)
@@ -84,7 +86,7 @@ class AccountFormTest {
 
     @Test
     fun theDaysAreFrom1To365() {
-        val form = AccountForm(ProtoAccount("a", POP3)).withKeep(Pop3Keep.AFTER_DAYS)
+        val form = AccountForm(MailAccount("a", POP3)).withKeep(Pop3Keep.AFTER_DAYS)
         for (good in listOf("1", "14", "365")) {
             assertEquals(good, emptySet<FormField>(), form.withDaysText(good).errors())
             assertEquals(good.toInt(), form.withDaysText(good).server()?.pop3Rule?.days)

@@ -7,7 +7,7 @@ import com.prudii.mail.proto.GMAIL
 import com.prudii.mail.proto.IMAP
 import com.prudii.mail.proto.PASSWORD
 import com.prudii.mail.proto.ProtoTestBase
-import com.prudii.mail.proto.SaveResult
+import com.prudii.mail.account.SaveResult
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.runBlocking

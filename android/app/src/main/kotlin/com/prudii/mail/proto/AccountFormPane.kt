@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.*
+import com.prudii.mail.account.*
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -41,7 +43,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun AccountFormPane(
     form: AccountForm,
-    saved: ProtoAccount?,
+    saved: MailAccount?,
     onChange: (AccountForm) -> Unit,
     onSave: suspend (ServerSettings, password: String) -> SaveResult,
     signIn: SignInActions,

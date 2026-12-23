@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.account.*
+import com.prudii.mail.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement

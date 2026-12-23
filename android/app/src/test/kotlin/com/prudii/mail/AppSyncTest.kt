@@ -1,5 +1,7 @@
-package com.prudii.mail.proto
+package com.prudii.mail
 
+import com.prudii.mail.account.*
+import com.prudii.mail.proto.*
 import android.content.Context
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
@@ -38,7 +40,7 @@ import org.junit.Test
 import org.robolectric.Robolectric
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class ProtoSyncTest : ProtoTestBase() {
+class AppSyncTest : ProtoTestBase() {
     private val dataFiles: List<File>
         get() = app.dataDir.walkTopDown().filter { it.isFile }.toList()
 
@@ -132,7 +134,7 @@ class ProtoSyncTest : ProtoTestBase() {
 
     /** Runs on virtual time, for time limits. */
     private fun timedSync() =
-        ProtoSync(app, app.imap, app.pop3, { app.now }, StandardTestDispatcher(scheduler), database = sync.mail.db)
+        AppSync(app, app.imap, app.pop3, { app.now }, StandardTestDispatcher(scheduler), database = sync.mail.db)
 
     @Test
     fun aFetchByHandThatHangsTellsThatItTookTooLong() {
@@ -553,7 +555,7 @@ class ProtoSyncTest : ProtoTestBase() {
             if (n < 3) dao.updateLinkCursors(folder.id, "link-$n", null, null) else dao.updateLinkCursors(folder.id, "link-$n", 1, 0)
             SyncResult.Ok(0)
         }
-        val linked = ProtoSync(
+        val linked = AppSync(
             app, app.imap, app.pop3, { app.now }, Executor { it.run() }.asCoroutineDispatcher(),
             database = sync.mail.db, syncers = { fake },
         )

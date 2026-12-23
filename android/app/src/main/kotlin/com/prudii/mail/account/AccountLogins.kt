@@ -1,5 +1,7 @@
-package com.prudii.mail.proto
+package com.prudii.mail.account
 
+import com.prudii.mail.proto.*
+import com.prudii.mail.*
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.CredentialStore
 import com.prudii.mail.data.CredentialsNotSavedException
@@ -38,7 +40,7 @@ internal const val GMAIL_HOST = "imap.gmail.com"
  * that no connection ever combines an old password with a new server or the other way round.
  */
 class AccountLogins(
-    private val accounts: ProtoAccountStore,
+    private val accounts: MailAccountStore,
     private val secrets: CredentialStore,
     private val pauses: SyncPauseStore,
     private val pop3States: Pop3StateStore,

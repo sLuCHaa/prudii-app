@@ -1,5 +1,7 @@
-package com.prudii.mail.proto
+package com.prudii.mail.account
 
+import com.prudii.mail.proto.*
+import com.prudii.mail.*
 import com.prudii.mail.AccountMirrorGate
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.AccountLocks
@@ -53,7 +55,7 @@ private const val FLUSH_LIMIT_MILLIS = 90_000L
 
 /** Picks the probe for the kind of account and remembers what to tell the user. */
 class AccountSyncer(
-    private val accounts: ProtoAccountStore,
+    private val accounts: MailAccountStore,
     private val logins: AccountLogins,
     private val pauses: SyncPauseStore,
     private val events: SyncEvents,

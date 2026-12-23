@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.account.*
+import com.prudii.mail.*
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.LocalActivity
@@ -93,7 +95,7 @@ class ProtoActions(
 )
 
 @Composable
-fun ProtoRoute(sync: ProtoSync) {
+fun ProtoRoute(sync: AppSync) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -172,7 +174,7 @@ private fun notificationRequest(onAnswer: () -> Unit, openSettings: () -> Unit):
 }
 
 @Composable
-fun ProtoScreen(state: ProtoState, actions: ProtoActions, messages: SnackbarHostState) {
+fun ProtoScreen(state: AppState, actions: ProtoActions, messages: SnackbarHostState) {
     // Kept above the layout, so that a rotation between one and two panes does not lose it.
     var form by rememberSaveable(stateSaver = AccountForm.Saver) { mutableStateOf(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
@@ -252,12 +254,12 @@ private fun Pane(modifier: Modifier, content: @Composable ColumnScope.() -> Unit
 
 @Composable
 private fun AccountsPane(
-    state: ProtoState,
+    state: AppState,
     actions: ProtoActions,
     modifier: Modifier,
     onAdd: () -> Unit,
-    onEdit: (ProtoAccount) -> Unit,
-    onDelete: (ProtoAccount) -> Unit,
+    onEdit: (MailAccount) -> Unit,
+    onDelete: (MailAccount) -> Unit,
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Text(
         stringResource(R.string.screen_title),
@@ -328,7 +330,7 @@ private fun AccountCard(
 }
 
 @Composable
-private fun ModeChips(account: ProtoAccount, name: String, onSelect: (SyncMode) -> Unit) =
+private fun ModeChips(account: MailAccount, name: String, onSelect: (SyncMode) -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (mode in SyncMode.entries) {
             val text = modeName(mode)
@@ -403,7 +405,7 @@ private fun outcomeText(outcome: FetchOutcome) = when (outcome) {
 }
 
 @Composable
-private fun SetupPane(state: ProtoState, actions: ProtoActions) =
+private fun SetupPane(state: AppState, actions: ProtoActions) =
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading(stringResource(R.string.setup_title))
         Hint(stringResource(R.string.setup_each_device))

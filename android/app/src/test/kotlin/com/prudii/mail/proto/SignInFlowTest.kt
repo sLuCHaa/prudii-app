@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.account.*
+import com.prudii.mail.*
 import android.app.Activity
 import android.app.PendingIntent
 import android.accounts.AccountManager

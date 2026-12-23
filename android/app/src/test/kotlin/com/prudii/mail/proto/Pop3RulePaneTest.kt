@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.*
+import com.prudii.mail.account.*
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -107,7 +109,7 @@ class Pop3RulePaneTest : ProtoTestBase() {
         assertTrue("pop3" !in old)
         prefs.edit().putString("accounts", old).commit()
 
-        assertEquals(Pop3Rule(), ProtoAccountStore(app).find("p")!!.server.pop3Rule)
+        assertEquals(Pop3Rule(), MailAccountStore(app).find("p")!!.server.pop3Rule)
     }
 
     @Test
@@ -202,7 +204,7 @@ class Pop3RulePaneTest : ProtoTestBase() {
     @Test
     fun theFormCarriesTheRuleThrough() {
         val rule = Pop3Rule(Pop3Keep.AFTER_DAYS, 30, true)
-        val account = ProtoAccount("p", POP3.copy(pop3Rule = rule))
+        val account = MailAccount("p", POP3.copy(pop3Rule = rule))
         val form = AccountForm(account)
         assertEquals(account.server, form.server())
         assertEquals(rule, form.copy(host = "pop.other.test").server()?.pop3Rule)
@@ -266,7 +268,7 @@ class Pop3RulePaneTest : ProtoTestBase() {
         launch()
         label("Konto anna bearbeiten").tap()
         text("Mails auf dem Server").assertDoesNotExist()
-        assertNull(AccountForm(ProtoAccount("i", IMAP)).server()?.pop3Rule?.takeIf { it != Pop3Rule() })
+        assertNull(AccountForm(MailAccount("i", IMAP)).server()?.pop3Rule?.takeIf { it != Pop3Rule() })
         assertEquals(AccountKind.IMAP, account("i").account.server.kind)
     }
 

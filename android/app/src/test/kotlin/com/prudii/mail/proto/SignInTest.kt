@@ -1,5 +1,8 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.account.*
+import com.prudii.mail.*
+import com.prudii.mail.account.FetchOutcome
 import android.app.Activity
 import android.content.Context
 import com.prudii.mail.data.IdleSupport

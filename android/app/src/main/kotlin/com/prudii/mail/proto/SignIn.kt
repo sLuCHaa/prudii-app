@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.*
+import com.prudii.mail.account.*
 import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Intent
@@ -88,7 +90,7 @@ private fun SignInError.number(): Any? = when (this) {
 internal fun SignInSection(
     kind: AccountKind,
     id: String,
-    saved: ProtoAccount?,
+    saved: MailAccount?,
     actions: SignInActions,
     onSaved: () -> Unit,
 ) {

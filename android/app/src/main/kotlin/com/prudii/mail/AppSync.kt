@@ -1,5 +1,7 @@
-package com.prudii.mail.proto
+package com.prudii.mail
 
+import com.prudii.mail.account.*
+import com.prudii.mail.proto.*
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -100,7 +102,7 @@ private const val FETCH_LIMIT_MILLIS = 90_000L
 private const val PART_LIMIT_MILLIS = 40_000L
 
 data class AccountState(
-    val account: ProtoAccount,
+    val account: MailAccount,
     /** Why the account runs slower than chosen; null if it does not. */
     val slower: SlowReason?,
     val needsLogin: Boolean,
@@ -110,7 +112,7 @@ data class AccountState(
     val fetching: Boolean,
 )
 
-data class ProtoState(
+data class AppState(
     val accounts: List<AccountState>,
     val keepAlive: Boolean,
     val notificationsAllowed: Boolean,
@@ -123,7 +125,7 @@ data class ProtoState(
 )
 
 /** Everything behind the test screen. Lives as long as the process, so its work does too. */
-class ProtoSync(
+class AppSync(
     context: Context,
     imapClient: ImapClient = AngusImapClient(),
     pop3Client: Pop3Client = SocketPop3Client(),
@@ -146,7 +148,7 @@ class ProtoSync(
     private val inOrder = dispatcher.limitedParallelism(1)
     private val prefs = context.getSharedPreferences("proto-settings", Context.MODE_PRIVATE)
 
-    private val accounts = ProtoAccountStore(context)
+    private val accounts = MailAccountStore(context)
     private val log = SyncLog(context, clock)
     private val pauses = SyncPauseStore(context, clock)
     private val pop3States = PrefsPop3StateStore(context)
@@ -262,14 +264,14 @@ class ProtoSync(
     /** Counts up when something without its own flow may have changed. */
     private val refreshes = MutableStateFlow(0)
 
-    val states: Flow<ProtoState> =
+    val states: Flow<AppState> =
         combine(accounts.accounts, syncer.outcomes, fetching, refreshes) { _, _, _, _ -> currentState() }
 
-    fun currentState(): ProtoState {
+    fun currentState(): AppState {
         val accounts = accounts.accounts.value
         val device = core.deviceState()
         val slower = planSync(accounts.map { it.schedule() }, device).slower
-        return ProtoState(
+        return AppState(
             accounts = accounts.map {
                 AccountState(
                     account = it,

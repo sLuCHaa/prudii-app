@@ -1,5 +1,7 @@
 package com.prudii.mail.proto
 
+import com.prudii.mail.account.*
+import com.prudii.mail.*
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.SyncResult

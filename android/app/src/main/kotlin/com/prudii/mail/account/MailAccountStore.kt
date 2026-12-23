@@ -1,5 +1,7 @@
-package com.prudii.mail.proto
+package com.prudii.mail.account
 
+import com.prudii.mail.proto.*
+import com.prudii.mail.*
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
@@ -39,7 +41,7 @@ data class ServerSettings(
     override fun toString() = "ServerSettings(redacted)"
 }
 
-data class ProtoAccount(
+data class MailAccount(
     val id: String,
     val server: ServerSettings,
     val mode: SyncMode = SyncMode.EVERY_15,
@@ -53,13 +55,13 @@ data class ProtoAccount(
  * The accounts of the test app, without their secrets. Changes are made one after the other
  * and touch only their own fields, because fetches run while the user edits.
  */
-class ProtoAccountStore(context: Context) : AccountStore {
+class MailAccountStore(context: Context) : AccountStore {
     private val prefs = context.getSharedPreferences("proto-accounts", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(read())
 
-    val accounts: StateFlow<List<ProtoAccount>> = state.asStateFlow()
+    val accounts: StateFlow<List<MailAccount>> = state.asStateFlow()
 
-    fun find(id: String): ProtoAccount? = state.value.find { it.id == id }
+    fun find(id: String): MailAccount? = state.value.find { it.id == id }
 
     /** True if an account uses this Microsoft login. */
     fun usesLogin(loginId: String): Boolean = state.value.any { it.server.loginId == loginId }
@@ -67,12 +69,12 @@ class ProtoAccountStore(context: Context) : AccountStore {
     /** Adds the account or changes its server. Throws [IOException] if it cannot be written. */
     fun putServer(id: String, server: ServerSettings) = edit { accounts ->
         // The new server or login has neither run nor shown whether it knows IDLE.
-        fun ProtoAccount.moved() =
+        fun MailAccount.moved() =
             copy(server = server, idle = IdleSupport.UNKNOWN, lastRunAt = null)
         if (accounts.any { it.id == id }) {
             accounts.map { if (it.id == id) it.moved() else it }
         } else {
-            accounts + ProtoAccount(id, server)
+            accounts + MailAccount(id, server)
         }
     }
 
@@ -105,7 +107,7 @@ class ProtoAccountStore(context: Context) : AccountStore {
 
     /** A full disk must not stop the fetch: the value then lives as long as the process. */
     @Synchronized
-    private fun keep(id: String, change: (ProtoAccount) -> ProtoAccount) {
+    private fun keep(id: String, change: (MailAccount) -> MailAccount) {
         val changed = state.value.map { if (it.id == id) change(it) else it }
         if (changed == state.value) return
         if (!write(changed)) Log.w(TAG, "Account state not written")
@@ -113,7 +115,7 @@ class ProtoAccountStore(context: Context) : AccountStore {
     }
 
     @Synchronized
-    private fun edit(change: (List<ProtoAccount>) -> List<ProtoAccount>) {
+    private fun edit(change: (List<MailAccount>) -> List<MailAccount>) {
         val changed = change(state.value)
         if (changed == state.value) return
         if (!write(changed)) throw IOException("accounts not written")
@@ -122,12 +124,12 @@ class ProtoAccountStore(context: Context) : AccountStore {
 
     // commit, not apply: a run must be on disk before the process may end.
     @SuppressLint("ApplySharedPref", "UseKtx")
-    private fun write(accounts: List<ProtoAccount>): Boolean {
+    private fun write(accounts: List<MailAccount>): Boolean {
         val json = JSONArray(accounts.map { it.toJson() })
         return prefs.edit().putString("accounts", json.toString()).commit()
     }
 
-    private fun read(): List<ProtoAccount> = try {
+    private fun read(): List<MailAccount> = try {
         val json = JSONArray(prefs.getString("accounts", null) ?: "[]")
         (0 until json.length()).mapNotNull { fromJson(json.getJSONObject(it)) }
     } catch (e: JSONException) {
@@ -136,7 +138,7 @@ class ProtoAccountStore(context: Context) : AccountStore {
     }
 }
 
-private fun ProtoAccount.toJson() = JSONObject()
+private fun MailAccount.toJson() = JSONObject()
     .put("id", id)
     .put("kind", server.kind.name)
     .put("host", server.host)
@@ -167,8 +169,8 @@ private fun readRule(json: JSONObject): Pop3Rule = try {
 }
 
 /** Null for a damaged account. */
-private fun fromJson(json: JSONObject): ProtoAccount? = try {
-    ProtoAccount(
+private fun fromJson(json: JSONObject): MailAccount? = try {
+    MailAccount(
         id = json.getString("id"),
         server = ServerSettings(
             kind = AccountKind.valueOf(json.getString("kind")),
