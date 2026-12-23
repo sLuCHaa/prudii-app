@@ -136,11 +136,15 @@ class FakeImap : ImapClient {
         }
     }
 
+    /** Folders besides the inbox, by role. */
+    var extraFolders: List<FolderRole> = emptyList()
+
     /** One inbox; every UID below the UID next of [answer] is a mail. */
     private inner class FakeMailbox : ImapMailbox {
         private var next = 1L
         override val isGmail = false
-        override suspend fun folders() = listOf(RemoteFolder("INBOX", "INBOX", FolderRole.INBOX, true))
+        override suspend fun folders() = listOf(RemoteFolder("INBOX", "INBOX", FolderRole.INBOX, true)) +
+            extraFolders.map { RemoteFolder(it.name, it.name, it, true) }
         override suspend fun status(path: String) = answer()
         override suspend fun open(path: String, writable: Boolean) = answer().also {
             next = it.uidNext

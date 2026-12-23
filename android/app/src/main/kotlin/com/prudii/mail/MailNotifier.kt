@@ -14,6 +14,8 @@ data class NewMailNote(
     val subject: String,
     val preview: String,
     val receivedAt: Long,
+    /** False if the account has no archive folder: the button is left out. */
+    val canArchive: Boolean = true,
 )
 
 /** One channel for each account (`mail:<accountId>`), a note for each mail (tag `mail:<mailId>`), one summary (tag `mails:<accountId>`). */
@@ -143,6 +145,10 @@ class MailNotifier(context: Context, private val settings: AppSettings) {
             .setWhen(note.receivedAt)
             .setShowWhen(true)
             .setAutoCancel(true)
+            .setContentIntent(openMailIntent(context, note.id))
+            .addAction(action(R.string.mail_action_read, MailNotificationReceiver.READ, note.id))
+            .apply { if (note.canArchive) addAction(action(R.string.mail_action_archive, MailNotificationReceiver.ARCHIVE, note.id)) }
+            .addAction(action(R.string.mail_action_delete, MailNotificationReceiver.DELETE, note.id))
             .setGroup(group(accountId))
             .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             .setOnlyAlertOnce(onlyOnce)
@@ -176,11 +182,50 @@ class MailNotifier(context: Context, private val settings: AppSettings) {
             .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             .setOnlyAlertOnce(onlyOnce)
             .setAutoCancel(true)
+            .setContentIntent(openInboxIntent(context, accountId))
             .setCategory(Notification.CATEGORY_EMAIL)
             .setVisibility(if (details) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_PRIVATE)
             .apply { if (!details) setPublicVersion(public) }
             .addExtras(Bundle().apply { putString(ACCOUNT, accountId); putInt(COUNT, count); putString(TITLE, accountTitle) })
             .build()
+    }
+
+    private fun action(label: Int, name: String, mailId: Long): Notification.Action =
+        Notification.Action.Builder(
+            android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_notify_mail),
+            context.getString(label),
+            MailNotificationReceiver.pending(context, name, mailId),
+        ).build()
+
+    /**
+     * Makes the notes on screen follow the setting for the lock screen at once: the visibility and the public
+     * version change, nothing else (no new sound).
+     */
+    fun refreshLockScreen() {
+        try {
+            val details = settings.lockScreenDetails
+            for (active in manager.activeNotifications) {
+                val tag = active.tag ?: continue
+                val account = active.notification.extras.getString(ACCOUNT) ?: continue
+                val summary = tag == summaryTag(account)
+                if (!summary && !tag.startsWith(NOTE)) continue
+                val count = active.notification.extras.getInt(COUNT, 0)
+                val public = Notification.Builder(context, channel(account))
+                    .setSmallIcon(R.drawable.ic_notify_mail)
+                    .setContentTitle(
+                        if (summary) context.resources.getQuantityString(R.plurals.mail_new_count, count, count)
+                        else context.getString(R.string.mail_new_public),
+                    )
+                    .build()
+                val rebuilt = Notification.Builder.recoverBuilder(context, active.notification)
+                    .setOnlyAlertOnce(true)
+                    .setVisibility(if (details) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_PRIVATE)
+                    .setPublicVersion(if (details) null else public)
+                    .build()
+                manager.notify(tag, active.id, rebuilt)
+            }
+        } catch (_: RuntimeException) {
+        }
     }
 
     private fun channel(accountId: String) = "mail:$accountId"

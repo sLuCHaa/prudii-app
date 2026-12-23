@@ -2,12 +2,11 @@ package com.prudii.mail
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
-private const val ACCOUNTS = "accounts"
-private const val SETUP = "setup"
 private const val SESSION = "setupSession"
-private const val SIGN_AGAIN = "signAgain"
 private const val ACCOUNTS_SESSION = "accountsSession"
 
 /** Where the mail list, the notification and the band send the user on the account screen. */
@@ -24,17 +23,39 @@ internal interface AccountTargets {
 /** Which screen is shown. The setup is the first one when there is no account yet. */
 internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup: Boolean = false) :
     ViewModel(), AccountTargets {
-    val accountsOpen: StateFlow<Boolean> = saved.getStateFlow(ACCOUNTS, false)
-    val setupOpen: StateFlow<Boolean> = saved.getStateFlow(SETUP, startWithSetup)
+    val navigation = MailNavigation(saved).also { if (startWithSetup && saved.get<Any>("screenStack") == null) it.reset(Screen.Setup) }
+
+    private val accounts = MutableStateFlow(false)
+    private val setup = MutableStateFlow(false)
+    private val signAgain = MutableStateFlow<String?>(null)
+    private val top = MutableStateFlow<Screen>(Screen.Inbox)
+
+    val accountsOpen: StateFlow<Boolean> = accounts.asStateFlow()
+    val setupOpen: StateFlow<Boolean> = setup.asStateFlow()
+
+    /** The screen on top of the stack. */
+    val shown: StateFlow<Screen> = top.asStateFlow()
 
     /** Every new setup gets its own state, the old one is dropped. */
     val setupSession: Int get() = saved[SESSION] ?: 0
 
     /** The account the account screen opens at "Sign in again"; null: the list. */
-    val signAgainOf: StateFlow<String?> = saved.getStateFlow(SIGN_AGAIN, null)
+    val signAgainOf: StateFlow<String?> = signAgain.asStateFlow()
 
     /** Every way in gets its own account screen state, so that an old page does not come back. */
     val accountsSession: Int get() = saved[ACCOUNTS_SESSION] ?: 0
+
+    init {
+        update()
+    }
+
+    private fun update() {
+        val screen = navigation.top
+        top.value = screen
+        accounts.value = screen is Screen.Accounts
+        setup.value = screen is Screen.Setup
+        signAgain.value = (screen as? Screen.Accounts)?.id
+    }
 
     override fun openAccounts() = showAccounts(null)
 
@@ -45,21 +66,33 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
 
     private fun showAccounts(signAgain: String?) {
         saved[ACCOUNTS_SESSION] = accountsSession + 1
-        saved[SIGN_AGAIN] = signAgain
-        saved[SETUP] = false
-        saved[ACCOUNTS] = true
+        navigation.popWhile { it is Screen.Accounts || it is Screen.Setup }
+        navigation.push(Screen.Accounts(signAgain))
+        update()
     }
 
     fun closeAccounts() {
-        saved[ACCOUNTS] = false
+        if (navigation.top is Screen.Accounts) navigation.pop()
+        update()
     }
 
     fun openSetup() {
         saved[SESSION] = setupSession + 1
-        saved[SETUP] = true
+        navigation.push(Screen.Setup)
+        update()
     }
 
     fun closeSetup() {
-        saved[SETUP] = false
+        if (navigation.top is Screen.Setup && !navigation.pop()) navigation.reset(Screen.Inbox)
+        update()
     }
+
+    /** A mail was asked for from outside: the list with it opens above whatever is shown, back leads there. */
+    fun showInbox() {
+        navigation.push(Screen.Inbox)
+        update()
+    }
+
+    /** Back on the list: true if a screen below was shown again. */
+    fun back(): Boolean = navigation.pop().also { update() }
 }

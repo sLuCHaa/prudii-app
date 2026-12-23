@@ -7,4 +7,8 @@
         <item quantity="one">%d novo e-mail</item>
         <item quantity="other">%d novos e-mails</item>
     </plurals>
+    <string name="mail_gone">Esta mensagem já não existe.</string>
+    <string name="mail_action_read">Marcar como lida</string>
+    <string name="mail_action_archive">Arquivar</string>
+    <string name="mail_action_delete">Excluir</string>
 </resources>

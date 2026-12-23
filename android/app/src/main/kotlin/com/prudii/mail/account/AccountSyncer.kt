@@ -158,9 +158,12 @@ class AccountSyncer(
             val shouldShow = ids.isNotEmpty() && account != null && notifier != null && mayNotify(accountId)
             if (shouldShow) {
                 val dao = db.mailDao()
+                val folders = db.folderDao().folders(accountId)
+                val canArchive = folders.any { it.role == com.prudii.mail.data.db.FolderRole.ARCHIVE } ||
+                    (account!!.server.kind == AccountKind.GMAIL && folders.any { it.role == com.prudii.mail.data.db.FolderRole.ALL })
                 val notes = ids.chunked(900).flatMap { dao.byIds(it) }
                     .sortedWith(compareByDescending<com.prudii.mail.data.db.MailEntity> { it.receivedAt }.thenByDescending { it.id })
-                    .map { NewMailNote(it.id, it.fromName, it.fromAddress, it.subject, it.preview, it.receivedAt) }
+                    .map { NewMailNote(it.id, it.fromName, it.fromAddress, it.subject, it.preview, it.receivedAt, canArchive) }
                 notifier!!.show(accountId, account!!.title, account.color ?: 0, notes)
             }
             marks.announced(ids)

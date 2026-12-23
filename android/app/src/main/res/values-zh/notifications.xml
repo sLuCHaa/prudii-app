@@ -6,4 +6,8 @@
     <plurals name="mail_new_count">
         <item quantity="other">%d 封新邮件</item>
     </plurals>
+    <string name="mail_gone">这封邮件已不存在。</string>
+    <string name="mail_action_read">标为已读</string>
+    <string name="mail_action_archive">归档</string>
+    <string name="mail_action_delete">删除</string>
 </resources>

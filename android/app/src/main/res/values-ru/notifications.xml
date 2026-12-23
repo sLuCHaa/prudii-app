@@ -9,4 +9,8 @@
         <item quantity="many">%d новых писем</item>
         <item quantity="other">%d новых писем</item>
     </plurals>
+    <string name="mail_gone">Этого письма больше нет.</string>
+    <string name="mail_action_read">Прочитано</string>
+    <string name="mail_action_archive">В архив</string>
+    <string name="mail_action_delete">Удалить</string>
 </resources>

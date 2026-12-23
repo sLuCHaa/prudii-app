@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -28,6 +29,7 @@ import com.prudii.mail.accounts.SetupViewModel
 import com.prudii.mail.inbox.InboxViewModel
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.reader.ReaderActions
 import com.prudii.mail.reader.ReaderScreen
@@ -56,8 +58,31 @@ internal fun openAccountIntent(context: Context, accountId: String): PendingInte
     )
 }
 
+/** Extra of the intent of a mail notification: the id of the mail to open (Long). */
+const val EXTRA_OPEN_MAIL = "openMail"
+
+/** Extra of the intent of the summary: the inbox of this account opens. */
+const val EXTRA_OPEN_INBOX_OF = "openInboxOf"
+
+internal fun openMailIntent(context: Context, mailId: Long): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java)
+        .setData(android.net.Uri.parse("prudii://mail/$mailId"))
+        .putExtra(EXTRA_OPEN_MAIL, mailId)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+}
+
+internal fun openInboxIntent(context: Context, accountId: String): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java)
+        .setData(android.net.Uri.parse("prudii://inbox/$accountId"))
+        .putExtra(EXTRA_OPEN_INBOX_OF, accountId)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+}
+
 /** For what changes without telling, such as the battery exemption in split screen. */
 private const val REFRESH_MILLIS = 5_000L
+private const val NO_MAIL = -1L
 
 class MainActivity : ComponentActivity() {
     private val sync get() = (application as PrudiiApp).sync
@@ -99,7 +124,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { PrudiiTheme { Screens() } }
         // Only a fresh start: after a turn of the screen the saved state already knows the screen.
-        if (savedInstanceState == null) showAccountsIfAsked(intent)
+        if (savedInstanceState == null) {
+            showAccountsIfAsked(intent)
+            showMailIfAsked(intent)
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
@@ -114,6 +142,34 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         showAccountsIfAsked(intent)
+        showMailIfAsked(intent)
+    }
+
+    /**
+     * A mail notification names a mail (or the summary an account). The list opens above what is shown, back leads
+     * there. The extra goes once it is used, so a turn of the screen or a new start of the activity cannot open it again.
+     */
+    private fun showMailIfAsked(intent: Intent?) {
+        val id = intent?.getLongExtra(EXTRA_OPEN_MAIL, NO_MAIL)?.takeIf { it != NO_MAIL }
+        val account = intent?.getStringExtra(EXTRA_OPEN_INBOX_OF)
+        if (id == null && account == null) return
+        intent.removeExtra(EXTRA_OPEN_MAIL)
+        intent.removeExtra(EXTRA_OPEN_INBOX_OF)
+        screens.showInbox()
+        lifecycleScope.launch {
+            val repository = sync.mail.repository
+            if (id != null) {
+                if (repository.mail(id).first() != null) inbox.openMail(id)
+                else {
+                    inbox.openInbox()
+                    Toast.makeText(this@MainActivity, R.string.mail_gone, Toast.LENGTH_LONG).show()
+                }
+            } else if (account != null) {
+                inbox.closeMail()
+                val folder = repository.folders().first().firstOrNull { it.accountId == account && it.role == FolderRole.INBOX }
+                if (folder != null) inbox.open(MailScope.Folder(folder.id)) else inbox.openInbox()
+            }
+        }
     }
 
     /** The notification names an account: "Sign in again" of it. An unknown id leads to the list of accounts. */
@@ -127,6 +183,9 @@ class MainActivity : ComponentActivity() {
         val accountsOpen by screens.accountsOpen.collectAsStateWithLifecycle()
         val setupOpen by screens.setupOpen.collectAsStateWithLifecycle()
         val places = rememberSaveableStateHolder()
+        val stack by screens.navigation.stack.collectAsStateWithLifecycle()
+        // The list above a screen the user came from (a mail was opened from outside): back leads there.
+        BackHandler(enabled = stack.size > 1 && stack.last() == Screen.Inbox) { screens.back() }
         if (setupOpen) {
             val setup = ViewModelProvider(this, setupFactory)["setup${screens.setupSession}", SetupViewModel::class.java]
             // Without an account there is nothing behind the setup: leaving ends the app.
