@@ -79,12 +79,14 @@ class AccountsViewModelTest {
     @Test
     fun removeAsks() {
         host.waiting["a"] = 3
+        host.unsent["a"] = 2
         val m = model()
         m.open("a")
         m.askRemove()
         val ask = m.state.value.removeAsk!!
         assertEquals("Privat", ask.title)
         assertEquals(3, ask.waiting)
+        assertEquals(2, ask.unsent)
         assertEquals(AccountKind.IMAP, ask.kind)
         // Nothing is gone before the answer.
         assertTrue(host.removed.isEmpty())

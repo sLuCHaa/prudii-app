@@ -191,4 +191,8 @@ class FakeAccountsHost : AccountsHost {
     }
 
     override suspend fun waitingActions(id: String) = waiting[id] ?: 0
+
+    val unsent = mutableMapOf<String, Int>()
+
+    override suspend fun unsentMails(id: String) = unsent[id] ?: 0
 }

@@ -237,6 +237,10 @@
         <item quantity="one">%d action has not reached the server yet and will be lost.</item>
         <item quantity="other">%d actions have not reached the server yet and will be lost.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d unsent mail or draft will be deleted with the account.</item>
+        <item quantity="other">%d unsent mails or drafts will be deleted with the account.</item>
+    </plurals>
     <plurals name="account_every">
         <item quantity="one">Every %d minute</item>
         <item quantity="other">Every %d minutes</item>

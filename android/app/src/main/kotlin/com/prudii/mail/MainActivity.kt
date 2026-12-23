@@ -88,6 +88,20 @@ internal fun openInboxIntent(context: Context, accountId: String): PendingIntent
     return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }
 
+/**
+ * Extra of the intent of the "unsent mails" notification: the id of the account whose outbox is meant. The outbox screen
+ * (Task 17) reads it; until then the activity only removes it and shows the mail list.
+ */
+const val EXTRA_OPEN_OUTBOX = "openOutbox"
+
+internal fun openOutboxIntent(context: Context, accountId: String): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java)
+        .setData(android.net.Uri.parse("prudii://outbox/$accountId"))
+        .putExtra(EXTRA_OPEN_OUTBOX, accountId)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+}
+
 /** For what changes without telling, such as the battery exemption in split screen. */
 private const val REFRESH_MILLIS = 5_000L
 private const val NO_MAIL = -1L
@@ -148,6 +162,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             showAccountsIfAsked(intent)
             showMailIfAsked(intent)
+            showOutboxIfAsked(intent)
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -164,6 +179,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         showAccountsIfAsked(intent)
         showMailIfAsked(intent)
+        showOutboxIfAsked(intent)
     }
 
     /**
@@ -191,6 +207,13 @@ class MainActivity : ComponentActivity() {
                 if (folder != null) inbox.open(MailScope.Folder(folder.id)) else inbox.openInbox()
             }
         }
+    }
+
+    /** The outbox notification: the outbox screen does not exist yet (Task 17), so the mail list shows. The extra goes once used. */
+    private fun showOutboxIfAsked(intent: Intent?) {
+        if (intent?.hasExtra(EXTRA_OPEN_OUTBOX) != true) return
+        intent.removeExtra(EXTRA_OPEN_OUTBOX)
+        screens.showInbox()
     }
 
     /** The notification names an account: "Sign in again" of it. An unknown id leads to the list of accounts. */

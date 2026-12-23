@@ -80,7 +80,9 @@ import com.prudii.mail.sync.OutboxRunner
 import com.prudii.mail.sync.OutboxScheduler
 import com.prudii.mail.data.DraftStore
 import com.prudii.mail.data.MailSyncer
+import com.prudii.mail.data.OutboxItem
 import com.prudii.mail.data.OutboxStore
+import com.prudii.mail.data.db.OutboxState
 import com.prudii.mail.mail.graph.GraphGoneException
 import com.prudii.mail.mail.imap.ImapConfigLookup
 import com.prudii.mail.mail.send.Filed
@@ -115,6 +117,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -170,6 +173,8 @@ class AppSync(
     senders: ((AccountKind) -> MailSender?)? = null,
     /** For tests: the Sent folders in place of the real ones. */
     sentBoxes: ((AccountKind) -> SentBox?)? = null,
+    /** How long deleting an account waits for a running send before it cancels it. */
+    private val sendWaitMillis: Long = 30_000L,
 ) {
     private val appContext = context.applicationContext ?: context
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -361,6 +366,12 @@ class AppSync(
         clock = clock,
     )
 
+    /** Tells about mails that were not sent or are unclear, while the app is not open. */
+    private val outboxNotifier = OutboxNotifier(appContext, settings) { accounts.find(it)?.title }
+
+    private suspend fun tellAboutOutbox(items: List<OutboxItem>) =
+        guarded("Outbox note") { outboxNotifier.update(items, clock(), appOpen = visible) }
+
     /** What the screens do with the outbox. */
     val outbox = OutboxBridge(database, outboxStore, outboxMails, { accounts.find(it) }, dispatcher) { outboxScheduler.now(it) }
 
@@ -378,13 +389,18 @@ class AppSync(
 
     /** Every fetch ends with a look at the outbox. */
     private val fetchSyncer = object : MailSyncer {
-        override suspend fun sync(accountId: String): SyncResult = syncer.sync(accountId).also { wakeOutboxIfDue() }
+        override suspend fun sync(accountId: String): SyncResult = syncer.sync(accountId).also {
+            wakeOutboxIfDue()
+            // Time passes without a change of rows: an unclear mail is asked about after 15 minutes.
+            scope.launch { tellAboutOutbox(outboxStore.all().first()) }
+        }
     }
 
     init {
         scope.launch {
             accounts.accounts.collect { guarded("Mirror") { mirrorGate.syncAll() } }
         }
+        scope.launch { outboxStore.all().collect { tellAboutOutbox(it) } }
         // App start: whatever waits is sent; strays of an interrupted queueing are swept.
         scope.launch {
             guarded("Outbox start") {
@@ -522,6 +538,7 @@ class AppSync(
 
     fun leftApp() {
         visible = false
+        scope.launch { tellAboutOutbox(outboxStore.all().first()) }
     }
 
     fun returnedToApp() {
@@ -713,12 +730,30 @@ class AppSync(
 
     suspend fun waitingActions(id: String): Int = mail.db.pendingOpDao().waitingCount(id)
 
+    /** Mails in the outbox and drafts with content that go with the account. */
+    suspend fun unsentMails(id: String): Int {
+        val db = mail.db
+        val rows = db.outboxDao().ofAccount(id)
+        val mails = rows.count { it.state != OutboxState.SENT }
+        val queued = rows.map { it.draftId }.toSet()
+        val drafts = db.draftDao().ofAccount(id).count { draft ->
+            draft.id !in queued && (
+                draft.to.isNotEmpty() || draft.cc.isNotEmpty() || draft.bcc.isNotEmpty() || draft.subject.isNotBlank() ||
+                    draft.text.isNotBlank() || db.draftDao().files(draft.id).isNotEmpty()
+                )
+        }
+        return mails + drafts
+    }
+
     /** The account and its ID go in one write; what is left is finished at the next start if this stops. */
     internal suspend fun deleteNow(id: String) {
+        // A send that is running ends first (or is cancelled after the wait); then nothing of the account is sent any more.
+        outboxRunner.stop(id, sendWaitMillis)
         logins.delete(id)
         removeRest(id)
         // The account is gone, so no fetch announces for it again.
         notifier.forget(id)
+        outboxNotifier.forget(id)
         settings.forget(id)
         logins.finished(id)
         syncer.report(id, null)
@@ -728,12 +763,19 @@ class AppSync(
     private suspend fun removeRest(id: String) {
         // Under the lock of the account: a fetch that is still on has ended before the rows go.
         locks.withAccount(id) {
+            removeOutboxFiles(id)
             parts.drop(mailIdsOf(id))
             pop3Files.deleteAccount(id)
             logins.stepDone("files")
             mirrorGate.delete(id)
             logins.stepDone("rows")
         }
+    }
+
+    /** Mail files of the outbox and the folders of the drafts of an account that is going. Rows follow with the account. */
+    private suspend fun removeOutboxFiles(id: String) {
+        for (row in mail.db.outboxDao().ofAccount(id)) File(outboxRoot, row.source).delete()
+        for (draft in mail.db.draftDao().ofAccount(id)) File(draftsRoot, draft.id.toString()).deleteRecursively()
     }
 
     /**

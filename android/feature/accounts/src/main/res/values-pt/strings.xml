@@ -239,6 +239,11 @@
         <item quantity="many">%d ações ainda não chegaram ao servidor e serão perdidas.</item>
         <item quantity="other">%d ações ainda não chegaram ao servidor e serão perdidas.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d e-mail não enviado ou rascunho será excluído com a conta.</item>
+        <item quantity="many">%d e-mails não enviados ou rascunhos serão excluídos com a conta.</item>
+        <item quantity="other">%d e-mails não enviados ou rascunhos serão excluídos com a conta.</item>
+    </plurals>
     <plurals name="account_every">
         <item quantity="one">A cada %d minuto</item>
         <item quantity="many">A cada %d minutos</item>

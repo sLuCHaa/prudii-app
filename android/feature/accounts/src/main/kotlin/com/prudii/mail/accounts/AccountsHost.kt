@@ -176,4 +176,7 @@ interface AccountsHost {
 
     /** How many actions (moves, deletions, ...) of the account have not reached the server yet. */
     suspend fun waitingActions(id: String): Int
+
+    /** How many mails in the outbox and drafts with content of the account go with it when it is removed. */
+    suspend fun unsentMails(id: String): Int = 0
 }

@@ -242,6 +242,11 @@
         <item quantity="many">%d actions n’ont pas encore atteint le serveur et seront perdues.</item>
         <item quantity="other">%d actions n’ont pas encore atteint le serveur et seront perdues.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d message non envoyé ou brouillon sera supprimé avec le compte.</item>
+        <item quantity="many">%d messages non envoyés ou brouillons seront supprimés avec le compte.</item>
+        <item quantity="other">%d messages non envoyés ou brouillons seront supprimés avec le compte.</item>
+    </plurals>
     <plurals name="account_every">
         <item quantity="one">Toutes les %d minute</item>
         <item quantity="many">Toutes les %d minutes</item>

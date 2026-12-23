@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 enum class AccountsPage { LIST, ACCOUNT, FETCH, POP3_RULE, SIGN_AGAIN, SERVERS }
 
 /** The question before an account is removed. */
-data class RemoveAsk(val id: String, val title: String, val kind: AccountKind, val waiting: Int) {
+data class RemoveAsk(val id: String, val title: String, val kind: AccountKind, val waiting: Int, val unsent: Int = 0) {
     override fun toString() = "RemoveAsk(redacted)"
 }
 
@@ -254,7 +254,14 @@ class AccountsViewModel(
         val account = current.value ?: return
         viewModelScope.launch {
             val waiting = host.waitingActions(account.id)
-            _state.update { it.copy(removeAsk = RemoveAsk(account.id, account.title, account.kind, waiting)) }
+            val unsent = try {
+                host.unsentMails(account.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                0
+            }
+            _state.update { it.copy(removeAsk = RemoveAsk(account.id, account.title, account.kind, waiting, unsent)) }
         }
     }
 

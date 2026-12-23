@@ -16,20 +16,28 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 val RETRY_STEPS = listOf(1, 5, 15, 30, 60)      // minutes, then always 60
 val CHECK_STEPS = listOf(10, 60, 300)           // seconds
 const val MAX_SEND_ATTEMPTS = 10
 const val MAX_SLOW_ATTEMPTS = 3
+
+/** How long deleting an account waits for a running send before it cancels it. */
+const val SEND_WAIT_MILLIS = 30_000L
 const val ATTEMPT_LIMIT_MILLIS = 8 * 60_000L     // until handOver
 
 private const val MINUTE = 60_000L
@@ -59,6 +67,12 @@ class OutboxRunner(
     private val attemptLimitMillis: Long = ATTEMPT_LIMIT_MILLIS,
 ) {
     private val recoverLock = Mutex()
+
+    /** The run of each account that is working now, so that deleting the account can wait for it or cancel it. */
+    private val running = ConcurrentHashMap<String, Deferred<Unit>>()
+
+    /** Accounts that are going away: nothing more is claimed for them in this process. */
+    private val stopped: MutableSet<String> = ConcurrentHashMap.newKeySet()
     @Volatile private var recovered = false
 
     /** Until nothing is due. Returns when to run again, null: never. */
@@ -69,7 +83,7 @@ class OutboxRunner(
             store.accountsWithWork().map { id ->
                 async {
                     try {
-                        accountLocks.getOrPut(id) { Mutex() }.withLock { account(id, skipped) }
+                        if (id !in stopped) accountLocks.getOrPut(id) { Mutex() }.withLock { guardedAccount(id, skipped) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -92,6 +106,34 @@ class OutboxRunner(
         return if (skipped.get() && next <= now) now + MINUTE else next
     }
 
+    /** The work of one account as a job of its own, so that [stop] can end it without ending the run of the others. */
+    private suspend fun guardedAccount(id: String, skipped: AtomicBoolean) = supervisorScope {
+        val work = async { account(id, skipped) }
+        running[id] = work
+        try {
+            work.await()
+        } catch (e: CancellationException) {
+            // Stopped from outside by [stop]: the run goes on. A cancel of the run itself goes on up.
+            currentCoroutineContext().ensureActive()
+        } finally {
+            running.remove(id, work)
+        }
+    }
+
+    /**
+     * The account is going away. Nothing new is claimed for it. A send that is running gets [waitMillis] to end; after that
+     * it is cancelled (a mail that was handed over is then UNCERTAIN, any other goes back to the queue), and this waits for
+     * the row to be settled. Nothing here takes a row out of the database; the caller does that.
+     */
+    suspend fun stop(accountId: String, waitMillis: Long = SEND_WAIT_MILLIS) {
+        stopped += accountId
+        val job = running[accountId] ?: return
+        if (withTimeoutOrNull(waitMillis) { job.join() } == null) {
+            job.cancel()
+            withContext(NonCancellable) { job.join() }
+        }
+    }
+
     private suspend fun recoverOnce() = recoverLock.withLock {
         if (!recovered) {
             store.recover()
@@ -105,10 +147,11 @@ class OutboxRunner(
             skipped.set(true)
             return
         }
-        while (true) {
+        while (accountId !in stopped) {
             val row = store.claimNext(accountId) ?: break
             if (!attempt(accountId, row)) break
         }
+        if (accountId in stopped) return
         looks(accountId)
         copies(accountId)
     }

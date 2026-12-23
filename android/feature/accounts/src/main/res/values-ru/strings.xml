@@ -247,6 +247,12 @@
         <item quantity="many">%d действий ещё не дошли до сервера и будут потеряны.</item>
         <item quantity="other">%d действия ещё не дошли до сервера и будут потеряны.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d неотправленное письмо или черновик будет удалён вместе с учётной записью.</item>
+        <item quantity="few">%d неотправленных письма или черновика будут удалены вместе с учётной записью.</item>
+        <item quantity="many">%d неотправленных писем или черновиков будут удалены вместе с учётной записью.</item>
+        <item quantity="other">%d неотправленного письма или черновика будут удалены вместе с учётной записью.</item>
+    </plurals>
     <plurals name="account_every">
         <item quantity="one">Каждую %d минуту</item>
         <item quantity="few">Каждые %d минуты</item>

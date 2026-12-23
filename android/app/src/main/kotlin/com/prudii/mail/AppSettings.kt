@@ -70,8 +70,23 @@ class AppSettings(context: Context) {
         }
         set(value) = prefs.edit().putString(RECENT, value.take(MAX_SEARCHES).joinToString("\n")).apply()
 
+    /** What the outbox notification has told about an account, one entry for each mail and state. Ids only, no content. */
+    fun outboxTold(accountId: String): Set<String> =
+        try {
+            prefs.getStringSet(toldKey(accountId), null).orEmpty().toSet()
+        } catch (_: ClassCastException) {
+            emptySet()
+        }
+
+    fun setOutboxTold(accountId: String, told: Set<String>) {
+        val edit = prefs.edit()
+        if (told.isEmpty()) edit.remove(toldKey(accountId)) else edit.putStringSet(toldKey(accountId), told)
+        edit.apply()
+    }
+
     /** The account is gone: so are its settings. */
-    fun forget(accountId: String) = prefs.edit().remove(notifyKey(accountId)).remove(imagesKey(accountId)).apply()
+    fun forget(accountId: String) =
+        prefs.edit().remove(notifyKey(accountId)).remove(imagesKey(accountId)).remove(toldKey(accountId)).apply()
 
     private fun bool(key: String, default: Boolean): Boolean =
         try {
@@ -92,6 +107,8 @@ class AppSettings(context: Context) {
     private fun imagesKey(accountId: String) = "images:$accountId"
 
     private fun notifyKey(accountId: String) = "notify:$accountId"
+
+    private fun toldKey(accountId: String) = "outbox_told:$accountId"
 
     private companion object {
         const val FILE = "app-settings"

@@ -237,6 +237,10 @@
         <item quantity="one">%d Aktion hat den Server noch nicht erreicht und geht verloren.</item>
         <item quantity="other">%d Aktionen haben den Server noch nicht erreicht und gehen verloren.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d ungesendete Mail oder Entwurf wird mit dem Konto gelöscht.</item>
+        <item quantity="other">%d ungesendete Mails oder Entwürfe werden mit dem Konto gelöscht.</item>
+    </plurals>
     <plurals name="account_every">
         <item quantity="one">Jede %d Minute</item>
         <item quantity="other">Alle %d Minuten</item>

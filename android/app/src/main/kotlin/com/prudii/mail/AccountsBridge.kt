@@ -105,6 +105,8 @@ internal class AccountsBridge(
 
     override suspend fun waitingActions(id: String): Int = sync.waitingActions(id)
 
+    override suspend fun unsentMails(id: String): Int = sync.unsentMails(id)
+
     override suspend fun askForImap(id: String, activity: Activity): Boolean = sync.askForImap(id, activity)
 }
 

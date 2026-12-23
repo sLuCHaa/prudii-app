@@ -239,6 +239,11 @@
         <item quantity="many">%d acciones aún no han llegado al servidor y se perderán.</item>
         <item quantity="other">%d acciones aún no han llegado al servidor y se perderán.</item>
     </plurals>
+    <plurals name="remove_unsent">
+        <item quantity="one">%d correo sin enviar o borrador se eliminará con la cuenta.</item>
+        <item quantity="many">%d correos sin enviar o borradores se eliminarán con la cuenta.</item>
+        <item quantity="other">%d correos sin enviar o borradores se eliminarán con la cuenta.</item>
+    </plurals>
     <plurals name="account_every">
         <item quantity="one">Cada %d minuto</item>
         <item quantity="many">Cada %d minutos</item>

@@ -21,12 +21,16 @@ class FakeMailServer {
     /** The text of every mail the server took (without files). Tests use only example addresses. */
     val texts: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
+    /** Runs while the mail is being uploaded, before the server has it. A test can hold the sender here. */
+    @Volatile var uploading: suspend () -> Unit = {}
+
     fun deliveredOf(kind: AccountKind) = delivered.filter { it.first == kind }.map { it.second }
 
     fun sender(kind: AccountKind): MailSender = object : MailSender {
         override suspend fun send(mail: OutgoingMail, messageId: String, steps: SendSteps): SendResult {
             if (!online) return SendResult.Later(offline = true)
             if (!loginOk) return SendResult.NeedsLogin
+            uploading()
             steps.handOver()
             delivered += kind to messageId
             texts += java.io.ByteArrayOutputStream().also { mail.writeSlim(it) }.toString(Charsets.UTF_8)

@@ -755,4 +755,114 @@ class AppSyncTest : ProtoTestBase() {
             assertEquals(1, db.pop3MailDao().forAccount("b").size)
         }
     }
+    // --- deleting an account with mails in the outbox and drafts ---
+
+    private val MAIL = IMAP.copy(user = "anna@example.test")
+
+    private fun newDraft(accountId: String, withFile: Boolean = false, empty: Boolean = false): Long = runBlocking {
+        val id = sync.drafts.create(
+            com.prudii.mail.data.db.DraftEntity(
+                accountId = accountId, kind = com.prudii.mail.data.db.DraftKind.NEW, originalId = null, inReplyTo = null,
+                references = emptyList(),
+                to = if (empty) emptyList() else listOf(com.prudii.mail.rules.Recipient("to@example.test")),
+                cc = emptyList(), bcc = emptyList(), subject = if (empty) "" else "Betreff", text = if (empty) "" else "Hallo",
+                quoteText = null, quoteHtml = null, createdAt = 0, updatedAt = 0,
+            ),
+        )
+        if (withFile) sync.drafts.addFile(id, "a.txt", "text/plain") { it.write("inhalt".toByteArray()) }
+        id
+    }
+
+    private fun queued(accountId: String): Long =
+        (runBlocking { sync.outbox.queue(newDraft(accountId)) } as com.prudii.mail.data.QueueMail.Queued).id
+
+    private val outboxDir get() = File(app.filesDir, "outbox")
+    private fun draftDir(id: Long) = File(app.filesDir, "drafts/$id")
+    private fun outboxRows() = runBlocking { sync.mail.db.outboxDao().all() }
+
+    @Test
+    fun deleteAccount() {
+        addAccount("a", MAIL)
+        addAccount("b", MAIL.copy(user = "bert@example.test"))
+        queued("a")
+        queued("a")
+        val draft = newDraft("a", withFile = true)
+        newDraft("a", empty = true)
+        queued("b")
+        val other = newDraft("b", withFile = true)
+        val filesBefore = outboxDir.listFiles().orEmpty().map { it.name }.toSet()
+        val rowsOfA = outboxRows().filter { it.accountId == "a" }
+        val draftsOfA = runBlocking { sync.mail.db.draftDao().ofAccount("a") }.map { it.id }
+        assertEquals(3, filesBefore.size)
+        assertTrue(draftDir(draft).listFiles().orEmpty().isNotEmpty())
+
+        // Two mails and one draft; the empty draft does not count.
+        assertEquals(3, runBlocking { sync.unsentMails("a") })
+        assertEquals(0, runBlocking { sync.unsentMails("zz") })
+
+        runBlocking { sync.deleteNow("a") }
+
+        assertTrue(outboxRows().none { it.accountId == "a" })
+        assertEquals(1, outboxRows().size)
+        assertTrue(rowsOfA.none { File(outboxDir, it.source).exists() })
+        assertEquals(1, outboxDir.listFiles().orEmpty().size)
+        assertTrue(draftsOfA.none { draftDir(it).exists() })
+        assertTrue(runBlocking { sync.mail.db.draftDao().ofAccount("a") }.isEmpty())
+        // The second account keeps its row, its mail file, its draft and the draft's file.
+        assertEquals("b", outboxRows().single().accountId)
+        assertTrue(File(outboxDir, outboxRows().single().source).exists())
+        assertTrue(draftDir(other).listFiles().orEmpty().isNotEmpty())
+        assertEquals(2, runBlocking { sync.mail.db.draftDao().ofAccount("b") }.size)
+    }
+
+    @Test
+    fun deleteWhileSending() {
+        app.sendWaitMillis = 300
+        addAccount("a", MAIL)
+        queued("a")
+        app.now += com.prudii.mail.sync.UNDO_MILLIS + 1_000
+        val uploading = CompletableDeferred<Unit>()
+        app.server.uploading = { uploading.complete(Unit); awaitCancellation() }
+        val runner = Thread { runBlocking { sync.outboxRunner.run() } }.also { it.start() }
+        runBlocking { kotlinx.coroutines.withTimeout(10_000) { uploading.await() } }
+        val workBefore = outboxWork()
+
+        // Nobody finishes the upload: after the wait the send is cancelled and the account goes.
+        runBlocking { sync.deleteNow("a") }
+        runner.join(10_000)
+
+        assertFalse(runner.isAlive)
+        assertTrue(outboxRows().isEmpty())
+        assertTrue(outboxDir.listFiles().orEmpty().isEmpty())
+        assertTrue(app.server.delivered.isEmpty())
+        // Nothing was queued again: no new work, and a run finds nothing to send.
+        assertEquals(workBefore, outboxWork())
+        app.server.uploading = {}
+        app.now += 2 * MIN
+        runBlocking { sync.outboxRunner.run() }
+        assertTrue(app.server.delivered.isEmpty())
+    }
+
+    @Test
+    fun deleteWaitsForASendThatEnds() {
+        app.sendWaitMillis = 10_000
+        addAccount("a", MAIL)
+        queued("a")
+        app.now += com.prudii.mail.sync.UNDO_MILLIS + 1_000
+        val uploading = CompletableDeferred<Unit>()
+        app.server.uploading = { uploading.complete(Unit); kotlinx.coroutines.delay(300) }
+        val runner = Thread { runBlocking { sync.outboxRunner.run() } }.also { it.start() }
+        runBlocking { kotlinx.coroutines.withTimeout(10_000) { uploading.await() } }
+
+        runBlocking { sync.deleteNow("a") }
+        runner.join(10_000)
+
+        // The send was not cancelled: the server has the mail. Row and file are gone all the same.
+        assertEquals(1, app.server.delivered.size)
+        assertTrue(outboxRows().isEmpty())
+        assertTrue(outboxDir.listFiles().orEmpty().isEmpty())
+    }
+
+    private fun outboxWork() =
+        androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork(com.prudii.mail.sync.OUTBOX_NOW).get().map { it.id }.toSet()
 }

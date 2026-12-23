@@ -195,6 +195,9 @@ internal fun RemoveDialog(ask: RemoveAsk, model: AccountsViewModel) {
                 if (ask.waiting > 0) {
                     Text(pluralStringResource(R.plurals.remove_waiting, ask.waiting, ask.waiting))
                 }
+                if (ask.unsent > 0) {
+                    Text(pluralStringResource(R.plurals.remove_unsent, ask.unsent, ask.unsent))
+                }
             }
         },
         confirmButton = {
