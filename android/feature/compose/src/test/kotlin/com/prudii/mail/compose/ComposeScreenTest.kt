@@ -22,6 +22,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
+import com.prudii.mail.data.AddResult
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -183,6 +184,104 @@ class ComposeScreenTest {
         model.onStop()
         compose.waitForIdle()
         compose.onNodeWithText("The draft could not be saved").assertIsDisplayed()
+    }
+
+    private fun withFiles(vararg files: com.prudii.mail.data.db.DraftFileEntity) {
+        host.stored.value = host.stored.value!!.copy(files = files.toList())
+        compose.waitForIdle()
+    }
+
+    private val planJpg get() = file(5, "Plan.jpg", "image/jpeg", 1_258_291, originalBytes = 7_130_316, located = true)
+
+    @Test @Config(qualifiers = PHONE) fun attachSheetAsksWhereFromAndSurvivesRotation() {
+        show()
+        compose.onNodeWithContentDescription("Attach file").performClick()
+        compose.onNodeWithText("Photo or video").assertIsDisplayed()
+        compose.onNodeWithText("From the gallery").assertIsDisplayed()
+        compose.onNodeWithText("From this device or a cloud app").assertIsDisplayed()
+        compose.onNodeWithText("All files together 25 MB at most.").assertIsDisplayed()
+        RuntimeEnvironment.setQualifiers("+w800dp-h400dp-land")
+        compose.activityRule.scenario.recreate()
+        draw()
+        compose.onNodeWithText("Photo or video").assertIsDisplayed()
+        assertTrue(host.addedTo.isEmpty())
+    }
+
+    @Test @Config(qualifiers = PHONE) fun shrunkPictureRow() {
+        show()
+        withFiles(planJpg)
+        compose.onNodeWithText("Plan.jpg").assertIsDisplayed()
+        compose.onNodeWithText("shrunk \u00b7 6.8 MB \u2192 1.2 MB").assertIsDisplayed()
+        compose.onNodeWithText("Location removed").assertIsDisplayed()
+        compose.onNodeWithText("Total: 1.2 MB").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove Plan.jpg").assertIsDisplayed()
+        compose.onNodeWithText("Send original").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(5L to true), host.originals)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun originalChosenCountsTheOriginal() {
+        show()
+        withFiles(file(5, "Plan.jpg", "image/jpeg", 1_258_291, originalBytes = 7_130_316, located = true, useOriginal = true))
+        compose.onNodeWithText("Total: 6.8 MB").assertIsDisplayed()
+        compose.onNodeWithText("Location removed").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun videoHintButNeverLocationRemoved() {
+        show()
+        withFiles(file(6, "Clip.mp4", "video/mp4", 3_000_000))
+        compose.onNodeWithText("May contain the place it was taken").assertIsDisplayed()
+        compose.onNodeWithText("Location removed").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun sourceGoneOffersRemoveAndRetry() {
+        show()
+        host.added = AddResult.Unreadable
+        model.addFile(android.net.Uri.parse("content://example.test/doc/Plan.pdf"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Plan.pdf").assertIsDisplayed()
+        compose.onNodeWithText("Could not be loaded").assertIsDisplayed()
+        host.added = AddResult.Added(1)
+        compose.onNodeWithText("Try again").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Plan.pdf").assertDoesNotExist()
+        assertEquals(2, host.addedTo.size)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun sourceGoneCanBeRemoved() {
+        show()
+        host.added = AddResult.Unreadable
+        model.addFile(android.net.Uri.parse("content://example.test/doc/Plan.pdf"))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Remove Plan.pdf").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Plan.pdf").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun loadingAndTooLargeRows() {
+        show()
+        host.gate = kotlinx.coroutines.CompletableDeferred()
+        host.added = AddResult.TooLarge
+        model.addFile(android.net.Uri.parse("content://example.test/doc/Vertrag.pdf"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Loading \u2026").assertIsDisplayed()
+        host.gate!!.complete(Unit)
+        compose.waitForIdle()
+        compose.onNodeWithText("File is too large (max. 25 MB)").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun bigFontWithFiles() {
+        show(fontScale = 2f)
+        withFiles(planJpg)
+        compose.onNodeWithText("Plan.jpg").assertExists()
+        compose.onNodeWithText("Send original").assertExists()
+        compose.onNodeWithText("Total: 1.2 MB").assertExists()
+    }
+
+    @Test @Config(qualifiers = "$DESKTOP-night") fun darkDesktopWithFiles() {
+        show()
+        withFiles(planJpg)
+        compose.onNodeWithText("Total: 1.2 MB").assertIsDisplayed()
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertTextContainsInput(text: String) =

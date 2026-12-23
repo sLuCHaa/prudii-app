@@ -22,7 +22,7 @@
     <string name="compose_remove_file">移除 %1$s</string>
     <string name="compose_original">发送原图</string>
     <string name="compose_location_removed">已移除位置信息</string>
-    <string name="compose_file_loading">正在加载</string>
+    <string name="compose_file_loading">正在加载 …</string>
     <string name="compose_file_failed">无法加载</string>
     <string name="compose_notice_save">无法保存草稿</string>
     <string name="compose_notice_discard">无法丢弃草稿</string>
@@ -39,4 +39,16 @@
     <string name="compose_recipient_chip_invalid">%1$s，无效：%2$s</string>
     <string name="compose_recipient_selected">已选中</string>
     <string name="compose_recipient_edit">编辑</string>
+    <string name="compose_attach_title">添加附件</string>
+    <string name="compose_attach_photo">照片或视频</string>
+    <string name="compose_attach_photo_hint">来自图库</string>
+    <string name="compose_attach_file">文件</string>
+    <string name="compose_attach_file_hint">来自设备或云应用</string>
+    <string name="compose_attach_limit">所有文件合计最多 25 MB。</string>
+    <string name="compose_file_shrunk">已缩小 · %1$s → %2$s</string>
+    <string name="compose_file_too_large">文件过大（最多 25 MB）</string>
+    <string name="compose_files_total">共计：%1$s</string>
+    <string name="compose_video_hint">可能包含拍摄地点</string>
+    <string name="compose_retry">重试</string>
+    <string name="compose_retry_file">重试 %1$s</string>
 </resources>

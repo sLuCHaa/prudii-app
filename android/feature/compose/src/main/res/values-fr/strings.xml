@@ -22,7 +22,7 @@
     <string name="compose_remove_file">Retirer %1$s</string>
     <string name="compose_original">Envoyer l’original</string>
     <string name="compose_location_removed">Position supprimée</string>
-    <string name="compose_file_loading">Chargement</string>
+    <string name="compose_file_loading">Chargement …</string>
     <string name="compose_file_failed">Chargement impossible</string>
     <string name="compose_notice_save">Le brouillon n’a pas pu être enregistré</string>
     <string name="compose_notice_discard">Le brouillon n’a pas pu être supprimé</string>
@@ -39,4 +39,16 @@
     <string name="compose_recipient_chip_invalid">%1$s, invalide : %2$s</string>
     <string name="compose_recipient_selected">Sélectionné</string>
     <string name="compose_recipient_edit">Modifier</string>
+    <string name="compose_attach_title">Joindre</string>
+    <string name="compose_attach_photo">Photo ou vidéo</string>
+    <string name="compose_attach_photo_hint">Depuis la galerie</string>
+    <string name="compose_attach_file">Fichier</string>
+    <string name="compose_attach_file_hint">Depuis l’appareil ou une application cloud</string>
+    <string name="compose_attach_limit">Tous les fichiers ensemble : 25 Mo au maximum.</string>
+    <string name="compose_file_shrunk">réduit · %1$s → %2$s</string>
+    <string name="compose_file_too_large">Le fichier est trop volumineux (25 Mo max.)</string>
+    <string name="compose_files_total">Total : %1$s</string>
+    <string name="compose_video_hint">Peut contenir le lieu de la prise de vue</string>
+    <string name="compose_retry">Réessayer</string>
+    <string name="compose_retry_file">Réessayer %1$s</string>
 </resources>

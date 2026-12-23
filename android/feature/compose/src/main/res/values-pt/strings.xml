@@ -22,7 +22,7 @@
     <string name="compose_remove_file">Remover %1$s</string>
     <string name="compose_original">Enviar original</string>
     <string name="compose_location_removed">Localização removida</string>
-    <string name="compose_file_loading">A carregar</string>
+    <string name="compose_file_loading">A carregar …</string>
     <string name="compose_file_failed">Não foi possível carregar</string>
     <string name="compose_notice_save">Não foi possível guardar o rascunho</string>
     <string name="compose_notice_discard">Não foi possível descartar o rascunho</string>
@@ -39,4 +39,16 @@
     <string name="compose_recipient_chip_invalid">%1$s, inválido: %2$s</string>
     <string name="compose_recipient_selected">Selecionado</string>
     <string name="compose_recipient_edit">Editar</string>
+    <string name="compose_attach_title">Anexar</string>
+    <string name="compose_attach_photo">Foto ou vídeo</string>
+    <string name="compose_attach_photo_hint">Da galeria</string>
+    <string name="compose_attach_file">Ficheiro</string>
+    <string name="compose_attach_file_hint">Do dispositivo ou de uma app na nuvem</string>
+    <string name="compose_attach_limit">Todos os ficheiros juntos, no máximo 25 MB.</string>
+    <string name="compose_file_shrunk">reduzido · %1$s → %2$s</string>
+    <string name="compose_file_too_large">O ficheiro é demasiado grande (máx. 25 MB)</string>
+    <string name="compose_files_total">Total: %1$s</string>
+    <string name="compose_video_hint">Pode conter o local da gravação</string>
+    <string name="compose_retry">Tentar novamente</string>
+    <string name="compose_retry_file">Tentar %1$s novamente</string>
 </resources>

@@ -22,7 +22,7 @@
     <string name="compose_remove_file">%1$s entfernen</string>
     <string name="compose_original">Original senden</string>
     <string name="compose_location_removed">Standort entfernt</string>
-    <string name="compose_file_loading">Wird geladen</string>
+    <string name="compose_file_loading">Wird geladen …</string>
     <string name="compose_file_failed">Konnte nicht geladen werden</string>
     <string name="compose_notice_save">Entwurf konnte nicht gespeichert werden</string>
     <string name="compose_notice_discard">Entwurf konnte nicht verworfen werden</string>
@@ -39,4 +39,16 @@
     <string name="compose_recipient_chip_invalid">%1$s, ungültig: %2$s</string>
     <string name="compose_recipient_selected">Markiert</string>
     <string name="compose_recipient_edit">Bearbeiten</string>
+    <string name="compose_attach_title">Anhängen</string>
+    <string name="compose_attach_photo">Foto oder Video</string>
+    <string name="compose_attach_photo_hint">Aus der Galerie</string>
+    <string name="compose_attach_file">Datei</string>
+    <string name="compose_attach_file_hint">Vom Gerät oder aus einer Cloud-App</string>
+    <string name="compose_attach_limit">Zusammen höchstens 25 MB.</string>
+    <string name="compose_file_shrunk">verkleinert · %1$s → %2$s</string>
+    <string name="compose_file_too_large">Datei ist zu groß (max. 25 MB)</string>
+    <string name="compose_files_total">Gesamt: %1$s</string>
+    <string name="compose_video_hint">Kann den Aufnahmeort enthalten</string>
+    <string name="compose_retry">Erneut versuchen</string>
+    <string name="compose_retry_file">%1$s erneut versuchen</string>
 </resources>

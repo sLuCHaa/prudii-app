@@ -147,6 +147,7 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
+    implementation(libs.exifinterface)
 
     testImplementation(libs.bundles.unit.test)
     testImplementation(testFixtures(project(":core:mail")))

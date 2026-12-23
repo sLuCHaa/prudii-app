@@ -28,6 +28,8 @@ open class PrudiiApp : Application(), SyncCoreProvider, OutboxProvider {
 
     override fun onCreate() {
         super.onCreate()
+        // Left-over copies of picked files, from a run that was stopped.
+        clearComposeCache(this)
         sync = createSync()
         // Before the first fetch: an adding or deleting that a stop interrupted is finished first.
         runBlocking { sync.finishLeftovers() }

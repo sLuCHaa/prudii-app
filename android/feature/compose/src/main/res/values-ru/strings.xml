@@ -22,7 +22,7 @@
     <string name="compose_remove_file">Убрать %1$s</string>
     <string name="compose_original">Отправить оригинал</string>
     <string name="compose_location_removed">Место съёмки удалено</string>
-    <string name="compose_file_loading">Загрузка</string>
+    <string name="compose_file_loading">Загрузка …</string>
     <string name="compose_file_failed">Не удалось загрузить</string>
     <string name="compose_notice_save">Не удалось сохранить черновик</string>
     <string name="compose_notice_discard">Не удалось удалить черновик</string>
@@ -39,4 +39,16 @@
     <string name="compose_recipient_chip_invalid">%1$s, недопустимо: %2$s</string>
     <string name="compose_recipient_selected">Выбрано</string>
     <string name="compose_recipient_edit">Изменить</string>
+    <string name="compose_attach_title">Прикрепить</string>
+    <string name="compose_attach_photo">Фото или видео</string>
+    <string name="compose_attach_photo_hint">Из галереи</string>
+    <string name="compose_attach_file">Файл</string>
+    <string name="compose_attach_file_hint">С устройства или из облачного приложения</string>
+    <string name="compose_attach_limit">Все файлы вместе не более 25 МБ.</string>
+    <string name="compose_file_shrunk">уменьшено · %1$s → %2$s</string>
+    <string name="compose_file_too_large">Файл слишком большой (макс. 25 МБ)</string>
+    <string name="compose_files_total">Всего: %1$s</string>
+    <string name="compose_video_hint">Может содержать место съёмки</string>
+    <string name="compose_retry">Повторить</string>
+    <string name="compose_retry_file">Повторить: %1$s</string>
 </resources>

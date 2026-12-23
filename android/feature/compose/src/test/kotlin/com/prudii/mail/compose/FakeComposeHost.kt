@@ -40,9 +40,17 @@ class FakeComposeHost(draft: DraftEntity? = blankDraft(), accounts: List<SenderA
     }
     override suspend fun discard(draftId: Long) { if (failDiscard) error("disk"); discarded++; stored.value = null }
     override suspend fun suggestions(typed: String): List<Recipient> = emptyList()
-    override suspend fun addFile(draftId: Long, uri: Uri): AddResult = added
+    val addedTo = mutableListOf<Long>()
+    var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun nameOf(uri: Uri): String = uri.lastPathSegment ?: "file"
+    override suspend fun addFile(draftId: Long, uri: Uri): AddResult {
+        addedTo += draftId
+        gate?.await()
+        return added
+    }
     override suspend fun removeFile(fileId: Long) = Unit
-    override suspend fun useOriginal(fileId: Long, on: Boolean) = Unit
+    val originals = mutableListOf<Pair<Long, Boolean>>()
+    override suspend fun useOriginal(fileId: Long, on: Boolean) { originals += fileId to on }
     override suspend fun send(draftId: Long): QueueMail = QueueMail.DraftGone
 
     /** The account goes and takes its drafts with it. */
@@ -51,3 +59,10 @@ class FakeComposeHost(draft: DraftEntity? = blankDraft(), accounts: List<SenderA
         stored.value = null
     }
 }
+
+fun file(id: Long, name: String, mime: String, bytes: Long, originalBytes: Long? = null, located: Boolean = false, useOriginal: Boolean = false) =
+    com.prudii.mail.data.db.DraftFileEntity(
+        id = id, draftId = 1, name = name, mime = mime, bytes = bytes, file = "f$id", originalFile = originalBytes?.let { "o$id" },
+        originalBytes = originalBytes, useOriginal = useOriginal, locationRemoved = located, contentId = null,
+        state = com.prudii.mail.data.db.FileState.READY, source = null,
+    )

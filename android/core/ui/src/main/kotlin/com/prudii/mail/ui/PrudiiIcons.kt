@@ -34,4 +34,5 @@ object PrudiiIcons {
     @DrawableRes val Download = R.drawable.ic_download_simple
     @DrawableRes val Compose = R.drawable.ic_pencil_simple
     @DrawableRes val CaretDown = R.drawable.ic_caret_down
+    @DrawableRes val Image = R.drawable.ic_image
 }

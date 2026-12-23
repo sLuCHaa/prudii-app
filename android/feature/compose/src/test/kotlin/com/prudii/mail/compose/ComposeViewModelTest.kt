@@ -224,14 +224,70 @@ class ComposeViewModelTest {
         assertEquals("Klein, Mara", cc.first().name)
     }
 
-    @Test fun noteOfAFileThatIsTooLarge() = runTest(dispatcher) {
+    private val picked = android.net.Uri.parse("content://example.test/doc/Plan.pdf")
+
+    @Test fun rowWhileTheFileLoads() = runTest(dispatcher) {
+        val m = model()
+        host.gate = kotlinx.coroutines.CompletableDeferred()
+        m.addFile(picked)
+        runCurrent()
+        assertEquals(listOf("Plan.pdf" to PendingState.LOADING), m.editing().pending.map { it.name to it.state })
+        host.gate!!.complete(Unit)
+        runCurrent()
+        assertTrue(m.editing().pending.isEmpty())
+        assertNull(m.editing().notice)
+    }
+
+    @Test fun aFileThatIsTooLargeGetsARow() = runTest(dispatcher) {
         val m = model()
         host.added = com.prudii.mail.data.AddResult.TooLarge
-        m.addFile(android.net.Uri.parse("content://example.test/1"))
+        m.addFile(picked)
         runCurrent()
-        assertEquals(ComposeNotice.TOO_LARGE, m.editing().notice)
-        m.dismissNotice()
+        assertEquals(PendingState.TOO_LARGE, m.editing().pending.single().state)
         assertNull(m.editing().notice)
+        m.dropPending(m.editing().pending.single().key)
+        assertTrue(m.editing().pending.isEmpty())
+    }
+
+    @Test fun sourceGone() = runTest(dispatcher) {
+        val m = model()
+        host.added = com.prudii.mail.data.AddResult.Unreadable
+        m.addFile(picked)
+        runCurrent()
+        val row = m.editing().pending.single()
+        assertEquals(PendingState.FAILED, row.state)
+        host.added = com.prudii.mail.data.AddResult.Added(1)
+        m.retryFile(row.key)
+        runCurrent()
+        assertTrue(m.editing().pending.isEmpty())
+        assertEquals(2, host.addedTo.size)
+        host.added = com.prudii.mail.data.AddResult.Unreadable
+        m.addFile(picked)
+        runCurrent()
+        m.dropPending(m.editing().pending.single().key)
+        assertTrue(m.editing().pending.isEmpty())
+    }
+
+    @Test fun fullStorageIsANotice() = runTest(dispatcher) {
+        val m = model()
+        host.added = com.prudii.mail.data.AddResult.NoSpace
+        m.addFile(picked)
+        runCurrent()
+        assertEquals(ComposeNotice.NO_SPACE, m.editing().notice)
+        assertTrue(m.editing().pending.isEmpty())
+    }
+
+    @Test fun pickerResultAfterRotationGoesToTheSameDraft() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val first = model(saved)
+        first.addFile(picked)
+        runCurrent()
+        // the turn makes a new model for the same draft; the picker answers to it
+        val second = model(saved)
+        second.addFile(picked)
+        runCurrent()
+        assertEquals(listOf(1L, 1L), host.addedTo)
+        assertEquals(1L, second.draftId)
     }
 
     @Test fun staleStackWithoutDraftCloses() = runTest(dispatcher) {

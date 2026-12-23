@@ -229,23 +229,53 @@ class ComposeViewModel(
         }
     }
 
+    private var nextKey = 1L
+
+    /** Takes a picked file into the draft; a row shows while it is copied and prepared. */
     fun addFile(uri: Uri) {
         viewModelScope.launch {
-            val notice = try {
-                when (host.addFile(draftId, uri)) {
-                    is AddResult.Added -> null
-                    AddResult.TooLarge -> ComposeNotice.TOO_LARGE
-                    AddResult.NoSpace -> ComposeNotice.NO_SPACE
-                    AddResult.Unreadable -> ComposeNotice.UNREADABLE
-                }
+            val key = nextKey++
+            val name = try {
+                host.nameOf(uri)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ComposeNotice.UNREADABLE
+                "file"
             }
-            if (notice != null) state.update { if (it is ComposeUi.Editing) it.copy(notice = notice) else it }
+            attach(key, name, uri)
         }
     }
+
+    fun retryFile(key: Long) {
+        val row = (state.value as? ComposeUi.Editing)?.pending?.find { it.key == key } ?: return
+        viewModelScope.launch { attach(key, row.name, row.uri) }
+    }
+
+    fun dropPending(key: Long) = setPending { list -> list.filterNot { it.key == key } }
+
+    private suspend fun attach(key: Long, name: String, uri: Uri) {
+        val loading = PendingFile(key, name, uri, PendingState.LOADING)
+        setPending { list -> if (list.any { it.key == key }) list.map { if (it.key == key) loading else it } else list + loading }
+        val result = try {
+            host.addFile(draftId, uri)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AddResult.Unreadable
+        }
+        when (result) {
+            is AddResult.Added -> dropPending(key)
+            AddResult.TooLarge -> setPending { list -> list.map { if (it.key == key) it.copy(state = PendingState.TOO_LARGE) else it } }
+            AddResult.Unreadable -> setPending { list -> list.map { if (it.key == key) it.copy(state = PendingState.FAILED) else it } }
+            AddResult.NoSpace -> {
+                dropPending(key)
+                state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.NO_SPACE) else it }
+            }
+        }
+    }
+
+    private fun setPending(change: (List<PendingFile>) -> List<PendingFile>) =
+        state.update { if (it is ComposeUi.Editing) it.copy(pending = change(it.pending)) else it }
 
     fun removeFile(fileId: Long) {
         viewModelScope.launch { guarded { host.removeFile(fileId) } }

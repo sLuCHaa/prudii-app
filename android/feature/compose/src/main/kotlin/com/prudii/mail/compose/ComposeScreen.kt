@@ -3,6 +3,7 @@ package com.prudii.mail.compose
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,6 +99,7 @@ fun ComposeScreen(model: ComposeViewModel, onClosed: (ComposeClosed) -> Unit, mo
 private fun TopBar(model: ComposeViewModel, ui: ComposeUi.Editing?) {
     var menu by remember { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(model::close) { Icon(painterResource(PrudiiIcons.Close), stringResource(R.string.compose_close)) }
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
@@ -111,9 +113,17 @@ private fun TopBar(model: ComposeViewModel, ui: ComposeUi.Editing?) {
                 )
             }
         }
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> uris.forEach(model::addFile) }
-        IconButton({ picker.launch(arrayOf("*/*")) }, enabled = ui != null) {
+        val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> uris.forEach(model::addFile) }
+        val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> uris.forEach(model::addFile) }
+        IconButton({ sheet = true }, enabled = ui != null) {
             Icon(painterResource(PrudiiIcons.Attachment), stringResource(R.string.compose_attach))
+        }
+        if (sheet) {
+            AttachSheet(
+                onPhoto = { sheet = false; media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                onFile = { sheet = false; documents.launch(arrayOf("*/*")) },
+                onDismiss = { sheet = false },
+            )
         }
         // Task 14 turns sending on.
         FilledIconButton({}, enabled = false) { Icon(painterResource(PrudiiIcons.Sent), stringResource(R.string.compose_send)) }
@@ -170,6 +180,8 @@ private fun Form(model: ComposeViewModel, ui: ComposeUi.Editing) {
                     Modifier.fillMaxWidth().heightIn(min = 240.dp), singleLine = false,
                 )
                 for (file in ui.files) FileRow(file, model)
+                for (file in ui.pending) PendingRow(file, model)
+                if (ui.files.isNotEmpty()) FilesTotal(ui.files)
             }
         }
         ui.notice?.let { NoticeBar(it, model::dismissNotice, Modifier.align(Alignment.BottomCenter).padding(16.dp)) }
@@ -272,44 +284,11 @@ private fun FromRow(ui: ComposeUi.Editing, onPick: (String) -> Unit) {
 }
 
 @Composable
-private fun FileRow(file: DraftFileEntity, model: ComposeViewModel) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(PrudiiIcons.Attachment), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(file.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val note = when {
-                file.state == FileState.LOADING -> stringResource(R.string.compose_file_loading)
-                file.state == FileState.FAILED -> stringResource(R.string.compose_file_failed)
-                file.locationRemoved -> stringResource(R.string.compose_location_removed)
-                else -> sizeText(if (file.useOriginal) file.originalBytes ?: file.bytes else file.bytes)
-            }
-            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (file.originalFile != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(file.useOriginal, { model.useOriginal(file.id, it) })
-                    Text(stringResource(R.string.compose_original), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        IconButton({ model.removeFile(file.id) }) {
-            Icon(painterResource(PrudiiIcons.Close), stringResource(R.string.compose_remove_file, file.name))
-        }
-    }
-}
-
-private fun sizeText(bytes: Long): String = when {
-    bytes >= 1 shl 20 -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
-    bytes >= 1 shl 10 -> "${bytes shr 10} KB"
-    else -> "$bytes B"
-}
-
-@Composable
 private fun NoticeBar(notice: ComposeNotice, onDismiss: () -> Unit, modifier: Modifier) {
     val text = stringResource(
         when (notice) {
             ComposeNotice.SAVE_FAILED -> R.string.compose_notice_save
             ComposeNotice.DISCARD_FAILED -> R.string.compose_notice_discard
-            ComposeNotice.TOO_LARGE -> R.string.compose_notice_large
             ComposeNotice.NO_SPACE -> R.string.compose_notice_space
             ComposeNotice.UNREADABLE -> R.string.compose_notice_unreadable
         },

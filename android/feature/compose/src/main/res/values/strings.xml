@@ -22,7 +22,7 @@
     <string name="compose_remove_file">Remove %1$s</string>
     <string name="compose_original">Send original</string>
     <string name="compose_location_removed">Location removed</string>
-    <string name="compose_file_loading">Loading</string>
+    <string name="compose_file_loading">Loading …</string>
     <string name="compose_file_failed">Could not be loaded</string>
     <string name="compose_notice_save">The draft could not be saved</string>
     <string name="compose_notice_discard">The draft could not be discarded</string>
@@ -39,4 +39,16 @@
     <string name="compose_recipient_chip_invalid">%1$s, invalid: %2$s</string>
     <string name="compose_recipient_selected">Selected</string>
     <string name="compose_recipient_edit">Edit</string>
+    <string name="compose_attach_title">Attach</string>
+    <string name="compose_attach_photo">Photo or video</string>
+    <string name="compose_attach_photo_hint">From the gallery</string>
+    <string name="compose_attach_file">File</string>
+    <string name="compose_attach_file_hint">From this device or a cloud app</string>
+    <string name="compose_attach_limit">All files together 25 MB at most.</string>
+    <string name="compose_file_shrunk">shrunk · %1$s → %2$s</string>
+    <string name="compose_file_too_large">File is too large (max. 25 MB)</string>
+    <string name="compose_files_total">Total: %1$s</string>
+    <string name="compose_video_hint">May contain the place it was taken</string>
+    <string name="compose_retry">Try again</string>
+    <string name="compose_retry_file">Try %1$s again</string>
 </resources>

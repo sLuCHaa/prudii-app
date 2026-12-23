@@ -14,12 +14,25 @@ import com.prudii.mail.data.db.ACCOUNT_COLORS
 import com.prudii.mail.data.db.DraftEntity
 import com.prudii.mail.data.db.DraftKind
 import com.prudii.mail.rules.Recipient
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+
+internal const val COMPOSE_CACHE = "compose"
+private const val MAX_COPY_BYTES = 100L * 1024 * 1024
+
+/** Removes what a stopped run left in the cache: copies of picked files. */
+internal fun clearComposeCache(context: Context) {
+    File(context.cacheDir, COMPOSE_CACHE).deleteRecursively()
+}
 
 /** Connects the writing screen with the drafts, the outbox and the accounts. Nothing here logs addresses, subjects or names. */
 internal class ComposeBridge(private val context: Context, private val sync: AppSync) : ComposeHost {
@@ -46,21 +59,64 @@ internal class ComposeBridge(private val context: Context, private val sync: App
     override suspend fun suggestions(typed: String): List<Recipient> = recipients.suggest(typed)
 
     override suspend fun addFile(draftId: Long, uri: Uri): AddResult {
-        val name = withContext(Dispatchers.IO) { nameOf(uri) }
+        val name = nameOf(uri)
         val mime = try {
             context.contentResolver.getType(uri)
         } catch (_: RuntimeException) {
             null
         } ?: "application/octet-stream"
-        return sync.drafts.addFile(draftId, name, mime) { out ->
-            withContext(Dispatchers.IO) {
-                val input = try {
-                    context.contentResolver.openInputStream(uri)
-                } catch (_: RuntimeException) {
+        val dir = File(context.cacheDir, COMPOSE_CACHE)
+        val temps = mutableListOf<File>()
+        try {
+            val copy = withContext(Dispatchers.IO) {
+                dir.mkdirs()
+                val target = File(dir, UUID.randomUUID().toString()).also { temps += it }
+                try {
+                    val input = try {
+                        context.contentResolver.openInputStream(uri)
+                    } catch (_: RuntimeException) {
+                        null
+                    } ?: throw IOException()
+                    input.use { source -> target.outputStream().use { copyLimited(source, it) } }
+                    target
+                } catch (_: TooBig) {
                     null
-                } ?: throw IOException()
-                input.use { it.copyTo(out) }
+                }
+            } ?: return AddResult.TooLarge
+            val img = prepareImage(copy, name, mime, shrink = true, folder = dir)?.also { if (it.file != copy) temps += it.file }
+            val original = if (img != null && img.shrunk) {
+                prepareImage(copy, name, mime, shrink = false, folder = dir)?.also { if (it.file != copy) temps += it.file }
+            } else {
+                null
             }
+            val source = img?.file ?: copy
+            val result = sync.drafts.addFile(draftId, img?.name ?: name, img?.mime ?: mime, original?.file) { out ->
+                withContext(Dispatchers.IO) { source.inputStream().use { it.copyTo(out) } }
+            }
+            if (result is AddResult.Added && img != null && img.locationRemoved) {
+                sync.mail.db.draftDao().file(result.fileId)?.let { sync.drafts.setFile(it.copy(locationRemoved = true)) }
+            }
+            return result
+        } catch (e: IOException) {
+            return if (e.message?.contains("ENOSPC") == true || e.message?.contains("space", ignoreCase = true) == true) AddResult.NoSpace else AddResult.Unreadable
+        } catch (_: SecurityException) {
+            return AddResult.Unreadable
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { temps.forEach { it.delete() } }
+        }
+    }
+
+    private class TooBig : IOException()
+
+    private fun copyLimited(input: InputStream, out: OutputStream) {
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) return
+            total += n
+            if (total > MAX_COPY_BYTES) throw TooBig()
+            out.write(buffer, 0, n)
         }
     }
 
@@ -90,7 +146,9 @@ internal class ComposeBridge(private val context: Context, private val sync: App
         )
     }
 
-    private fun nameOf(uri: Uri): String {
+    override suspend fun nameOf(uri: Uri): String = withContext(Dispatchers.IO) { nameFor(uri) }
+
+    private fun nameFor(uri: Uri): String {
         val shown = try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                 if (it.moveToFirst()) it.getString(0) else null

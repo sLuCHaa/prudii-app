@@ -25,6 +25,8 @@ interface ComposeHost {
     suspend fun save(draft: DraftEntity): Boolean
     suspend fun discard(draftId: Long)
     suspend fun suggestions(typed: String): List<Recipient>
+    /** The name the user sees for a picked file (the host may ask the provider); never throws. */
+    suspend fun nameOf(uri: Uri): String
     suspend fun addFile(draftId: Long, uri: Uri): AddResult
     suspend fun removeFile(fileId: Long)
     suspend fun useOriginal(fileId: Long, on: Boolean)
@@ -36,7 +38,14 @@ enum class ComposeField { FROM, TO, CC, BCC, SUBJECT, BODY }
 /** Why the screen goes away; the activity tells the user. */
 enum class ComposeClosed { EMPTY, KEPT, DISCARDED, ACCOUNT_GONE, GONE }
 
-enum class ComposeNotice { SAVE_FAILED, DISCARD_FAILED, TOO_LARGE, NO_SPACE, UNREADABLE }
+enum class ComposeNotice { SAVE_FAILED, DISCARD_FAILED, NO_SPACE, UNREADABLE }
+
+enum class PendingState { LOADING, FAILED, TOO_LARGE }
+
+/** A picked file that is not in the draft (yet, or not at all). [uri] is kept for "try again". */
+data class PendingFile(val key: Long, val name: String, val uri: Uri, val state: PendingState) {
+    override fun toString() = "PendingFile(redacted)"
+}
 
 /** The fields as the user sees them. Addresses are text until they are saved. */
 data class ComposeForm(
@@ -61,6 +70,7 @@ sealed interface ComposeUi {
         val savedAt: Long?,
         val notice: ComposeNotice?,
         val focus: ComposeField?,
+        val pending: List<PendingFile> = emptyList(),
     ) : ComposeUi {
         override fun toString() = "Editing(redacted)"
     }
