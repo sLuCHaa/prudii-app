@@ -158,10 +158,12 @@ class InboxBridgeTest : ProtoTestBase() {
     @Test
     fun theNetworkIsFollowed() = runTest(UnconfinedTestDispatcher()) {
         val network = shadowOf(app.getSystemService(ConnectivityManager::class.java))
+        // The app itself listens too, and the set has no order: take the one that is new.
+        val before = network.networkCallbacks.toSet()
         val seen = mutableListOf<Boolean>()
         backgroundScope.launch { onlineStates(app).collect { seen += it } }
         assertEquals(listOf(true), seen)
-        val callback = network.networkCallbacks.last()
+        val callback = (network.networkCallbacks - before).single()
         val active = app.getSystemService(ConnectivityManager::class.java).activeNetwork!!
         callback.onLost(active)
         callback.onAvailable(active)
