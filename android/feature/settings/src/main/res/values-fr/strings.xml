@@ -9,4 +9,27 @@
     <string name="notif_lock_title">Sur l’écran de verrouillage</string>
     <string name="notif_lock_hidden">Masquer l’expéditeur et l’objet</string>
     <string name="notif_lock_shown">Afficher l’expéditeur et l’objet</string>
+    <string name="settings_title">Réglages</string>
+    <string name="settings_notifications_text">Quels comptes signalent les nouveaux mails</string>
+    <string name="sync_title">Synchronisation</string>
+    <string name="settings_sync_text">Dernier et prochain relevé, Wi-Fi uniquement</string>
+    <string name="display_title">Apparence</string>
+    <string name="settings_display_text">Mode sombre et couleurs</string>
+    <string name="swipe_title">Balayage</string>
+    <string name="settings_swipe_text">Ce que fait le balayage d’un mail</string>
+    <string name="privacy_title">Confidentialité</string>
+    <string name="settings_privacy_text">Images venant d’internet</string>
+    <string name="storage_title">Stockage</string>
+    <string name="settings_storage_text">Ce que Prudii garde sur cet appareil</string>
+    <string name="sync_fetch_all">Relever maintenant</string>
+    <string name="sync_fetching">Relevé en cours</string>
+    <string name="sync_needs_login">Nouvelle connexion nécessaire</string>
+    <string name="sync_waiting_wifi">En attente du Wi-Fi</string>
+    <string name="sync_failing">Le dernier relevé a échoué</string>
+    <string name="sync_manual">Ne relève que lorsque tu le demandes</string>
+    <string name="sync_instant">Instantané</string>
+    <string name="sync_ok">Relève régulièrement</string>
+    <string name="sync_never">Pas encore relevé</string>
+    <string name="sync_last">Dernier relevé : %1$s</string>
+    <string name="sync_next">Prochain relevé : %1$s</string>
 </resources>

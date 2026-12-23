@@ -25,7 +25,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.prudii.mail.accounts.AccountsRoute
 import com.prudii.mail.accounts.AccountsViewModel
 import com.prudii.mail.accounts.SetupRoute
-import com.prudii.mail.settings.NotificationsRoute
+import com.prudii.mail.settings.SettingsEntry
+import com.prudii.mail.settings.SettingsPages
+import com.prudii.mail.settings.SettingsRoute
 import com.prudii.mail.settings.SettingsViewModel
 import com.prudii.mail.accounts.SetupViewModel
 import com.prudii.mail.inbox.InboxViewModel
@@ -199,7 +201,7 @@ class MainActivity : ComponentActivity() {
         if (shown is Screen.Settings) {
             val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
             BackHandler { screens.back() }
-            NotificationsRoute(model, onBack = { screens.back() })
+            SettingsRoute(model, (shown as Screen.Settings).page, onOpen = screens::openSettings, onBack = { screens.back() })
         } else if (setupOpen) {
             val setup =ViewModelProvider(this, setupFactory)["setup${screens.setupSession}", SetupViewModel::class.java]
             // Without an account there is nothing behind the setup: leaving ends the app.
@@ -217,8 +219,15 @@ class MainActivity : ComponentActivity() {
                     screens.closeAccounts()
                     screens.openSetup()
                 },
-                footer = remember { diagnosticsFooter { shareLog() } },
-                onNotifications = { screens.openSettings("notifications") },
+                footer = remember {
+                    val diagnostics = diagnosticsFooter { shareLog() }
+                    val content: @Composable () -> Unit = {
+                        SettingsEntry({ screens.openSettings(null) })
+                        diagnostics?.invoke()
+                    }
+                    content
+                },
+                onNotifications = { screens.openSettings(SettingsPages.NOTIFICATIONS) },
             )
         } else {
             // The list is at the same place when the user comes back.

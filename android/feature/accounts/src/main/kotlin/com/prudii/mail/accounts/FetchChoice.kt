@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +71,8 @@ fun FetchChoice(
     minutesNow: Int?,
     slower: SlowReason?,
     modifier: Modifier = Modifier,
+    wifiOnly: Boolean? = null,
+    onWifiOnly: (Boolean) -> Unit = {},
     onMode: (SyncMode) -> Unit,
 ) {
     val suggested = suggestedMode(kind)
@@ -110,6 +114,7 @@ fun FetchChoice(
                 }
             }
         }
+        if (wifiOnly != null && mode != SyncMode.MANUAL) WifiOnlyRow(wifiOnly, onWifiOnly)
         if (kind == AccountKind.POP3) Hint(stringResource(R.string.fetch_pop3_note))
     }
 }
@@ -157,5 +162,25 @@ private fun RealPace(kind: AccountKind, minutes: Int, reason: SlowReason) {
             TextButton({ how = !how }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.fetch_how)) }
             if (how) Hint(stringResource(R.string.fetch_how_outlook))
         }
+    }
+}
+
+/** "Wi-Fi only": a skipped fetch waits for Wi-Fi; "Fetch now" and opening a folder still work on mobile data. */
+@Composable
+private fun WifiOnlyRow(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .toggleable(on, onValueChange = onChange, role = Role.Switch).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.fetch_wifi_only), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.fetch_wifi_only_text), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(on, onCheckedChange = null)
     }
 }

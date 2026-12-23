@@ -9,4 +9,27 @@
     <string name="notif_lock_title">Auf dem Sperrbildschirm</string>
     <string name="notif_lock_hidden">Absender und Betreff verbergen</string>
     <string name="notif_lock_shown">Absender und Betreff zeigen</string>
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_notifications_text">Welche Konten neue Mails melden</string>
+    <string name="sync_title">Synchronisierung</string>
+    <string name="settings_sync_text">Letzter und nächster Abruf, nur im WLAN</string>
+    <string name="display_title">Darstellung</string>
+    <string name="settings_display_text">Dunkles Design und Farben</string>
+    <string name="swipe_title">Wischen</string>
+    <string name="settings_swipe_text">Was das Wischen einer Mail tut</string>
+    <string name="privacy_title">Privatsphäre</string>
+    <string name="settings_privacy_text">Bilder aus dem Internet</string>
+    <string name="storage_title">Speicher</string>
+    <string name="settings_storage_text">Was Prudii auf diesem Gerät behält</string>
+    <string name="sync_fetch_all">Jetzt abrufen</string>
+    <string name="sync_fetching">Ruft gerade ab</string>
+    <string name="sync_needs_login">Braucht eine neue Anmeldung</string>
+    <string name="sync_waiting_wifi">Wartet auf WLAN</string>
+    <string name="sync_failing">Der letzte Abruf ist fehlgeschlagen</string>
+    <string name="sync_manual">Ruft nur ab, wenn du es sagst</string>
+    <string name="sync_instant">Sofort</string>
+    <string name="sync_ok">Ruft regelmäßig ab</string>
+    <string name="sync_never">Noch nicht abgerufen</string>
+    <string name="sync_last">Letzter Abruf: %1$s</string>
+    <string name="sync_next">Nächster Abruf: %1$s</string>
 </resources>

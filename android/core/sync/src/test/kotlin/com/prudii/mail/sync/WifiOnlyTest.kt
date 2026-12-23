@@ -3,6 +3,10 @@ package com.prudii.mail.sync
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.test.core.app.ApplicationProvider
+import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.AccountSchedule
+import com.prudii.mail.data.IdleSupport
+import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -69,5 +73,20 @@ class WifiOnlyTest : SyncTestBase() {
         core.runner.runAccounts(core.pauses.waitingForWifi(), SyncTrigger.SERVICE)
         assertEquals(listOf("a"), syncer.calls)
         assertEquals(emptySet<String>(), core.pauses.waitingForWifi())
+    }
+
+    @Test
+    fun instantFollows() {
+        val schedules = listOf(
+            AccountSchedule("a", AccountKind.IMAP, SyncMode.INSTANT, IdleSupport.YES, null, wifiOnly = true),
+            AccountSchedule("b", AccountKind.IMAP, SyncMode.INSTANT, IdleSupport.YES, null, wifiOnly = false),
+        )
+        val wanted = setOf("a", "b")
+        // Mobile data: the Wi-Fi-only account lets go, the other one stays.
+        assertEquals(setOf("b"), idleFor(wanted, schedules, "mobile"))
+        // Back on Wi-Fi (or cable, or nothing known): both connect again; the plan's own choice is untouched.
+        assertEquals(wanted, idleFor(wanted, schedules, "wifi"))
+        assertEquals(wanted, idleFor(wanted, schedules, "none"))
+        assertEquals(setOf("b"), idleFor(setOf("b"), schedules, "mobile"))
     }
 }

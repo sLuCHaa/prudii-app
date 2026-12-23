@@ -9,4 +9,27 @@
     <string name="notif_lock_title">На экране блокировки</string>
     <string name="notif_lock_hidden">Скрывать отправителя и тему</string>
     <string name="notif_lock_shown">Показывать отправителя и тему</string>
+    <string name="settings_title">Настройки</string>
+    <string name="settings_notifications_text">Какие аккаунты сообщают о новой почте</string>
+    <string name="sync_title">Синхронизация</string>
+    <string name="settings_sync_text">Последняя и следующая загрузка, только по Wi-Fi</string>
+    <string name="display_title">Оформление</string>
+    <string name="settings_display_text">Тёмная тема и цвета</string>
+    <string name="swipe_title">Смахивание</string>
+    <string name="settings_swipe_text">Что делает смахивание письма</string>
+    <string name="privacy_title">Конфиденциальность</string>
+    <string name="settings_privacy_text">Изображения из интернета</string>
+    <string name="storage_title">Память</string>
+    <string name="settings_storage_text">Что Prudii хранит на этом устройстве</string>
+    <string name="sync_fetch_all">Загрузить сейчас</string>
+    <string name="sync_fetching">Идёт загрузка</string>
+    <string name="sync_needs_login">Нужен новый вход</string>
+    <string name="sync_waiting_wifi">Ждёт Wi-Fi</string>
+    <string name="sync_failing">Последняя загрузка не удалась</string>
+    <string name="sync_manual">Загружает только по вашей команде</string>
+    <string name="sync_instant">Мгновенно</string>
+    <string name="sync_ok">Загружает регулярно</string>
+    <string name="sync_never">Ещё не загружалось</string>
+    <string name="sync_last">Последняя загрузка: %1$s</string>
+    <string name="sync_next">Следующая загрузка: %1$s</string>
 </resources>

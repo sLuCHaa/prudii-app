@@ -19,6 +19,10 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
         combine(host.accounts, host.notificationsAllowed, host.lockScreenDetails, ::SettingsState)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val sync: StateFlow<List<SyncAccount>?> = host.syncAccounts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun fetchAll() = host.fetchAll()
     fun setNotify(accountId: String, on: Boolean) = host.setNotify(accountId, on)
     fun setLockScreenDetails(on: Boolean) = host.setLockScreenDetails(on)
     fun openChannel(accountId: String) = host.openChannel(accountId)

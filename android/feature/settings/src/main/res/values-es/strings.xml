@@ -9,4 +9,27 @@
     <string name="notif_lock_title">En la pantalla de bloqueo</string>
     <string name="notif_lock_hidden">Ocultar remitente y asunto</string>
     <string name="notif_lock_shown">Mostrar remitente y asunto</string>
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_notifications_text">Qué cuentas avisan de correo nuevo</string>
+    <string name="sync_title">Sincronización</string>
+    <string name="settings_sync_text">Última y próxima descarga, solo con Wi-Fi</string>
+    <string name="display_title">Apariencia</string>
+    <string name="settings_display_text">Modo oscuro y colores</string>
+    <string name="swipe_title">Deslizar</string>
+    <string name="settings_swipe_text">Qué hace deslizar un correo</string>
+    <string name="privacy_title">Privacidad</string>
+    <string name="settings_privacy_text">Imágenes de internet</string>
+    <string name="storage_title">Almacenamiento</string>
+    <string name="settings_storage_text">Lo que Prudii guarda en este dispositivo</string>
+    <string name="sync_fetch_all">Descargar ahora</string>
+    <string name="sync_fetching">Descargando ahora</string>
+    <string name="sync_needs_login">Necesita un nuevo inicio de sesión</string>
+    <string name="sync_waiting_wifi">Esperando Wi-Fi</string>
+    <string name="sync_failing">La última descarga falló</string>
+    <string name="sync_manual">Solo descarga cuando tú lo indicas</string>
+    <string name="sync_instant">Al instante</string>
+    <string name="sync_ok">Descarga con regularidad</string>
+    <string name="sync_never">Aún sin descargar</string>
+    <string name="sync_last">Última descarga: %1$s</string>
+    <string name="sync_next">Próxima descarga: %1$s</string>
 </resources>

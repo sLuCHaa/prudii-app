@@ -9,4 +9,27 @@
     <string name="notif_lock_title">No ecrã de bloqueio</string>
     <string name="notif_lock_hidden">Ocultar remetente e assunto</string>
     <string name="notif_lock_shown">Mostrar remetente e assunto</string>
+    <string name="settings_title">Configurações</string>
+    <string name="settings_notifications_text">Quais contas avisam sobre novos e-mails</string>
+    <string name="sync_title">Sincronização</string>
+    <string name="settings_sync_text">Última e próxima busca, somente no Wi-Fi</string>
+    <string name="display_title">Aparência</string>
+    <string name="settings_display_text">Modo escuro e cores</string>
+    <string name="swipe_title">Deslizar</string>
+    <string name="settings_swipe_text">O que deslizar um e-mail faz</string>
+    <string name="privacy_title">Privacidade</string>
+    <string name="settings_privacy_text">Imagens da internet</string>
+    <string name="storage_title">Armazenamento</string>
+    <string name="settings_storage_text">O que o Prudii guarda neste aparelho</string>
+    <string name="sync_fetch_all">Buscar agora</string>
+    <string name="sync_fetching">Buscando agora</string>
+    <string name="sync_needs_login">Precisa de novo login</string>
+    <string name="sync_waiting_wifi">Aguardando Wi-Fi</string>
+    <string name="sync_failing">A última busca falhou</string>
+    <string name="sync_manual">Só busca quando você pedir</string>
+    <string name="sync_instant">Instantâneo</string>
+    <string name="sync_ok">Busca regularmente</string>
+    <string name="sync_never">Ainda não buscou</string>
+    <string name="sync_last">Última busca: %1$s</string>
+    <string name="sync_next">Próxima busca: %1$s</string>
 </resources>

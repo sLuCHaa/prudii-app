@@ -9,4 +9,27 @@
     <string name="notif_lock_title">On the lock screen</string>
     <string name="notif_lock_hidden">Hide sender and subject</string>
     <string name="notif_lock_shown">Show sender and subject</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_notifications_text">Which accounts tell you about new mail</string>
+    <string name="sync_title">Synchronisation</string>
+    <string name="settings_sync_text">Last and next fetch, Wi-Fi only</string>
+    <string name="display_title">Appearance</string>
+    <string name="settings_display_text">Dark mode and colours</string>
+    <string name="swipe_title">Swiping</string>
+    <string name="settings_swipe_text">What swiping a mail does</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="settings_privacy_text">Images from the internet</string>
+    <string name="storage_title">Storage</string>
+    <string name="settings_storage_text">What Prudii keeps on this device</string>
+    <string name="sync_fetch_all">Fetch now</string>
+    <string name="sync_fetching">Fetching now</string>
+    <string name="sync_needs_login">Needs a new login</string>
+    <string name="sync_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="sync_failing">The last fetch failed</string>
+    <string name="sync_manual">Fetches only when you say so</string>
+    <string name="sync_instant">Instantly</string>
+    <string name="sync_ok">Fetches regularly</string>
+    <string name="sync_never">Not fetched yet</string>
+    <string name="sync_last">Last fetch: %1$s</string>
+    <string name="sync_next">Next fetch: %1$s</string>
 </resources>

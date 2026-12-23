@@ -625,6 +625,8 @@ class AppSync(
 
     fun setMode(id: String, mode: SyncMode) = change { accounts.setMode(id, mode) }
 
+    fun setWifiOnly(id: String, on: Boolean) = change { accounts.setWifiOnly(id, on) }
+
     fun setKeepAlive(on: Boolean) = change { core.settings.keepAlive = on }
 
     /** The user says so; Prudii cannot check it. */
@@ -637,6 +639,9 @@ class AppSync(
     }
 
     /** Fetches now, due or not. Does nothing while such a fetch is running. */
+    /** Accounts skipped on mobile data (Wi-Fi only), waiting for Wi-Fi. */
+    fun waitingForWifi(): Set<String> = pauses.waitingForWifi()
+
     fun fetch(id: String) = startFetch(id, replace = false)
 
     /** With [replace], a running fetch is given up, because it still uses the old login. */

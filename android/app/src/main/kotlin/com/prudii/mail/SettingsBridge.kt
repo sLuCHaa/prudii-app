@@ -6,7 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import com.prudii.mail.data.db.ACCOUNT_COLORS
+import com.prudii.mail.data.SyncMode
 import com.prudii.mail.settings.SettingsAccount
+import com.prudii.mail.settings.SyncAccount
+import com.prudii.mail.settings.SyncStatus
+import com.prudii.mail.sync.currentMinutes
+import com.prudii.mail.sync.plannedRunAt
 import com.prudii.mail.settings.SettingsHost
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +34,7 @@ internal class SettingsBridge(private val context: Context, private val sync: Ap
                 color = account.color ?: ACCOUNT_COLORS.first(), kind = account.server.kind,
                 notify = sync.settings.notify(account.id),
                 channelBlocked = manager.getNotificationChannel("mail:${account.id}")?.importance == NotificationManager.IMPORTANCE_NONE,
-                remoteImages = false, wifiOnly = false,
+                remoteImages = false, wifiOnly = account.wifiOnly,
             )
         }
     }.distinctUntilChanged()
@@ -38,6 +43,32 @@ internal class SettingsBridge(private val context: Context, private val sync: Ap
         .distinctUntilChanged()
 
     override val lockScreenDetails: Flow<Boolean> = changes.map { sync.settings.lockScreenDetails }.distinctUntilChanged()
+
+    override val syncAccounts: Flow<List<SyncAccount>> = combine(sync.states, changes) { state, _ ->
+        val device = sync.core.deviceState()
+        val waiting = sync.waitingForWifi()
+        state.accounts.map {
+            val account = it.account
+            val schedule = account.schedule()
+            val paced = currentMinutes(schedule, device.unrestricted) != null
+            val status = when {
+                it.fetching -> SyncStatus.FETCHING
+                it.needsLogin -> SyncStatus.NEEDS_LOGIN
+                account.wifiOnly && account.id in waiting -> SyncStatus.WAITING_FOR_WIFI
+                it.outcome?.isTrouble == true -> SyncStatus.FAILING
+                account.mode == SyncMode.MANUAL -> SyncStatus.MANUAL
+                !paced -> SyncStatus.INSTANT
+                else -> SyncStatus.ON_TIME
+            }
+            SyncAccount(
+                id = account.id, title = account.title, color = account.color ?: ACCOUNT_COLORS.first(), mode = account.mode,
+                status = status, lastRunAt = account.lastRunAt,
+                nextRunAt = if (paced) plannedRunAt(schedule, device) else null, wifiOnly = account.wifiOnly,
+            )
+        }
+    }.distinctUntilChanged()
+
+    override fun fetchAll() = sync.currentState().accounts.forEach { sync.fetch(it.account.id) }
 
     override fun setNotify(accountId: String, on: Boolean) {
         sync.settings.setNotify(accountId, on)

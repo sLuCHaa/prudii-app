@@ -62,7 +62,10 @@ private fun FetchSubPage(account: AccountUi, model: AccountsViewModel, modifier:
     SetupScaffold(
         title = stringResource(R.string.fetch_bar, account.title), step = null, onBack = { onBack() }, modifier = modifier,
     ) {
-        FetchChoice(account.kind, account.mode, account.minutesNow, account.slower, onMode = model::setMode)
+        FetchChoice(
+            account.kind, account.mode, account.minutesNow, account.slower,
+            wifiOnly = account.wifiOnly, onWifiOnly = model::setWifiOnly, onMode = model::setMode,
+        )
     }
 }
 
@@ -123,7 +126,10 @@ private fun AccountPage(
                 stringResource(R.string.account_fetch), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
             )
-            FetchChoice(account.kind, account.mode, account.minutesNow, account.slower, onMode = model::setMode)
+            FetchChoice(
+            account.kind, account.mode, account.minutesNow, account.slower,
+            wifiOnly = account.wifiOnly, onWifiOnly = model::setWifiOnly, onMode = model::setMode,
+        )
         } else {
             NavRow(stringResource(R.string.account_fetch), paceText(account)) { model.openFetch() }
         }
