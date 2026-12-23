@@ -113,6 +113,13 @@ fun dueAccounts(
         last == null || last > device.now || device.now - last >= pace.intervalMillis - tolerance
     }.map { it.id }.toSet()
 
+/**
+ * How often the account is really fetched now; null: at once (IDLE) or by hand. On top of [effectivePace]: the
+ * same pace the planner uses, so what the screens say is what happens.
+ */
+fun currentMinutes(account: AccountSchedule, unrestricted: Boolean): Int? =
+    effectivePace(account, unrestricted)?.takeUnless { it.idle }?.minutes
+
 /** How often the account is fetched at the moment; null if only by hand. */
 internal fun intervalMinutes(account: AccountSchedule, device: DeviceState): Int? =
     effectivePace(account, device.unrestricted)?.minutes
