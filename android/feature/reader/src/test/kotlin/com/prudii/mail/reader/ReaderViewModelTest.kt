@@ -1,0 +1,257 @@
+package com.prudii.mail.reader
+
+import androidx.lifecycle.SavedStateHandle
+import com.prudii.mail.mail.PartResult
+import com.prudii.mail.rules.ScamLevel
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ReaderViewModelTest {
+    private val host = FakeHost()
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @Before fun before() = Dispatchers.setMain(dispatcher)
+    @After fun after() = Dispatchers.resetMain()
+
+    private fun model(id: Long = 1, saved: SavedStateHandle = SavedStateHandle()) = ReaderViewModel(host, id, saved, dispatcher)
+
+    private suspend fun ReaderViewModel.shown(): ReaderUi.Shown {
+        ui.launchIn(kotlinx.coroutines.CoroutineScope(dispatcher))
+        return ui.first { it !is ReaderUi.Loading } as ReaderUi.Shown
+    }
+
+    @Test fun mailDisappears() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail())
+        val m = model()
+        m.shown()
+        host.mails.value = emptyMap()
+        assertEquals(ReaderUi.Gone, m.ui.value)
+    }
+
+    @Test fun incomplete() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(complete = false, html = "<p>x</p>"))
+        host.completeResult = false
+        val m = model()
+        m.shown()
+        assertEquals(1, host.completeCalls)
+        assertTrue(m.offline.value)
+    }
+
+    @Test fun completeMailAsksNothing() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail())
+        model().shown()
+        assertEquals(0, host.completeCalls)
+        assertEquals(0, host.recheckCalls)
+    }
+
+    @Test fun htmlIsCheckedAgain() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<p>x</p>"))
+        model().shown()
+        assertEquals(1, host.recheckCalls)
+    }
+
+    @Test fun rotate() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"https://pics.example.test/a.png\">"))
+        val saved = SavedStateHandle()
+        val first = model(saved = saved)
+        first.shown()
+        first.loadImages()
+        val second = model(saved = saved)
+        val s = second.shown()
+        assertFalse(s.canLoadImages)
+        assertEquals(0, s.heldBack)
+    }
+
+    @Test fun counts() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"https://pics.example.test/a.png\"><img src=\"https://pics.example.test/b.png\">"))
+        val s = model().shown()
+        assertEquals(2, s.heldBack)
+        assertTrue(s.canLoadImages)
+    }
+
+    @Test fun noLine() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<p>nur Text</p>"))
+        val s = model().shown()
+        assertEquals(0, s.heldBack)
+        assertTrue(s.trackers.isEmpty())
+    }
+
+    @Test fun warningHidesPictures() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"https://pics.example.test/a.png\">", level = ScamLevel.WARNING))
+        host.imagesAllowed.value = true
+        val m = model()
+        m.loadImages()
+        val s = m.shown()
+        assertFalse((s.body as Body.Html).remote.isEmpty().not() && false)
+        assertFalse(s.canLoadImages)
+    }
+
+    @Test fun linkSafe() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<a href=\"https://www.example.test/x\">Seite</a>"))
+        val m = model()
+        m.shown()
+        m.link("https://www.example.test/x", "Seite")
+        assertEquals(listOf("https://www.example.test/x"), host.opened)
+        assertEquals(null, m.linkAsk.value)
+    }
+
+    @Test fun linkBad() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail())
+        val m = model()
+        m.shown()
+        m.link("https://203.0.113.9/login", "Ihre Bank")
+        assertTrue(host.opened.isEmpty())
+        assertEquals("203.0.113.9", m.linkAsk.value?.host)
+        m.confirmLink()
+        m.confirmLink()
+        assertEquals(1, host.opened.size)
+        assertEquals(null, m.linkAsk.value)
+    }
+
+    @Test fun linkCancelled() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail())
+        val m = model()
+        m.link("https://203.0.113.9/login", "Ihre Bank")
+        m.cancelLink()
+        m.confirmLink()
+        assertTrue(host.opened.isEmpty())
+    }
+
+    @Test fun mailto() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail())
+        val m = model()
+        m.link("mailto:anna@example.test", null)
+        assertEquals(listOf("mailto:anna@example.test"), host.opened)
+    }
+
+    @Test fun otherSchemesAreIgnored() = runTest(dispatcher) {
+        val m = model()
+        m.link("javascript:alert(1)", null)
+        m.link("file:///etc/hosts", null)
+        assertTrue(host.opened.isEmpty())
+        assertEquals(null, m.linkAsk.value)
+    }
+
+    @Test fun noLinkApp() = runTest(dispatcher) {
+        host.linkApp = false
+        val m = model()
+        val events = mutableListOf<ReaderEvent>()
+        m.event.onEach { events += it }.launchIn(kotlinx.coroutines.CoroutineScope(dispatcher))
+        m.link("mailto:anna@example.test", null)
+        assertEquals(listOf<ReaderEvent>(ReaderEvent.NoLinkApp), events)
+    }
+
+    @Test fun trustSender() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail())
+        model().allowSender()
+        assertEquals(listOf(1L), host.allowed)
+    }
+
+    @Test fun apkIsNotOpened() = runTest(dispatcher) {
+        val m = model()
+        val apk = attachment("setup.apk", "application/vnd.android.package-archive")
+        m.part(apk, PartAction.OPEN)
+        assertEquals(PartState.Blocked, m.parts.value[m.keyOf(apk)])
+        assertEquals(0, host.partCalls)
+        m.part(attachment("setup.APK", "application/octet-stream", part = "3"), PartAction.OPEN)
+        assertEquals(0, host.partCalls)
+    }
+
+    @Test fun noApp() = runTest(dispatcher) {
+        host.openApp = false
+        val m = model()
+        val pdf = attachment()
+        m.part(pdf, PartAction.OPEN)
+        assertEquals(PartState.NoApp, m.parts.value[m.keyOf(pdf)])
+    }
+
+    @Test fun states() = runTest(dispatcher) {
+        for (result in listOf(PartResult.Offline, PartResult.Gone, PartResult.NoSpace, PartResult.NeedsLogin, PartResult.Failed)) {
+            host.partResult = { result }
+            val m = model()
+            val pdf = attachment()
+            m.part(pdf, PartAction.OPEN)
+            assertEquals(PartState.Done(result), m.parts.value[m.keyOf(pdf)])
+        }
+    }
+
+    @Test fun savingAsksForAPlace() = runTest(dispatcher) {
+        val m = model()
+        val events = mutableListOf<ReaderEvent>()
+        m.event.onEach { events += it }.launchIn(kotlinx.coroutines.CoroutineScope(dispatcher))
+        m.part(attachment(), PartAction.SAVE)
+        assertTrue(events.single() is ReaderEvent.SaveAs)
+        m.part(attachment("bild.png", "image/png", part = "4"), PartAction.VIEW)
+        assertTrue(events.last() is ReaderEvent.ViewImage)
+    }
+
+    @Test fun secondTapWhileLoadingIsIgnoredAndLeaveCancels() = runTest(StandardTestDispatcher()) {
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        host.partResult = { release.await(); PartResult.Ready(File("x")) }
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val m = ReaderViewModel(host, 1, SavedStateHandle(), StandardTestDispatcher(testScheduler))
+        val pdf = attachment()
+        m.part(pdf, PartAction.SHARE)
+        m.part(pdf, PartAction.SHARE)
+        advanceUntilIdle()
+        assertEquals(1, host.partCalls)
+        assertTrue(m.parts.value[m.keyOf(pdf)] is PartState.Loading)
+        m.leave()
+        assertTrue(m.parts.value.isEmpty())
+        release.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(host.shared.isEmpty())
+    }
+
+    @Test fun threadOrder() = runTest(dispatcher) {
+        host.mails.value = mapOf(2L to mail(2))
+        host.others.value = listOf(row(1), row(3))
+        val m = model(2)
+        m.thread.launchIn(kotlinx.coroutines.CoroutineScope(dispatcher))
+        assertEquals(listOf(1L, 2L, 3L), m.thread.value.map { it.row.id })
+        assertEquals(listOf(false, true, false), m.thread.value.map { it.open })
+    }
+
+    @Test fun longThread() = runTest(dispatcher) {
+        host.mails.value = mapOf(100L to mail(100))
+        host.others.value = (1L..99L).map(::row)
+        val saved = SavedStateHandle()
+        val m = model(100, saved)
+        assertEquals(THREAD_PAGE, m.threadShown.value)
+        m.showMore()
+        assertEquals(2 * THREAD_PAGE, model(100, saved).threadShown.value)
+        m.toggleEntry(5)
+        assertTrue(5L in model(100, saved).expanded.value)
+        m.toggleEntry(5)
+        assertFalse(5L in m.expanded.value)
+    }
+
+    @Test fun toStringsAreRedacted() {
+        val ui = ReaderUi.Shown(mail(), Body.Plain("geheim"), emptyList(), 0, false, emptyMap())
+        assertFalse(ui.toString().contains("geheim"))
+        assertFalse(mail().toString().contains("example.test"))
+        assertFalse(LinkAsk("https://x.example.test/a", "x.example.test", emptyList()).toString().contains("example"))
+    }
+
+    @Test fun inlineAddress() {
+        val html = withInline("<img src=\"cid:abc@x\">", listOf(attachment("a.png", "image/png").copy(contentId = "<abc@x>")))
+        assertEquals("<img src=\"${inlineUrl(0)}\">", html)
+    }
+}

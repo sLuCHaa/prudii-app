@@ -26,6 +26,14 @@ import com.prudii.mail.accounts.AccountsViewModel
 import com.prudii.mail.accounts.SetupRoute
 import com.prudii.mail.accounts.SetupViewModel
 import com.prudii.mail.inbox.InboxViewModel
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.reader.ReaderActions
+import com.prudii.mail.reader.ReaderScreen
+import com.prudii.mail.reader.ReaderUi
+import com.prudii.mail.reader.ReaderViewModel
+import kotlinx.coroutines.flow.first
 import com.prudii.mail.inbox.MailLayout
 import com.prudii.mail.proto.diagnosticsFooter
 import com.prudii.mail.ui.PrudiiTheme
@@ -140,8 +148,35 @@ class MainActivity : ComponentActivity() {
             )
         } else {
             // The list is at the same place when the user comes back.
-            places.SaveableStateProvider("inbox") { MailLayout(inbox) }
+            places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }) }
         }
+    }
+
+    private val readerHost by lazy { ReaderBridge(applicationContext, sync) }
+
+    @Composable
+    private fun Reader(id: Long, onBack: (() -> Unit)?, modifier: Modifier) {
+        val factory = remember(id) { viewModelFactory { initializer { ReaderViewModel(readerHost, id, createSavedStateHandle()) } } }
+        val model = ViewModelProvider(this, factory)["reader$id", ReaderViewModel::class.java]
+        val scope = rememberCoroutineScope()
+        val mailOf = { (model.ui.value as? ReaderUi.Shown)?.mail }
+        val rowOf: suspend () -> List<com.prudii.mail.data.MailRow> = { sync.mail.repository.rows(setOf(id)).first() }
+        val actions = remember(model, onBack) {
+            ReaderActions(
+                onBack = onBack,
+                onStar = { starred -> scope.launch { inbox.star(rowOf(), starred) } },
+                onUnread = { scope.launch { inbox.markRead(rowOf(), false) } },
+                onMove = { folder -> inbox.moveTo(setOf(id), folder) },
+                onSpam = {
+                    val spam = model.folders.value.firstOrNull { it.role == FolderRole.SPAM }
+                    if (spam != null) inbox.moveTo(setOf(id), spam.id)
+                },
+                onDelete = { inbox.remove(setOf(id), mailOf()?.folderRole == FolderRole.TRASH) },
+                onPrevious = { inbox.step(older = false) },
+                onNext = { inbox.step(older = true) },
+            )
+        }
+        ReaderScreen(model, actions, modifier)
     }
 
     private suspend fun shareLog(): Boolean = shareCsv(sync.exportLog())

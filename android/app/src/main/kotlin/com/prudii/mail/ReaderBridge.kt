@@ -1,0 +1,147 @@
+package com.prudii.mail
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import com.prudii.mail.data.FolderRow
+import com.prudii.mail.data.MailRow
+import com.prudii.mail.data.ScamStore
+import com.prudii.mail.data.db.AttachmentInfo
+import com.prudii.mail.mail.PartResult
+import com.prudii.mail.reader.ReaderHost
+import com.prudii.mail.reader.ReaderMail
+import com.prudii.mail.reader.RemoteImage
+import com.prudii.mail.rules.ScamLevel
+import com.prudii.mail.rules.TrackerFilter
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+private const val MAX_IMAGE = 10L shl 20
+private const val MAX_REDIRECTS = 3
+
+/** Connects the reader with the stored mails, the part cache and the other apps. */
+internal class ReaderBridge(private val context: Context, private val sync: AppSync) : ReaderHost {
+    private val progress = ConcurrentHashMap<String, (Long) -> Unit>()
+
+    init {
+        sync.parts.onProgress = { mailId, part, bytes -> progress[key(mailId, part)]?.invoke(bytes) }
+    }
+
+    private fun key(mailId: Long, part: AttachmentInfo) = "$mailId/${part.part ?: part.name}"
+
+    override fun mail(id: Long): Flow<ReaderMail?> = sync.mail.repository.detail(id).map { row ->
+        row?.let {
+            ReaderMail(
+                it.id, it.accountId, it.subject, it.fromName, it.fromAddress, it.recipients, it.receivedAt, it.read, it.starred, it.folder,
+                it.text, it.html, it.attachments, it.inlineParts,
+                runCatching { ScamLevel.valueOf(it.scamLevel ?: "NONE") }.getOrDefault(ScamLevel.NONE),
+                ScamStore.reasonsOf(it.scamReasons), it.complete, it.accountColor,
+            )
+        }
+    }
+
+    override fun thread(id: Long): Flow<List<MailRow>> = sync.mail.repository.thread(id)
+
+    // No setting yet: pictures from outside load only when the user asks for one mail.
+    override fun remoteImagesAllowed(accountId: String): Flow<Boolean> = flowOf(false)
+
+    override suspend fun complete(mailId: Long): Boolean = sync.contentLoader.complete(mailId)
+    override suspend fun recheck(mailId: Long) = sync.scamStore.recheck(mailId)
+    override suspend fun allowSender(mailId: Long) = sync.scamStore.allowSender(mailId)
+
+    override suspend fun part(mailId: Long, part: AttachmentInfo, onBytes: (Long) -> Unit): PartResult {
+        val k = key(mailId, part)
+        progress[k] = onBytes
+        try {
+            return sync.parts.get(mailId, part)
+        } finally {
+            progress.remove(k)
+        }
+    }
+
+    /** HTTPS only, no cookies and no referrer, at most 10 MB; a redirect to a tracker is refused. */
+    override suspend fun remoteImage(url: String): RemoteImage? = withContext(Dispatchers.IO) {
+        var target = url
+        repeat(MAX_REDIRECTS + 1) {
+            if (!target.startsWith("https://", ignoreCase = true) || TrackerFilter.isTracker(target)) return@withContext null
+            val connection = URL(target).openConnection() as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.useCaches = false
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    val next = connection.getHeaderField("Location") ?: return@withContext null
+                    target = URL(URL(target), next).toString()
+                    return@repeat
+                }
+                if (code != 200) return@withContext null
+                val mime = connection.contentType?.substringBefore(';')?.trim()?.lowercase() ?: return@withContext null
+                if (!mime.startsWith("image/") || mime == "image/svg+xml") return@withContext null
+                if (connection.contentLengthLong > MAX_IMAGE) return@withContext null
+                val out = ByteArrayOutputStream()
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        if (out.size() > MAX_IMAGE) return@withContext null
+                    }
+                }
+                return@withContext RemoteImage(mime, out.toByteArray())
+            } catch (_: Exception) {
+                return@withContext null
+            } finally {
+                connection.disconnect()
+            }
+        }
+        null
+    }
+
+    override fun folders(accountId: String): Flow<List<FolderRow>> =
+        sync.mail.repository.folders().map { list -> list.filter { it.accountId == accountId } }
+
+    override fun openLink(url: String): Boolean = start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+
+    override fun share(file: File, name: String, mime: String) {
+        val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uriOf(file, name))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        start(Intent.createChooser(send, null))
+    }
+
+    override fun open(file: File, name: String, mime: String): Boolean =
+        start(Intent(Intent.ACTION_VIEW).setDataAndType(uriOf(file, name), mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+
+    override fun shareName(name: String, mime: String, taken: Set<String>): String = com.prudii.mail.shareName(name, mime, taken)
+
+    /** A copy under its own name in a folder of its own, so the other app sees the file's name and not a number. */
+    private fun uriOf(file: File, name: String): Uri {
+        val dir = File(context.cacheDir, "export/${UUID.randomUUID()}").apply { mkdirs() }
+        val copy = File(dir, name)
+        file.copyTo(copy, overwrite = true)
+        return FileProvider.getUriForFile(context, "${context.packageName}.export", copy)
+    }
+
+    private fun start(intent: Intent): Boolean = try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+}

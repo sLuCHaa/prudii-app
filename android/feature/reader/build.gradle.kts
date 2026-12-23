@@ -1,0 +1,41 @@
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.prudii.mail.reader"
+    compileSdk = 37
+
+    defaultConfig {
+        minSdk = 29
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    testOptions {
+        targetSdk = 36
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+dependencies {
+    api(project(":core:mail"))
+    api(project(":core:data"))
+    api(project(":core:rules"))
+    api(project(":core:ui"))
+    api(libs.lifecycle.viewmodel.savedstate)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.runtime.compose)
+
+    testImplementation(libs.bundles.unit.test)
+    testImplementation(libs.compose.ui.test)
+    debugImplementation(libs.compose.ui.test.manifest)
+}

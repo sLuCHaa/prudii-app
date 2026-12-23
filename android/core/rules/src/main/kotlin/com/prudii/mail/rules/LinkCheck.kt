@@ -148,6 +148,21 @@ object LinkCheck {
 
     private fun protectedHost(host: String) = PROTECTION_HOSTS.any { host == it || host.endsWith(".$it") }
 
+    /** The text of each link by its address (the first one if an address occurs twice); at most 500 links. */
+    fun texts(html: String): Map<String, String> {
+        if (html.isBlank()) return emptyMap()
+        val found = LinkedHashMap<String, String>()
+        try {
+            for (a in Jsoup.parse(html).getElementsByTag("a").take(500)) {
+                val href = a.attr("href")
+                if (href.isNotBlank()) found.putIfAbsent(href, normalize(a.text()))
+            }
+        } catch (_: Exception) {
+            // Broken markup: what was found so far stands.
+        }
+        return found
+    }
+
     /** Links whose text names another site than the target. At most three, none for bulk mail. */
     fun mismatches(html: String, bulk: Boolean): List<ScamReason> {
         if (bulk || html.isBlank()) return emptyList()

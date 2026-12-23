@@ -222,6 +222,9 @@ class AppSync(
             AccountKind.POP3 -> pop3Syncer
         }
     }
+    /** The check for scams; the reader asks it to look again and to trust a sender. */
+    val scamStore: ScamStore = ScamStore(database, context.getSharedPreferences("app-settings", Context.MODE_PRIVATE), clock)
+        .also { store -> store.ownAddresses = { accounts.accounts.value.map { it.address } } }
     private val syncer: AccountSyncer = AccountSyncer(
         accounts, logins, pauses, log, clock,
         bell, database, locks, mirrorGate, syncersOf,
@@ -230,8 +233,7 @@ class AppSync(
         graphActions = GraphActions(graphCalls, clock) {},
         pop3Actions = Pop3Actions(database, pop3Files),
         pop3Files = pop3Files,
-        scam = ScamStore(database, context.getSharedPreferences("app-settings", Context.MODE_PRIVATE), clock)
-            .also { store -> store.ownAddresses = { accounts.accounts.value.map { it.address } } },
+        scam = scamStore,
     )
 
     /** What the screens read and do with mails. */
