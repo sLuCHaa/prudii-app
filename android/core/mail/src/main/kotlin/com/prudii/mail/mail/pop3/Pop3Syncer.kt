@@ -26,6 +26,8 @@ private const val MAX_MAIL_BYTES = 100L * 1024 * 1024
 
 /** From this many mails on both sides, no known UIDL left means a renumbered mailbox. */
 private const val UIDL_RESET_MIN_MESSAGES = 5
+/** One run spends at most this long on matching stored mails with new UIDLs; the rest goes on in the next run. */
+private const val REMATCH_BUDGET_MILLIS = 60_000L
 private const val HEAD_BYTES = 256 * 1024
 
 /** A UIDL that left the server: the row keeps its mail but the number no longer counts as known (the server may reuse it). */
@@ -169,12 +171,21 @@ class Pop3Syncer(
             val candidates = rows.filter { it.state in HELD && (it.uidl == null || it.uidl !in numbers) }
             // A row without UIDL is the mark of a server or user change: that needs no minimum of mails.
             val explicitReset = rows.any { it.state in HELD && it.uidl == null }
-            val resetPossible = known.isEmpty() && fresh.isNotEmpty() && candidates.isNotEmpty() &&
-                (explicitReset || minOf(rows.size, items.size) >= UIDL_RESET_MIN_MESSAGES)
-            val matched = if (resetPossible) rematch(session, fresh, candidates) else emptyMap()
+            // A match cut short by its time budget goes on: what it found is already saved, the rest still has the old UIDL.
+            val resuming = state.rematchActive
+            val newestBefore = state.rematchNewest?.let { numbers[it] }
+            val resetPossible = (known.isEmpty() || resuming) && fresh.isNotEmpty() && candidates.isNotEmpty() &&
+                (explicitReset || resuming || minOf(rows.size, items.size) >= UIDL_RESET_MIN_MESSAGES)
+            val found = if (resetPossible) rematch(session, fresh, candidates, numbers) else RematchFound(emptyMap(), true)
+            val matched = found.matched
             if (over) return Outcome(SyncResult.Failed)
+            if (!found.complete) {
+                markOpen(folders.values.map { it.id })
+                return Outcome(SyncResult.Ok(0))
+            }
             // Not one stored mail found again: the server was emptied (delete rules) and these are plain new mails.
-            val reset = resetPossible && matched.isNotEmpty()
+            val rematching = resetPossible || resuming
+            val reset = rematching && (matched.isNotEmpty() || newestBefore != null)
             if (reset) events.record(AccountKind.POP3, "uidl-reset")
 
             // Matches and the rows of the rest change together: a run that ends before has done nothing of it.
@@ -185,7 +196,8 @@ class Pop3Syncer(
                 }
                 register(
                     fresh.filter { it.number !in matched },
-                    matched.keys.maxOrNull(), first || (explicitReset && !reset), reset, capped = resetPossible && !reset,
+                    listOfNotNull(matched.keys.maxOrNull(), newestBefore).maxOrNull(), first || (explicitReset && !reset), reset,
+                    capped = rematching && !reset,
                 )
                 // What the server does not list any more stops counting as known; what was not matched is no mark any more.
                 if (items.isNotEmpty()) {
@@ -198,6 +210,7 @@ class Pop3Syncer(
                     }
                 }
             }
+            if (resuming) states.load(accountId).let { states.save(accountId, it.copy(rematchActive = false, rematchNewest = null)) }
             var loaded = 0
             if (older) {
                 val oldest = dao.forAccount(accountId).filter { it.state == RowState.OLDER && it.uidl in numbers }
@@ -286,44 +299,78 @@ class Pop3Syncer(
          * does that in one transaction, so a run that ends in the middle leaves no half result.
          */
         private suspend fun rematch(
-            session: Pop3Session, fresh: List<Pop3Item>, rows: List<Pop3MailEntity>,
-        ): Map<Int, Pair<String, Long>> {
+            session: Pop3Session, fresh: List<Pop3Item>, rows: List<Pop3MailEntity>, numbers: Map<String, Int>,
+        ): RematchFound {
             val candidates = rows.map { MatchCandidate(it.id, it.messageId, it.date, it.sha256) }
             val sizes = session.sizes()
             val claimed = HashSet<Long>()
             val matched = HashMap<Int, Pair<String, Long>>()
-            for (item in fresh.sortedByDescending { it.number }) {
-                // Every stored mail has found its twin: the rest is not known here.
-                if (claimed.size >= candidates.size) break
-                if ((sizes[item.number] ?: 0) > MAX_MAIL_BYTES) continue
-                val headers = session.headers(item.number)
-                var download: StoredFile? = null
-                var parsed = headers?.let(::parseHeaders)
-                if (parsed == null) {
-                    // No TOP: the whole mail tells.
-                    val got = download(session, item.number)
-                    if (over) return dropped(got)
-                    download = got
-                    parsed = parseSource(got)
-                }
-                var key: Long? = null
-                when (val m = matchHeaders(parsed.first, parsed.second, candidates, claimed)) {
-                    is HeaderMatch.One -> key = m.key
-                    HeaderMatch.NeedsSource -> {
-                        val got = download ?: download(session, item.number)
-                        download = got
-                        if (over) return dropped(got)
-                        key = matchSource(got.sha256, candidates, claimed)
+            val startedMatching = clock()
+            var looked = 0
+            try {
+                for (item in fresh.sortedByDescending { it.number }) {
+                    // Every stored mail has found its twin: the rest is not known here.
+                    if (claimed.size >= candidates.size) break
+                    if (looked > 0 && clock() - startedMatching >= REMATCH_BUDGET_MILLIS) {
+                        savePartial(matched, rows, numbers)
+                        return RematchFound(matched, false)
                     }
-                    HeaderMatch.None -> Unit
+                    looked++
+                    if ((sizes[item.number] ?: 0) > MAX_MAIL_BYTES) continue
+                    val headers = session.headers(item.number)
+                    var download: StoredFile? = null
+                    var parsed = headers?.let(::parseHeaders)
+                    if (parsed == null) {
+                        // No TOP: the whole mail tells.
+                        val got = download(session, item.number)
+                        if (over) return RematchFound(dropped(got), true)
+                        download = got
+                        parsed = parseSource(got)
+                    }
+                    var key: Long? = null
+                    when (val m = matchHeaders(parsed.first, parsed.second, candidates, claimed)) {
+                        is HeaderMatch.One -> key = m.key
+                        HeaderMatch.NeedsSource -> {
+                            val got = download ?: download(session, item.number)
+                            download = got
+                            if (over) return RematchFound(dropped(got), true)
+                            key = matchSource(got.sha256, candidates, claimed)
+                        }
+                        HeaderMatch.None -> Unit
+                    }
+                    download?.let { pop3.files.delete(accountId, it.name) }
+                    if (key != null) {
+                        claimed += key
+                        matched[item.number] = item.uidl to key
+                    }
                 }
-                download?.let { pop3.files.delete(accountId, it.name) }
-                if (key != null) {
-                    claimed += key
-                    matched[item.number] = item.uidl to key
-                }
+            } catch (e: Pop3UnavailableException) {
+                // The line broke: what was found stays, the next run goes on from there.
+                if (matched.isNotEmpty() && !local) savePartial(matched, rows, numbers)
+                throw e
             }
-            return matched
+            return RematchFound(matched, true)
+        }
+
+        /** Saves the twins found so far, so that the next run only looks for the others. */
+        private suspend fun savePartial(matched: Map<Int, Pair<String, Long>>, rows: List<Pop3MailEntity>, numbers: Map<String, Int>) {
+            val byId = rows.associateBy { it.id }
+            db.withTransaction {
+                for ((uidl, key) in matched.values) dao.update(byId.getValue(key).copy(uidl = uidl, matched = true))
+            }
+            val newestNow = matched.entries.maxByOrNull { it.key }?.value?.first
+            val newest = listOfNotNull(newestNow, state.rematchNewest).maxByOrNull { numbers[it] ?: -1 }
+            states.load(accountId).let { states.save(accountId, it.copy(rematchActive = true, rematchNewest = newest)) }
+        }
+
+        /** The matching is not finished: the folders stay "loading". */
+        private suspend fun markOpen(folderIds: List<Long>) {
+            for (id in folderIds) {
+                val folder = db.folderDao().folder(id) ?: continue
+                db.folderDao().updateCursors(
+                    id, folder.uidValidity, 1, 1, folder.serverUidNext, folder.serverMessages, folder.flagsCheckedAt, folder.syncedAt,
+                )
+            }
         }
 
         /** The session ended on a mail over the limit: nothing of the matching counts, the next run does it again. */
@@ -539,5 +586,8 @@ class Pop3Syncer(
         }
     }
 }
+
+/** [matched]: number -> (new UIDL, row id). [complete]: false if the time budget ended the matching early. */
+private class RematchFound(val matched: Map<Int, Pair<String, Long>>, val complete: Boolean)
 
 private enum class Saved { YES, SKIPPED, FAILED }

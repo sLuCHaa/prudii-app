@@ -31,6 +31,10 @@ data class Pop3State(
     val waitSetAt: Long = 0,
     /** UIDL -> failed fetches in a row. A mail with failures is fetched after all others; success clears it. */
     val fetchFailures: Map<String, Int> = emptyMap(),
+    /** A match of stored mails with new UIDLs was cut short by its time budget and goes on in the next run. */
+    val rematchActive: Boolean = false,
+    /** The newest UIDL matched so far in that match; mails above it are new. */
+    val rematchNewest: String? = null,
 )
 
 /** Holds nothing secret. */
@@ -53,6 +57,8 @@ class PrefsPop3StateStore(context: Context) : Pop3StateStore {
         notBefore = prefs.getLong(notBeforeKey(accountId), 0),
         waitSetAt = prefs.getLong(waitSetAtKey(accountId), 0),
         // "uidl TAB count" per line; a UIDL has no tab.
+        rematchActive = prefs.getBoolean(rematchKey(accountId), false),
+        rematchNewest = prefs.getString(rematchNewestKey(accountId), null),
         fetchFailures = prefs.getString(fetchFailuresKey(accountId), null)?.lineSequence()?.mapNotNull {
             val at = it.lastIndexOf('\t')
             val count = if (at > 0) it.substring(at + 1).toIntOrNull() else null
@@ -68,6 +74,8 @@ class PrefsPop3StateStore(context: Context) : Pop3StateStore {
             .putInt(failuresKey(accountId), state.failures)
             .putLong(notBeforeKey(accountId), state.notBefore)
             .putLong(waitSetAtKey(accountId), state.waitSetAt)
+            .putBoolean(rematchKey(accountId), state.rematchActive)
+            .putString(rematchNewestKey(accountId), state.rematchNewest)
             .putString(
                 fetchFailuresKey(accountId),
                 state.fetchFailures.entries.joinToString("\n") { "${it.key}\t${it.value}" }.takeIf { it.isNotEmpty() },
@@ -81,6 +89,8 @@ class PrefsPop3StateStore(context: Context) : Pop3StateStore {
         .remove(notBeforeKey(accountId))
         .remove(waitSetAtKey(accountId))
         .remove(fetchFailuresKey(accountId))
+        .remove(rematchKey(accountId))
+        .remove(rematchNewestKey(accountId))
         .apply()
 
     private fun uidlsKey(id: String) = "uidls:$id"
@@ -88,4 +98,6 @@ class PrefsPop3StateStore(context: Context) : Pop3StateStore {
     private fun notBeforeKey(id: String) = "notBefore:$id"
     private fun waitSetAtKey(id: String) = "waitSetAt:$id"
     private fun fetchFailuresKey(id: String) = "fetchFailures:$id"
+    private fun rematchKey(id: String) = "rematch:$id"
+    private fun rematchNewestKey(id: String) = "rematchNewest:$id"
 }

@@ -74,6 +74,7 @@ class Pop3SyncerTest {
     private var topFailAfter = Int.MAX_VALUE
     private val lying = HashSet<Int>()
     private val refused = HashSet<Int>()
+    private var topCost = 0L
     private val bigSizes = HashMap<Int, Long>()
     private var now = START
 
@@ -96,6 +97,7 @@ class Pop3SyncerTest {
             if (noTop) return null
             if (tops >= topFailAfter) throw Pop3UnavailableException("cut", ConnectionTrouble.SERVER)
             tops++
+            now += topCost
             return (msgs[number - 1].raw.substringBefore("\r\n\r\n") + "\r\n\r\n").toByteArray()
         }
 
@@ -218,6 +220,30 @@ class Pop3SyncerTest {
         assertEquals(SyncResult.Ok(0), sync())
         assertEquals(5, mailCount())
         assertEquals(5, count(RowState.STORED))
+    }
+
+    @Test fun rematchKeepsItsProgressAcrossRuns() {
+        add(30)
+        sync()
+        newUidls("n")
+        topCost = 10_000
+        tops = 0
+        assertEquals(SyncResult.Ok(0), sync())
+        // The time budget of one run ends the matching early; what was found is saved.
+        assertTrue(tops in 1..10)
+        val after = tops
+        assertTrue(rows().any { it.uidl?.startsWith("n") == true })
+        var runs = 1
+        while (runs < 20 && rows().any { it.uidl?.startsWith("n") != true }) { sync(); runs++ }
+        assertTrue(runs > 1)
+        assertEquals(30, mailCount())
+        assertEquals(30, count(RowState.STORED))
+        assertEquals(30, rows().count { it.matched })
+        assertTrue(rows().all { it.uidl!!.startsWith("n") })
+        assertEquals(listOf("uidl-reset"), events)
+        // Every server mail was looked at once: no work was repeated.
+        assertEquals(30, tops - 0)
+        assertTrue(after < 30)
     }
 
     @Test fun newMailsCount() {
@@ -427,7 +453,8 @@ class Pop3SyncerTest {
         newUidls("n")
         topFailAfter = 4
         assertEquals(SyncResult.Failed, sync())
-        assertEquals(0, rows().count { it.matched })
+        // What was found before the line broke is kept; the next run only looks for the others.
+        assertEquals(4, rows().count { it.matched })
         topFailAfter = Int.MAX_VALUE
         add(1)
         assertEquals(SyncResult.Ok(1), sync())
