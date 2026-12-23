@@ -13,7 +13,7 @@ import com.prudii.mail.data.db.OutboxState
  * Tells about mails that were not sent or whose arrival is unclear. One note for each account, channel `outbox`, ID 4, tag
  * `outbox:<accountId>`; it opens the outbox. It shows only while the app is not open, once for each mail and state (what was
  * told is remembered in [AppSettings], so a note the user swiped away stays away), and goes when nothing is open any more.
- * The texts hold a count and the name of the account, never an address or a subject. Never throws.
+ * The texts hold a count and the name the user gave the account, never an address or a subject. Never throws.
  */
 class OutboxNotifier(
     context: Context,
@@ -78,7 +78,9 @@ class OutboxNotifier(
         val failedText = if (failed > 0) res.getQuantityString(R.plurals.outbox_failed, failed, failed) else null
         val unclearText = if (unclear > 0) res.getQuantityString(R.plurals.outbox_unclear, unclear, unclear) else null
         val headline = failedText ?: unclearText.orEmpty()
-        val name = title(accountId).orEmpty()
+        // The name the user gave; a login or an address that stands in for a missing name is not shown.
+        val name = title(accountId)?.trim().orEmpty().takeIf { it.isNotEmpty() && '@' !in it }
+            ?: context.getString(R.string.outbox_channel_name)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.outbox_channel_name), NotificationManager.IMPORTANCE_DEFAULT),
         )
@@ -91,7 +93,7 @@ class OutboxNotifier(
             .setSmallIcon(R.drawable.ic_notify_mail)
             .setContentTitle(headline)
             .setContentText(name)
-            .setStyle(Notification.BigTextStyle().bigText(listOfNotNull(failedText, unclearText, name.ifBlank { null }).joinToString("\n")))
+            .setStyle(Notification.BigTextStyle().bigText(listOfNotNull(failedText, unclearText, name).joinToString("\n")))
             .setContentIntent(openOutboxIntent(context, accountId))
             .setAutoCancel(true)
             .setOnlyAlertOnce(!alert)

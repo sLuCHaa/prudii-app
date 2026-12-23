@@ -244,6 +244,7 @@
         <item quantity="many">%d correos sin enviar o borradores se eliminarán con la cuenta.</item>
         <item quantity="other">%d correos sin enviar o borradores se eliminarán con la cuenta.</item>
     </plurals>
+    <string name="remove_unsent_unknown">Es posible que los correos sin enviar o borradores de esta cuenta se eliminen con ella.</string>
     <plurals name="account_every">
         <item quantity="one">Cada %d minuto</item>
         <item quantity="many">Cada %d minutos</item>

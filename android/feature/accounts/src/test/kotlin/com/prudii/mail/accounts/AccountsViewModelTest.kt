@@ -77,6 +77,15 @@ class AccountsViewModelTest {
     }
 
     @Test
+    fun removeAskSaysSoWhenTheCountFails() {
+        host.unsentFails = true
+        val m = model()
+        m.open("a")
+        m.askRemove()
+        assertEquals(RemoveAsk.UNKNOWN, m.state.value.removeAsk!!.unsent)
+    }
+
+    @Test
     fun removeAsks() {
         host.waiting["a"] = 3
         host.unsent["a"] = 2

@@ -124,6 +124,20 @@ class OutboxNotifierTest : com.prudii.mail.proto.ProtoTestBase() {
     }
 
     @Test
+    fun noAddressInPlaceOfAName() {
+        // No name was given and the title falls back to the login: the note must not carry it.
+        for (given in listOf("anna@example.test", "", "  ")) {
+            val bare = OutboxNotifier(app, AppSettings(app)) { given }
+            bare.update(listOf(item(1, OutboxState.FAILED)), now, appOpen = false)
+            val all = everything(notes.single())
+            assertFalse(all, all.contains("anna"))
+            assertFalse(all, all.contains("@"))
+            assertEquals("1 mail was not sent", text(notes.single(), Notification.EXTRA_TITLE))
+            bare.forget("a")
+        }
+    }
+
+    @Test
     fun forgetRemovesNoteAndMemory() {
         notifier.update(listOf(item(1, OutboxState.FAILED)), now, appOpen = false)
         notifier.forget("a")

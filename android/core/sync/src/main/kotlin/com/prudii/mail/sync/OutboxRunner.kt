@@ -100,23 +100,27 @@ class OutboxRunner(
         } catch (e: Exception) {
             // Stays in outbox_cleanup and is tried again by the next run.
         }
-        val next = store.nextWork() ?: return null
+        val next = store.nextWork(skip = stopped.toSet()) ?: return null
         val now = clock()
         // Work that waits for a login or failed must not make the caller run in a loop.
         return if (skipped.get() && next <= now) now + MINUTE else next
     }
 
-    /** The work of one account as a job of its own, so that [stop] can end it without ending the run of the others. */
+    /**
+     * The work of one account as a job of its own, so that [stop] can end it without ending the run of the others. The job is
+     * registered before it starts: either [stop] finds it, or the job finds the account stopped. It leaves the map only when it
+     * has settled, whatever happens to the run that waits for it.
+     */
     private suspend fun guardedAccount(id: String, skipped: AtomicBoolean) = supervisorScope {
-        val work = async { account(id, skipped) }
+        val work = async(start = CoroutineStart.LAZY) { account(id, skipped) }
         running[id] = work
+        work.invokeOnCompletion { running.remove(id, work) }
+        work.start()
         try {
             work.await()
         } catch (e: CancellationException) {
             // Stopped from outside by [stop]: the run goes on. A cancel of the run itself goes on up.
             currentCoroutineContext().ensureActive()
-        } finally {
-            running.remove(id, work)
         }
     }
 
@@ -132,6 +136,11 @@ class OutboxRunner(
             job.cancel()
             withContext(NonCancellable) { job.join() }
         }
+    }
+
+    /** The account stays after all (its deletion failed): it is sent for again. */
+    fun resume(accountId: String) {
+        stopped -= accountId
     }
 
     private suspend fun recoverOnce() = recoverLock.withLock {

@@ -823,7 +823,8 @@ class AppSyncTest : ProtoTestBase() {
         app.now += com.prudii.mail.sync.UNDO_MILLIS + 1_000
         val uploading = CompletableDeferred<Unit>()
         app.server.uploading = { uploading.complete(Unit); awaitCancellation() }
-        val runner = Thread { runBlocking { sync.outboxRunner.run() } }.also { it.start() }
+        val next = java.util.concurrent.atomic.AtomicReference<Long?>(-1L)
+        val runner = Thread { runBlocking { next.set(sync.outboxRunner.run()) } }.also { it.start() }
         runBlocking { kotlinx.coroutines.withTimeout(10_000) { uploading.await() } }
         val workBefore = outboxWork()
 
@@ -832,6 +833,8 @@ class AppSyncTest : ProtoTestBase() {
         runner.join(10_000)
 
         assertFalse(runner.isAlive)
+        // The run asks for no next run: its mail goes with the account, so the worker has nothing to come back for.
+        assertEquals(null, next.get())
         assertTrue(outboxRows().isEmpty())
         assertTrue(outboxDir.listFiles().orEmpty().isEmpty())
         assertTrue(app.server.delivered.isEmpty())
@@ -841,6 +844,22 @@ class AppSyncTest : ProtoTestBase() {
         app.now += 2 * MIN
         runBlocking { sync.outboxRunner.run() }
         assertTrue(app.server.delivered.isEmpty())
+    }
+
+    @Test
+    fun deleteThatFailsKeepsSending() {
+        addAccount("a", MAIL)
+        queued("a")
+        app.now += com.prudii.mail.sync.UNDO_MILLIS + 1_000
+        // The account cannot be removed: it stays, and so does its mail, which is sent after all.
+        try {
+            runBlocking { sync.deleteNow("a") { throw java.io.IOException("disk") } }
+            org.junit.Assert.fail("the failure must come out")
+        } catch (_: java.io.IOException) {
+        }
+        assertEquals(1, outboxRows().size)
+        runBlocking { sync.outboxRunner.run() }
+        assertEquals(1, app.server.delivered.size)
     }
 
     @Test

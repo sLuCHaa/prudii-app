@@ -27,6 +27,11 @@ enum class AccountsPage { LIST, ACCOUNT, FETCH, POP3_RULE, SIGN_AGAIN, SERVERS }
 /** The question before an account is removed. */
 data class RemoveAsk(val id: String, val title: String, val kind: AccountKind, val waiting: Int, val unsent: Int = 0) {
     override fun toString() = "RemoveAsk(redacted)"
+
+    companion object {
+        /** The count of unsent mails could not be read: the question says that some may go too. */
+        const val UNKNOWN = -1
+    }
 }
 
 data class AccountsState(
@@ -259,7 +264,7 @@ class AccountsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                0
+                RemoveAsk.UNKNOWN
             }
             _state.update { it.copy(removeAsk = RemoveAsk(account.id, account.title, account.kind, waiting, unsent)) }
         }

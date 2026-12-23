@@ -266,10 +266,10 @@ class OutboxStore(
         }
     }.flowOn(Dispatchers.IO)
 
-    /** Everything the runner has to do next, and when. Null: nothing. */
-    suspend fun nextWork(): Long? {
+    /** Everything the runner has to do next, and when. Null: nothing. Accounts in [skip] have no work for the runner. */
+    suspend fun nextWork(skip: Set<String> = emptySet()): Long? {
         val now = clock()
-        return dao.all().mapNotNull { row ->
+        return dao.all().filter { it.accountId !in skip }.mapNotNull { row ->
             val at = if (row.notBefore > now + MAX_WAIT_MILLIS) now else row.notBefore
             when (row.state) {
                 OutboxState.QUEUED -> at

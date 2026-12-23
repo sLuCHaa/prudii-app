@@ -164,6 +164,22 @@ class AccountsPageTest {
     }
 
     @Test
+    fun removeShowsUnsentMails() {
+        host.unsent["imap"] = 2
+        host.unsent["pop"] = 1
+        for ((size, scale) in listOf(SIZES[0] to 1f, SIZES[1] to 1f, SIZES[2] to 1f, SIZES[0] to 2f)) {
+            open("imap", size, scale)
+            button("Konto entfernen").performScrollTo().performClick()
+            part("2 ungesendete Mails oder Entwürfe werden mit dem Konto gelöscht.").assertExists()
+            button("Abbrechen").performClick()
+        }
+        host.unsentFails = true
+        open("pop", SIZES[0], 2f)
+        button("Konto entfernen").performScrollTo().performClick()
+        part("Ungesendete Mails oder Entwürfe dieses Kontos werden möglicherweise mit ihm gelöscht.").assertExists()
+    }
+
+    @Test
     fun removeAsksImap() {
         open("imap")
         button("Konto entfernen").performScrollTo().performClick()

@@ -197,6 +197,8 @@ internal fun RemoveDialog(ask: RemoveAsk, model: AccountsViewModel) {
                 }
                 if (ask.unsent > 0) {
                     Text(pluralStringResource(R.plurals.remove_unsent, ask.unsent, ask.unsent))
+                } else if (ask.unsent == RemoveAsk.UNKNOWN) {
+                    Text(stringResource(R.string.remove_unsent_unknown))
                 }
             }
         },

@@ -177,6 +177,64 @@ class OutboxRunnerTest {
         return raw.copy(state = state, handedOver = handedOver)
     }
 
+
+    @Test fun stopAtOnceNeverLetsASendRunOn() = runBlocking {
+        repeat(60) {
+            server.delivered.clear(); server.sentFolder.clear(); server.copies.clear(); sender.calls.clear()
+            queued()
+            val r = runner()
+            val job = async(Dispatchers.Default) { r.run() }
+            r.stop("a", 5_000)
+            val callsAtStop = sender.calls.size
+            val deliveredAtStop = server.delivered.size
+            job.await()
+            assertEquals("a send began after stop returned", callsAtStop, sender.calls.size)
+            assertEquals("a mail went out after stop returned", deliveredAtStop, server.delivered.size)
+        }
+    }
+
+    @Test fun stopWaitsForTheChildOfACancelledWorker() = runBlocking {
+        val settled = CompletableDeferred<Unit>()
+        val running = CompletableDeferred<Unit>()
+        val slow = FakeSender(server) { _, steps ->
+            steps.handOver()
+            running.complete(Unit)
+            try { awaitCancellation() } finally { withContext(NonCancellable) { delay(300); settled.complete(Unit) } }
+        }
+        queued()
+        val r = runner(mailSender = slow)
+        val worker = launch(Dispatchers.Default) { r.run() }
+        running.await()
+        worker.cancel()
+        delay(100)
+        r.stop("a", 10_000)
+        assertTrue("stop returned before the send had settled", settled.isCompleted)
+        worker.join()
+    }
+
+    @Test fun aStoppedAccountDoesNotMakeTheWorkerLoop() = runBlocking {
+        queued("a")
+        val r = runner()
+        r.stop("a", 100)
+        assertEquals(null, r.run())
+        assertTrue(server.delivered.isEmpty())
+        // Another account still counts.
+        queued("b")
+        assertEquals(null, r.run())
+        assertEquals(1, server.delivered.size)
+    }
+
+    @Test fun resumeSendsAgain() = runBlocking {
+        queued("a")
+        val r = runner()
+        r.stop("a", 100)
+        r.run()
+        assertTrue(server.delivered.isEmpty())
+        r.resume("a")
+        r.run()
+        assertEquals(1, server.delivered.size)
+    }
+
     @Test fun twoWorkers() = runBlocking {
         repeat(20) { queued() }
         val r = runner()

@@ -241,6 +241,7 @@
         <item quantity="one">%d unsent mail or draft will be deleted with the account.</item>
         <item quantity="other">%d unsent mails or drafts will be deleted with the account.</item>
     </plurals>
+    <string name="remove_unsent_unknown">Unsent mails or drafts of this account may be deleted with it.</string>
     <plurals name="account_every">
         <item quantity="one">Every %d minute</item>
         <item quantity="other">Every %d minutes</item>

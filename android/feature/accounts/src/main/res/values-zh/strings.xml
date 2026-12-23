@@ -235,6 +235,7 @@
     <plurals name="remove_unsent">
         <item quantity="other">有 %d 封未发送的邮件或草稿将随账户一并删除。</item>
     </plurals>
+    <string name="remove_unsent_unknown">此账户中未发送的邮件或草稿可能会随账户一并删除。</string>
     <plurals name="account_every">
         <item quantity="other">每 %d 分钟</item>
     </plurals>

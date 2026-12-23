@@ -194,5 +194,6 @@ class FakeAccountsHost : AccountsHost {
 
     val unsent = mutableMapOf<String, Int>()
 
-    override suspend fun unsentMails(id: String) = unsent[id] ?: 0
+    var unsentFails = false
+    override suspend fun unsentMails(id: String): Int = if (unsentFails) throw java.io.IOException("x") else unsent[id] ?: 0
 }

@@ -247,6 +247,7 @@
         <item quantity="many">%d messages non envoyés ou brouillons seront supprimés avec le compte.</item>
         <item quantity="other">%d messages non envoyés ou brouillons seront supprimés avec le compte.</item>
     </plurals>
+    <string name="remove_unsent_unknown">Les messages non envoyés ou brouillons de ce compte seront peut-être supprimés avec lui.</string>
     <plurals name="account_every">
         <item quantity="one">Toutes les %d minute</item>
         <item quantity="many">Toutes les %d minutes</item>
