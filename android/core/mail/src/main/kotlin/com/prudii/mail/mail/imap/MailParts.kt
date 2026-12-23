@@ -14,28 +14,41 @@ internal const val MAX_PART_BYTES = 524_288
 internal data class TextPart(val section: String, val encoding: String?, val charset: String?)
 
 /** What a mail consists of, from its BODYSTRUCTURE. Attachments are only described. */
-internal data class MailLayout(val plain: TextPart?, val html: TextPart?, val attachments: List<AttachmentInfo>)
+internal data class MailLayout(
+    val plain: TextPart?, val html: TextPart?, val attachments: List<AttachmentInfo>,
+    /** Pictures the HTML shows by cid:. Never in [attachments]. */
+    val inlineParts: List<AttachmentInfo> = emptyList(),
+)
 
-internal fun layoutOf(root: BODYSTRUCTURE?): MailLayout {
+/** [html] is the text of the HTML part, if known: only a part it points to by cid: is inline. */
+internal fun layoutOf(root: BODYSTRUCTURE?, html: String? = null): MailLayout {
     if (root == null) return MailLayout(null, null, emptyList())
     var plain: TextPart? = null
-    var html: TextPart? = null
+    var htmlPart: TextPart? = null
     val attachments = mutableListOf<AttachmentInfo>()
+    val inline = mutableListOf<AttachmentInfo>()
 
     fun leaf(part: BODYSTRUCTURE, section: String) {
         val type = part.type.orEmpty().lowercase(Locale.ROOT)
         val subtype = part.subtype.orEmpty().lowercase(Locale.ROOT)
         val name = nameOf(part)
-        val isAttachment = part.disposition.equals("attachment", ignoreCase = true) ||
-            (type != "text" && name.isNotEmpty()) || type == "message"
+        val contentId = part.id?.trim()?.removePrefix("<")?.removeSuffix(">")?.takeIf { it.isNotEmpty() }
+        val asAttachment = part.disposition.equals("attachment", ignoreCase = true)
+        val isAttachment = asAttachment || (type != "text" && (name.isNotEmpty() || contentId != null)) || type == "message"
         if (isSignature(type, subtype, name)) return
         if (isAttachment) {
-            attachments += AttachmentInfo(name, maxOf(part.size, 0).toLong())
+            val info = AttachmentInfo(
+                name, maxOf(part.size, 0).toLong(), part = section, mime = "$type/$subtype",
+                contentId = contentId, encoding = part.encoding,
+            )
+            val shown = !asAttachment && type != "message" && contentId != null && html != null &&
+                html.contains("cid:$contentId", ignoreCase = true)
+            if (shown) inline += info else attachments += info
         } else if (type == "text") {
             val text = TextPart(section, part.encoding, part.cParams?.get("charset"))
             when (subtype) {
                 "plain" -> if (plain == null) plain = text
-                "html" -> if (html == null) html = text
+                "html" -> if (htmlPart == null) htmlPart = text
             }
         }
     }
@@ -51,7 +64,7 @@ internal fun layoutOf(root: BODYSTRUCTURE?): MailLayout {
         }
     }
     walk(root, "")
-    return MailLayout(plain, html, attachments)
+    return MailLayout(plain, htmlPart, attachments, inline)
 }
 
 private fun nameOf(part: BODYSTRUCTURE): String {

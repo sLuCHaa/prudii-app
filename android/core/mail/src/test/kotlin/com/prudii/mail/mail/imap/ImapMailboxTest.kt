@@ -162,16 +162,21 @@ class ImapMailboxTest {
     private fun textPart(charset: String, size: Int = 5) =
         "(\"TEXT\" \"PLAIN\" (\"CHARSET\" \"$charset\") NIL NIL \"7BIT\" $size 1 NIL NIL NIL)"
 
-    private class Fake(val envelope: String, val structure: String, val parts: Map<String, ByteArray>)
+    private class Fake(
+        val envelope: String, val structure: String, val parts: Map<String, ByteArray>,
+        /** Raw header block, as the server returns it for HEADER.FIELDS. */
+        val headers: String = "", val threadId: String? = null,
+    )
 
     /** Answers LIST, SELECT and UID FETCH from [mails]; everything else from the base script. */
-    private fun mailServer(mails: Map<Long, Fake>, hang: Boolean = false) = scripted(
+    private fun mailServer(mails: Map<Long, Fake>, hang: Boolean = false, capabilities: String = "IMAP4rev1 IDLE AUTH=PLAIN") = scripted(
         ScriptedImapServer(
+            capabilities = capabilities,
             custom = { tag, line ->
                 val fetch = Regex("UID FETCH ([0-9,]+) \\((.*)\\)").find(line)
                 when {
                     fetch == null -> false
-                    "BODY.PEEK[" in fetch.groupValues[2] -> {
+                    Regex("BODY\\.PEEK\\[[0-9.]+\\]<").containsMatchIn(fetch.groupValues[2]) -> {
                         if (hang) {
                             read() // never answers; returns only when the client is gone
                         }
@@ -187,11 +192,15 @@ class ImapMailboxTest {
                         val items = fetch.groupValues[2]
                         for (uid in fetch.groupValues[1].split(',').map(String::toLong)) {
                             val mail = mails[uid] ?: continue
-                            send(
-                                "* $uid FETCH (UID $uid FLAGS (\\Seen) INTERNALDATE \"01-Dec-2026 10:00:00 +0000\"" +
-                                    (if ("ENVELOPE" in items) " ${mail.envelope}" else "") +
-                                    (if ("BODYSTRUCTURE" in items) " BODYSTRUCTURE ${mail.structure}" else "") + ")",
-                            )
+                            val head = "* $uid FETCH (UID $uid FLAGS (\\Seen) INTERNALDATE \"01-Dec-2026 10:00:00 +0000\"" +
+                                (if ("ENVELOPE" in items) " ${mail.envelope}" else "") +
+                                (if ("BODYSTRUCTURE" in items) " BODYSTRUCTURE ${mail.structure}" else "") +
+                                (if ("X-GM-THRID" in items && mail.threadId != null) " X-GM-THRID ${mail.threadId}" else "")
+                            if ("HEADER.FIELDS" in items) {
+                                sendLiteral("$head BODY[HEADER.FIELDS (REFERENCES)]", mail.headers.toByteArray(), ")")
+                            } else {
+                                send("$head)")
+                            }
                         }
                         send("$tag OK done")
                         true
@@ -211,8 +220,8 @@ class ImapMailboxTest {
         val loaded = runBlocking { client.mailbox(server.config()) { mails(listOf(1)) } }.single()
 
         assertEquals("hello", loaded.text)
-        assertEquals(listOf(AttachmentInfo("a.pdf", 12345)), loaded.attachments)
-        val requested = server.commands.filter { "BODY.PEEK" in it }
+        assertEquals(listOf(AttachmentInfo("a.pdf", 12345, part = "2", mime = "application/pdf", encoding = "BASE64")), loaded.attachments)
+        val requested = server.commands.filter { "BODY.PEEK[1]" in it }
         assertEquals(1, requested.size)
         assertTrue(requested[0], "BODY.PEEK[1]<0.524288>" in requested[0])
         assertFalse(server.commands.any { "BODY.PEEK[2" in it || "BODY[" in it })
@@ -250,7 +259,7 @@ class ImapMailboxTest {
         )
         val loaded = runBlocking { client.mailbox(server.config()) { mails(listOf(1)) } }.single()
         assertEquals(524_288, loaded.text.length)
-        assertTrue(server.commands.single { "BODY.PEEK" in it }.contains("<0.524288>"))
+        assertTrue(server.commands.single { "BODY.PEEK[1]" in it }.contains("<0.524288>"))
     }
 
     @Test
@@ -329,6 +338,101 @@ class ImapMailboxTest {
         assertFalse(server.commands.any { "DELETE" in it || it.startsWith("Z99") })
     }
 
+    private val date = "Mon, 1 Dec 2026 10:00:00 +0000"
+
+    private fun simple(id: String, headers: String = "", threadId: String? = null) =
+        Fake(envelope(date, id), textPart("UTF-8"), mapOf("1" to "hello".toByteArray()), headers, threadId)
+
+    @Test
+    fun headersInOneFetch() {
+        val server = mailServer((1L..50L).associateWith { simple("$it", "References: <r$it@example.test>\r\n\r\n") })
+        val loaded = runBlocking { client.mailbox(server.config()) { mails((1L..50L).toList()) } }
+
+        assertEquals(50, loaded.size)
+        assertEquals(listOf("<r7@example.test>"), loaded[6].references)
+        val heads = server.commands.filter { "UID FETCH" in it && "ENVELOPE" in it }
+        assertEquals(heads.toString(), 1, heads.size)
+        assertTrue(heads[0], "BODYSTRUCTURE" in heads[0] && "BODY.PEEK[HEADER.FIELDS (" in heads[0])
+        assertTrue(heads[0], "REFERENCES" in heads[0].uppercase() && "AUTHENTICATION-RESULTS" in heads[0].uppercase())
+        // One head request and one text request per mail; nothing else, and nothing that marks a mail read.
+        assertEquals(51, server.commands.count { "UID FETCH" in it })
+        assertFalse(server.commands.any { "BODY[" in it || "RFC822" in it })
+    }
+
+    @Test
+    fun foldedHeaders() {
+        val raw = "References: <a@example.test>\r\n\t<b@example.test>\r\n\t<c@example.test>\r\n" +
+            "Authentication-Results: mx.example.test; spf=pass\r\n" +
+            "Authentication-Results: other.example.test; spf=fail\r\n" +
+            "List-Id: <l.example.test>\r\nIn-Reply-To: <c@example.test>\r\nReply-To: Re <r@example.test>\r\n\r\n"
+        val server = mailServer(mapOf(1L to simple("1", raw)))
+        val mail = runBlocking { client.mailbox(server.config()) { mails(listOf(1)) } }.single()
+
+        assertEquals(listOf("<a@example.test>", "<b@example.test>", "<c@example.test>"), mail.references)
+        assertEquals("<c@example.test>", mail.inReplyTo)
+        assertEquals(listOf("r@example.test"), mail.replyTo)
+        assertEquals("mx.example.test; spf=pass", mail.headers["authentication-results"])
+        assertEquals("<l.example.test>", mail.headers["list-id"])
+        assertEquals(setOf("authentication-results", "list-id"), mail.headers.keys)
+    }
+
+    @Test
+    fun gmailThread() {
+        val gmail = mailServer(mapOf(1L to simple("1", threadId = "1850000000000000001")), capabilities = "IMAP4rev1 IDLE AUTH=PLAIN X-GM-EXT-1")
+        val plain = mailServer(mapOf(1L to simple("1", threadId = "1850000000000000001")))
+
+        val fromGmail = runBlocking { client.mailbox(gmail.config()) { mails(listOf(1)) } }.single()
+        val fromPlain = runBlocking { client.mailbox(plain.config()) { mails(listOf(1)) } }.single()
+
+        assertEquals("1850000000000000001", fromGmail.serverThreadId)
+        assertTrue(gmail.commands.any { "X-GM-THRID" in it })
+        assertNull(fromPlain.serverThreadId)
+        assertTrue(plain.commands.none { "X-GM-THRID" in it })
+    }
+
+    @Test
+    fun sections() {
+        val text = textPart("UTF-8")
+        val html = "(\"TEXT\" \"HTML\" (\"CHARSET\" \"UTF-8\") NIL NIL \"7BIT\" 40 1 NIL NIL NIL)"
+        val image = "(\"IMAGE\" \"PNG\" (\"NAME\" \"logo.png\") \"<logo1@example.test>\" NIL \"BASE64\" 800 NIL (\"INLINE\" (\"FILENAME\" \"logo.png\")) NIL)"
+        val pdf = "(\"APPLICATION\" \"PDF\" (\"NAME\" \"a.pdf\") NIL NIL \"BASE64\" 12345 NIL (\"ATTACHMENT\" (\"FILENAME\" \"a.pdf\")) NIL)"
+        val structure = "((($text$html \"ALTERNATIVE\" (\"BOUNDARY\" \"a\") NIL NIL)$image \"RELATED\" (\"BOUNDARY\" \"r\") NIL NIL)$pdf \"MIXED\" (\"BOUNDARY\" \"m\") NIL NIL)"
+        val parts = mapOf("1.1" to "hi".toByteArray(), "1.1.1" to "hi".toByteArray(), "1.1.2" to "<img src=\"cid:logo1@example.test\">".toByteArray())
+        val server = mailServer(mapOf(1L to Fake(envelope(date, "1"), structure, parts)))
+        val mail = runBlocking { client.mailbox(server.config()) { mails(listOf(1)) } }.single()
+
+        assertEquals(listOf("2"), mail.attachments.map { it.part })
+        assertEquals("application/pdf", mail.attachments.single().mime)
+        assertEquals(listOf("1.2"), mail.inlineParts.map { it.part })
+        assertEquals("logo1@example.test", mail.inlineParts.single().contentId)
+        assertEquals("image/png", mail.inlineParts.single().mime)
+        assertEquals("BASE64", mail.inlineParts.single().encoding)
+    }
+
+    @Test
+    fun cidWithoutReferenceStaysAnAttachment() {
+        val html = "(\"TEXT\" \"HTML\" (\"CHARSET\" \"UTF-8\") NIL NIL \"7BIT\" 40 1 NIL NIL NIL)"
+        val image = "(\"IMAGE\" \"PNG\" (\"NAME\" \"logo.png\") \"<logo1@example.test>\" NIL \"BASE64\" 800 NIL (\"INLINE\" (\"FILENAME\" \"logo.png\")) NIL)"
+        val structure = "($html$image \"RELATED\" (\"BOUNDARY\" \"r\") NIL NIL)"
+        val server = mailServer(mapOf(1L to Fake(envelope(date, "1"), structure, mapOf("1" to "<p>no picture</p>".toByteArray()))))
+        val mail = runBlocking { client.mailbox(server.config()) { mails(listOf(1)) } }.single()
+
+        assertEquals(listOf("2"), mail.attachments.map { it.part })
+        assertTrue(mail.inlineParts.isEmpty())
+    }
+
+    @Test
+    fun brokenHeaders() {
+        val server = mailServer(mapOf(1L to simple("1", "\u0000\u0001 no colon here\r\n=?utf-8?Q?=ZZ?=\r\n\r\n")))
+        val mail = runBlocking { client.mailbox(server.config()) { mails(listOf(1)) } }.single()
+
+        assertTrue(server.commands.any { "HEADER.FIELDS" in it })
+        assertEquals("Subject 1", mail.subject)
+        assertEquals("hello", mail.text)
+        assertTrue(mail.references.isEmpty() && mail.replyTo.isEmpty() && mail.headers.isEmpty())
+        assertNull(mail.inReplyTo)
+    }
+
     @Test
     fun cancelClosesTheSocketInMails(): Unit = runBlocking {
         val structure = textPart("UTF-8")
@@ -337,7 +441,7 @@ class ImapMailboxTest {
             hang = true,
         )
         val job = launch(Dispatchers.Default) { client.mailbox(server.config()) { mails(listOf(1)) } }
-        withTimeout(5_000) { while (server.commands.none { "BODY.PEEK" in it }) delay(5) }
+        withTimeout(5_000) { while (server.commands.none { "BODY.PEEK[1]" in it }) delay(5) }
         withTimeout(2_000) { job.cancelAndJoin() }
         withTimeout(5_000) { while (server.clientsGone.get() != 1) delay(5) }
     }

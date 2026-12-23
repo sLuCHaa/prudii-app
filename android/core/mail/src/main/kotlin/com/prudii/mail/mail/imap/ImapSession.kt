@@ -22,6 +22,13 @@ private const val INBOX = "INBOX"
 /** The Gmail message id, the same for every copy of a mail in the labels. */
 internal const val GMAIL_MESSAGE_ID = "X-GM-MSGID"
 
+/** The Gmail conversation id, the same for every mail of a thread. */
+internal const val GMAIL_THREAD_ID = "X-GM-THRID"
+
+private object GmailThreadId : FetchItem(GMAIL_THREAD_ID, null) {
+    override fun parseItem(r: FetchResponse): Any = r.readAtom()
+}
+
 private object GmailMessageId : FetchItem(GMAIL_MESSAGE_ID, null) {
     // Up to 2^64: as text, a signed number would turn the big ones into something else.
     override fun parseItem(r: FetchResponse): Any = r.readAtom()
@@ -56,7 +63,7 @@ internal class ImapWire(socket: Socket) : IMAPProtocol(
     // Only Gmail sends this item; for every other server it never shows up.
     override fun getFetchItems(): Array<FetchItem> {
         val known: Array<FetchItem>? = super.getFetchItems()
-        return (known ?: emptyArray()) + GmailMessageId
+        return (known ?: emptyArray()) + GmailMessageId + GmailThreadId
     }
 }
 

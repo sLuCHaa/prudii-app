@@ -262,7 +262,7 @@ class GmailScript(val gmail: Boolean = true, val move: Boolean = true, val uidPl
         val b = selected!!
         val set = rest.substringBefore(' ')
         val items = rest.substringAfter(' ').trim().removePrefix("(").removeSuffix(")")
-        if ("BODY.PEEK[" in items) {
+        if (Regex("BODY\\.PEEK\\[[0-9.]+\\]").containsMatchIn(items)) {
             val uid = set.toLong()
             val m = b.mails[uid]
             if (m != null) sendLiteral("* $uid FETCH (UID $uid BODY[1]<0>", "text ${m.uid}".toByteArray(), ")")
