@@ -230,6 +230,19 @@ class Pop3RulePaneTest : ProtoTestBase() {
     }
 
     @Test
+    fun aNewServerForgetsTheUidlsAndNothingElseDoes() {
+        addAccount("p", POP3)
+        val db = sync.mail.db.pop3MailDao()
+        assertEquals(SaveResult.PASSWORD_NEEDED, save("p", POP3.copy(host = "pop.other.test"), password = ""))
+        assertEquals("nothing saved: UIDLs stay", listOf("a" to false), runBlocking { db.forAccount("p") }.map { it.uidl to it.matched })
+
+        assertEquals(SaveResult.SAVED, save("p", POP3.copy(host = "pop.other.test"), password = "neu"))
+        assertEquals("pop.other.test", account("p").account.server.host)
+        // The fetch after the save found the mail again by its content: the numbers were forgotten before.
+        assertEquals(listOf(true), runBlocking { db.forAccount("p") }.map { it.matched })
+    }
+
+    @Test
     fun soonerHint() {
         openPop3Form()
         compose.onNode(hasText(SOONER, substring = true)).assertDoesNotExist()

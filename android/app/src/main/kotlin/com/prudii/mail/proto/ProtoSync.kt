@@ -380,6 +380,13 @@ class ProtoSync(
         synchronized(fetches) { fetches[id] }?.cancel()
         return locks.withAccount(id) {
             val before = accounts.find(id)?.server
+            // The numbers go first: a stop between the two steps leaves a forgotten mailbox with the old server, which
+            // a retried save fixes, and never the new server with the old numbers. Without a password nothing is saved.
+            if (password.isNotEmpty() && before != null && before.kind == AccountKind.POP3 && server.kind == AccountKind.POP3 &&
+                !before.sameMailboxAs(server)
+            ) {
+                pop3Store.forgetServer(id)
+            }
             val result = logins.save(id, server, password)
             resetIfChanged(id, before, accounts.find(id)?.server)
             result
