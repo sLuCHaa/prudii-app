@@ -105,6 +105,76 @@ class MigrationTest {
         db.close()
     }
 
+    private fun seedVersion3(db: SupportSQLiteDatabase) {
+        val kinds = listOf("IMAP", "GMAIL", "OUTLOOK", "POP3")
+        kinds.forEachIndexed { i, kind ->
+            db.execSQL("INSERT INTO accounts (id, kind, name, color, position) VALUES ('k$i', '$kind', 'name', 5, $i)")
+            db.execSQL(
+                "INSERT INTO folders (id, accountId, path, name, role, selectable) VALUES (${i + 1}, 'k$i', 'INBOX', 'Inbox', 'INBOX', 1)",
+            )
+            val attachments = if (i == 0) """[{"n":"a.pdf","b":3}]""" else "[]"
+            val html = if (i == 1) "'<p>html $i</p>'" else "NULL"
+            db.execSQL(
+                "INSERT INTO mails (id, accountId, folderId, remoteId, messageId, gmailId, subject, fromName, fromAddress, recipients, receivedAt, preview, read, starred, attachments, unannounced) " +
+                    "VALUES (${i + 1}, 'k$i', ${i + 1}, 'r$i', '<m$i@example.test>', NULL, 'subject $i', 'from', 'from@example.test', 'to@example.test', ${i * 100}, 'preview $i', 0, 0, '$attachments', 1)",
+            )
+            db.execSQL("INSERT INTO mail_bodies (mailId, subject, sender, text, html) VALUES (${i + 1}, 'subject $i', 'from', 'zebra$i text', $html)")
+        }
+        db.execSQL(
+            "INSERT INTO pending_ops (id, accountId, mailId, type, value, targetFolderId, revision, started, attempts, state, reason, notBefore, createdAt) " +
+                "VALUES (1, 'k0', 1, 'READ', 1, NULL, 2, 1, 3, 'WAITING', NULL, 9, 8)",
+        )
+        db.execSQL(
+            "INSERT INTO pop3_mails (id, accountId, uidl, mailId, messageId, date, source, sha256, state, quiet, matched, fetchedAt) " +
+                "VALUES (1, 'k3', 'u1', 4, '<m3@example.test>', 300, 'file1', 'abc', 'STORED', 0, 0, 5)",
+        )
+    }
+
+    private fun checkVersion4(db: SupportSQLiteDatabase) {
+        db.query(
+            "SELECT id, messageId, threadKey, replyTo, headers, inlineParts, complete, scamLevel, scamReasons, attachments, subject, preview, unannounced FROM mails ORDER BY id",
+        ).use { c ->
+            for (i in 0..3) {
+                assertTrue(c.moveToNext())
+                assertEquals("<m$i@example.test>", c.getString(1))
+                assertEquals("<m$i@example.test>", c.getString(2))
+                assertEquals("[]", c.getString(3)); assertEquals("{}", c.getString(4)); assertEquals("[]", c.getString(5))
+                assertEquals(0L, c.getLong(6)); assertTrue(c.isNull(7)); assertEquals("[]", c.getString(8))
+                assertEquals(if (i == 0) """[{"n":"a.pdf","b":3}]""" else "[]", c.getString(9))
+                assertEquals("subject $i", c.getString(10)); assertEquals("preview $i", c.getString(11)); assertEquals(1L, c.getLong(12))
+            }
+        }
+        db.query("SELECT html FROM mail_bodies WHERE mailId = 2").use { c -> c.moveToFirst(); assertEquals("<p>html 1</p>", c.getString(0)) }
+        db.query("SELECT COUNT(*) FROM pending_ops WHERE mailId = 1 AND type = 'READ' AND attempts = 3").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT source, sha256, mailId FROM pop3_mails").use { c ->
+            assertTrue(c.moveToFirst()); assertEquals("file1", c.getString(0)); assertEquals("abc", c.getString(1)); assertEquals(4L, c.getLong(2))
+        }
+        for (i in 0..3) {
+            db.query("SELECT docid FROM mail_fts WHERE mail_fts MATCH 'zebra$i'").use { c -> assertTrue(c.moveToFirst()); assertEquals(i + 1L, c.getLong(0)) }
+        }
+        db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_mails_accountId_threadKey'").use { c -> assertEquals(1, c.count) }
+        db.query("SELECT COUNT(*) FROM mails WHERE complete = 1").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
+    @Test fun migrate3To4() {
+        val name = context.getDatabasePath("migrate4.db").path
+        helper.createDatabase(name, 3).apply { seedVersion3(this); close() }
+        val db = helper.runMigrationsAndValidate(name, 4, true, MIGRATION_3_4)
+        checkVersion4(db)
+        db.close()
+    }
+
+    @Test fun migrate1To4() {
+        val name = context.getDatabasePath("migrate14.db").path
+        helper.createDatabase(name, 1).apply { seedVersion1(this); close() }
+        val db = helper.runMigrationsAndValidate(name, 4, true, MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        db.query("SELECT COUNT(*), COUNT(threadKey), SUM(complete) FROM mails").use { c ->
+            assertTrue(c.moveToFirst()); assertEquals(3, c.getInt(0)); assertEquals(3, c.getInt(1)); assertEquals(0, c.getInt(2))
+        }
+        db.query("SELECT threadKey FROM mails WHERE id = 2").use { c -> c.moveToFirst(); assertEquals("m2", c.getString(0)) }
+        db.close()
+    }
+
     @Test fun openDatabaseMigrates() = runBlocking {
         helper.createDatabase(context.getDatabasePath("prudii.db").path, 1).apply { seedVersion1(this); close() }
         val db = openDatabase(context)

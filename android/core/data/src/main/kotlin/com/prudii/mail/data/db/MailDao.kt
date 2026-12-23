@@ -72,6 +72,10 @@ interface MailDao {
     @Query("SELECT * FROM mails WHERE accountId = :accountId AND remoteId = :remoteId")
     suspend fun byAccountRemote(accountId: String, remoteId: String): MailEntity?
 
+    /** The conversation key of a stored mail of this account with this Message-ID. */
+    @Query("SELECT threadKey FROM mails WHERE accountId = :accountId AND messageId = :messageId AND threadKey IS NOT NULL ORDER BY id LIMIT 1")
+    suspend fun threadKeyOf(accountId: String, messageId: String): String?
+
     @Query("UPDATE mails SET folderId = :folderId, remoteId = :remoteId, seenAt = :seenAt, unannounced = 0 WHERE id = :id")
     suspend fun moveTo(id: Long, folderId: Long, remoteId: String, seenAt: Long?)
 
@@ -101,11 +105,13 @@ interface MailDao {
     /** A fetched mail changed on the server: its shown fields follow; flags are not touched. */
     @Query(
         "UPDATE mails SET subject = :subject, fromName = :fromName, fromAddress = :fromAddress, recipients = :recipients, receivedAt = :receivedAt, " +
-            "preview = :preview, attachments = :attachments WHERE id = :id",
+            "preview = :preview, attachments = :attachments, threadKey = :threadKey, replyTo = :replyTo, headers = :headers, " +
+            "inlineParts = :inlineParts WHERE id = :id",
     )
     suspend fun updateContent(
         id: Long, subject: String, fromName: String, fromAddress: String, recipients: String, receivedAt: Long, preview: String,
-        attachments: List<AttachmentInfo>,
+        attachments: List<AttachmentInfo>, threadKey: String?, replyTo: List<String>, headers: Map<String, String>,
+        inlineParts: List<AttachmentInfo>,
     )
 
     @Query("UPDATE mail_bodies SET subject = :subject, sender = :sender, text = :text, html = :html WHERE mailId = :id")
