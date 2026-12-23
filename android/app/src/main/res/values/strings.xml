@@ -64,6 +64,19 @@
     <string name="form_password_error">Gib das Passwort ein.</string>
     <string name="form_password_moved">Server oder Benutzername sind neu. Gib das Passwort noch einmal ein.</string>
     <string name="form_failed">Das Konto wurde nicht gespeichert. Versuche es noch einmal.</string>
+    <string name="pop3_rule_title">Mails auf dem Server</string>
+    <string name="pop3_keep">Auf dem Server lassen</string>
+    <string name="pop3_after_fetch">Nach dem Abruf vom Server löschen</string>
+    <plurals name="pop3_after_days">
+        <item quantity="one">Nach %d Tag vom Server löschen</item>
+        <item quantity="other">Nach %d Tagen vom Server löschen</item>
+    </plurals>
+    <string name="pop3_days">Tage nach dem Abruf</string>
+    <string name="pop3_days_error">Gib eine Zahl von 1 bis 365 ein.</string>
+    <string name="pop3_with_local">Endgültig gelöschte Mails auch auf dem Server löschen</string>
+    <string name="pop3_sooner">Gilt auch für bereits abgerufene Mails: Was nach der neuen Regel fällig ist, wird beim nächsten Abruf vom Server gelöscht.</string>
+    <string name="pop3_with_local_change">Auch hier bereits endgültig gelöschte Mails werden dann beim nächsten Abruf auf dem Server gelöscht.</string>
+    <string name="pop3_warning">Achtung: Vom Server gelöschte Mails verschwinden auch auf allen anderen Geräten: Handy, Tablet, PC und Webmail. Was dort noch nicht abgerufen ist, fehlt dort für immer. Die einzige Kopie liegt dann auf diesem Gerät. Sichere sie regelmäßig.</string>
     <string name="form_kind_gmail">Gmail</string>
     <string name="form_kind_outlook">Outlook</string>
     <string name="signin_google">Mit Google anmelden</string>

@@ -76,6 +76,11 @@ class ProtoAccountStore(context: Context) : AccountStore {
         }
     }
 
+    /** Only the rule: unlike [putServer] it leaves the idle state and the last run alone. Throws [IOException] if it cannot be written. */
+    fun setPop3Rule(id: String, rule: Pop3Rule) = edit { accounts ->
+        accounts.map { if (it.id == id) it.copy(server = it.server.copy(pop3Rule = rule)) else it }
+    }
+
     /** Throws [IOException] if it cannot be written. */
     fun setMode(id: String, mode: SyncMode) = edit { accounts ->
         accounts.map {

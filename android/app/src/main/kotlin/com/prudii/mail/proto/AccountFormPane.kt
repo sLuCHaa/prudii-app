@@ -140,6 +140,18 @@ fun AccountFormPane(
             hint = R.string.form_password_keep.takeIf { saved != null },
             hidden = true,
         )
+        if (form.kind == AccountKind.POP3) {
+            Pop3RulePane(
+                rule = form.pop3Rule,
+                onChange = { rule ->
+                    val kept = if (rule.keep == form.pop3Rule.keep) form else form.withKeep(rule.keep)
+                    change(kept.withLocal(rule.withLocal))
+                },
+                saved = saved?.server?.pop3Rule,
+                daysText = form.daysText,
+                onDaysText = { change(form.withDaysText(it)) },
+            )
+        }
         if (result == SaveResult.FAILED) {
             Text(
                 stringResource(R.string.form_failed),
@@ -148,7 +160,7 @@ fun AccountFormPane(
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(::save, enabled = !saving) { Text(stringResource(R.string.save)) }
+            Button(::save, enabled = !saving && !form.daysWrong()) { Text(stringResource(R.string.save)) }
             TextButton(onClose) { Text(stringResource(R.string.cancel)) }
         }
     }

@@ -344,6 +344,7 @@ class ProtoSync(
     /** Goes on if the caller is cancelled. */
     suspend fun save(id: String, server: ServerSettings, password: String): SaveResult =
         scope.async {
+            val ruleOnly = isRuleOnly(id, server, password)
             val result = try {
                 saveAndReset(id, server, password)
             } catch (e: CancellationException) {
@@ -352,14 +353,19 @@ class ProtoSync(
                 Log.w(TAG, "Account not saved: ${e.javaClass.simpleName}")
                 SaveResult.FAILED
             }
-            if (result != SaveResult.PASSWORD_NEEDED) {
+            if (result != SaveResult.PASSWORD_NEEDED && !ruleOnly) {
                 syncer.report(id, null)
                 applyChanges()
             }
             // Shows at once whether the login works.
-            if (result == SaveResult.SAVED) startFetch(id, replace = true)
+            if (result == SaveResult.SAVED && !ruleOnly) startFetch(id, replace = true)
             result
         }.await()
+
+    private fun isRuleOnly(id: String, server: ServerSettings, password: String): Boolean {
+        val known = accounts.find(id)?.server ?: return false
+        return password.isEmpty() && server.pop3Rule != known.pop3Rule && server.copy(pop3Rule = known.pop3Rule) == known
+    }
 
     /**
      * A change of the mailbox and the reset of its mail happen under the lock of the account, so that no fetch or
@@ -368,6 +374,8 @@ class ProtoSync(
      */
     private suspend fun saveAndReset(id: String, server: ServerSettings, password: String): SaveResult {
         val known = accounts.find(id)?.server
+        // Only the rule: no password, no new login, no fetch, and the server's numbers stay.
+        if (isRuleOnly(id, server, password)) return logins.saveRule(id, server.pop3Rule)
         if (known == null || known.sameMailboxAs(server)) return logins.save(id, server, password)
         synchronized(fetches) { fetches[id] }?.cancel()
         return locks.withAccount(id) {

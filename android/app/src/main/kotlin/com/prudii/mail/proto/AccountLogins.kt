@@ -15,6 +15,7 @@ import com.prudii.mail.mail.graph.OUTLOOK_IMAP_HOST
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapConfig
 import com.prudii.mail.mail.pop3.Pop3Config
+import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.mail.pop3.Pop3StateStore
 import com.prudii.mail.sync.SyncPauseStore
 import java.io.IOException
@@ -114,6 +115,16 @@ class AccountLogins(
             }
             SaveResult.SAVED
         }
+
+    /** Only the POP3 rule changed: no new login, so nothing of the old one is given up. */
+    suspend fun saveRule(id: String, rule: Pop3Rule): SaveResult = lock.withLock {
+        try {
+            accounts.setPop3Rule(id, rule)
+            SaveResult.SAVED
+        } catch (_: IOException) {
+            SaveResult.FAILED
+        }
+    }
 
     /**
      * Saves an account that signed in with Google or Microsoft. For an existing account the
