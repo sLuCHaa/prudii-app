@@ -50,4 +50,11 @@ class ReaderStringsTest {
         assertEquals("Link zeigt a.test, führt zu b.test", fill("Link zeigt {{shown}}, führt zu {{real}}", mapOf("shown" to "a.test", "real" to "b.test")))
         assertEquals("zu ", fill("zu {{real}}", emptyMap()))
     }
+
+    @Test fun noGermanInEnglish() {
+        val words = Regex("\\b(der|die|das|und|nicht|ist|ein|eine|keine|kein|wird|mit|für|oder|wenn|aber|noch|zum|zur|dein|deine|dir|du)\\b")
+        for ((key, value) in names("values")) {
+            assertTrue("$key: $value", !value.any { it in "äöüßÄÖÜ" } && words.find(value) == null)
+        }
+    }
 }

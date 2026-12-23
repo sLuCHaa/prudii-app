@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="log_text">日志包含获取的时间和结果，但不含账户和邮件。</string>
+    <string name="log_share">分享日志</string>
+    <string name="log_failed">无法分享日志。</string>
+    <string name="open_failed">无法在此设备上打开。</string>
+</resources>

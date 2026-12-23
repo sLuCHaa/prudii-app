@@ -1,7 +1,6 @@
 package com.prudii.mail
 
 import com.prudii.mail.account.*
-import com.prudii.mail.proto.*
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity

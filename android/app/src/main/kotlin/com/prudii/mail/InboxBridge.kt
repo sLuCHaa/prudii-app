@@ -1,7 +1,6 @@
 package com.prudii.mail
 
 import com.prudii.mail.account.FetchOutcome
-import com.prudii.mail.proto.*
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network

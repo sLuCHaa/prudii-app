@@ -1,7 +1,6 @@
 package com.prudii.mail
 
 import com.prudii.mail.account.*
-import com.prudii.mail.proto.*
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData

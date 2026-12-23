@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="log_text">Журнал содержит время и результаты загрузок, но не учётные записи и не письма.</string>
+    <string name="log_share">Поделиться журналом</string>
+    <string name="log_failed">Не удалось поделиться журналом.</string>
+    <string name="open_failed">Не удалось открыть это на устройстве.</string>
+</resources>

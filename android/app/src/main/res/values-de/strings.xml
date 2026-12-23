@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="log_text">Das Protokoll enthält Zeiten und Ergebnisse der Abrufe, aber keine Konten und keine Mails.</string>
+    <string name="log_share">Protokoll teilen</string>
+    <string name="log_failed">Das Protokoll ließ sich nicht teilen.</string>
+    <string name="open_failed">Das ließ sich auf diesem Gerät nicht öffnen.</string>
+</resources>

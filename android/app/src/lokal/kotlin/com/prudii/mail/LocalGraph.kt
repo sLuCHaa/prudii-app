@@ -10,7 +10,11 @@ import com.prudii.mail.mail.auth.MicrosoftTrouble
 /** A Graph server and a sign-in that need no Microsoft page; only the local test variant has one. */
 class LocalGraph(val baseUrl: String, val auth: MicrosoftAuthApi)
 
-/** Sign-in without a Microsoft page: an invented test account and a fixed token for Graph. */
+/**
+ * Sign-in without a Microsoft page: an invented test account and a fixed token for Graph. The account hint chooses
+ * the outcome: "abgebrochen" (cancelled in the browser), "freigabe" (Microsoft asks for approval of an
+ * administrator), "offline"; anything else signs in.
+ */
 private class InventedMicrosoftAuth : MicrosoftAuthApi {
     override suspend fun silent(loginId: String, scopes: List<String>, forceRefresh: Boolean): String {
         if (scopes != GRAPH_SCOPES) throw MicrosoftAuthException(MicrosoftTrouble.DECLINED, null)
@@ -22,7 +26,15 @@ private class InventedMicrosoftAuth : MicrosoftAuthApi {
         scopes: List<String>,
         alsoAuthorize: List<String>,
         loginHint: String?,
-    ) = MicrosoftLogin("lokal-login", "testkonto@example.test")
+    ): MicrosoftLogin {
+        val hint = loginHint.orEmpty().lowercase()
+        when {
+            "abgebrochen" in hint -> throw MicrosoftAuthException(MicrosoftTrouble.CANCELLED, null)
+            "freigabe" in hint -> throw MicrosoftAuthException(MicrosoftTrouble.ADMIN_CONSENT, "AADSTS65001")
+            "offline" in hint -> throw MicrosoftAuthException(MicrosoftTrouble.OFFLINE, null)
+        }
+        return MicrosoftLogin("lokal-login", "testkonto@example.test")
+    }
 
     override suspend fun remove(loginId: String) = Unit
 }

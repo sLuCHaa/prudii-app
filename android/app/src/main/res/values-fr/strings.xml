@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="log_text">Le journal contient les heures et les résultats des relevés, mais ni comptes ni mails.</string>
+    <string name="log_share">Partager le journal</string>
+    <string name="log_failed">Le journal n’a pas pu être partagé.</string>
+    <string name="open_failed">Impossible d’ouvrir cela sur cet appareil.</string>
+</resources>

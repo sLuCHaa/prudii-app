@@ -1,6 +1,5 @@
 package com.prudii.mail
 
-import com.prudii.mail.proto.*
 import android.app.Application
 import com.prudii.mail.mail.graph.OkHttpGraphClient
 import com.prudii.mail.sync.SyncCore

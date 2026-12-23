@@ -1,6 +1,5 @@
 package com.prudii.mail.account
 
-import com.prudii.mail.proto.*
 import com.prudii.mail.*
 import com.prudii.mail.AccountMirrorGate
 import com.prudii.mail.data.AccountKind
