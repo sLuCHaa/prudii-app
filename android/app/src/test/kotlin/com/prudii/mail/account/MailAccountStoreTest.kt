@@ -194,17 +194,37 @@ class MailAccountStoreTest : ProtoTestBase() {
         for (a in read) {
             assertEquals("", a.displayName)
             assertNull(a.color)
-            assertEquals(CUSTOM_PRESET, a.presetId)
-            assertNull(a.smtp)
             assertFalse(a.server.appPassword)
         }
+        // Gmail is known by its server; Outlook has no outgoing server of its own.
+        assertEquals(listOf(CUSTOM_PRESET, CUSTOM_PRESET, "google", "microsoft"), read.map { it.presetId })
+        assertEquals(listOf(false, false, true, false), read.map { it.smtp != null })
         assertEquals("bert", p.title)
+    }
+
+    @Test
+    fun oldAccountsGetTheirPreset() {
+        write(
+            """[{"id":"x","kind":"IMAP","host":"imap.gmx.net","port":993,"security":"TLS","user":"anna@example.test",""" +
+                """"mode":"EVERY_5","idle":"YES"},""" +
+                """{"id":"u","kind":"IMAP","host":"imap.example.test","port":993,"security":"TLS","user":"bert@example.test",""" +
+                """"mode":"EVERY_5","idle":"YES"},""" +
+                """{"id":"o","kind":"OUTLOOK","host":"outlook.office365.com","port":993,"security":"TLS","user":"olaf@example.test",""" +
+                """"loginId":"login-1","mode":"INSTANT","idle":"UNKNOWN"}]""",
+        )
+        val (gmx, unknown, outlook) = MailAccountStore(context).accounts.value
+        assertEquals("gmx", gmx.presetId)
+        assertEquals(SmtpSettings("mail.gmx.net", 587, MailSecurity.STARTTLS), gmx.smtp)
+        assertEquals(CUSTOM_PRESET, unknown.presetId)
+        assertNull(unknown.smtp)
+        assertEquals("microsoft", outlook.presetId)
+        assertNull(outlook.smtp)
     }
 
     @Test
     fun newFieldsSurvive() {
         val account = MailAccount(
-            "a", GMAIL.copy(appPassword = true), "gerda@gmail.test", "Privat", 0xFF123456.toInt(), "gmail",
+            "a", GMAIL.copy(appPassword = true), "gerda@gmail.test", "Privat", 0xFF123456.toInt(), "google",
             SmtpSettings("smtp.example.test", 587, MailSecurity.STARTTLS), SyncMode.EVERY_60, IdleSupport.NO, 9,
         )
         store.putServer("a", account.server, account.address, account.presetId)

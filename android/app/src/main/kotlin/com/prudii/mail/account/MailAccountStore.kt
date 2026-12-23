@@ -8,6 +8,7 @@ import com.prudii.mail.data.AccountSchedule
 import com.prudii.mail.data.AccountStore
 import com.prudii.mail.data.CUSTOM_PRESET
 import com.prudii.mail.data.MailSecurity
+import com.prudii.mail.data.ProviderPresets
 import com.prudii.mail.data.SmtpSettings
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.SyncMode
@@ -21,8 +22,8 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** Presets this version knows; the list grows with the setup. */
-private val KNOWN_PRESETS = setOf(CUSTOM_PRESET, "gmail", "outlook")
+/** Presets this version knows. */
+private val KNOWN_PRESETS = ProviderPresets.all.map { it.id }.toSet() + CUSTOM_PRESET
 
 internal const val TAG = "PrudiiApp"
 
@@ -222,8 +223,14 @@ private fun readSmtp(json: JSONObject): SmtpSettings? = try {
     null
 }
 
+/** The preset an account of the old data belongs to: by its server, the custom one if no provider matches. */
+private fun presetOf(host: String) = ProviderPresets.byHost(host)
+
 /** Null for a damaged account. */
 private fun fromJson(json: JSONObject): MailAccount? = try {
+    val stored = json.optString("presetId", "").takeIf { it in KNOWN_PRESETS }
+    // Data without a (readable) preset gets it from the server; Microsoft sends through its own login, so no outgoing server.
+    val guessed = if (stored == null) presetOf(json.getString("host")) else null
     MailAccount(
         id = json.getString("id"),
         server = ServerSettings(
@@ -239,8 +246,8 @@ private fun fromJson(json: JSONObject): MailAccount? = try {
         address = if (json.has("address")) json.getString("address") else addressOf(json.getString("user")),
         displayName = json.optString("displayName", ""),
         color = if (json.has("color")) json.getInt("color") else null,
-        presetId = json.optString("presetId", CUSTOM_PRESET).let { if (it.isBlank() || it !in KNOWN_PRESETS) CUSTOM_PRESET else it },
-        smtp = readSmtp(json),
+        presetId = stored ?: guessed?.id ?: CUSTOM_PRESET,
+        smtp = readSmtp(json) ?: guessed?.takeIf { it.id != "microsoft" }?.smtp?.let { SmtpSettings(it.host, it.port, it.security) },
         mode = SyncMode.valueOf(json.getString("mode")),
         idle = IdleSupport.valueOf(json.getString("idle")),
         lastRunAt = if (json.has("lastRunAt")) json.getLong("lastRunAt") else null,
