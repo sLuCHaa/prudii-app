@@ -1484,7 +1484,18 @@ Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
 
 **23.12.2026, geplant.** Grundlage ist `c20bef9` (Etappen 1 bis 4 auf `main`). Gebaut ist nichts, der nächste Schritt ist Worker 5A, Aufgabe 1.
 
-**Worker 5A fertig (Aufgaben 1 bis 4), nur lokal, nicht gepusht.** Commits: `395f600` und `55c71a4` (1), `518b88b` (2), `2339576` (3), `fafa500` (4), `a7b3ae2` (Fixes aus der Prüfung). `./gradlew testDebugUnitTest lintDebug` ist grün. Unabhängige Prüfung ohne wichtige Funde; die zwei kleinen sind behoben. **Nächster Schritt: Worker 5B, Aufgabe 5.**
+**Worker 5A fertig (Aufgaben 1 bis 4), nur lokal, nicht gepusht.** Commits: `395f600` und `55c71a4` (1), `518b88b` (2), `2339576` (3), `fafa500` (4), `a7b3ae2` (Fixes aus der Prüfung). `./gradlew testDebugUnitTest lintDebug` ist grün. Unabhängige Prüfung ohne wichtige Funde; die zwei kleinen sind behoben. 
+
+**Worker 5B fertig (Aufgaben 5 bis 8), nur lokal, nicht gepusht.** Commits: `28f1c38` (5), `3bd75ca` (6), `7fb0a94` (7), `918cc7c` (8), `6ac50c6` (Test `oneAttempt`, aus der Prüfung). `./gradlew testDebugUnitTest lintDebug` ist grün. Unabhängige Prüfung: der einzige wichtige Fund (fehlender `oneAttempt`) ist behoben. **Nächster Schritt: Worker 5C, Aufgabe 9.**
+
+Hinweise für 5C und später:
+- `AccountCheck(imap, pop3, smtp)` mit `incoming(ImapConfig|Pop3Config)` und `outgoing(SmtpConfig)`, Ergebnis `CheckResult` (`Ok`, `LoginRefused(reply)`, `Locked`, `TryLater`, `NoUidl`, `Failed(trouble)`). `MailboxCheck.outlook/gmail` liefert `MailboxResult`. Alle in `MAIL/check`, `SocketSmtpClient` in `MAIL/smtp`.
+- `ConnectionTrouble.HOST_NOT_FOUND` ist neu. `forFetch()` bildet es im normalen Abruf auf `UNREACHABLE` ab. Die Bildschirme der Einrichtung (Aufgabe 9 ff.) sollen es getrennt zeigen, und „Keine Internetverbindung“ von „Server nicht gefunden“ unterscheiden.
+- `MicrosoftTrouble.ADMIN_CONSENT/OFFLINE`, `GoogleTrouble {CANCELLED, OFFLINE, NOT_ALLOWED, OTHER}` (`GoogleAuthException.trouble`). Die Zuordnung der Google-Codes ist eine Annahme (16 und 12501 → CANCELLED, 7 und 15 → OFFLINE, 3 → NOT_ALLOWED): bei Gelegenheit gegen ein Gerät prüfen.
+- Microsoft-Codes: `AADSTS65001` und `AADSTS90094` sind in Microsofts Doku belegt. `AADSTS90095` nur aus einer Drittquelle. `MicrosoftAuth.token()` liefert bei `ADMIN_CONSENT` `NeedsLogin`.
+- Login-Benachrichtigung: `LoginNotifier` steht in `SYNC/SyncNotifications.kt`, `SyncPauseStore(context, clock, onLogin)`, ein gemeinsamer Store in `AppSync` und `SyncCore`. `EXTRA_OPEN_ACCOUNT` in `MainActivity` öffnet bisher die Kontoliste (`screens.openAccounts()`); wenn Aufgabe 14 die Kontoseite bringt, soll es dorthin springen.
+- Tests mit `ScriptedImapServer`/`ScriptedPop3Server`/`ScriptedSmtpServer` brauchen `@RunWith(RobolectricTestRunner)`, sonst werden andere GreenMail-Tests rot (zwei Kopien von `TestTls`). `ScriptedImapServer` und `TestTls` liegen jetzt zusätzlich als `testFixtures` in `core/mail`.
+- Bekannte kleine Punkte: SMTP 530/538 gelten als `LoginRefused`, auch wenn nur Verschlüsselung fehlt. Der Test `cancel` deckt SMTP nicht ab. `hostNotFound` löst `unknown.example.test` auf und wäre bei einem umleitenden DNS rot.
 
 Hinweise für 5B und später:
 - `MailAccountStore.KNOWN_PRESETS` enthält die echten IDs aus `ProviderPresets` plus `custom`. `putServer` hat optional `address` und `presetId`.
