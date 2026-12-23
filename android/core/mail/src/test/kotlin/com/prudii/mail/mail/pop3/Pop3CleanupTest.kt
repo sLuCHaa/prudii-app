@@ -114,7 +114,9 @@ class Pop3CleanupTest {
         files = Pop3Files(tmp.newFolder("pop3"))
         pop3 = Pop3Store(db, mails, files, { now })
         actions = Pop3Actions(db, files)
-        syncer = Pop3Syncer(client, { if (it == "a") config else null }, CleanupStates(), pop3, { rule }, db, { _, e -> logged += e },{ now }, { })
+        syncer = Pop3Syncer(
+            client, { if (it == "a") config else null }, CleanupStates(), pop3, { rule }, db, { _, e -> logged += e }, { now }, { },
+        )
         runBlocking { db.accountDao().insertAccount(AccountEntity("a", AccountKind.POP3, "a", 0, 0)) }
     }
 
@@ -307,6 +309,23 @@ class Pop3CleanupTest {
         assertEquals(5, rows().count { it.state == RowState.OLDER })
         assertEquals((6..204).toList(), dele)
         assertEquals(listOf("u1", "u2", "u3", "u4", "u5", "u205"), server.map { it.uidl })
+    }
+
+    @Test fun emptiedServerGetsNewMailsAsNormal() {
+        rule = Pop3Rule(Pop3Keep.AFTER_FETCH)
+        add(5)
+        assertEquals(SyncResult.Ok(0), sync())
+        assertTrue(server.isEmpty())
+        dele.clear()
+        for (i in 1..5) server += CMsg("x$i", raw("n$i"))
+        // Nothing matches a stored mail: these are new mails, counted and not quiet, and no uidl-reset is logged.
+        assertEquals(SyncResult.Ok(5), sync())
+        assertEquals(0, rows().count { it.state == RowState.OLDER })
+        assertEquals(10, rows().count { it.state == RowState.STORED })
+        assertTrue(rows().filter { it.uidl!!.startsWith("x") }.none { it.quiet || it.matched })
+        assertTrue("uidl-reset" !in logged)
+        assertEquals((1..5).toList(), dele)
+        assertTrue(server.isEmpty())
     }
 
     @Test fun tooLargeMarkerStays() {

@@ -147,11 +147,13 @@ class Pop3Syncer(
             // Nothing known is left on the server: it was renumbered, or the user changed server. Few mails on a side
             // are no proof of that, as in the probe: they were removed elsewhere and new ones arrived.
             val candidates = rows.filter { it.state in HELD && (it.uidl == null || it.uidl !in numbers) }
-            val reset = known.isEmpty() && fresh.isNotEmpty() && candidates.isNotEmpty() &&
+            val resetPossible = known.isEmpty() && fresh.isNotEmpty() && candidates.isNotEmpty() &&
                 minOf(rows.size, items.size) >= UIDL_RESET_MIN_MESSAGES
-            if (reset) events.record(AccountKind.POP3, "uidl-reset")
-            val matched = if (reset) rematch(session, fresh, candidates) else emptyMap()
+            val matched = if (resetPossible) rematch(session, fresh, candidates) else emptyMap()
             if (over) return Outcome(SyncResult.Failed)
+            // Not one stored mail found again: the server was emptied (delete rules) and these are plain new mails.
+            val reset = resetPossible && matched.isNotEmpty()
+            if (reset) events.record(AccountKind.POP3, "uidl-reset")
 
             // Matches and the rows of the rest change together: a run that ends before has done nothing of it.
             db.withTransaction {
@@ -161,7 +163,7 @@ class Pop3Syncer(
                 }
                 register(
                     fresh.filter { it.number !in matched },
-                    matched.keys.maxOrNull(), first || (reset && matched.isEmpty()), reset,
+                    matched.keys.maxOrNull(), first, reset,
                 )
             }
             var loaded = 0
