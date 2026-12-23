@@ -434,6 +434,8 @@ class AppSync(
             accounts.accounts.collect { guarded("Mirror") { mirrorGate.syncAll() } }
         }
         scope.launch { guarded("Outbox note") { outboxStore.all().collect { tellAboutOutbox(it) } } }
+        // App start: shared files that were still loading when the last process ended will not be loaded any more.
+        scope.launch { guarded("Draft files") { drafts.failOrphans() } }
         // App start: whatever waits is sent; strays of an interrupted queueing are swept.
         scope.launch {
             guarded("Outbox start") {

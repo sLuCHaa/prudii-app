@@ -43,6 +43,9 @@ interface DraftDao {
     @Query("SELECT COUNT(*) FROM outbox WHERE draftId = :draftId")
     suspend fun outboxRows(draftId: Long): Int
 
+    @Query("SELECT * FROM draft_files WHERE state = :state")
+    suspend fun filesIn(state: FileState): List<DraftFileEntity>
+
     @Query("SELECT * FROM draft_files WHERE id = :id")
     suspend fun file(id: Long): DraftFileEntity?
 
