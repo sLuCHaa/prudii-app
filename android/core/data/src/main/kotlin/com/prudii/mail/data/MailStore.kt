@@ -15,6 +15,8 @@ data class MailFlags(val read: Boolean, val starred: Boolean)
 data class NewMail(
     val remoteId: String, val messageId: String?, val gmailId: String?, val subject: String, val fromName: String, val fromAddress: String,
     val recipients: String, val receivedAt: Long, val flags: MailFlags, val attachments: List<AttachmentInfo>, val text: String, val html: String?,
+    /** A delta item with only the id and what changed: the content fields are empty and must not replace a stored mail. */
+    val partial: Boolean = false, val hasRead: Boolean = true, val hasStar: Boolean = true,
 )
 data class RemoteFolder(val path: String, val name: String, val role: FolderRole, val selectable: Boolean)
 
@@ -93,8 +95,12 @@ open class MailStore(private val db: AppDatabase) {
             if (known != null) {
                 if (known.folderId != folder.id) dao.moveTo(known.id, folder.id, mail.remoteId, seenAt) else dao.setSeenAt(known.id, seenAt)
                 // The server delivers a known mail when it changed: a draft edited at the PC shows the new text.
-                updateContent(known, mail)
-                if (known.read != mail.flags.read || known.starred != mail.flags.starred) setFlags(known, mail.flags.read, mail.flags.starred)
+                if (!mail.partial) updateContent(known, mail)
+                val read = if (mail.hasRead) mail.flags.read else known.read
+                val starred = if (mail.hasStar) mail.flags.starred else known.starred
+                if (known.read != read || known.starred != starred) setFlags(known, read, starred)
+            } else if (mail.partial) {
+                // Nothing to build a row from; the content comes with the next full item.
             } else {
                 val id = dao.insertMail(
                     MailEntity(

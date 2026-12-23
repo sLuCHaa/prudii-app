@@ -277,6 +277,7 @@ class OkHttpGraphClient internal constructor(
                 }
             }
         }
+        val partial = listOf("subject", "body", "from", "receivedDateTime").none { item.has(it) }
         return NewMail(
             remoteId = item.getString("id"),
             messageId = item.text("internetMessageId").ifBlank { null },
@@ -294,6 +295,9 @@ class OkHttpGraphClient internal constructor(
             attachments = emptyList(),
             text = if (html != null) htmlToText(html) else content,
             html = html,
+            partial = partial,
+            hasRead = !partial || item.has("isRead"),
+            hasStar = !partial || item.has("flag"),
         )
     }
 

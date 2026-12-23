@@ -41,6 +41,26 @@ class MailStoreAccountPageTest {
         assertEquals(1, db.pendingOpDao().countForMail(id))
     }
 
+    @Test fun flagOnlyDeltaItemKeepsTheContent() = runBlocking {
+        db.account("a")
+        val one = store.folder(db, "a", "one")
+        val full = remote("A").copy(subject = "kept subject", fromAddress = "f@example.test", text = "kept text")
+        store.putAccountPage(one, listOf(full.copy(flags = MailFlags(false, true))), 1)
+        val id = db.mailDao().byRemote(one.id, "A")!!.id
+        // Only the id and the read flag came.
+        val flagOnly = NewMail("A", null, null, "", "", "", "", 0, MailFlags(true, false), emptyList(), "", null, partial = true, hasStar = false)
+        val created = store.putAccountPage(one, listOf(flagOnly, flagOnly.copy(remoteId = "unknown")), 2)
+        assertTrue(created.isEmpty())
+        val row = db.mailDao().byId(id)!!
+        assertEquals("kept subject", row.subject)
+        assertEquals("f@example.test", row.fromAddress)
+        assertEquals(full.receivedAt, row.receivedAt)
+        assertEquals("kept text", db.mailDao().bodyOf(id)!!.text)
+        assertTrue(row.read)
+        assertTrue(row.starred)
+        assertEquals(1, db.accountDao().mailCount("a"))
+    }
+
     @Test fun moveMailMeetsTwin() = runBlocking {
         db.account("a")
         val one = store.folder(db, "a", "one")

@@ -15,6 +15,7 @@ import org.json.JSONObject
 import com.prudii.mail.data.MailFlags
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -106,6 +107,19 @@ class GraphClientTest {
     fun theErrorCodeIsReadWithoutCase() = runBlocking {
         server.enqueue(fail(400, """{"error":{"code":"SyncStateNotFound"}}"""))
         Unit.also { assertThrows(DeltaExpiredException::class.java) { runBlocking { client.inboxDelta("t", null) } } }
+    }
+
+    @Test
+    fun aFlagOnlyItemIsPartial() = runBlocking {
+        server.enqueue(
+            json("""{"value":[{"id":"m1","isRead":true,"parentFolderId":"f1"},{"id":"m2","subject":"s","isRead":false}],"@odata.deltaLink":"d"}"""),
+        )
+        val mails = client.delta("t", "f1", null, 1_700_000_000_000).mails.map { it.mail }
+        assertTrue(mails[0].partial)
+        assertTrue(mails[0].hasRead)
+        assertFalse(mails[0].hasStar)
+        assertFalse(mails[1].partial)
+        assertTrue(mails[1].hasStar)
     }
 
     @Test
