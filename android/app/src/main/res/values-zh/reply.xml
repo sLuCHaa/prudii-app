@@ -8,4 +8,7 @@
     <string name="forward_subject">主题</string>
     <string name="forward_to">收件人</string>
     <string name="quote_truncated">[已截断]</string>
+    <string name="share_file_refused">只能附加来自其他应用的文件，部分文件已被忽略。</string>
+    <string name="share_file_failed">部分文件无法附加。</string>
+    <string name="share_text_cut">文本过长，已被截短。</string>
 </resources>

@@ -91,6 +91,9 @@ sealed interface ReaderEvent {
     data class SaveAs(val file: File, val name: String, val mime: String) : ReaderEvent
     data class ViewImage(val file: File, val name: String) : ReaderEvent
     data object NoLinkApp : ReaderEvent
+
+    /** A `mailto:` link: the app writes it itself, in a draft of its own. */
+    data class Write(val link: String) : ReaderEvent
 }
 
 /** A mail of the thread, or the open one. */
@@ -198,7 +201,11 @@ class ReaderViewModel(
     /** A tap on a link. [text] is what the link says; the reader looks it up if it is null. */
     fun link(href: String, text: String?) {
         val scheme = href.substringBefore(':', "").lowercase()
-        if (scheme == "mailto" || scheme == "tel") return openOutside(href)
+        if (scheme == "mailto") {
+            events.trySend(ReaderEvent.Write(href))
+            return
+        }
+        if (scheme == "tel") return openOutside(href)
         if (scheme != "http" && scheme != "https") return
         val shownText = text ?: (ui.value as? ReaderUi.Shown)?.linkTexts?.get(href)
         val result = LinkCheck.check(href, shownText)

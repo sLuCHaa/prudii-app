@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
             showAccountsIfAsked(intent)
             showMailIfAsked(intent)
             showOutboxIfAsked(intent)
+            writeIfAsked(intent)
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -213,6 +214,32 @@ class MainActivity : ComponentActivity() {
         showAccountsIfAsked(intent)
         showMailIfAsked(intent)
         showOutboxIfAsked(intent)
+        writeIfAsked(intent)
+    }
+
+    private val composeIntents by lazy { ComposeIntents(applicationContext, sync, composeHost) }
+
+    /**
+     * Another app asks to write: one draft opens, never sent by itself. Without an account the setup opens. The intent is marked
+     * once used, so a turn of the screen or a return from the recent apps makes no second draft.
+     */
+    private fun writeIfAsked(intent: Intent?) {
+        if (intent == null || !isWriteIntent(intent)) return
+        screens.openCompose {
+            when (val handled = composeIntents.handle(intent)) {
+                is Handled.Opened -> {
+                    if (Note.FILE_REFUSED in handled.notes) Toast.makeText(this@MainActivity, R.string.share_file_refused, Toast.LENGTH_LONG).show()
+                    if (Note.FILE_FAILED in handled.notes) Toast.makeText(this@MainActivity, R.string.share_file_failed, Toast.LENGTH_LONG).show()
+                    if (Note.TEXT_CUT in handled.notes) Toast.makeText(this@MainActivity, R.string.share_text_cut, Toast.LENGTH_LONG).show()
+                    handled.draftId
+                }
+                Handled.NoAccount -> {
+                    screens.openSetup()
+                    null
+                }
+                Handled.Skipped -> null
+            }
+        }
     }
 
     /**
@@ -413,6 +440,7 @@ class MainActivity : ComponentActivity() {
                 onReply = { screens.openCompose { sync.replies.create(id, DraftKind.REPLY) } },
                 onReplyAll = { screens.openCompose { sync.replies.create(id, DraftKind.REPLY_ALL) } },
                 onForward = { screens.openCompose { sync.replies.create(id, DraftKind.FORWARD) } },
+                onWrite = { link -> writeIfAsked(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse(link))) },
                 readOnly = readOnly,
             )
         }

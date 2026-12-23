@@ -182,16 +182,18 @@ internal class ComposeBridge(private val context: Context, private val sync: App
      * Creates an empty draft. The sender is [preferred] if that account exists, else the one used last, else the first.
      * Null: there is no account.
      */
-    suspend fun newDraft(preferred: String?): Long? {
+    suspend fun newDraft(preferred: String?, seed: (DraftEntity) -> DraftEntity = { it }): Long? {
         val accounts = sync.states.first().accounts.map { it.account }
         val sender = listOfNotNull(preferred, sync.settings.lastSender).firstNotNullOfOrNull { id -> accounts.find { it.id == id } }
             ?: accounts.firstOrNull() ?: return null
         return sync.drafts.create(
-            DraftEntity(
-                accountId = sender.id, kind = DraftKind.NEW, originalId = null, inReplyTo = null, references = emptyList(),
-                to = emptyList(), cc = emptyList(), bcc = emptyList(), subject = "",
-                text = signatureBlock(sync.settings.sender(sender.id).signatureFor(DraftKind.NEW)),
-                quoteText = null, quoteHtml = null, createdAt = 0, updatedAt = 0,
+            seed(
+                DraftEntity(
+                    accountId = sender.id, kind = DraftKind.NEW, originalId = null, inReplyTo = null, references = emptyList(),
+                    to = emptyList(), cc = emptyList(), bcc = emptyList(), subject = "",
+                    text = signatureBlock(sync.settings.sender(sender.id).signatureFor(DraftKind.NEW)),
+                    quoteText = null, quoteHtml = null, createdAt = 0, updatedAt = 0,
+                ),
             ),
         )
     }

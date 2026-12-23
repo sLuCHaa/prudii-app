@@ -8,4 +8,7 @@
     <string name="forward_subject">Asunto</string>
     <string name="forward_to">Para</string>
     <string name="quote_truncated">[Acortado]</string>
+    <string name="share_file_refused">Solo se pueden adjuntar archivos de otras apps. Se omitieron algunos.</string>
+    <string name="share_file_failed">No se pudieron adjuntar algunos archivos.</string>
+    <string name="share_text_cut">El texto era demasiado largo y se ha acortado.</string>
 </resources>

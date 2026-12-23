@@ -8,4 +8,7 @@
     <string name="forward_subject">Тема</string>
     <string name="forward_to">Кому</string>
     <string name="quote_truncated">[Сокращено]</string>
+    <string name="share_file_refused">Можно прикрепить только файлы из других приложений. Некоторые пропущены.</string>
+    <string name="share_file_failed">Некоторые файлы не удалось прикрепить.</string>
+    <string name="share_text_cut">Текст был слишком длинным и был сокращён.</string>
 </resources>

@@ -91,6 +91,19 @@ class ManifestTest {
         )
     }
 
+    @Test
+    fun writingFromOtherApps() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        fun names(intent: Intent) = context.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.name }
+        val main = "com.prudii.mail.MainActivity"
+        assertEquals(listOf(main), names(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:a@example.test"))))
+        assertEquals(listOf(main), names(Intent(Intent.ACTION_VIEW, Uri.parse("mailto:a@example.test")).addCategory(Intent.CATEGORY_BROWSABLE)))
+        assertEquals(listOf(main), names(Intent(Intent.ACTION_SEND).setType("application/pdf")))
+        assertEquals(listOf(main), names(Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/png")))
+        // Web links stay with the browser.
+        assertEquals(emptyList<String>(), names(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.test"))))
+    }
+
     private val everything = setOf(
         "root", "file", "database", "sharedpref", "external",
         "device_root", "device_file", "device_database", "device_sharedpref",

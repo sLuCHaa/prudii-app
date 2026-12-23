@@ -137,8 +137,12 @@ class ReaderViewModelTest {
     @Test fun mailto() = runTest(dispatcher) {
         host.mails.value = mapOf(1L to mail())
         val m = model()
+        val events = mutableListOf<ReaderEvent>()
+        m.event.onEach { events += it }.launchIn(kotlinx.coroutines.CoroutineScope(dispatcher))
         m.link("mailto:anna@example.test", null)
-        assertEquals(listOf("mailto:anna@example.test"), host.opened)
+        // The app writes it itself; no other app opens.
+        assertEquals(listOf<ReaderEvent>(ReaderEvent.Write("mailto:anna@example.test")), events)
+        assertTrue(host.opened.isEmpty())
     }
 
     @Test fun otherSchemesAreIgnored() = runTest(dispatcher) {
@@ -154,7 +158,7 @@ class ReaderViewModelTest {
         val m = model()
         val events = mutableListOf<ReaderEvent>()
         m.event.onEach { events += it }.launchIn(kotlinx.coroutines.CoroutineScope(dispatcher))
-        m.link("mailto:anna@example.test", null)
+        m.link("tel:+4912345", null)
         assertEquals(listOf<ReaderEvent>(ReaderEvent.NoLinkApp), events)
     }
 

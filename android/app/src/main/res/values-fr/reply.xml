@@ -8,4 +8,7 @@
     <string name="forward_subject">Objet</string>
     <string name="forward_to">À</string>
     <string name="quote_truncated">[Raccourci]</string>
+    <string name="share_file_refused">Seuls les fichiers d\'autres applications peuvent être joints. Certains ont été ignorés.</string>
+    <string name="share_file_failed">Certains fichiers n\'ont pas pu être joints.</string>
+    <string name="share_text_cut">Le texte était trop long et a été raccourci.</string>
 </resources>

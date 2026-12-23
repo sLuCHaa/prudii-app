@@ -77,6 +77,8 @@ class ReaderActions(
     val onForward: () -> Unit = {},
     /** True while a draft is open beside the reader: nothing is deleted, answered or forwarded from here. */
     val readOnly: Boolean = false,
+    /** A `mailto:` link of the mail was tapped. */
+    val onWrite: (link: String) -> Unit = {},
 )
 
 @Composable
@@ -114,6 +116,7 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
                     viewer = list.indexOfFirst { it.first == e.file }
                 }
                 ReaderEvent.NoLinkApp -> noLinkApp = true
+                is ReaderEvent.Write -> actions.onWrite(e.link)
             }
         }
     }
