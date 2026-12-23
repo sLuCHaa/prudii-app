@@ -14,16 +14,24 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(application = android.app.Application::class)
-class ProtoAccountStoreTest {
+class ProtoAccountStoreTest : ProtoTestBase() {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val store = ProtoAccountStore(context)
     private val prefs = context.getSharedPreferences("proto-accounts", Context.MODE_PRIVATE)
+
+    @Test
+    fun namesOnDiskStay() = runTest {
+        store.putServer("a", IMAP)
+        sync.samsungStepDone()
+        com.prudii.mail.data.CredentialStore(context).save("a", PASSWORD)
+
+        val files = java.io.File(context.applicationInfo.dataDir, "shared_prefs").list().orEmpty().toSet()
+        for (name in listOf("proto-accounts", "proto-settings", "credentials")) {
+            assertTrue(name, "$name.xml" in files)
+        }
+        assertTrue(prefs.contains("accounts"))
+    }
 
     @Test
     fun accountsSurviveAProcessEnd() = runTest {
