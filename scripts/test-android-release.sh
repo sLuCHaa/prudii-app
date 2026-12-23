@@ -36,6 +36,12 @@ rise "" '{}' >/dev/null && bad manifestWithoutCodeStops || ok manifestWithoutCod
 workflow=../.github/workflows/android-release.yml
 grep -q 'notes<<' "$workflow" && bad notesStayOutOfOutput || ok notesStayOutOfOutput
 grep -q 'gh release create "$TAG".*--target "$GITHUB_SHA"' "$workflow" && ok releaseTargetsBuiltCommit || bad releaseTargetsBuiltCommit
+# Schreibrecht nur im Job publish: oben und im Bau-Job nur Lesen, genau ein contents: write.
+[[ $(grep -c 'contents: write' "$workflow") == 1 ]] && ok oneWriteScope || bad oneWriteScope
+awk '/^permissions:/{getline; print}' "$workflow" | grep -q 'contents: read' && ok topLevelReadOnly || bad topLevelReadOnly
+awk '/^  build:/{b=1} /^  publish:/{b=0} b&&/contents: /' "$workflow" | grep -q 'contents: read' && ok buildReadOnly || bad buildReadOnly
+awk '/^  publish:/{b=1} b&&/contents: write/{f=1} END{exit !f}' "$workflow" && ok publishWrites || bad publishWrites
+awk '/^  publish:/{b=1} b&&/gradlew/{f=1} END{exit f}' "$workflow" && ok publishDoesNotBuild || bad publishDoesNotBuild
 # Der Probelauf ohne Tag-Eingabe braucht eine Version, die sich bauen laesst.
 default=$(sed -n "s/^ *TAG: .*'\(android-v[^']*\)' }}$/\1/p" "$workflow")
 SKIP_RISE_CHECK=1 ./android-version.sh "$default" >/dev/null 2>&1 && ok dryRunDefaultTagBuilds || bad dryRunDefaultTagBuilds
@@ -57,5 +63,16 @@ DELETE_TAG=android-v1.2.3 ./android-latest-check.sh >/dev/null 2>&1 && bad lates
 fake v1.2.2
 ./android-latest-check.sh >/dev/null 2>&1 && ok latestCheckPassesForDesktopTag || bad latestCheckPassesForDesktopTag
 [[ ! -s "$deleted" ]] && ok latestCheckKeepsRelease || bad latestCheckKeepsRelease
+# Abfrage schlaegt fehl (Netz): nichts loeschen, trotzdem Fehler
+: > "$deleted"
+gh() { if [[ $1 == api ]]; then return 1; else echo "gh $*" >> "$deleted"; fi; }
+export -f gh
+DELETE_TAG=android-v1.2.3 ./android-latest-check.sh >/dev/null 2>&1 && bad latestCheckFailsOnQueryError || ok latestCheckFailsOnQueryError
+[[ ! -s "$deleted" ]] && ok latestCheckKeepsReleaseOnQueryError || bad latestCheckKeepsReleaseOnQueryError
+# Abfrage gelingt, liefert aber nichts: auch nichts loeschen
+gh() { if [[ $1 == api ]]; then echo ""; else echo "gh $*" >> "$deleted"; fi; }
+export -f gh
+DELETE_TAG=android-v1.2.3 ./android-latest-check.sh >/dev/null 2>&1 && bad latestCheckFailsOnEmpty || ok latestCheckFailsOnEmpty
+[[ ! -s "$deleted" ]] && ok latestCheckKeepsReleaseOnEmpty || bad latestCheckKeepsReleaseOnEmpty
 rm -f "$deleted"
 exit $fail
