@@ -33,3 +33,22 @@ enum class Note {
     /** The phone starts with "delete on server: off", whatever the backup said. */
     POP3_DELETE_OFF,
 }
+
+/** Which accounts of the preview (by backup ID) are taken over, and whether their POP3 mail comes along. */
+data class ImportSelection(val accountIds: Set<String>, val withPop3Mails: Boolean)
+
+/**
+ * [imported] and [needSignIn] hold the new account IDs on the phone ([needSignIn] is a part of [imported]), [failed] the
+ * backup IDs that were not taken over. [pop3Mails] counts what was stored, [skipped] the mails that were left out
+ * (too big, or unreadable).
+ */
+data class ImportResult(
+    val imported: List<String>,
+    val needSignIn: List<String>,
+    val failed: List<String>,
+    val pop3Mails: Int,
+    val skipped: Int = 0,
+)
+
+/** How far `apply` is: [done] of [total] accounts and POP3 mails. */
+data class ImportProgress(val done: Int, val total: Int)

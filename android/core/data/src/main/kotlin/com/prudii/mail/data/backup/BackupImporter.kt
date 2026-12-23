@@ -29,7 +29,10 @@ fun kindOf(account: JSONObject): AccountKind {
 /** Reads a desktop backup. Decrypted passwords stay in memory in [pending], apart from the preview. */
 class BackupImporter(private val known: KnownAccounts = KnownAccounts { _, _ -> false }) {
     /** What `apply` (8B) needs: the file and the passwords, never part of [ImportPreview]. */
-    class Pending(val file: File, val preview: ImportPreview, internal val secrets: List<StoredSecret>)
+    class Pending(val file: File, val preview: ImportPreview, internal val secrets: List<StoredSecret>) {
+        /** The password of a backup account, as a copy; null if the backup has none for it. */
+        fun passwordOf(accountId: String): String? = secrets.firstOrNull { it.accountId == accountId }?.secret?.let { String(it) }
+    }
 
     @Volatile
     var pending: Pending? = null
@@ -60,6 +63,12 @@ class BackupImporter(private val known: KnownAccounts = KnownAccounts { _, _ -> 
             secrets.forEach { Arrays.fill(it.secret, '\u0000') }
             throw e
         }
+    }
+
+    /** Runs [block] on the archive that [read] checked; null if nothing is pending. The file is opened anew each time. */
+    suspend fun <T> withArchive(block: suspend (BackupArchive) -> T): T? = withContext(Dispatchers.IO) {
+        val file = pending?.file ?: return@withContext null
+        BackupArchive.open(file).use { block(it) }
     }
 
     /** Forgets the passwords. Call after `apply` and when the user backs out. */
