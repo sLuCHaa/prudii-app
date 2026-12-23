@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import com.prudii.mail.ComposeIntents
+import com.prudii.mail.guarded
 import com.prudii.mail.Handled
 import com.prudii.mail.MAX_QUOTE_CHARS
 import com.prudii.mail.Note
@@ -83,10 +84,11 @@ class ComposeIntentsTest : ProtoTestBase() {
         addAccount("a")
         val uris = arrayListOf(picture("1.jpg"), picture("2.jpg"), picture("3.jpg"))
         val h = opened(handle(Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)))
+        val later = runBlocking { h.later.await() }
         val files = runBlocking { sync.mail.db.draftDao().files(h.draftId) }
         assertEquals(3, files.size)
         assertTrue(files.all { it.locationRemoved })
-        assertEquals(emptySet<Note>(), h.notes)
+        assertEquals(emptySet<Note>(), h.notes + later)
     }
 
     @Test fun foreignSchemesAndOwnProviderAreNotAttached() {
@@ -94,8 +96,10 @@ class ComposeIntentsTest : ProtoTestBase() {
         val own = Uri.parse("content://${app.packageName}.export/parts/x")
         val uris = arrayListOf(Uri.parse("file:///data/x"), own, picture("1.jpg"))
         val h = opened(handle(Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)))
+        val later = runBlocking { h.later.await() }
+        // Only the real picture stays: no loading row is left behind.
         assertEquals(1, runBlocking { sync.mail.db.draftDao().files(h.draftId) }.size)
-        assertTrue(Note.FILE_REFUSED in h.notes)
+        assertTrue(Note.FILE_REFUSED in h.notes + later)
     }
 
     @Test fun sharedText() {
@@ -123,5 +127,44 @@ class ComposeIntentsTest : ProtoTestBase() {
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, "not a uri").putExtra(Intent.EXTRA_TEXT, 5)
         assertTrue(handle(intent) is Handled.Opened)
         assertEquals(Handled.Skipped, handle(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.test"))))
+    }
+
+    @Test fun limitsAndRobustness() {
+        addAccount("a")
+        val many = (1..5_000).joinToString(",") { "r$it@example.test" }
+        val long = "x".repeat(400) + "@example.test"
+        val h = opened(handle(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$long,$many?cc=$many&bcc=$many"))))
+        val d = draft(h.draftId).draft
+        assertEquals(100, d.to.size + d.cc.size + d.bcc.size)
+        assertTrue(d.to.all { it.address.length <= 254 })
+        assertTrue(Note.RECIPIENTS_CUT in h.notes)
+    }
+
+    @Test fun aListWithForeignEntriesStillAttachesTheFiles() {
+        addAccount("a")
+        val list = arrayListOf<android.os.Parcelable>(android.os.Bundle(), picture("1.jpg"))
+        val h = opened(handle(Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, list)))
+        runBlocking { h.later.await() }
+        assertEquals(1, runBlocking { sync.mail.db.draftDao().files(h.draftId) }.size)
+    }
+
+    @Test fun aListOfTextsIsKept() {
+        addAccount("a")
+        val texts = arrayListOf<CharSequence>("eins", "zwei")
+        val h = opened(handle(Intent(Intent.ACTION_SEND).setType("text/plain").putCharSequenceArrayListExtra(Intent.EXTRA_TEXT, texts)))
+        assertEquals("eins\nzwei", draft(h.draftId).draft.text)
+    }
+
+    @Test fun cuttingKeepsPairsWhole() {
+        addAccount("a")
+        val h = opened(handle(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "x".repeat(MAX_QUOTE_CHARS - 1) + "\uD83D\uDE00")))
+        val text = draft(h.draftId).draft.text
+        assertTrue(text.none { it.isHighSurrogate() })
+        assertTrue(Note.TEXT_CUT in h.notes)
+    }
+
+    @Test fun theCountsSurviveAFailingRead() {
+        val counts = kotlinx.coroutines.flow.flow<com.prudii.mail.BoxCounts> { throw IllegalStateException("row") }
+        assertEquals(com.prudii.mail.BoxCounts(), runBlocking { counts.guarded().first() })
     }
 }

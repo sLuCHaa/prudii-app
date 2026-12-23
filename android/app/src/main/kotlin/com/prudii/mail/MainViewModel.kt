@@ -1,5 +1,6 @@
 package com.prudii.mail
 
+import kotlinx.coroutines.sync.withLock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -210,6 +211,30 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
                 // Nothing opens; the user may try again.
             } finally {
                 creating = false
+            }
+        }
+    }
+
+    private val incoming = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Opens the draft made from another app. A second one that comes while the first is made waits and opens after it; none is
+     * dropped. A failure opens nothing.
+     */
+    fun openIncoming(create: suspend () -> Long?) {
+        viewModelScope.launch {
+            try {
+                incoming.withLock {
+                    val id = create()
+                    if (id != null) {
+                        navigation.push(Screen.Compose(id))
+                        update()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Nothing opens.
             }
         }
     }

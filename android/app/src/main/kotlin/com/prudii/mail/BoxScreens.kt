@@ -11,6 +11,7 @@ import com.prudii.mail.data.db.OutboxReason
 import com.prudii.mail.data.db.OutboxState
 import com.prudii.mail.rules.Recipient
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
@@ -18,6 +19,9 @@ import kotlinx.coroutines.flow.map
 
 /** How many mails wait in the outbox and how many drafts lie on this device; [trouble] mails failed or ask the user. */
 internal data class BoxCounts(val outbox: Int = 0, val drafts: Int = 0, val trouble: Int = 0)
+
+/** A failing read gives empty counts instead of an error in the start page. */
+internal fun Flow<BoxCounts>.guarded(): Flow<BoxCounts> = catch { emit(BoxCounts()) }
 
 private const val TICK_MILLIS = 60_000L
 
@@ -42,14 +46,15 @@ internal class BoxScreens(private val sync: AppSync, private val clock: () -> Lo
         items.filter { it.shown() }.map { item -> item.row(accounts[item.mail.accountId], now) }
     }.distinctUntilChanged()
 
-    override fun outbox(): Flow<List<OutboxRow>> = outboxRows()
+    // A row that cannot be read must not take the start page down: the page shows nothing then.
+    override fun outbox(): Flow<List<OutboxRow>> = outboxRows().catch { emit(emptyList()) }
 
     private fun draftRows(): Flow<List<DraftRow>> =
         combine(sync.drafts.openDrafts(), names(), sync.settings.changes) { drafts, accounts, _ ->
             drafts.filterNot { it.isEmpty() }.map { it.row(accounts[it.draft.accountId]) }
         }.distinctUntilChanged()
 
-    override fun drafts(): Flow<List<DraftRow>> = draftRows()
+    override fun drafts(): Flow<List<DraftRow>> = draftRows().catch { emit(emptyList()) }
 
     /** What the folder menu and the banner of the inbox show. */
     fun counts(): Flow<BoxCounts> = combine(outboxRows(), draftRows()) { mails, drafts ->
@@ -57,7 +62,7 @@ internal class BoxScreens(private val sync: AppSync, private val clock: () -> Lo
             mails.size, drafts.size,
             mails.count { it.state == OutboxState.FAILED || (it.state == OutboxState.UNCERTAIN && it.asks) },
         )
-    }.distinctUntilChanged()
+    }.distinctUntilChanged().guarded()
 
     override suspend fun edit(id: Long): Long? = sync.outbox.edit(id)
     override suspend fun discardMail(id: Long): Boolean = sync.outbox.discard(id)

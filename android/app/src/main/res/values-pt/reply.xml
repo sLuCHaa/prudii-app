@@ -11,4 +11,7 @@
     <string name="share_file_refused">Só é possível anexar ficheiros de outras apps. Alguns foram omitidos.</string>
     <string name="share_file_failed">Não foi possível anexar alguns ficheiros.</string>
     <string name="share_text_cut">O texto era demasiado longo e foi encurtado.</string>
+    <string name="share_file_large">O ficheiro é demasiado grande para anexar.</string>
+    <string name="share_no_space">Não há espaço suficiente para anexar os ficheiros.</string>
+    <string name="share_recipients_cut">Só foram aceites os primeiros 100 destinatários.</string>
 </resources>

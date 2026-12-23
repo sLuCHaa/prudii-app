@@ -192,12 +192,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         // Only a fresh start: after a turn of the screen the saved state already knows the screen.
-        if (savedInstanceState == null) {
-            showAccountsIfAsked(intent)
-            showMailIfAsked(intent)
-            showOutboxIfAsked(intent)
-            writeIfAsked(intent)
-        }
+        if (savedInstanceState == null) route(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
@@ -211,10 +206,19 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        showAccountsIfAsked(intent)
-        showMailIfAsked(intent)
-        showOutboxIfAsked(intent)
-        writeIfAsked(intent)
+        route(intent)
+    }
+
+    /** Writing intents of other apps come first and are never read for our own extras; those of our notifications follow. */
+    private fun route(intent: Intent?) {
+        if (isWriteIntent(intent)) return writeIfAsked(intent)
+        try {
+            showAccountsIfAsked(intent)
+            showMailIfAsked(intent)
+            showOutboxIfAsked(intent)
+        } catch (_: RuntimeException) {
+            // An unreadable extra opens nothing.
+        }
     }
 
     private val composeIntents by lazy { ComposeIntents(applicationContext, sync, composeHost) }
@@ -225,12 +229,11 @@ class MainActivity : ComponentActivity() {
      */
     private fun writeIfAsked(intent: Intent?) {
         if (intent == null || !isWriteIntent(intent)) return
-        screens.openCompose {
+        screens.openIncoming {
             when (val handled = composeIntents.handle(intent)) {
                 is Handled.Opened -> {
-                    if (Note.FILE_REFUSED in handled.notes) Toast.makeText(this@MainActivity, R.string.share_file_refused, Toast.LENGTH_LONG).show()
-                    if (Note.FILE_FAILED in handled.notes) Toast.makeText(this@MainActivity, R.string.share_file_failed, Toast.LENGTH_LONG).show()
-                    if (Note.TEXT_CUT in handled.notes) Toast.makeText(this@MainActivity, R.string.share_text_cut, Toast.LENGTH_LONG).show()
+                    tell(handled.notes)
+                    lifecycleScope.launch { tell(handled.later.await()) }
                     handled.draftId
                 }
                 Handled.NoAccount -> {
@@ -240,6 +243,18 @@ class MainActivity : ComponentActivity() {
                 Handled.Skipped -> null
             }
         }
+    }
+
+    private fun tell(notes: Set<Note>) {
+        val texts = buildList {
+            if (Note.FILE_REFUSED in notes) add(R.string.share_file_refused)
+            if (Note.FILE_FAILED in notes) add(R.string.share_file_failed)
+            if (Note.FILE_TOO_LARGE in notes) add(R.string.share_file_large)
+            if (Note.NO_SPACE in notes) add(R.string.share_no_space)
+            if (Note.TEXT_CUT in notes) add(R.string.share_text_cut)
+            if (Note.RECIPIENTS_CUT in notes) add(R.string.share_recipients_cut)
+        }
+        texts.forEach { Toast.makeText(applicationContext, it, Toast.LENGTH_LONG).show() }
     }
 
     /**

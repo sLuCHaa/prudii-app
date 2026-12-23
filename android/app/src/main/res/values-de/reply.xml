@@ -11,4 +11,7 @@
     <string name="share_file_refused">Nur Dateien aus anderen Apps lassen sich anhängen. Einige wurden weggelassen.</string>
     <string name="share_file_failed">Einige Dateien konnten nicht angehängt werden.</string>
     <string name="share_text_cut">Der Text war zu lang und wurde gekürzt.</string>
+    <string name="share_file_large">Die Datei ist zu groß zum Anhängen.</string>
+    <string name="share_no_space">Nicht genug Speicherplatz zum Anhängen der Dateien.</string>
+    <string name="share_recipients_cut">Nur die ersten 100 Empfänger wurden übernommen.</string>
 </resources>

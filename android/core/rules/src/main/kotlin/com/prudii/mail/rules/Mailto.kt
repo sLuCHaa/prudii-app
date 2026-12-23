@@ -12,32 +12,35 @@ data class MailtoParts(
 }
 
 private const val SCHEME = "mailto:"
+private const val MAX_URI = 1_000_000
+private const val MAX_ENTRIES = 1_000
 
 /** Reads a `mailto:` link; null if [uri] is none. Never throws. */
 fun parseMailto(uri: String): MailtoParts? {
     if (!uri.startsWith(SCHEME, ignoreCase = true)) return null
-    val rest = uri.substring(SCHEME.length).substringBefore('#')
+    val rest = uri.take(MAX_URI).substring(SCHEME.length).substringBefore('#')
     val to = mutableListOf<String>()
     val cc = mutableListOf<String>()
     val bcc = mutableListOf<String>()
     var subject = ""
     var body = ""
-    fun list(value: String) = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-    to += list(percentDecode(rest.substringBefore('?')))
+    // Split first, decode after: an encoded comma belongs to its entry.
+    fun list(raw: String) = raw.split(',').take(MAX_ENTRIES).map { percentDecode(it).trim() }.filter { it.isNotEmpty() }
+    to += list(rest.substringBefore('?'))
     if (rest.contains('?')) {
         for (pair in rest.substringAfter('?').split('&')) {
             if (!pair.contains('=')) continue
-            val value = percentDecode(pair.substringAfter('='))
+            val raw = pair.substringAfter('=')
             when (pair.substringBefore('=').lowercase()) {
-                "to" -> to += list(value)
-                "cc" -> cc += list(value)
-                "bcc" -> bcc += list(value)
-                "subject" -> subject = value.replace(Regex("[\\r\\n]+"), " ").trim()
-                "body" -> body = value
+                "to" -> to += list(raw)
+                "cc" -> cc += list(raw)
+                "bcc" -> bcc += list(raw)
+                "subject" -> subject = percentDecode(raw).replace(Regex("[\\r\\n]+"), " ").trim()
+                "body" -> body = percentDecode(raw)
             }
         }
     }
-    return MailtoParts(to, cc, bcc, subject, body)
+    return MailtoParts(to.take(MAX_ENTRIES), cc.take(MAX_ENTRIES), bcc.take(MAX_ENTRIES), subject, body)
 }
 
 /** `%XX` as UTF-8 bytes; a plus stays a plus; a broken sequence stays as it is. */

@@ -35,6 +35,15 @@ class MailtoTest {
         assertEquals("a b", parseMailto("mailto:a@example.test?subject=a%0D%0Ab")!!.subject)
     }
 
+    @Test fun anEncodedCommaStaysInItsEntry() {
+        assertEquals(listOf("a,b@example.test"), parseMailto("mailto:a%2Cb@example.test")!!.to)
+    }
+
+    @Test fun bigListsAreBounded() {
+        val p = parseMailto("mailto:" + (1..50_000).joinToString(",") { "a$it@example.test" })!!
+        assertEquals(1_000, p.to.size)
+    }
+
     @Test fun notMailto() {
         assertNull(parseMailto("https://example.test"))
         assertNull(parseMailto(""))
