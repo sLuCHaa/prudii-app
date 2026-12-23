@@ -1,0 +1,24 @@
+{
+  "from_name": "",
+  "from_email": "x@rnueller.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [
+    "mueller.example"
+  ],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "warning",
+    "reasons": [
+      {
+        "code": "lookalike_domain",
+        "params": {
+          "domain": "rnueller.example",
+          "similar_to": "mueller.example"
+        }
+      }
+    ]
+  }
+}

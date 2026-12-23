@@ -1,0 +1,16 @@
+{
+  "from_name": "",
+  "from_email": "a@fremd.example",
+  "reply_to": [],
+  "headers": {
+    "Authentication-Results": "mx.example; spf=fail; dkim=pass"
+  },
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

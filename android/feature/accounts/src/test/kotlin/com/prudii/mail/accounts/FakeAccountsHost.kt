@@ -132,6 +132,13 @@ class FakeAccountsHost : AccountsHost {
 
     override suspend fun exists(id: String) = id in existing
 
+    val wifiOnly = mutableMapOf<String, Boolean>()
+
+    override fun setWifiOnly(id: String, on: Boolean) {
+        wifiOnly[id] = on
+        list.value = list.value.map { if (it.id == id) it.copy(wifiOnly = on) else it }
+    }
+
     override fun setMode(id: String, mode: SyncMode) {
         modes += id to mode
         list.value = list.value.map { if (it.id == id) it.copy(mode = mode) else it }

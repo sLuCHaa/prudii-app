@@ -158,6 +158,8 @@
     <string name="fetch_interval_text">Alle 5, 15, 30 oder 60 Minuten.</string>
     <string name="fetch_manual">Von Hand</string>
     <string name="fetch_manual_text">Prudii ruft nur ab, wenn du es sagst.</string>
+    <string name="fetch_wifi_only">Nur im WLAN</string>
+    <string name="fetch_wifi_only_text">Im Mobilfunk wartet Prudii. „Jetzt abrufen“ und das Öffnen eines Ordners gehen trotzdem.</string>
     <string name="fetch_suggested">Vorschlag für dieses Konto.</string>
     <string name="fetch_pop3_note">POP3 kennt kein Sofort. Mit IMAP kommen neue Mails schneller.</string>
     <string name="fetch_all_hint">Jedes Konto hat seine eigene Einstellung. Du änderst sie später unter Einstellungen, Konto, Abruf.</string>
@@ -266,4 +268,5 @@
         <item quantity="one">%d Aktion hat den Server noch nicht erreicht und geht verloren.</item>
         <item quantity="other">%d Aktionen haben den Server noch nicht erreicht und gehen verloren.</item>
     </plurals>
+    <string name="account_notifications">Benachrichtigungen</string>
 </resources>

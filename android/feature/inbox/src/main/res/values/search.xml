@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search">Search</string>
+    <string name="search_hint">Search mail</string>
+    <string name="search_close">Close search</string>
+    <string name="search_clear">Clear</string>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_forget">Remove “%1$s” from the list</string>
+    <string name="search_forget_all">Clear list</string>
+    <string name="search_none">No mails found</string>
+    <string name="search_none_filter">No mails found with these filters</string>
+    <string name="search_remove_filters">Remove filters</string>
+    <string name="search_device">Only the mails on this device are searched.</string>
+    <string name="search_since">Last 30 days</string>
+    <string name="search_empty_recent">Your searches appear here.</string>
+    <string name="search_loading">Searching…</string>
+</resources>

@@ -4,12 +4,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -24,10 +26,26 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.prudii.mail.accounts.AccountsRoute
 import com.prudii.mail.accounts.AccountsViewModel
 import com.prudii.mail.accounts.SetupRoute
+import com.prudii.mail.settings.SettingsEntry
+import com.prudii.mail.settings.SettingsPages
+import com.prudii.mail.settings.SettingsRoute
+import com.prudii.mail.settings.SettingsViewModel
 import com.prudii.mail.accounts.SetupViewModel
 import com.prudii.mail.inbox.InboxViewModel
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.reader.ReaderActions
+import com.prudii.mail.reader.ReaderScreen
+import com.prudii.mail.reader.ReaderUi
+import com.prudii.mail.reader.ReaderViewModel
+import kotlinx.coroutines.flow.first
 import com.prudii.mail.inbox.MailLayout
+import com.prudii.mail.inbox.SearchViewModel
 import com.prudii.mail.proto.diagnosticsFooter
+import com.prudii.mail.ui.DarkMode
+import com.prudii.mail.ui.Palette
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,8 +66,31 @@ internal fun openAccountIntent(context: Context, accountId: String): PendingInte
     )
 }
 
+/** Extra of the intent of a mail notification: the id of the mail to open (Long). */
+const val EXTRA_OPEN_MAIL = "openMail"
+
+/** Extra of the intent of the summary: the inbox of this account opens. */
+const val EXTRA_OPEN_INBOX_OF = "openInboxOf"
+
+internal fun openMailIntent(context: Context, mailId: Long): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java)
+        .setData(android.net.Uri.parse("prudii://mail/$mailId"))
+        .putExtra(EXTRA_OPEN_MAIL, mailId)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+}
+
+internal fun openInboxIntent(context: Context, accountId: String): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java)
+        .setData(android.net.Uri.parse("prudii://inbox/$accountId"))
+        .putExtra(EXTRA_OPEN_INBOX_OF, accountId)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+}
+
 /** For what changes without telling, such as the battery exemption in split screen. */
 private const val REFRESH_MILLIS = 5_000L
+private const val NO_MAIL = -1L
 
 class MainActivity : ComponentActivity() {
     private val sync get() = (application as PrudiiApp).sync
@@ -74,6 +115,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private val settingsFactory by lazy {
+        viewModelFactory { initializer { SettingsViewModel(SettingsBridge(applicationContext, sync)) } }
+    }
+    private val search by viewModels<SearchViewModel> {
+        viewModelFactory { initializer { SearchViewModel(sync.mail.repository, SearchBridge(sync.settings), createSavedStateHandle()) } }
+    }
     private val inbox by viewModels<InboxViewModel> {
         viewModelFactory {
             initializer {
@@ -89,9 +136,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PrudiiTheme { Screens() } }
+        setContent {
+            // A change in the settings reaches the theme at once; the open mail and the screen stay as they are.
+            val settings = sync.settings
+            val changes by settings.changes.collectAsState()
+            val darkMode = remember(changes) { settings.darkMode }
+            val palette = remember(changes) { settings.palette }
+            PrudiiTheme(darkMode, palette) { Screens() }
+        }
         // Only a fresh start: after a turn of the screen the saved state already knows the screen.
-        if (savedInstanceState == null) showAccountsIfAsked(intent)
+        if (savedInstanceState == null) {
+            showAccountsIfAsked(intent)
+            showMailIfAsked(intent)
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
@@ -106,6 +163,34 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         showAccountsIfAsked(intent)
+        showMailIfAsked(intent)
+    }
+
+    /**
+     * A mail notification names a mail (or the summary an account). The list opens above what is shown, back leads
+     * there. The extra goes once it is used, so a turn of the screen or a new start of the activity cannot open it again.
+     */
+    private fun showMailIfAsked(intent: Intent?) {
+        val id = intent?.getLongExtra(EXTRA_OPEN_MAIL, NO_MAIL)?.takeIf { it != NO_MAIL }
+        val account = intent?.getStringExtra(EXTRA_OPEN_INBOX_OF)
+        if (id == null && account == null) return
+        intent.removeExtra(EXTRA_OPEN_MAIL)
+        intent.removeExtra(EXTRA_OPEN_INBOX_OF)
+        screens.showInbox()
+        lifecycleScope.launch {
+            val repository = sync.mail.repository
+            if (id != null) {
+                if (repository.mail(id).first() != null) inbox.openMail(id)
+                else {
+                    inbox.openInbox()
+                    Toast.makeText(this@MainActivity, R.string.mail_gone, Toast.LENGTH_LONG).show()
+                }
+            } else if (account != null) {
+                inbox.closeMail()
+                val folder = repository.folders().first().firstOrNull { it.accountId == account && it.role == FolderRole.INBOX }
+                if (folder != null) inbox.open(MailScope.Folder(folder.id)) else inbox.openInbox()
+            }
+        }
     }
 
     /** The notification names an account: "Sign in again" of it. An unknown id leads to the list of accounts. */
@@ -119,8 +204,16 @@ class MainActivity : ComponentActivity() {
         val accountsOpen by screens.accountsOpen.collectAsStateWithLifecycle()
         val setupOpen by screens.setupOpen.collectAsStateWithLifecycle()
         val places = rememberSaveableStateHolder()
-        if (setupOpen) {
-            val setup = ViewModelProvider(this, setupFactory)["setup${screens.setupSession}", SetupViewModel::class.java]
+        val stack by screens.navigation.stack.collectAsStateWithLifecycle()
+        // The list above a screen the user came from (a mail was opened from outside): back leads there.
+        BackHandler(enabled = stack.size > 1 && stack.last() == Screen.Inbox) { screens.back() }
+        val shown by screens.shown.collectAsStateWithLifecycle()
+        if (shown is Screen.Settings) {
+            val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
+            BackHandler { screens.back() }
+            SettingsRoute(model, (shown as Screen.Settings).page, onOpen = screens::openSettings, onBack = { screens.back() })
+        } else if (setupOpen) {
+            val setup =ViewModelProvider(this, setupFactory)["setup${screens.setupSession}", SetupViewModel::class.java]
             // Without an account there is nothing behind the setup: leaving ends the app.
             val close = { if (sync.currentState().accounts.isEmpty()) finish() else screens.closeSetup() }
             BackHandler(onBack = close)
@@ -136,12 +229,47 @@ class MainActivity : ComponentActivity() {
                     screens.closeAccounts()
                     screens.openSetup()
                 },
-                footer = remember { diagnosticsFooter { shareLog() } },
+                footer = remember {
+                    val diagnostics = diagnosticsFooter { shareLog() }
+                    val content: @Composable () -> Unit = {
+                        SettingsEntry({ screens.openSettings(null) })
+                        diagnostics?.invoke()
+                    }
+                    content
+                },
+                onNotifications = { screens.openSettings(SettingsPages.NOTIFICATIONS) },
             )
         } else {
             // The list is at the same place when the user comes back.
-            places.SaveableStateProvider("inbox") { MailLayout(inbox) }
+            places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }, search = search) }
         }
+    }
+
+    private val readerHost by lazy { ReaderBridge(applicationContext, sync) }
+
+    @Composable
+    private fun Reader(id: Long, onBack: (() -> Unit)?, modifier: Modifier) {
+        val factory = remember(id) { viewModelFactory { initializer { ReaderViewModel(readerHost, id, createSavedStateHandle()) } } }
+        val model = ViewModelProvider(this, factory)["reader$id", ReaderViewModel::class.java]
+        val scope = rememberCoroutineScope()
+        val mailOf = { (model.ui.value as? ReaderUi.Shown)?.mail }
+        val rowOf: suspend () -> List<com.prudii.mail.data.MailRow> = { sync.mail.repository.rows(setOf(id)).first() }
+        val actions = remember(model, onBack) {
+            ReaderActions(
+                onBack = onBack,
+                onStar = { starred -> scope.launch { inbox.star(rowOf(), starred) } },
+                onUnread = { scope.launch { inbox.markRead(rowOf(), false) } },
+                onMove = { folder -> inbox.moveTo(setOf(id), folder) },
+                onSpam = {
+                    val spam = model.folders.value.firstOrNull { it.role == FolderRole.SPAM }
+                    if (spam != null) inbox.moveTo(setOf(id), spam.id)
+                },
+                onDelete = { inbox.remove(setOf(id), mailOf()?.folderRole == FolderRole.TRASH) },
+                onPrevious = { inbox.step(older = false) },
+                onNext = { inbox.step(older = true) },
+            )
+        }
+        ReaderScreen(model, actions, modifier)
     }
 
     private suspend fun shareLog(): Boolean = shareCsv(sync.exportLog())
@@ -150,6 +278,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         sync.returnedToApp()
+        // The permission or a channel may have changed in the Android settings.
+        sync.refresh()
     }
 
     override fun onPause() {

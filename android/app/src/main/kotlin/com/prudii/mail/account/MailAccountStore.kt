@@ -59,10 +59,11 @@ data class MailAccount(
     val mode: SyncMode = SyncMode.EVERY_15,
     val idle: IdleSupport = IdleSupport.UNKNOWN,
     val lastRunAt: Long? = null,
+    val wifiOnly: Boolean = false,
 ) {
     val title: String get() = displayName.ifBlank { address.ifBlank { server.user } }
 
-    fun schedule() = AccountSchedule(id, server.kind, mode, idle, lastRunAt)
+    fun schedule() = AccountSchedule(id, server.kind, mode, idle, lastRunAt, wifiOnly)
 
     override fun toString() = "MailAccount(redacted)"
 }
@@ -125,6 +126,11 @@ class MailAccountStore(context: Context) : AccountStore {
     /** Only the outgoing server. Throws [IOException] if it cannot be written. */
     fun setSmtp(id: String, smtp: SmtpSettings?) = edit { accounts ->
         accounts.map { if (it.id == id) it.copy(smtp = smtp) else it }
+    }
+
+    /** Throws [IOException] if it cannot be written. */
+    fun setWifiOnly(id: String, wifiOnly: Boolean) = edit { accounts ->
+        accounts.map { if (it.id == id) it.copy(wifiOnly = wifiOnly) else it }
     }
 
     /** Throws [IOException] if it cannot be written. */
@@ -248,6 +254,7 @@ private fun MailAccount.toJson() = JSONObject()
     .put("mode", mode.name)
     .put("idle", idle.name)
     .put("lastRunAt", lastRunAt) // null leaves it out
+    .put("wifiOnly", wifiOnly)
 
 /** Account data from before the rule existed has none; a damaged rule reads as the default too, never as "delete". */
 private fun readRule(json: JSONObject): Pop3Rule = try {
@@ -307,6 +314,7 @@ private fun fromJson(json: JSONObject): MailAccount? = try {
         mode = SyncMode.valueOf(json.getString("mode")),
         idle = IdleSupport.valueOf(json.getString("idle")),
         lastRunAt = if (json.has("lastRunAt")) json.getLong("lastRunAt") else null,
+        wifiOnly = json.optBoolean("wifiOnly", false),
     )
 } catch (e: Exception) {
     Log.w(TAG, "Account not readable: ${e.javaClass.simpleName}")

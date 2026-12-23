@@ -1,0 +1,16 @@
+{
+  "from_name": "",
+  "from_email": "a@fremd.example",
+  "reply_to": [
+    "b@fremd.example"
+  ],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

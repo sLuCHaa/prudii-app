@@ -1,0 +1,14 @@
+{
+  "from_name": "Müller Büro",
+  "from_email": "info@mailer.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

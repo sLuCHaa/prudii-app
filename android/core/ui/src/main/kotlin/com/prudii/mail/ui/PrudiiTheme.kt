@@ -1,6 +1,12 @@
 package com.prudii.mail.ui
 
+import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -38,10 +44,36 @@ private val AppTypography = Typography().run {
     )
 }
 
+@RequiresApi(Build.VERSION_CODES.S)
+private fun wallpaperScheme(context: Context, dark: Boolean) =
+    if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+
+/** Which of the two looks is shown. */
+enum class DarkMode { SYSTEM, LIGHT, DARK }
+
+/** Where the accent colour comes from. [SYSTEM] (the wallpaper colours) exists from Android 12. */
+enum class Palette { TERRACOTTA, SYSTEM }
+
+/** Whether [Palette.SYSTEM] can be offered. */
+fun dynamicPaletteAvailable(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= Build.VERSION_CODES.S
+
+/**
+ * [darkMode] and [palette] take effect at once. The colours that tell about safety (green, warning, star) are
+ * [MailColors] and never follow the palette: green must stay green.
+ */
 @Composable
-fun PrudiiTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val scheme = if (dark) DarkScheme else LightScheme
+fun PrudiiTheme(darkMode: DarkMode = DarkMode.SYSTEM, palette: Palette = Palette.TERRACOTTA, content: @Composable () -> Unit) {
+    val dark = when (darkMode) {
+        DarkMode.SYSTEM -> isSystemInDarkTheme()
+        DarkMode.LIGHT -> false
+        DarkMode.DARK -> true
+    }
+    val context = LocalContext.current
+    val scheme = when {
+        palette == Palette.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> wallpaperScheme(context, dark)
+        dark -> DarkScheme
+        else -> LightScheme
+    }
     CompositionLocalProvider(LocalMailColors provides if (dark) DarkMail else LightMail) {
         MaterialTheme(scheme, typography = AppTypography) {
             // Pages that only paint a background have no Surface: their text would stay black in the dark theme.

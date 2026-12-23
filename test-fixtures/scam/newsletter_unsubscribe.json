@@ -1,0 +1,18 @@
+{
+  "from_name": "Shop",
+  "from_email": "noreply@shop.example",
+  "reply_to": [
+    "info@andere.example"
+  ],
+  "headers": {
+    "List-Unsubscribe": "<mailto:abmelden@shop.example>"
+  },
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

@@ -1,0 +1,83 @@
+package com.prudii.mail.reader
+
+import android.webkit.WebView
+import androidx.test.core.app.ApplicationProvider
+import java.io.ByteArrayInputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class MailWebTest {
+    private val asked = mutableListOf<String>()
+
+    private fun policy(remote: RemoteImage? = null, inline: ByteArray? = null) = WebPolicy(
+        { inline?.let { ByteArrayInputStream(it) } },
+        { url -> asked += url; remote },
+    )
+
+    @Test fun noRequestsWhenBlocked() {
+        val p = policy()
+        for (url in listOf("https://pics.example.test/a.png", "http://pics.example.test/a.png", "ftp://example.test/a", "file:///etc/hosts", "content://x/y", "data:text/html,hi")) {
+            val r = p.answer(url)
+            assertEquals(url, 403, r.statusCode)
+            assertEquals(0, r.data.available())
+        }
+        // The ones with https went to the policy and were refused there; nothing else got further.
+        assertEquals(listOf("https://pics.example.test/a.png"), asked)
+    }
+
+    @Test fun inlinePicturesAreAnswered() {
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0)
+        val r = policy(inline = png).answer(inlineUrl(0))
+        assertEquals("image/png", r.mimeType)
+        assertTrue(r.data.available() > 0)
+    }
+
+    @Test fun missingInlinePictureIsEmpty() {
+        assertEquals(403, policy().answer(inlineUrl(3)).statusCode)
+    }
+
+    @Test fun allowedRemotePicture() {
+        val r = policy(remote = RemoteImage("image/png", ByteArray(4))).answer("https://pics.example.test/a.png")
+        assertEquals("image/png", r.mimeType)
+    }
+
+    @Test fun remoteThatIsNoPictureIsRefused() {
+        assertEquals(403, policy(remote = RemoteImage("text/html", ByteArray(4))).answer("https://pics.example.test/a").statusCode)
+    }
+
+    @Test fun redirectToTracker() {
+        // The bridge refuses a tracker at every hop and answers null; the page then gets nothing.
+        assertEquals(403, policy(remote = null).answer("https://pics.example.test/redirect").statusCode)
+    }
+
+    @Test fun settingsLocked() {
+        val web = WebView(ApplicationProvider.getApplicationContext())
+        lockDown(web.settings)
+        with(web.settings) {
+            assertFalse(javaScriptEnabled)
+            assertFalse(allowFileAccess)
+            assertFalse(allowContentAccess)
+            assertFalse(domStorageEnabled)
+            assertFalse(javaScriptCanOpenWindowsAutomatically)
+        }
+    }
+
+    @Test fun pageCarriesTheRule() {
+        val html = page("<p>x</p>")
+        assertTrue(html.contains("Content-Security-Policy"))
+        assertTrue(html.contains("default-src 'none'"))
+        assertTrue(html.contains("<p>x</p>"))
+    }
+
+    @Test fun brokenWeb() {
+        // Without a usable WebView the factory answers null, and the screen shows the text.
+        var broken = 0
+        val web = newWeb(ApplicationProvider.getApplicationContext(), policy(), {}, { broken++ })
+        assertTrue(web != null || broken == 0)
+    }
+}

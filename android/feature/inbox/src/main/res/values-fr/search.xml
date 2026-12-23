@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search">Rechercher</string>
+    <string name="search_hint">Rechercher dans les e-mails</string>
+    <string name="search_close">Fermer la recherche</string>
+    <string name="search_clear">Effacer</string>
+    <string name="search_recent">Recherches récentes</string>
+    <string name="search_forget">Retirer « %1$s » de la liste</string>
+    <string name="search_forget_all">Vider la liste</string>
+    <string name="search_none">Aucun e-mail trouvé</string>
+    <string name="search_none_filter">Aucun e-mail trouvé avec ces filtres</string>
+    <string name="search_remove_filters">Retirer les filtres</string>
+    <string name="search_device">La recherche porte uniquement sur les e-mails de cet appareil.</string>
+    <string name="search_since">30 derniers jours</string>
+    <string name="search_empty_recent">Vos recherches apparaîtront ici.</string>
+    <string name="search_loading">Recherche…</string>
+</resources>

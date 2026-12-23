@@ -14,6 +14,7 @@ import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.sync.MailActions
@@ -116,6 +117,10 @@ class InboxViewModel(
     val localOnly: StateFlow<Set<String>> =
         host.states.map { it.localOnly }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    /** What swiping a row does on each side. */
+    val swipes: StateFlow<SwipeSides> =
+        host.states.map { it.swipe }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SwipeSides())
+
     /** Each time mails were taken back. */
     internal val undone = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -196,6 +201,16 @@ class InboxViewModel(
     fun clearSelection() = unselect(view.value.selection)
 
     /** True once the mails are on their way; false if they stay where they are. */
+    /** Moves mails to a folder of their account. Mails of another account stay where they are and the user is told. */
+    fun moveTo(mailIds: Set<Long>, folderId: Long): Deferred<Boolean> =
+        move(mailIds, { actions.moveTo(it, folderId) }) { Went.FOLDER }
+
+    /** Opens the mail below ([older]) or above the open one in its folder. Nothing happens at the end of the list. */
+    fun step(older: Boolean) {
+        val id = openId.value ?: return
+        viewModelScope.launch { repository.neighbour(id, older)?.let(::openMail) }
+    }
+
     fun archive(mailIds: Set<Long>): Deferred<Boolean> = move(mailIds, actions::archive) { targets ->
         when {
             FolderRole.ALL !in targets -> Went.ARCHIVE

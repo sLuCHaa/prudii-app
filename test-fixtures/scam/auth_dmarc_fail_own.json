@@ -1,0 +1,26 @@
+{
+  "from_name": "",
+  "from_email": "finanzen@firma.example",
+  "reply_to": [],
+  "headers": {
+    "Authentication-Results": "mx.example; dmarc=fail (p=reject)"
+  },
+  "own_domains": [
+    "firma.example"
+  ],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "warning",
+    "reasons": [
+      {
+        "code": "auth_fail",
+        "params": {
+          "domain": "firma.example",
+          "failed": "dmarc"
+        }
+      }
+    ]
+  }
+}

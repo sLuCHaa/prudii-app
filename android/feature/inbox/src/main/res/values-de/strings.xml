@@ -177,4 +177,11 @@
         <item quantity="one">%1$d E-Mail wird auch auf dem Server gelöscht. Danach lässt sie sich nicht wiederherstellen.</item>
         <item quantity="other">%1$d E-Mails werden auch auf dem Server gelöscht. Danach lassen sie sich nicht wiederherstellen.</item>
     </plurals>
+    <string name="moved">Nachricht verschoben</string>
+    <string name="late_folder">Die Mail liegt im anderen Ordner.</string>
+    <string name="late_folder_many">Die Mails liegen im anderen Ordner.</string>
+    <plurals name="moved_many">
+        <item quantity="one">%1$d Nachricht verschoben</item>
+        <item quantity="other">%1$d Nachrichten verschoben</item>
+    </plurals>
 </resources>

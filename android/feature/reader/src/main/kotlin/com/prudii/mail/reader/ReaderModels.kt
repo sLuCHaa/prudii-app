@@ -1,0 +1,61 @@
+package com.prudii.mail.reader
+
+import com.prudii.mail.data.FolderRow
+import com.prudii.mail.data.MailRow
+import com.prudii.mail.data.db.AttachmentInfo
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.mail.PartResult
+import com.prudii.mail.rules.ScamLevel
+import com.prudii.mail.rules.ScamReason
+import java.io.File
+import kotlinx.coroutines.flow.Flow
+
+/** Everything the reader shows of one mail. Never printed: it holds the mail. */
+data class ReaderMail(
+    val id: Long, val accountId: String, val subject: String, val fromName: String, val fromAddress: String, val recipients: String,
+    val receivedAt: Long, val read: Boolean, val starred: Boolean, val folderRole: FolderRole,
+    val text: String, val html: String?, val attachments: List<AttachmentInfo>, val inlineParts: List<AttachmentInfo>,
+    val scamLevel: ScamLevel, val scamReasons: List<ScamReason>, val complete: Boolean,
+    val accountColor: Int = 0,
+) {
+    override fun toString() = "ReaderMail(redacted)"
+}
+
+class RemoteImage(val mime: String, val bytes: ByteArray) {
+    override fun toString() = "RemoteImage(redacted)"
+}
+
+/** What the reader needs from the app. */
+interface ReaderHost {
+    /** Null: the mail is gone, or waits to be moved. */
+    fun mail(id: Long): Flow<ReaderMail?>
+
+    /** Older and newer mails of the same thread and account, oldest first, without the mail itself. */
+    fun thread(id: Long): Flow<List<MailRow>>
+    fun remoteImagesAllowed(accountId: String): Flow<Boolean>
+
+    /** Whether tracking parameters are cut from a link before it is opened (Settings > Privacy). */
+    fun stripTracking(): Boolean = true
+
+    /** Fetches what a row from before schema 4 lacks. False: not possible now (offline or gone). */
+    suspend fun complete(mailId: Long): Boolean
+
+    /** Checks the mail again once its HTML is known (the link rule). */
+    suspend fun recheck(mailId: Long)
+    suspend fun part(mailId: Long, part: AttachmentInfo, onBytes: (Long) -> Unit): PartResult
+
+    /** Null: refused or failed. */
+    suspend fun remoteImage(url: String): RemoteImage?
+    suspend fun allowSender(mailId: Long)
+    fun folders(accountId: String): Flow<List<FolderRow>>
+
+    /** False: no app for it. */
+    fun openLink(url: String): Boolean
+    fun share(file: File, name: String, mime: String)
+
+    /** False: no app for it. */
+    fun open(file: File, name: String, mime: String): Boolean
+
+    /** A name that is safe to hand to another app. */
+    fun shareName(name: String, mime: String, taken: Set<String>): String
+}

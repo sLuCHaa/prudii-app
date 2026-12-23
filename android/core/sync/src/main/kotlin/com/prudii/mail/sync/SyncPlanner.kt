@@ -125,7 +125,7 @@ internal fun intervalMinutes(account: AccountSchedule, device: DeviceState): Int
     effectivePace(account, device.unrestricted)?.minutes
 
 /** When the account's next run was meant to be; null if it never ran or the clock was moved back. */
-internal fun plannedRunAt(account: AccountSchedule, device: DeviceState): Long? {
+fun plannedRunAt(account: AccountSchedule, device: DeviceState): Long? {
     val pace = effectivePace(account, device.unrestricted) ?: return null
     val last = account.lastRunAt?.takeIf { it <= device.now } ?: return null
     return last + pace.intervalMillis

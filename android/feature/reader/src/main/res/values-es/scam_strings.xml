@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from src/locales/*.json (scam.*); placeholders are {{name}}. -->
+<resources>
+    <string name="scam_warning_title">Cuidado: este correo parece una estafa</string>
+    <string name="scam_caution_title">Este correo parece inusual</string>
+    <string name="scam_allow">Esto está bien</string>
+    <string name="scam_move_to_spam">Mover a Spam</string>
+    <string name="scam_reason_name_has_other_address">El nombre contiene la dirección {{address}}, pero el correo viene de {{domain}}</string>
+    <string name="scam_reason_auth_fail">La comprobación del remitente ({{failed}}) ha fallado para {{domain}}</string>
+    <string name="scam_reason_lookalike_domain">El dominio {{domain}} se parece a {{similar_to}}</string>
+    <string name="scam_reason_link_mismatch">Un enlace muestra {{shown}} pero lleva a {{real}}</string>
+    <string name="scam_reason_name_brand_mismatch">El nombre menciona {{brand}}, pero la dirección pertenece a {{domain}}</string>
+    <string name="scam_reason_reply_to_differs">Las respuestas van a otra dirección de {{domain}}</string>
+    <string name="scam_reason_new_address_on_known_domain">Una dirección nueva en {{domain}} que no conocías</string>
+    <string name="scam_reason_punycode_domain">El dominio {{domain}} usa caracteres especiales que pueden engañar</string>
+</resources>

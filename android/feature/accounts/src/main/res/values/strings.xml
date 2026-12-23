@@ -158,6 +158,8 @@
     <string name="fetch_interval_text">Every 5, 15, 30 or 60 minutes.</string>
     <string name="fetch_manual">By hand</string>
     <string name="fetch_manual_text">Prudii only fetches when you say so.</string>
+    <string name="fetch_wifi_only">Wi-Fi only</string>
+    <string name="fetch_wifi_only_text">On mobile data Prudii waits. "Fetch now" and opening a folder still work.</string>
     <string name="fetch_suggested">Suggestion for this account.</string>
     <string name="fetch_pop3_note">POP3 has no instant mode. With IMAP, new mail arrives faster.</string>
     <string name="fetch_all_hint">Every account has its own setting. You can change it later under Settings, Account, Fetch.</string>
@@ -266,4 +268,5 @@
         <item quantity="one">%d action has not reached the server yet and will be lost.</item>
         <item quantity="other">%d actions have not reached the server yet and will be lost.</item>
     </plurals>
+    <string name="account_notifications">Notifications</string>
 </resources>

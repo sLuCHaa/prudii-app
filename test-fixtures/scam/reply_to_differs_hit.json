@@ -1,0 +1,23 @@
+{
+  "from_name": "",
+  "from_email": "a@fremd.example",
+  "reply_to": [
+    "Anna <b@andere.example>"
+  ],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "caution",
+    "reasons": [
+      {
+        "code": "reply_to_differs",
+        "params": {
+          "domain": "andere.example"
+        }
+      }
+    ]
+  }
+}

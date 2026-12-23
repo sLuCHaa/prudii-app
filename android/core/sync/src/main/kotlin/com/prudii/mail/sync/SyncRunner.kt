@@ -58,7 +58,7 @@ class SyncRunner internal constructor(
     /**
      * Fetches these accounts whether they are due or not, also those with
      * [com.prudii.mail.data.SyncMode.MANUAL]. Waits for a run in progress. The result has no
-     * entry for accounts that are unknown, wait for a new login or are on hold.
+     * entry for accounts that are unknown, wait for a new login, are on hold or wait for Wi-Fi.
      */
     suspend fun runAccounts(ids: Set<String>, trigger: String): Map<String, SyncResult> =
         run(trigger) { SyncRequest(ids) }
@@ -97,7 +97,7 @@ class SyncRunner internal constructor(
         }
         val startedAt = clock()
         val results = coroutineScope {
-            selected.map { account -> async { account.id to attempt(account, trigger) } }.awaitAll().toMap()
+            selected.map { account -> async { attempt(account, trigger)?.let { account.id to it } } }.awaitAll().filterNotNull().toMap()
         }
         scheduler.rescheduleAfterSync(selected.associate { it.id to startedAt })
         return results
@@ -132,7 +132,8 @@ class SyncRunner internal constructor(
         scheduler.rescheduleBeforeSync(toleranceFor(trigger))
     }
 
-    private suspend fun attempt(account: DueAccount, trigger: String): SyncResult {
+    /** Null if the account was skipped because it waits for Wi-Fi. */
+    private suspend fun attempt(account: DueAccount, trigger: String): SyncResult? {
         val startedAt = clock()
         val conditions = context.deviceConditions()
         fun logResult(result: String, newMails: Int? = null) = log.add(
@@ -150,6 +151,14 @@ class SyncRunner internal constructor(
             ),
         )
 
+        if (account.wifiOnly && trigger != SyncTrigger.MANUAL && conditions.network == "mobile") {
+            // Counts as a run: the next one follows at the normal interval, not in a loop.
+            accounts.markRun(account.id, startedAt)
+            pauses.waitForWifi(account.id)
+            logResult(SyncWord.NO_WIFI)
+            return null
+        }
+        pauses.gotWifi(account.id)
         val loginVersion = pauses.loginVersion(account.id)
         val result = try {
             accounts.markRun(account.id, startedAt)

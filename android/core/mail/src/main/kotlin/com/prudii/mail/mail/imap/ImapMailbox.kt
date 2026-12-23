@@ -1,15 +1,19 @@
 package com.prudii.mail.mail.imap
 
+import com.prudii.mail.data.MAIL_HEADERS
 import com.prudii.mail.data.MailFlags
 import com.prudii.mail.data.NewMail
 import com.prudii.mail.data.RemoteFolder
 import jakarta.mail.Flags
 import jakarta.mail.internet.InternetAddress
 import jakarta.mail.internet.MimeUtility
+import java.io.OutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.eclipse.angus.mail.iap.Argument
 import org.eclipse.angus.mail.iap.BadCommandException
 import org.eclipse.angus.mail.iap.CommandFailedException
@@ -69,7 +73,17 @@ interface ImapMailbox {
 
     /** UID EXPUNGE for exactly this mail; without UIDPLUS nothing, as a plain EXPUNGE would hit others. */
     suspend fun expunge(uid: Long)
+
+    /**
+     * Writes one part, decoded, to [out] in chunks of [PART_CHUNK] bytes; nothing is marked read. The section is
+     * the one of [com.prudii.mail.data.db.AttachmentInfo.part], [encoding] its transfer encoding. A part the server
+     * does not have is an [ImapRefusedException].
+     */
+    suspend fun part(uid: Long, section: String, encoding: String?, out: OutputStream): Unit =
+        throw UnsupportedOperationException("part")
 }
+
+const val PART_CHUNK = 512 * 1024
 
 enum class MailFlag(internal val atom: String) { SEEN("\\Seen"), FLAGGED("\\Flagged"), DELETED("\\Deleted") }
 
@@ -82,6 +96,9 @@ private class Head(
     val envelope: ENVELOPE?,
     val structure: BODYSTRUCTURE?,
     val gmailId: String?,
+    val threadId: String? = null,
+    /** The raw block of the requested header fields; null if not asked for or not read. */
+    val headers: ByteArray? = null,
 )
 
 internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
@@ -188,22 +205,23 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
      */
     private suspend fun heads(chunk: List<Long>): Map<Long, Head> {
         val gmail = isGmail
-        val found = fetchHeads(chunk.joinToString(","), structure = true, envelope = true, gmail = gmail)
+        val found = fetchHeads(chunk.joinToString(","), structure = true, envelope = true, gmail = gmail, fields = true)
             .filterKeys { it in chunk }.toMutableMap()
         for (uid in chunk.filter { it !in found }) {
-            val head = fetchHeads("$uid", structure = false, envelope = true, gmail = gmail)[uid]
-                ?: fetchHeads("$uid", structure = false, envelope = false, gmail = gmail)[uid]
+            val head = fetchHeads("$uid", structure = false, envelope = true, gmail = gmail, fields = true)[uid]
+                ?: fetchHeads("$uid", structure = false, envelope = false, gmail = gmail, fields = false)[uid]
             if (head != null) found[uid] = head
         }
         return found
     }
 
-    private suspend fun fetchHeads(set: String, structure: Boolean, envelope: Boolean, gmail: Boolean): Map<Long, Head> {
+    private suspend fun fetchHeads(set: String, structure: Boolean, envelope: Boolean, gmail: Boolean, fields: Boolean): Map<Long, Head> {
         val items = buildString {
             append("UID FLAGS INTERNALDATE")
             if (envelope) append(" ENVELOPE")
             if (structure) append(" BODYSTRUCTURE")
-            if (gmail) append(" $GMAIL_MESSAGE_ID")
+            if (gmail) append(" $GMAIL_MESSAGE_ID $GMAIL_THREAD_ID")
+            if (fields) append(" BODY.PEEK[HEADER.FIELDS (${(THREAD_HEADERS + MAIL_HEADERS).joinToString(" ")})]")
         }
         return session.exchange {
             val heads = mutableMapOf<Long, Head>()
@@ -215,6 +233,8 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
                     envelope = r.getItem(ENVELOPE::class.java),
                     structure = r.getItem(BODYSTRUCTURE::class.java),
                     gmailId = (r.extensionItems?.get(GMAIL_MESSAGE_ID) as? String)?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) },
+                    threadId = (r.extensionItems?.get(GMAIL_THREAD_ID) as? String)?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) },
+                    headers = headerBlock(r),
                 )
             }
             heads
@@ -243,12 +263,41 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
         }
     }
 
+    override suspend fun part(uid: Long, section: String, encoding: String?, out: OutputStream) {
+        if (section.isEmpty() || section.any { !(it.isDigit() || it == '.') }) throw ImapRefusedException(false)
+        val decoder = TransferDecoder(out, encoding)
+        var start = 0L
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val chunk = partChunk(uid, section, start)
+            if (chunk == null) {
+                // No data at the start: the part is not there. Later: the part ended exactly at the last chunk.
+                if (start == 0L) throw ImapRefusedException(false)
+                break
+            }
+            decoder.write(chunk)
+            if (chunk.size < PART_CHUNK) break
+            start += chunk.size
+        }
+        decoder.finish()
+    }
+
+    private suspend fun partChunk(uid: Long, section: String, start: Long): ByteArray? = session.exchange {
+        val reply = refusable { execute("UID FETCH $uid (BODY.PEEK[$section]<$start.$PART_CHUNK>)") }
+        reply.filterIsInstance<FetchResponse>()
+            .mapNotNull { it.getItem(BODY::class.java)?.byteArray }
+            .firstOrNull()
+            ?.let { it.bytes.copyOfRange(it.start, it.start + it.count) }
+            ?.takeIf { it.isNotEmpty() }
+    }
+
     private suspend fun build(uid: Long, head: Head): NewMail {
-        val layout = layoutOf(head.structure)
-        val html = layout.html?.let { text(uid, it) }
+        val html = layoutOf(head.structure).html?.let { text(uid, it) }
+        val layout = layoutOf(head.structure, html)
         val plain = layout.plain?.let { text(uid, it) }
         val envelope = head.envelope
         val from = envelope?.from?.firstOrNull()
+        val fields = parseHeaderFields(head.headers)
         return NewMail(
             remoteId = uid.toString(),
             messageId = envelope?.messageId?.takeIf { it.isNotBlank() },
@@ -264,6 +313,12 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
             attachments = layout.attachments,
             text = plain ?: html?.let(::htmlToText).orEmpty(),
             html = html,
+            inReplyTo = fields.inReplyTo,
+            references = fields.references,
+            serverThreadId = head.threadId,
+            replyTo = fields.replyTo,
+            headers = fields.headers,
+            inlineParts = layout.inlineParts,
         )
     }
 
@@ -286,6 +341,13 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
         } ?: return null
         return decodeText(bytes.first, part, cut = bytes.second)
     }
+}
+
+/** The block of header fields of a FETCH answer, whatever its exact section name. */
+private fun headerBlock(r: FetchResponse): ByteArray? = try {
+    r.getItem(BODY::class.java)?.byteArray?.let { it.bytes.copyOfRange(it.start, it.start + it.count) }
+} catch (_: Exception) {
+    null
 }
 
 private fun Flags.toMailFlags() = MailFlags(contains(Flags.Flag.SEEN), contains(Flags.Flag.FLAGGED))

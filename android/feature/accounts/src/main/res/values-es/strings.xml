@@ -159,6 +159,8 @@
     <string name="fetch_interval_text">Cada 5, 15, 30 o 60 minutos.</string>
     <string name="fetch_manual">A mano</string>
     <string name="fetch_manual_text">Prudii solo descarga cuando tú lo indicas.</string>
+    <string name="fetch_wifi_only">Solo con Wi-Fi</string>
+    <string name="fetch_wifi_only_text">Con datos móviles Prudii espera. «Descargar ahora» y abrir una carpeta siguen funcionando.</string>
     <string name="fetch_suggested">Sugerencia para esta cuenta.</string>
     <string name="fetch_pop3_note">POP3 no tiene modo instantáneo. Con IMAP los correos nuevos llegan más rápido.</string>
     <string name="fetch_all_hint">Cada cuenta tiene su propio ajuste. Puedes cambiarlo más tarde en Ajustes, Cuenta, Descarga.</string>
@@ -270,4 +272,5 @@
         <item quantity="many">%d acciones aún no han llegado al servidor y se perderán.</item>
         <item quantity="other">%d acciones aún no han llegado al servidor y se perderán.</item>
     </plurals>
+    <string name="account_notifications">Notificaciones</string>
 </resources>

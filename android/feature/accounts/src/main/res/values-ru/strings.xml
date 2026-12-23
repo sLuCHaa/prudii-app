@@ -160,6 +160,8 @@
     <string name="fetch_interval_text">Каждые 5, 15, 30 или 60 минут.</string>
     <string name="fetch_manual">Вручную</string>
     <string name="fetch_manual_text">Prudii загружает почту только по вашей команде.</string>
+    <string name="fetch_wifi_only">Только по Wi-Fi</string>
+    <string name="fetch_wifi_only_text">В мобильной сети Prudii ждёт. «Загрузить сейчас» и открытие папки по-прежнему работают.</string>
     <string name="fetch_suggested">Предложение для этого аккаунта.</string>
     <string name="fetch_pop3_note">В POP3 нет режима «Сразу». С IMAP новая почта приходит быстрее.</string>
     <string name="fetch_all_hint">У каждого аккаунта своя настройка. Позже её можно изменить в разделе «Настройки», «Аккаунт», «Загрузка».</string>
@@ -280,4 +282,5 @@
         <item quantity="many">%d действий ещё не дошли до сервера и будут потеряны.</item>
         <item quantity="other">%d действия ещё не дошли до сервера и будут потеряны.</item>
     </plurals>
+    <string name="account_notifications">Уведомления</string>
 </resources>

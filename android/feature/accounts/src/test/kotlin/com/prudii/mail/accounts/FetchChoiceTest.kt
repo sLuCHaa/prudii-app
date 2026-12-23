@@ -33,6 +33,7 @@ class FetchChoiceTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val chosen = mutableListOf<SyncMode>()
+    private val wifi = mutableListOf<Boolean>()
 
     private fun draw(
         kind: AccountKind,
@@ -41,6 +42,7 @@ class FetchChoiceTest {
         slower: SlowReason? = null,
         size: String = SIZES.first(),
         fontScale: Float = 1f,
+        wifiOnly: Boolean? = null,
     ) {
         RuntimeEnvironment.setQualifiers("+$size")
         RuntimeEnvironment.setFontScale(fontScale)
@@ -49,7 +51,7 @@ class FetchChoiceTest {
             it.setContent {
                 PrudiiTheme {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        FetchChoice(kind, mode, minutesNow, slower) { chosen += it }
+                        FetchChoice(kind, mode, minutesNow, slower, wifiOnly = wifiOnly, onWifiOnly = { wifi += it }) { chosen += it }
                     }
                 }
             }
@@ -81,6 +83,22 @@ class FetchChoiceTest {
         compose.onNodeWithText("Sofort").assertDoesNotExist()
         part("Alle 5, 15, 30 oder 60 Minuten.").assertExists()
         part("POP3 kennt kein Sofort. Mit IMAP kommen neue Mails schneller.").assertExists()
+    }
+
+    @Test
+    fun wifiOnlySwitch() {
+        draw(AccountKind.IMAP, SyncMode.EVERY_15)
+        compose.onNodeWithText("Nur im WLAN").assertDoesNotExist()
+
+        draw(AccountKind.IMAP, SyncMode.EVERY_15, wifiOnly = false)
+        compose.onNodeWithText("Nur im WLAN").performScrollTo().performClick()
+        draw(AccountKind.IMAP, SyncMode.INSTANT, wifiOnly = true)
+        compose.onNodeWithText("Nur im WLAN").performScrollTo().performClick()
+        assertEquals(listOf(true, false), wifi)
+
+        // By hand nothing is fetched by itself, so there is nothing to hold back.
+        draw(AccountKind.IMAP, SyncMode.MANUAL, wifiOnly = true)
+        compose.onNodeWithText("Nur im WLAN").assertDoesNotExist()
     }
 
     @Test

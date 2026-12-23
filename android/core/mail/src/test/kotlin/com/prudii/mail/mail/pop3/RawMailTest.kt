@@ -41,6 +41,61 @@ class RawMailTest {
         assertTrue(text.attachments.isEmpty())
     }
 
+    /** The mail of the IMAP test `sections`: alternative text, a picture shown by cid:, a PDF. */
+    private fun sectionsMail(html: String = "<img src=\"cid:logo1@example.test\">", extra: String = "") =
+        "From: a@example.test\r\nSubject: s\r\n$extra" +
+            "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n" +
+            "--m\r\nContent-Type: multipart/related; boundary=\"r\"\r\n\r\n" +
+            "--r\r\nContent-Type: multipart/alternative; boundary=\"a\"\r\n\r\n" +
+            "--a\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhi\r\n" +
+            "--a\r\nContent-Type: text/html; charset=utf-8\r\n\r\n$html\r\n--a--\r\n" +
+            "--r\r\nContent-Type: image/png; name=\"logo.png\"\r\nContent-ID: <logo1@example.test>\r\n" +
+            "Content-Disposition: inline; filename=\"logo.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJD\r\n--r--\r\n" +
+            "--m\r\nContent-Type: application/pdf; name=\"a.pdf\"\r\n" +
+            "Content-Disposition: attachment; filename=\"a.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJDREVGRw==\r\n--m--\r\n"
+
+    @Test fun partWithOnlyAContentIdHasAName() {
+        val mail = parse(
+            "From: a@example.test\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n" +
+                "--m\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhi\r\n" +
+                "--m\r\nContent-Type: image/png\r\nContent-ID: <pic1@example.test>\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJD\r\n--m--\r\n",
+        )
+        assertEquals(listOf("attachment.png"), mail.attachments.map { it.name })
+        assertEquals("pic1@example.test", mail.attachments.single().contentId)
+    }
+
+    @Test fun pop3Parts() {
+        val mail = parse(sectionsMail())
+        assertEquals(listOf("a.pdf"), mail.attachments.map { it.name })
+        assertEquals("application/pdf", mail.attachments.single().mime)
+        assertEquals(listOf("logo.png"), mail.inlineParts.map { it.name })
+        assertEquals("logo1@example.test", mail.inlineParts.single().contentId)
+        assertEquals("image/png", mail.inlineParts.single().mime)
+        // The leaves in order: plain 0, html 1, picture 2, pdf 3.
+        assertEquals("2", mail.inlineParts.single().part)
+        assertEquals("3", mail.attachments.single().part)
+        // Without a reference by cid: the picture is an attachment.
+        val plain = parse(sectionsMail(html = "<p>no picture</p>"))
+        assertEquals(listOf("logo.png", "a.pdf"), plain.attachments.map { it.name })
+        assertTrue(plain.inlineParts.isEmpty())
+    }
+
+    @Test fun pop3Threads() {
+        val mail = parse(
+            sectionsMail(
+                extra = "References: <a@example.test>\r\n <b@example.test>\r\nIn-Reply-To: <b@example.test>\r\n" +
+                    "Reply-To: Re <reply@example.test>\r\nAuthentication-Results: mx.example.test; spf=pass\r\nX-Other: no\r\n",
+            ),
+        )
+        assertEquals(listOf("<a@example.test>", "<b@example.test>"), mail.references)
+        assertEquals("<b@example.test>", mail.inReplyTo)
+        assertEquals(listOf("reply@example.test"), mail.replyTo)
+        assertEquals(mapOf("authentication-results" to "mx.example.test; spf=pass"), mail.headers)
+        assertNull(mail.serverThreadId)
+        val bare = parse("From: a@example.test\r\n\r\nx\r\n")
+        assertTrue(bare.references.isEmpty() && bare.replyTo.isEmpty() && bare.headers.isEmpty())
+    }
+
     @Test fun htmlOnly() {
         val mail = parse(
             "From: a@example.test\r\nSubject: s\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" +

@@ -1,12 +1,16 @@
 package com.prudii.mail.mail.pop3
 
+import com.prudii.mail.data.MAIL_HEADERS
 import com.prudii.mail.data.MailFlags
 import com.prudii.mail.data.NewMail
 import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.mail.imap.MAX_PART_BYTES
+import com.prudii.mail.mail.imap.THREAD_HEADERS
 import com.prudii.mail.mail.imap.TextPart
+import com.prudii.mail.mail.imap.attachmentName
 import com.prudii.mail.mail.imap.decodeText
 import com.prudii.mail.mail.imap.htmlToText
+import com.prudii.mail.mail.imap.parseHeaderFields
 import jakarta.mail.Message
 import jakarta.mail.Part
 import jakarta.mail.Session
@@ -56,11 +60,16 @@ fun parseRawMail(source: File, remoteId: String, receivedAt: Long): NewMail {
     }
 }
 
+/** [attached]: the mail says it is an attachment, so it is never inline. */
+private class Candidate(val info: AttachmentInfo, val attached: Boolean)
+
 private class Found {
     var plain: String? = null
     var html: String? = null
-    val attachments = mutableListOf<AttachmentInfo>()
+    val attachments = mutableListOf<Candidate>()
     var parts = 0
+    /** Number of leaves (parts that are no multipart) seen so far; the number of the next one. */
+    var leaves = 0
 }
 
 private fun build(message: MimeMessage, empty: NewMail, now: Long): NewMail {
@@ -70,6 +79,15 @@ private fun build(message: MimeMessage, empty: NewMail, now: Long): NewMail {
     } catch (_: Exception) {
         // What was found before the break is kept.
     }
+    val html = found.html
+    val (inlineCandidates, fileCandidates) = found.attachments.partition { shows(html, it) }
+    val inline = inlineCandidates.map { it.info }
+    val files = fileCandidates.map { it.info }
+    val block = guard {
+        message.getMatchingHeaderLines((THREAD_HEADERS + MAIL_HEADERS).toTypedArray()).toList().joinToString("\r\n", postfix = "\r\n")
+            .toByteArray(Charsets.ISO_8859_1)
+    }
+    val fields = parseHeaderFields(block)
     val from = guard { (message.from?.firstOrNull() as? InternetAddress) }
     val recipients = listOf(Message.RecipientType.TO, Message.RecipientType.CC).flatMap { kind ->
         guard { message.getRecipients(kind)?.toList() }.orEmpty()
@@ -81,10 +99,21 @@ private fun build(message: MimeMessage, empty: NewMail, now: Long): NewMail {
         fromAddress = from?.address.orEmpty(),
         recipients = recipients,
         receivedAt = dateOf(message, now),
-        attachments = found.attachments,
+        attachments = files,
+        inlineParts = inline,
+        inReplyTo = fields.inReplyTo,
+        references = fields.references,
+        replyTo = fields.replyTo,
+        headers = fields.headers,
         text = found.plain ?: found.html?.let(::htmlToText).orEmpty(),
         html = found.html,
     )
+}
+
+/** A picture the HTML shows by cid: is inline; every other part is an attachment. */
+private fun shows(html: String?, candidate: Candidate): Boolean {
+    val id = candidate.info.contentId ?: return false
+    return !candidate.attached && html != null && html.contains("cid:$id", ignoreCase = true)
 }
 
 private inline fun <T> guard(block: () -> T): T? = try {
@@ -118,13 +147,19 @@ private fun walk(part: Part, found: Found, depth: Int) {
         for (i in 0 until multi.count) guard { walk(multi.getBodyPart(i), found, depth + 1) }
         return
     }
+    val index = found.leaves++
     val name = guard { part.fileName }?.let { guard { MimeUtility.decodeText(it) } ?: it }.orEmpty()
     val disposition = guard { part.disposition }.orEmpty()
-    val isAttachment = disposition.equals(Part.ATTACHMENT, ignoreCase = true) ||
-        (primary != "text" && name.isNotEmpty()) || primary == "message"
+    val contentId = guard { part.getHeader("Content-ID")?.firstOrNull() }
+        ?.trim()?.removePrefix("<")?.removeSuffix(">")?.takeIf { it.isNotEmpty() }
+    val asAttachment = disposition.equals(Part.ATTACHMENT, ignoreCase = true)
+    val isAttachment = asAttachment || (primary != "text" && (name.isNotEmpty() || contentId != null)) || primary == "message"
     if (isSignature(primary, subtype, name)) return
     if (isAttachment) {
-        found.attachments += AttachmentInfo(name, maxOf(guard { part.size } ?: 0, 0).toLong())
+        found.attachments += Candidate(
+            AttachmentInfo(attachmentName(name, primary, subtype), maxOf(guard { part.size } ?: 0, 0).toLong(), part = index.toString(), mime = "$primary/$subtype", contentId = contentId),
+            asAttachment || primary == "message",
+        )
     } else if (primary == "text") {
         when (subtype) {
             "plain" -> if (found.plain == null) found.plain = text(part, type)
@@ -154,3 +189,40 @@ private fun text(part: Part, type: jakarta.mail.internet.ContentType?): String? 
     decodeText(buffer.copyOf(length), TextPart("", null, type?.getParameter("charset")), cut)
 }
 
+
+/**
+ * Writes the decoded bytes of the leaf with this number (counted as [parseRawMail] counts) to [out]. False if the mail
+ * has no such leaf. A write error of [out] passes through as it is.
+ */
+fun extractRawPart(source: File, index: Int, out: java.io.OutputStream): Boolean {
+    val found = Found()
+    return SharedFileInputStream(source).use { input ->
+        val message = try {
+            MimeMessage(SESSION, input)
+        } catch (_: Exception) {
+            return false
+        }
+        val leaf = findLeaf(message, index, found, 0) ?: return false
+        val stream = try {
+            leaf.inputStream
+        } catch (_: Exception) {
+            return false
+        }
+        stream.use { it.copyTo(out) }
+        true
+    }
+}
+
+private fun findLeaf(part: Part, index: Int, found: Found, depth: Int): Part? {
+    if (depth > MAX_DEPTH || ++found.parts > MAX_PARTS) return null
+    val type = guard { part.contentType }?.let { guard { jakarta.mail.internet.ContentType(it) } }
+    if ((type?.primaryType?.lowercase(Locale.ROOT) ?: "text") == "multipart") {
+        val multi = guard { part.content as? MimeMultipart } ?: guard { MimeMultipart(part.dataHandler.dataSource) } ?: return null
+        for (i in 0 until multi.count) {
+            val hit = guard { findLeaf(multi.getBodyPart(i), index, found, depth + 1) }
+            if (hit != null) return hit
+        }
+        return null
+    }
+    return if (found.leaves++ == index) part else null
+}

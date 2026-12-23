@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="log_text">O registro contém horários e resultados das buscas, mas nenhuma conta e nenhum e-mail.</string>
+    <string name="log_share">Compartilhar registro</string>
+    <string name="log_failed">Não foi possível compartilhar o registro.</string>
+    <string name="open_failed">Não foi possível abrir isto neste dispositivo.</string>
+</resources>

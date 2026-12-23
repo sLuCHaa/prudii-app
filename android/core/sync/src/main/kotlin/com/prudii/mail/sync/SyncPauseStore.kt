@@ -73,6 +73,20 @@ class SyncPauseStore(
 
     fun hasMissed(accountId: String): Boolean = prefs.getBoolean(missedKey(accountId), false)
 
+    /** A Wi-Fi-only account was skipped on mobile data: it is fetched once when Wi-Fi returns. */
+    @Synchronized
+    fun waitForWifi(accountId: String) {
+        save { putBoolean("wifi:$accountId", true) }
+    }
+
+    fun waitingForWifi(): Set<String> =
+        prefs.all.filter { (key, value) -> key.startsWith("wifi:") && value == true }.keys.map { it.removePrefix("wifi:") }.toSet()
+
+    @Synchronized
+    fun gotWifi(accountId: String) {
+        if (prefs.contains("wifi:$accountId")) save { remove("wifi:$accountId") }
+    }
+
     /** A fetch took place after the break. */
     @Synchronized
     fun fetched(accountId: String) {

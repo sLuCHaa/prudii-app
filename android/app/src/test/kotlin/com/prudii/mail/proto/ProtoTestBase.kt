@@ -93,6 +93,9 @@ class FakeImap : ImapClient {
     /** UIDs of the inbox that are older than the window. */
     var older: List<Long> = emptyList()
 
+    /** UIDs that the server holds as read: set by [ImapMailbox.setFlag] or by a test. */
+    val readUids = mutableSetOf<Long>()
+
     /** Runs before the mails of these UIDs are read. */
     var onMails: suspend (List<Long>) -> Unit = {}
 
@@ -133,11 +136,15 @@ class FakeImap : ImapClient {
         }
     }
 
+    /** Folders besides the inbox, by role. */
+    var extraFolders: List<FolderRole> = emptyList()
+
     /** One inbox; every UID below the UID next of [answer] is a mail. */
     private inner class FakeMailbox : ImapMailbox {
         private var next = 1L
         override val isGmail = false
-        override suspend fun folders() = listOf(RemoteFolder("INBOX", "INBOX", FolderRole.INBOX, true))
+        override suspend fun folders() = listOf(RemoteFolder("INBOX", "INBOX", FolderRole.INBOX, true)) +
+            extraFolders.map { RemoteFolder(it.name, it.name, it, true) }
         override suspend fun status(path: String) = answer()
         override suspend fun open(path: String, writable: Boolean) = answer().also {
             next = it.uidNext
@@ -149,12 +156,14 @@ class FakeImap : ImapClient {
         override suspend fun uidsBelow(uid: Long) = older.filter { it < uid }
         override suspend fun uidsByMessageId(messageId: String) = emptyList<Long>()
         override suspend fun flags(fromUid: Long, toUid: Long) =
-            (fromUid..minOf(toUid, next - 1)).associateWith { MailFlags(read = false, starred = false) }
+            (fromUid..minOf(toUid, next - 1)).associateWith { MailFlags(read = it in readUids, starred = false) }
         override suspend fun mails(uids: List<Long>): List<NewMail> {
             onMails(uids)
             return uids.map(mailFor)
         }
-        override suspend fun setFlag(uid: Long, flag: MailFlag, on: Boolean) = Unit
+        override suspend fun setFlag(uid: Long, flag: MailFlag, on: Boolean) {
+            if (flag == MailFlag.SEEN) if (on) readUids += uid else readUids -= uid
+        }
         override suspend fun move(uid: Long, targetPath: String) = Unit
         override suspend fun expunge(uid: Long) = Unit
     }

@@ -120,10 +120,10 @@ private class FakeClient(val server: FakeServer) : ImapClient {
 private class FullDiskStore(db: AppDatabase) : MailStore(db) {
     var failAtPage = -1
     var pages = 0
-    override suspend fun putPage(folder: FolderEntity, mails: List<NewMail>): List<Long> {
+    override suspend fun putPage(folder: FolderEntity, mails: List<NewMail>, announce: Boolean): List<Long> {
         pages++
         if (pages == failAtPage) throw SQLiteFullException("full")
-        return super.putPage(folder, mails)
+        return super.putPage(folder, mails, announce)
     }
 }
 
@@ -152,7 +152,10 @@ class ImapSyncerTest {
     private fun folder(path: String = "INBOX") = runBlocking { db.folderDao().folders("a").first { it.path == path } }
     private fun uids(path: String = "INBOX") = runBlocking { db.mailDao().inRange(folder(path).id, 0, Long.MAX_VALUE).map { it.remoteId!!.toLong() }.sorted() }
     private fun older(path: String = "INBOX") = runBlocking { syncer.loadOlder("a", folder(path).id) }
-    private fun sync() = runBlocking { syncer.sync("a") }
+    /** A fetch as the account syncer ends it: what was reported is announced. */
+    private fun sync() = runBlocking { syncer.sync("a").also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }
+    private fun syncKeepingMarks() = runBlocking { syncer.sync("a") }
+    private fun marked() = runBlocking { store.unannounced("a") }
 
     private fun addOp(mailId: Long, type: OpType) = runBlocking {
         db.accountDao().insertOp(
@@ -459,5 +462,67 @@ class ImapSyncerTest {
         assertEquals(0, uids("All").size)
         assertEquals(SyncResult.Ok(0), runBlocking { syncer.syncFolder("a", folder("All").id) })
         assertEquals(1, uids("All").size)
+    }
+
+    @Test fun markedForAllKinds() {
+        server.add("INBOX", 1)
+        sync()
+        val one = server.add("INBOX", 0)
+        val two = server.add("INBOX", 0)
+        server.add("INBOX", 0, read = true)
+        assertEquals(SyncResult.Ok(2), syncKeepingMarks())
+        assertEquals(setOf(one, two), marked().map { runBlocking { db.mailDao().byId(it)!!.remoteId!!.toLong() } }.toSet())
+        assertEquals(2, marked().size)
+    }
+
+    @Test fun abortKeepsMarks() {
+        server.add("INBOX", 1)
+        sync()
+        repeat(100) { server.add("INBOX", 0) }
+        // The page is stored; the run breaks off afterwards, before it ends.
+        server.hook = { if (it == "flags") throw ImapUnavailableException("cut") }
+        assertEquals(SyncResult.Failed, syncKeepingMarks())
+        assertEquals(100, marked().size)
+        server.hook = {}
+        // Nothing new now, and the mails of the broken run are reported once.
+        assertEquals(SyncResult.Ok(100), syncKeepingMarks())
+        assertEquals(100, marked().size)
+        runBlocking { store.announced(marked()) }
+        assertEquals(SyncResult.Ok(0), syncKeepingMarks())
+    }
+
+    @Test fun firstFetchIsSilent() {
+        repeat(3) { server.add("INBOX", 1) }
+        assertEquals(SyncResult.Ok(0), syncKeepingMarks())
+        assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun olderIsSilent() {
+        server.add("INBOX", 200)
+        server.add("INBOX", 1)
+        sync()
+        assertEquals(1, uids().size)
+        assertEquals(OlderResult.LOADED, older())
+        assertEquals(2, uids().size)
+        assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun reloadIsSilent() {
+        repeat(2) { server.add("INBOX", 2) }
+        sync()
+        server.renumber("INBOX", validity = 2, first = 100)
+        assertEquals(SyncResult.Ok(0), syncKeepingMarks())
+        assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun markedThenReadElsewhere() {
+        server.add("INBOX", 1)
+        sync()
+        val uid = server.add("INBOX", 0)
+        syncKeepingMarks()
+        assertEquals(1, marked().size)
+        server.box("INBOX").entries[uid]!!.read = true
+        assertEquals(SyncResult.Ok(0), syncKeepingMarks())
+        assertEquals(emptyList<Long>(), marked())
     }
 }

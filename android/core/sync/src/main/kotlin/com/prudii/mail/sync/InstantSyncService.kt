@@ -4,11 +4,13 @@ import android.app.Service
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.AccountSchedule
 import com.prudii.mail.data.IdleSupport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +107,16 @@ class InstantSyncService : Service() {
         private val networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = post { connections.networkAvailable(network) }
 
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                scope.launch {
+                    val word = networkWordOf(capabilities)
+                    if (word != this@Running.network) {
+                        this@Running.network = word
+                        applyIdle()
+                    }
+                }
+            }
+
             override fun onLost(network: Network) = post { connections.networkLost() }
 
             override fun onBlockedStatusChanged(network: Network, blocked: Boolean) = post {
@@ -116,7 +128,8 @@ class InstantSyncService : Service() {
             scope.launch {
                 sync.latest.filterNotNull().collect { update ->
                     val plan = update.plan
-                    connections.setAccounts(if (plan.runService) plan.idleAccounts else emptySet())
+                    idleWanted = if (plan.runService) plan.idleAccounts else emptySet()
+                    applyIdle()
                     stopIfUnwanted()
                 }
             }
@@ -127,7 +140,26 @@ class InstantSyncService : Service() {
             watchNetwork()
         }
 
+        /** The accounts the plan wants IDLE for, before the Wi-Fi-only rule. Only on the connections' thread. */
+        private var idleWanted: Set<String> = emptySet()
+
+        /** The kind of the default network, as [networkWordOf]. Only on the connections' thread. */
+        private var network = "wifi"
+
+        /** "Instantly" follows the network: on mobile data a Wi-Fi-only account lets go, on Wi-Fi it connects again. */
+        private suspend fun applyIdle() {
+            val schedules = try {
+                core.accounts.schedules()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            connections.setAccounts(idleFor(idleWanted, schedules, network))
+        }
+
         private fun watchNetwork() {
+            network = networkWordOf(connectivity.getNetworkCapabilities(connectivity.activeNetwork))
             try {
                 // Without a network there is no first callback.
                 if (connectivity.activeNetwork == null) post { connections.networkLost() }
@@ -279,4 +311,14 @@ class InstantSyncService : Service() {
     private fun newWakeLock(name: String) = getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, name)
         .apply { setReferenceCounted(false) }
+}
+
+/**
+ * The accounts that keep an IDLE connection on [network] (as [networkWordOf]): on mobile data not the Wi-Fi-only ones.
+ * Nothing else changes; the battery rules of the plan stay as they are.
+ */
+internal fun idleFor(wanted: Set<String>, schedules: List<AccountSchedule>, network: String): Set<String> {
+    if (network != "mobile") return wanted
+    val wifiOnly = schedules.filter { it.wifiOnly }.mapTo(mutableSetOf()) { it.id }
+    return wanted - wifiOnly
 }

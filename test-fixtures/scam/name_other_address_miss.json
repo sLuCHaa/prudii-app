@@ -1,0 +1,14 @@
+{
+  "from_name": "Anna (anna@firma.example)",
+  "from_email": "anna@firma.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

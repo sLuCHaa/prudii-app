@@ -38,9 +38,9 @@ private const val HOUR = 3_600_000L
 
 private class FullDiskStore(db: AppDatabase) : MailStore(db) {
     var full = false
-    override suspend fun putPage(folder: FolderEntity, mails: List<NewMail>): List<Long> {
+    override suspend fun putPage(folder: FolderEntity, mails: List<NewMail>, announce: Boolean): List<Long> {
         if (full) throw SQLiteFullException("full")
-        return super.putPage(folder, mails)
+        return super.putPage(folder, mails, announce)
     }
 }
 

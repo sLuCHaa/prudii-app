@@ -1,0 +1,14 @@
+{
+  "from_name": "Dipl.-Ing. Hans Meier",
+  "from_email": "hans@fremd.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

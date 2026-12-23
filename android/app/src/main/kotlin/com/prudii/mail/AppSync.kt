@@ -1,7 +1,6 @@
 package com.prudii.mail
 
 import com.prudii.mail.account.*
-import com.prudii.mail.proto.*
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -20,6 +19,7 @@ import com.prudii.mail.R
 import com.prudii.mail.data.AccountLocks
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.ScamStore
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AccountInfo
@@ -55,6 +55,8 @@ import com.prudii.mail.mail.graph.OkHttpGraphClient
 import com.prudii.mail.mail.graph.OutlookBell
 import com.prudii.mail.mail.graph.PrefsGraphStateStore
 import com.prudii.mail.mail.pop3.Pop3Actions
+import com.prudii.mail.mail.DefaultMailContentLoader
+import com.prudii.mail.mail.MailContentLoader
 import com.prudii.mail.mail.pop3.Pop3Files
 import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.mail.pop3.Pop3Store
@@ -192,6 +194,13 @@ class AppSync(
     private val graphSyncer = GraphSyncer(graphCalls, store, database, clock) {}
     private val pop3Files = Pop3Files(File(appContext.filesDir, "pop3"), dispatcher)
     private val pop3Store = Pop3Store(database, store, pop3Files, clock)
+
+    /** Loads the parts of mails that the list did not bring; the reader and the attachment rows use [parts]. */
+    val contentLoader: MailContentLoader = DefaultMailContentLoader(
+        database, store, locks, imapClient, { logins.imap(it) }, graphCalls, pop3Files,
+    )
+    val parts = PartCache(File(appContext.cacheDir, "parts"), contentLoader)
+    private val mailIdsOf: suspend (String) -> List<Long> = { database.mailDao().idsOfAccount(it) }
     private val pop3Syncer = Pop3Syncer(
         pop3Client, { logins.pop3(it) }, pop3States, pop3Store,
         { accounts.find(it)?.server?.pop3Rule ?: Pop3Rule() }, database, log, clock, {},
@@ -212,6 +221,11 @@ class AppSync(
             AccountKind.POP3 -> pop3Syncer
         }
     }
+    /** The check for scams; the reader asks it to look again and to trust a sender. */
+    val scamStore: ScamStore = ScamStore(database, context.getSharedPreferences("app-settings", Context.MODE_PRIVATE), clock)
+        .also { store -> store.ownAddresses = { accounts.accounts.value.map { it.address } } }
+    val settings = AppSettings(context)
+    val notifier = MailNotifier(context, settings)
     private val syncer: AccountSyncer = AccountSyncer(
         accounts, logins, pauses, log, clock,
         bell, database, locks, mirrorGate, syncersOf,
@@ -220,6 +234,12 @@ class AppSync(
         graphActions = GraphActions(graphCalls, clock) {},
         pop3Actions = Pop3Actions(database, pop3Files),
         pop3Files = pop3Files,
+        scam = scamStore,
+        notifier = notifier,
+        mayNotify = { id ->
+            !visible && settings.notify(id) &&
+                appContext.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+        },
     )
 
     /** What the screens read and do with mails. */
@@ -265,6 +285,26 @@ class AppSync(
         log = log,
         pauses = pauses,
     )
+
+    init {
+        // Wi-Fi is back: fetch once what was skipped on mobile data.
+        runCatching {
+            appContext.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
+                        if (!capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                            capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                        ) {
+                            val waiting = pauses.waitingForWifi()
+                            if (waiting.isNotEmpty()) {
+                                scope.launch { guarded("Wifi") { core.runner.runAccounts(waiting, SyncTrigger.SERVICE) } }
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
 
     /** Adds accounts: checks first, saves only on success, then starts the first fetch. */
     internal val setup = run {
@@ -544,6 +584,9 @@ class AppSync(
     internal suspend fun deleteNow(id: String) {
         logins.delete(id)
         removeRest(id)
+        // The account is gone, so no fetch announces for it again.
+        notifier.forget(id)
+        settings.forget(id)
         logins.finished(id)
         syncer.report(id, null)
     }
@@ -552,6 +595,7 @@ class AppSync(
     private suspend fun removeRest(id: String) {
         // Under the lock of the account: a fetch that is still on has ended before the rows go.
         locks.withAccount(id) {
+            parts.drop(mailIdsOf(id))
             pop3Files.deleteAccount(id)
             logins.stepDone("files")
             mirrorGate.delete(id)
@@ -580,6 +624,8 @@ class AppSync(
 
     fun setMode(id: String, mode: SyncMode) = change { accounts.setMode(id, mode) }
 
+    fun setWifiOnly(id: String, on: Boolean) = change { accounts.setWifiOnly(id, on) }
+
     fun setKeepAlive(on: Boolean) = change { core.settings.keepAlive = on }
 
     /** The user says so; Prudii cannot check it. */
@@ -592,6 +638,9 @@ class AppSync(
     }
 
     /** Fetches now, due or not. Does nothing while such a fetch is running. */
+    /** Accounts skipped on mobile data (Wi-Fi only), waiting for Wi-Fi. */
+    fun waitingForWifi(): Set<String> = pauses.waitingForWifi()
+
     fun fetch(id: String) = startFetch(id, replace = false)
 
     /** With [replace], a running fetch is given up, because it still uses the old login. */

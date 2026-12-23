@@ -140,7 +140,7 @@ class InboxBridgeTest : ProtoTestBase() {
         assertEquals(true to null, screens.accountsOpen.value to screens.signAgainOf.value)
         assertEquals("every way is a new page", 3, screens.accountsSession)
         // The notification and the app name the same target.
-        val restored = MainViewModel(SavedStateHandle(mapOf("accounts" to true)))
+        val restored = MainViewModel(SavedStateHandle())
         restored.signInAgain("a")
         assertEquals("a", restored.signAgainOf.value)
     }

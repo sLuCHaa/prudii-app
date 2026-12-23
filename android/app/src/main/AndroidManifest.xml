@@ -30,6 +30,10 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".MailNotificationReceiver"
+            android:exported="false" />
+
         <!-- MSAL is only on core:mail's classpath, so lint cannot see the class. -->
         <activity
             android:name="com.microsoft.identity.client.BrowserTabActivity"

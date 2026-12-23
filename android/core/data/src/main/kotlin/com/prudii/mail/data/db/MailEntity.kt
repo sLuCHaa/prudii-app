@@ -6,7 +6,15 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-data class AttachmentInfo(val name: String, val bytes: Long)
+data class AttachmentInfo(
+    val name: String, val bytes: Long,
+    /** IMAP: section. Outlook: attachment id. POP3: index of the leaf part. Null: stored before schema 4. */
+    val part: String? = null,
+    val mime: String = "application/octet-stream",
+    val contentId: String? = null,
+    /** IMAP transfer encoding; the other kinds deliver decoded bytes. */
+    val encoding: String? = null,
+)
 
 @Entity(
     tableName = "mails",
@@ -16,6 +24,7 @@ data class AttachmentInfo(val name: String, val bytes: Long)
         Index(value = ["folderId", "receivedAt"]),
         Index(value = ["accountId", "messageId"]),
         Index(value = ["accountId", "remoteId"]),
+        Index(value = ["accountId", "threadKey"]),
     ],
 )
 data class MailEntity(
@@ -39,4 +48,16 @@ data class MailEntity(
     val seenAt: Long? = null,
     /** Outlook inbox: created by a round and not yet handed to the caller as new. Survives aborted runs. */
     @ColumnInfo(defaultValue = "0") val unannounced: Boolean = false,
+    /** The conversation within the account; see [threadKey]. */
+    val threadKey: String? = null,
+    @ColumnInfo(defaultValue = "'[]'") val replyTo: List<String> = emptyList(),
+    @ColumnInfo(defaultValue = "'{}'") val headers: Map<String, String> = emptyMap(),
+    /** Pictures the HTML shows by cid:. Never part of [attachments]. */
+    @ColumnInfo(defaultValue = "'[]'") val inlineParts: List<AttachmentInfo> = emptyList(),
+    /** False for rows from before schema 4: their threads, headers and parts are fetched when the mail is opened. */
+    @ColumnInfo(defaultValue = "0") val complete: Boolean = true,
+    /** Null = not checked, else none, caution, warning. */
+    val scamLevel: String? = null,
+    /** JSON array. */
+    @ColumnInfo(defaultValue = "'[]'") val scamReasons: String = "[]",
 )

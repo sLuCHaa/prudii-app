@@ -17,6 +17,9 @@ sealed interface QueueResult {
      */
     data class Queued(val opIds: List<Long>, val targets: Set<FolderRole> = emptySet(), val accounts: Set<String> = emptySet()) : QueueResult
     data class NoFolder(val role: FolderRole) : QueueResult
+
+    /** A move goes to a folder of another account than one of the mails; nothing is queued. */
+    data object OtherAccount : QueueResult
 }
 
 /** Of the actions to undo: [back] were taken back, [open] were sent, but still wait or have failed. The rest is done. */
@@ -38,6 +41,28 @@ class MailActions(
     suspend fun archive(mailIds: Set<Long>): QueueResult = move(mailIds, FolderRole.ARCHIVE)
 
     suspend fun trash(mailIds: Set<Long>): QueueResult = move(mailIds, FolderRole.TRASH)
+
+    /** Only within one account. */
+    suspend fun moveTo(mailIds: Set<Long>, folderId: Long): QueueResult {
+        val queued = mutableListOf<Long>()
+        val accounts = linkedSetOf<String>()
+        var role: FolderRole? = null
+        val result = db.withTransaction {
+            val target = db.folderDao().folder(folderId) ?: return@withTransaction QueueResult.NoFolder(FolderRole.CUSTOM)
+            val mails = mails(mailIds)
+            if (mails.any { it.accountId != target.accountId }) return@withTransaction QueueResult.OtherAccount
+            for (mail in mails) {
+                if (mail.folderId == target.id) continue
+                queued += queue(mail, OpType.MOVE, null, target.id, clock() + UNDO_MILLIS)
+                accounts += mail.accountId
+                role = target.role
+            }
+            null
+        }
+        if (result != null) return result
+        accounts.forEach { send(it, UNDO_MILLIS) }
+        return QueueResult.Queued(queued, setOfNotNull(role), accounts)
+    }
 
     /** Only for mails in the trash, after the user has confirmed. */
     suspend fun deleteForever(mailIds: Set<Long>): QueueResult {

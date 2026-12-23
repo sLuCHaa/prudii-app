@@ -63,6 +63,9 @@ object SyncWord {
     /** A run found no account to fetch. */
     const val NONE_DUE = "none-due"
 
+    /** A Wi-Fi-only account was due on mobile data; it counts as a run and is made up for on Wi-Fi. */
+    const val NO_WIFI = "no-wifi"
+
     /** An action was given up and waits for the user. */
     const val OP_FAILED = "op-failed"
 
@@ -78,12 +81,15 @@ object SyncWord {
     /** A POP3 run left mails on the server that the rule would have deleted: the source or the bytes did not match. */
     const val DELETE_SKIPPED = "delete-skipped"
 
+    /** The scam check after a fetch threw; the fetch itself counts as done. */
+    const val SCAM_FAILED = "scam-failed"
+
     internal const val OTHER = "other"
     internal val all =
         setOf(
             OK, RETRY_LATER, NEEDS_LOGIN, FAILED, TIMEOUT, CANCELLED, REFUSED, UIDL_RESET, IDLE_LOST, BELL_OFF, BELL_RETRY,
-            IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, OP_FAILED, OP_MOOT, TOO_LARGE,
-            SERVER_DELETE, DELETE_SKIPPED, OTHER,
+            IDLE_READY, IDLE_NEW, IDLE_NOT_NEW, IDLE_DOWN, FETCH_GIVEN_UP, NONE_DUE, NO_WIFI, OP_FAILED, OP_MOOT, TOO_LARGE,
+            SERVER_DELETE, DELETE_SKIPPED, SCAM_FAILED, OTHER,
         )
 }
 
@@ -120,10 +126,18 @@ private inline fun <T> readOr(fallback: T, read: () -> T): T = try {
 
 private fun Context.networkWord(): String {
     val connectivity = getSystemService(ConnectivityManager::class.java)
-    val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+    return networkWordOf(connectivity.getNetworkCapabilities(connectivity.activeNetwork))
+}
+
+/**
+ * A VPN carries the transport of the network below it, so VPN over Wi-Fi is "wifi" and VPN over
+ * mobile data is "mobile". Ethernet counts as Wi-Fi: it is not metered.
+ */
+internal fun networkWordOf(capabilities: NetworkCapabilities?): String {
     return when {
         capabilities == null -> "none"
-        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "wifi"
         capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
         else -> "other"
     }

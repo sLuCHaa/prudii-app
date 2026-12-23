@@ -159,6 +159,8 @@
     <string name="fetch_interval_text">A cada 5, 15, 30 ou 60 minutos.</string>
     <string name="fetch_manual">Manualmente</string>
     <string name="fetch_manual_text">O Prudii só busca quando você pedir.</string>
+    <string name="fetch_wifi_only">Somente no Wi-Fi</string>
+    <string name="fetch_wifi_only_text">Com dados móveis o Prudii espera. «Buscar agora» e abrir uma pasta continuam funcionando.</string>
     <string name="fetch_suggested">Sugestão para esta conta.</string>
     <string name="fetch_pop3_note">O POP3 não tem modo imediato. Com IMAP, os novos e-mails chegam mais depressa.</string>
     <string name="fetch_all_hint">Cada conta tem a sua própria definição. Podes alterá-la mais tarde em Definições, Conta, Busca.</string>
@@ -270,4 +272,5 @@
         <item quantity="many">%d ações ainda não chegaram ao servidor e serão perdidas.</item>
         <item quantity="other">%d ações ainda não chegaram ao servidor e serão perdidas.</item>
     </plurals>
+    <string name="account_notifications">Notificações</string>
 </resources>

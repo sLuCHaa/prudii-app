@@ -296,7 +296,7 @@ Samsung sagt zu: Seit One UI 6 laufen Vordergrunddienste von Apps mit Ziel Andro
 - Schlüsseldateien und Passwörter kommen nie ins Repo. **Das Repo ist öffentlich.**
 - Alle Texte in den 7 Sprachen en, de, es, fr, pt, ru, zh. Ausnahme: Der Testbildschirm der Etappen 1 und 2 ist nur deutsch.
 - Test zuerst, dann Code. Ein Commit je Aufgabe. Push erst am Ende der Etappe.
-- **Etappen 2 bis 8:** Vor dem Bauen schreibt ein Plan-Worker `docs/android/etappe-N.md` mit Einzelschritten. Ziel, Schnittstellen, Tests und Abnahme von hier gelten dabei fest. So fließen die Messwerte aus Etappe 2 ein. Ausnahme: Der Bauplan für Etappe 5 steht in dieser Datei, Abschnitt 7.
+- **Etappen 2 bis 8:** Vor dem Bauen schreibt ein Plan-Worker `docs/android/etappe-N.md` mit Einzelschritten. Ziel, Schnittstellen, Tests und Abnahme von hier gelten dabei fest. So fließen die Messwerte aus Etappe 2 ein. Ausnahme: Die Baupläne für Etappe 5 und 6 stehen in dieser Datei, Abschnitt 7 und 8.
 
 ### 4.4 Worauf Prüfer besonders achten
 
@@ -710,6 +710,8 @@ class OutlookProbe : MailSyncer
 **Abnahme:** Alle vier Kontoarten auf Handy und Tablet eingerichtet; „Sofort“ läuft bei Gmail und Outlook 24 h ohne neue Anmeldung.
 
 ### Etappe 6: Lesen und Benachrichtigungen
+
+**Bauplan mit Einzelschritten: Abschnitt 8.**
 
 **Ziel:** Die App ist als Leser im Alltag nutzbar, auf Handy und Tablet.
 
@@ -1534,6 +1536,720 @@ Hinweise für 5B und später:
 
 ---
 
+## 8. Bauplan Etappe 6: Lesen und Benachrichtigungen
+
+> **Für Worker:** PFLICHT: Skill `superpowers:subagent-driven-development`, eine Aufgabe nach der anderen, je Aufgabe ein frischer Teil-Agent. Haken (`- [ ]`) zeigen den Stand. Lies nur 8.1 bis 8.5, deinen Worker-Abschnitt und den „Stand Etappe 6“ (8.7). Der Rest dieser Datei ist nicht nötig.
+
+**Ziel:** Mails aller vier Kontoarten lassen sich auf Handy und Tablet richtig lesen, finden und aus der Benachrichtigung heraus erledigen.
+
+**Aufbau:** Die Datenbank bekommt die Angaben, die heute beim Abruf wegfallen (Schema 4). Ein neues Modul `core/rules` enthält reine Regeln ohne Android: HTML säubern, Tracker, Betrug, Links. `feature/reader` zeigt die Mail, `feature/settings` die Einstellungen. `MailNotifier` meldet neue Mails aus dem normalen Abruf heraus.
+
+**Sync ohne Push:** Es kommt kein Push-Dienst dazu. Neue Mails erfährt die App nur über „Sofort“ (IMAP IDLE), den Abruf in Abständen oder von Hand, so wie seit Etappe 1 und 2.
+
+**Technik:** Neu ist nur jsoup 1.24.1, sonst wie Etappe 5.
+
+**Grundlage:** „Etappe 6“ in Abschnitt 4, die Regeln in 4.3, das Tablet in 4.5 und `docs/android/mockups.html`: Mail lesen Zeile 339-355, Suche 372-377, Einstellungen 404-412, Konto 413-440 (Benachrichtigungen, Wischen, Privatsphäre, Meldung in der Leiste, Sperrbildschirm), Tablet 441-473.
+
+### 8.1 Was der Besitzer liefert
+
+**Zum Bauen und Prüfen nichts.** Die Fragen in 8.6 haben Vorgaben.
+
+| Worker | Aufgaben | Ergebnis |
+|---|---|---|
+| **6A** Daten | 1 bis 4 | Schema 4, alle vier Kontoarten liefern die fehlenden Angaben |
+| **6B** Regeln | 5 bis 7 | `core/rules`, gleich geprüft wie am PC |
+| **6C** Inhalte und Leser | 8 bis 12 | HTML-Mails, Bilder, Anhänge, Unterhaltungen |
+| **6D** Benachrichtigungen | 13 bis 15 | Meldungen mit Knöpfen, je Konto |
+| **6E** Suche und Einstellungen | 16 bis 19 | Suche, „Nur im WLAN“, Darstellung, Wischen |
+| **6F** Gerätetest | 20 und 21 | Lauf im Emulator, 50.000 Mails |
+
+**Für die Abnahme:** Der Besitzer nutzt die App einige Tage mit je einem echten Konto jeder Art auf Handy und Tablet.
+
+### 8.2 Regeln für alle Aufgaben
+
+- Pfade: `DATA` = `android/core/data/src/main/kotlin/com/prudii/mail/data`, `MAIL` = `android/core/mail/src/main/kotlin/com/prudii/mail/mail`, `SYNC` = `android/core/sync/src/main/kotlin/com/prudii/mail/sync`, `APP` = `android/app/src/main/kotlin/com/prudii/mail`, `INBOX` = `android/feature/inbox/src/main/kotlin/com/prudii/mail/inbox`, `ACC` = `android/feature/accounts/src/main/kotlin/com/prudii/mail/accounts`. Neu: `RULES` = `android/core/rules/src/main/kotlin/com/prudii/mail/rules`, `READ` = `android/feature/reader/src/main/kotlin/com/prudii/mail/reader`, `SET` = `android/feature/settings/src/main/kotlin/com/prudii/mail/settings`. Tests liegen im gleichen Paket unter `src/test`.
+- **Vorhandene Konten und Mails werden nie gelöscht.** App-ID, Signatur, Keystore-Schlüssel und die Namen aller Einstellungsdateien bleiben. Nie `adb uninstall`, `pm clear` oder „Daten löschen“ bei `com.prudii.mail.debug`. Nur `com.prudii.mail.debug.lokal` darf entfernt werden.
+- Datenbank: Schema 4 entsteht **einmal**, in Aufgabe 1. Nie `fallbackToDestructiveMigration`. Bei POP3 kann eine Mail nur auf diesem Gerät liegen.
+- Zugangsdaten, Adressen, Betreffs, Dateinamen, Links, Suchwörter und Mailinhalte stehen nie in Logs, Ausnahmetexten oder Einstellungen (Ausnahme: letzte Suchen, Aufgabe 16). `toString()` neuer Klassen mit solchen Werten gibt `…(redacted)` zurück. Neue Log-Wörter kommen in `SyncWord.all`.
+- Eine Mail ist fremder Inhalt: Kein Skript läuft, und ohne Erlaubnis geht keine Anfrage an fremde Server.
+- Das Repo ist öffentlich: keine Adressen, keine Kontodaten, keine Beschreibung von Sicherheitsschwächen, auch nicht in Commits oder im „Stand“. Solche Befunde gehen nur an den Koordinator. In Tests nur `example.test` (in `test-fixtures/scam/` zusätzlich die Markennamen aus `brands.rs`).
+- Texte in 7 Sprachen (`values` = en, `values-de/-es/-fr/-pt/-ru/-zh`). Deutsche Texte stehen in den Mockups, Begriffe in `src/locales/*.json`.
+- Jeder neue Bildschirm wird bei 400, 700, 1000 und 1280 dp, mit Schriftgröße 200 % und im dunklen Design getestet (Vorlagen: `LayoutTest`, `StringsTest`, `DarkTextTest`). Jede Fläche zum Tippen hat einen Namen für TalkBack.
+- Versionen nur in `android/gradle/libs.versions.toml`. Neue Module nach dem Muster `android/feature/inbox/build.gradle.kts`.
+- Tests mit `ScriptedImapServer` oder `ScriptedPop3Server` brauchen `@RunWith(RobolectricTestRunner::class)`.
+- Test zuerst. Jeder neue Test war einmal rot, möglichst als falsches Verhalten und nicht nur als Kompilierfehler. **Prüfung** am Ende jeder Aufgabe, in `android/`: `./gradlew testDebugUnitTest lintDebug`, erwartet `BUILD SUCCESSFUL`.
+- Mindestens ein lokaler Commit je Aufgabe. **Kein Push.**
+- Modell: Sonnet, medium, für alle Aufgaben. Bleibt Aufgabe 9 (WebView) stecken, darf der Koordinator dafür Opus nehmen (`OPUS-GRUND: schwierige Fehlersuche`).
+
+### 8.3 Was schon geklärt ist
+
+Stand `bd857db`. Nicht noch einmal suchen.
+
+- **Module heute:** `app`, `core/{sync,mail,data,ui}`, `feature/{inbox,accounts}`. Hilt, Navigation3, DataStore, WebKit und jsoup sind nicht eingebunden.
+- **HTML ist da, wird aber nicht gezeigt:** `mail_bodies.html` ist bei allen Arten gefüllt (je Teil höchstens 512 KB). `MailTextScreen` in `INBOX/MailLayout.kt` zeigt nur Text.
+- **Es fehlen je Mail:** Bezug auf andere Mails, Antwortadresse, Kopfzeilen für die Betrugsprüfung und die Fundstelle der Anhänge. `AttachmentInfo` kennt nur Name und Größe (JSON `n`, `b`).
+- **Zerlegen:** IMAP `MAIL/imap/MailParts.kt` (`layoutOf`) und `ImapMailbox.kt:201` (`fetchHeads`), POP3 `MAIL/pop3/RawMail.kt` (`parseRawMail`, `walk`), Outlook `MAIL/graph/GraphClient.kt:268` (`parseMail`) und `:313` (`attachments`, nur Name und Größe). Der PC fragt `conversationId` und `internetMessageHeaders` bei Graph in derselben Liste ab (`src-tauri/src/outlook/sync.rs:278`).
+- **POP3-Quelle:** Die ganze Mail liegt als Datei auf dem Gerät (`Pop3Files.file(accountId, name)`, Name in `pop3_mails.source`).
+- **Neue Mails sind heute nur eine Zahl.** Outlook und POP3 markieren sie in der Datenbank (`unannounced`), `MailStore.takeUnannounced` zählt und löscht die Marke. IMAP und Gmail zählen nur im Speicher (`ImapSyncer.kt:137`), nach einem Abbruch ist die Zahl weg.
+- **Aktionen:** `SYNC/MailActions.kt` reiht alles in `pending_ops` ein, das wirkt offline und bei allen Arten. `move` geht nur nach Rolle, nicht zu einem bestimmten Ordner. Bei POP3 bleiben Verschieben und Archiv auf dem Gerät.
+- **Anzeige mit wartenden Aktionen:** Die SQL-Bausteine `READ_M`, `STAR_M` und `VISIBLE_M` in `MailDao` rechnen sie ein. Jede neue Abfrage benutzt sie.
+- **Volltext:** `mail_fts` (FTS4, `unicode61`) hat `subject`, `sender`, `text` und hängt an `mail_bodies`. Abgefragt wird sie noch nirgends.
+- **Muster für Meldungen:** `LoginNotifier` in `SYNC/SyncNotifications.kt`. IDs 1 bis 3 und die Kanäle `sync`, `instant`, `login` sind vergeben.
+- **Mail öffnen:** `InboxViewModel.openMail(id)` gibt es und übersteht einen Neustart. `MainActivity` kennt bisher nur `EXTRA_OPEN_ACCOUNT`.
+- **Ansichten:** `MailLayout.kt` hat Zwei-Spalten-Ansicht ab 800 dp, Leiste ab 1000 dp quer und die Zurück-Taste. Das bleibt so.
+- **Datei teilen:** `FileProvider` mit der Kennung `${applicationId}.export` und `@xml/export_paths`.
+- **Vorlagen am PC:** Säubern `src/lib/sanitize.ts`, Tracker `src/lib/trackerScan.ts` und `trackerDomains.json`, Links `src/lib/{linkChecker,linkMismatch,trackingParams}.ts`, Betrug `src-tauri/src/scam/` und `src-tauri/src/categorize/signals.rs`.
+
+### 8.4 Entscheidungen
+
+1. **Kein Hilt und kein Navigation3.** Die Verdrahtung in `AppSync` und der Bildschirmwechsel in `MainActivity` funktionieren und überstehen einen Neustart. Ein Umbau brächte dem Nutzer nichts. `APP/MailNavigation.kt` ersetzt nur die einzelnen Schalter durch einen gespeicherten Stapel. Das ersetzt die Angabe in 4.1.
+2. **Einstellungen** liegen weiter in `SharedPreferences`, neu ist nur `app-settings`. Kein DataStore.
+3. **Die Liste zeigt einzelne Mails.** Unterhaltungen gibt es im Leser: ältere Mails zugeklappt, die geöffnete offen (Mockup Zeile 346). Zusammengefasste Zeilen in der Liste würden das Blättern bei 50.000 Mails bremsen.
+4. **Unterhaltung** gilt je Konto. Schlüssel: Kennung des Servers (Outlook `conversationId`, Gmail `X-GM-THRID`), sonst der Bezug aus `References` und `In-Reply-To`. Der Betreff zählt nie.
+5. **HTML-Mails** laufen in einer WebView ohne JavaScript. Das Netz ist gesperrt, die App beantwortet jede Anfrage selbst.
+6. **Externe Bilder** sind aus, je Mail („Externe Bilder laden“) oder je Konto einschaltbar. Die App lädt sie dann selbst: nur HTTPS, ohne Cookies und Absenderangabe. **Tracker bleiben immer blockiert.**
+7. **HTML-Mails haben immer hellen Grund**, auch im dunklen Design. Sonst sind Farben des Absenders oft nicht lesbar. Reine Textmails folgen dem Design.
+8. **Betrugsprüfung** läuft nach dem Abruf für den Posteingang und wird gespeichert, wie am PC. Der Test vergleicht Kotlin und Rust mit denselben Dateien.
+9. **Anhänge** lädt die App erst beim Antippen. Sie liegen im Zwischenspeicher (höchstens 200 MB, die ältesten gehen zuerst).
+10. **Benachrichtigung:** erst zeigen, dann die Marke löschen. Nach einem Absturz dazwischen ersetzt die zweite Meldung die erste, statt doppelt zu stehen. Jede Meldung trägt die Mail-ID als Kennung.
+11. **Der erste Abruf und nachgeladene ältere Mails melden nichts.** Ist die App offen, meldet sie ebenfalls nichts.
+12. **Ein Kanal je Konto.** Ton und Vibration regelt Android dort, den Schalter an/aus hat die App.
+13. **Sperrbildschirm:** Vorgabe ist nur „Neue Mail“.
+14. **„Nur im WLAN“** gilt je Konto für den Abruf von selbst. WLAN heißt WLAN oder Kabel. „Jetzt abrufen“ und eigene Aktionen gehen immer.
+15. **Suche** durchsucht, was auf dem Gerät liegt, und sagt das dazu.
+16. **Nicht hier:** Suche auf dem Server, neuer Ordner, Papierkorb leeren (siehe 8.6), Schreiben, Antworten und Signatur (7), Übernahme vom PC (8). Knöpfe für Antworten erscheinen erst in Etappe 7.
+
+#### Worauf Prüfer besonders achten
+
+1. **Update der App mit vielen Mails:** Alte Mails bleiben vollständig, auch POP3. Fehlende Angaben holt die App beim Öffnen nach (Aufgaben 1 und 8).
+2. **Kaputte oder riesige HTML-Mail, fehlende oder abgestürzte WebView:** Der Text ist lesbar, die App läuft weiter (Aufgaben 6 und 9).
+3. **Abruf bricht mitten drin ab:** Neue Mails werden später genau einmal gemeldet (Aufgaben 4 und 13).
+4. **Meldung angetippt, die Mail ist inzwischen verschoben oder gelöscht, oder das Konto ist weg:** Der Posteingang öffnet sich, kein leerer Leser, kein Absturz (Aufgabe 14).
+5. **Suche mit Sonderzeichen** (`"`, `*`, `-`, `OR`, Umlaute, chinesische Zeichen): kein Absturz, sinnvolle Treffer (Aufgabe 16).
+
+### 8.5 Ablauf, Push und PR
+
+- Die Worker 6A bis 6F arbeiten **nacheinander** auf `sLuCHaa/android-etappe6`. Ein Branch, ein PR. Die Übergabe läuft über lokale Commits und 8.7. Je Worker ist es ein frischer Worker mit `ART: bau` und `PLAN: docs/android/plan.md`.
+- Jeder Worker lässt am Ende seinen Teil von einem frischen Teil-Agenten prüfen und trägt Commits, Abweichungen und offene Punkte in 8.7 ein. Danach `worker_done`.
+- Jeder Zwischenstand ist lauffähig. Bis Aufgabe 9 bleibt der alte Text-Leser.
+- 6A bis 6E laufen auf jedem Rechner, 6F auf dem mit dem Emulator. Aufgabe 5 braucht dazu Rust. Bei einem Rechnerwechsel gibt der Koordinator vorher einen Push frei.
+- Push erst nach 6F, wenn die lokalen Prüfungen grün sind, auch `cargo test` in `src-tauri/`. Danach `gh pr merge --auto --merge` und eine Wache, kein Warten auf die CI.
+
+---
+
+### Worker 6A: Daten
+
+`ART: bau`, Sonnet, medium. Aufgaben 1 bis 4.
+
+#### Aufgabe 1: Schema 4
+
+**Dateien:** Ändern: `DATA/db/{MailEntity,MailDao,AppDatabase}.kt`, der JSON-Umwandler für `AttachmentInfo`, `DATA/MailStore.kt`. Neu: `DATA/ThreadKey.kt`, `android/core/data/schemas/…/4.json` (entsteht beim Bauen). Test: der vorhandene Migrationstest, `MailStoreTest`, `ThreadKeyTest`.
+
+**Liefert:**
+```kotlin
+data class AttachmentInfo(
+    val name: String, val bytes: Long,
+    /** IMAP: section. Outlook: attachment id. POP3: index of the leaf part. Null: stored before schema 4. */
+    val part: String? = null,
+    val mime: String = "application/octet-stream",
+    val contentId: String? = null,
+    /** IMAP transfer encoding; the other kinds deliver decoded bytes. */
+    val encoding: String? = null,
+)
+
+// NewMail gets:
+val inReplyTo: String? = null, val references: List<String> = emptyList(),
+val serverThreadId: String? = null, val replyTo: List<String> = emptyList(),
+/** Lower-case names, only those in MAIL_HEADERS, topmost value. */
+val headers: Map<String, String> = emptyMap(),
+/** Pictures the HTML shows by cid:. Never part of [attachments]. */
+val inlineParts: List<AttachmentInfo> = emptyList(),
+
+// MailEntity gets:
+val threadKey: String?, val replyTo: List<String>, val headers: Map<String, String>,
+val inlineParts: List<AttachmentInfo>,
+val complete: Boolean,        // false for rows from before schema 4
+val scamLevel: String?,       // null = not checked, else none, caution, warning
+val scamReasons: String,      // JSON, "[]"
+
+// DATA/ThreadKey.kt
+val MAIL_HEADERS: List<String>
+fun threadKey(serverThreadId: String?, references: List<String>, inReplyTo: String?, messageId: String?, known: (String) -> String?): String?
+```
+`MAIL_HEADERS` sind die Namen aus `SIGNAL_HEADERS` in `signals.rs`, dazu `list-unsubscribe` und `authentication-results`. Werte werden auf 200 Zeichen gekürzt, `authentication-results` auf 4000. Reihenfolge in `threadKey`: Server-Kennung → Schlüssel einer schon gespeicherten Bezugs-Mail (`known`, von der jüngsten zur ältesten) → erster Eintrag aus `references` → `inReplyTo` → `messageId` → `null`. Neuer Index auf (`accountId`, `threadKey`). Die Migration setzt `threadKey = messageId`, `complete = 0`, sonst leere Werte.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `migrate3To4`: Schema 3 mit je einer Mail aller vier Arten, Text, HTML, Anhang, wartender Aktion und `pop3_mails` → alles unverändert, neue Felder wie oben, Volltext findet die Mails noch. Auch der Weg 1 → 4 läuft.
+  - `oldAttachmentJson`: `[{"n":"a.pdf","b":3}]` → `part = null`, Name und Größe gleich. Hin und zurück mit allen Feldern → gleich.
+  - `threadByReferences`: Antwort kommt vor dem Original → beide mit gleichem Schlüssel. Antwort auf eine alte Mail ohne `references` → Schlüssel der alten Mail.
+  - `threadNeverBySubject`: zwei Mails „Re: Termin“ ohne Bezug → verschiedene Schlüssel.
+  - `threadPerAccount`: gleiche Message-ID in zwei Konten → `known` liefert nur Treffer desselben Kontos.
+  - `partialKeepsDetails`: ein `partial`-Eintrag von Outlook ändert keines der neuen Felder.
+- [ ] Rot sehen, umsetzen (`putPage`, `putAccountPage` und der Weg über `Pop3Store` schreiben alle Felder), Prüfung grün. Commit: `feat(android): store threads, headers and parts`
+
+#### Aufgabe 2: IMAP und Gmail liefern die Angaben
+
+**Dateien:** Ändern: `MAIL/imap/{MailParts,ImapMailbox,ImapSession}.kt`. Test: `MailPartsTest`, `ImapMailboxTest`.
+
+**Liefert:** `NewMail` mit allen Feldern aus Aufgabe 1. `layoutOf` trennt `attachments` und `inlineParts`: Ein Bild mit `Content-ID` ohne `disposition=attachment`, auf das das HTML mit `cid:` zeigt, ist eingebettet. Zeigt das HTML nicht darauf, bleibt es ein Anhang.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `headersInOneFetch`: 50 Mails → die Kopfzeilen kommen im selben `UID FETCH` wie Umschlag und Aufbau (`BODY.PEEK[HEADER.FIELDS (…)]`). Keine zusätzliche Anfrage je Mail, keine Mail wird als gelesen markiert.
+  - `foldedHeaders`: `References` über drei Zeilen mit Tabulator → drei IDs in richtiger Reihenfolge. Zwei `Authentication-Results` → die oberste.
+  - `gmailThread`: `X-GM-EXT-1` → `serverThreadId` aus `X-GM-THRID`. Ohne die Fähigkeit wird das Feld nicht angefragt.
+  - `sections`: Mail aus Text, HTML, eingebettetem Bild und PDF → `part` ist `1.2` beziehungsweise `2`, wie der Server sie zählt; das Bild steht nur in `inlineParts`.
+  - `brokenHeaders`: unlesbare Kopfzeile → Mail wird gespeichert, das Feld bleibt leer.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): imap threads, headers and parts`
+
+#### Aufgabe 3: Outlook und POP3 liefern die Angaben
+
+**Dateien:** Ändern: `MAIL/graph/GraphClient.kt`, `MAIL/pop3/RawMail.kt`. Test: `GraphClientTest`, `RawMailTest`.
+
+**Liefert:** dasselbe wie Aufgabe 2. Outlook: `MAIL_SELECT` bekommt `conversationId`, `replyTo`, `internetMessageHeaders`; `serverThreadId = conversationId`. Die Anhänge-Abfrage liefert zusätzlich `id`, `contentType`, `isInline` und die Content-ID und läuft auch dann, wenn `hasAttachments` falsch ist, das HTML aber `cid:` enthält. POP3: `part` ist die laufende Nummer des Blattes in `walk`.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `graphHeaders`: Antwort mit `internetMessageHeaders` → `headers`, `references`, `inReplyTo` gefüllt, Namen klein. Feld fehlt → leere Werte, Mail wird gespeichert.
+  - `graphInline`: `hasAttachments=false` und `<img src="cid:x">` → ein Eintrag in `inlineParts`, keiner in `attachments`.
+  - `graphItemAttachment`: angehängte Mail (`itemAttachment`) → Anhang mit Name, ohne Absturz.
+  - `pop3Parts`: dieselbe Beispielmail wie `sections` → gleiche Trennung; der Anhang lässt sich über `part` wiederfinden.
+  - `pop3Threads`: `References`, `Reply-To` und `Authentication-Results` gefüllt.
+  - `sameMailFourWays`: eine Beispielmail über IMAP, Gmail, Graph und POP3 → gleiche `headers`, `replyTo` und Namen der Anhänge.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): outlook and pop3 threads, headers and parts`
+
+#### Aufgabe 4: Neue Mails einheitlich merken, Verschieben in einen Ordner
+
+**Dateien:** Ändern: `DATA/MailStore.kt`, `DATA/db/MailDao.kt`, `MAIL/imap/ImapSyncer.kt`, `MAIL/graph/GraphSyncer.kt`, `MAIL/pop3/{Pop3Syncer,Pop3Store}.kt`, `SYNC/MailActions.kt`. Test: `ImapSyncerTest`, `GraphSyncerTest`, `Pop3SyncerTest`, `MailActionsTest`.
+
+**Liefert:**
+```kotlin
+// MailStore; takeUnannounced goes away
+suspend fun putPage(folder: FolderEntity, mails: List<NewMail>, announce: Boolean = false): List<Long>
+/** Marked, still unread and still in an inbox (waiting actions count), newest first. */
+suspend fun unannounced(accountId: String): List<Long>
+suspend fun announced(mailIds: List<Long>)
+
+// MailActions
+/** Only within one account. */
+suspend fun moveTo(mailIds: Set<Long>, folderId: Long): QueueResult
+// QueueResult gets: data object OtherAccount
+```
+`SyncResult.Ok(newMails)` bleibt und ist jetzt bei allen Arten `unannounced(accountId).size`. Die Marke setzt derselbe Schreibvorgang, der die Mail anlegt. Gelöscht wird sie nur über `announced`. Bis Aufgabe 13 ruft `AccountSyncer` das nach jedem gelungenen Abruf auf.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `markedForAllKinds`: je Art zwei neue ungelesene Mails und eine gelesene im Posteingang → `unannounced` hat zwei IDs.
+  - `abortKeepsMarks`: IMAP-Abruf bricht nach der ersten Seite ab, der nächste findet nichts Neues → die Mails der ersten Seite sind weiter markiert.
+  - `firstFetchIsSilent`, `olderIsSilent`, `reloadIsSilent`: erster Abruf, `loadOlder` und neue `uidValidity` → keine Marke, bei allen Arten, die das kennen.
+  - `readElsewhere`: markiert, dann auf dem Server gelesen → nicht mehr in `unannounced`.
+  - `moveToFolder`: eigener Ordner bei allen vier Arten → richtiges Ziel in `pending_ops`; bei POP3 bleibt es auf dem Gerät. Zwei Konten → `OtherAccount`, nichts eingereiht. Ziel ist der jetzige Ordner → nichts eingereiht.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 6A, 8.7 ergänzen. Commit: `feat(android): remember new mails for all kinds`
+
+---
+
+### Worker 6B: Regeln
+
+`ART: bau`, Sonnet, medium. Aufgaben 5 bis 7. `core/rules` ist reines Kotlin ohne Android.
+
+#### Aufgabe 5: Betrugsprüfung, gemeinsam mit Rust
+
+**Dateien:** Neu: `android/core/rules/build.gradle.kts`, `RULES/{ScamCheck,HeaderSignals,AuthResults,Domains,Brands}.kt`, `test-fixtures/scam/*.json`, `src-tauri/tests/scam_fixtures.rs`. Ändern: `android/settings.gradle.kts`, `.github/workflows/android.yml` (beide `paths`: `test-fixtures/**` und `src/lib/trackerDomains.json`). Test: `ScamFixturesTest`.
+
+**Liefert:**
+```kotlin
+enum class ScamLevel { NONE, CAUTION, WARNING }
+data class ScamReason(val code: String, val params: Map<String, String>)
+data class ScamResult(val level: ScamLevel, val reasons: List<ScamReason>)
+data class ScamMail(val fromName: String, val fromAddress: String, val replyTo: List<String>, val headers: Map<String, String>)
+data class ScamContext(val ownDomains: Set<String>, val knownDomains: Set<String>, val knownAddresses: Set<String>, val allowed: Set<String>)
+object ScamCheck { fun check(mail: ScamMail, context: ScamContext): ScamResult }
+class HeaderSignals { val isBulk: Boolean; companion object { fun parse(headers: Map<String, String>): HeaderSignals } }
+fun domainOf(address: String): String?
+fun registrableDomain(host: String): String
+```
+Eine Datei je Fall, die Felder wie `ScamInput`:
+```json
+{ "from_name": "PayPal", "from_email": "x@mailer.example.test", "reply_to": [], "headers": {},
+  "own_domains": [], "known_domains": [], "known_addresses": [], "allowed": false,
+  "expect": { "level": "caution", "reasons": [{ "code": "name_brand_mismatch", "params": { "brand": "paypal", "domain": "mailer.example.test" } }] } }
+```
+Der Rust-Test baut die Signale mit `signal_headers_json` und `HeaderSignals::parse` und ruft `scam::rules::assess` auf. Die Regeln in Rust ändern sich nicht. Weichen beide ab, gilt Rust.
+
+- [ ] Mindestens 25 Fälle anlegen: jeder Grund aus `rules.rs` einmal mit und einmal knapp ohne Treffer, dazu Newsletter, erlaubter Absender, eigene Domain ohne bestandene Prüfung, `ing`/`ING`, Umlaute im Namen, leere Adresse, `xn--`. `scam_fixtures.rs` prüft alle und scheitert bei leerem Ordner. In `src-tauri/`: `cargo test --test scam_fixtures` → grün. Einen Erwartungswert absichtlich falsch setzen, rot sehen, zurücksetzen.
+- [ ] `ScamFixturesTest` schreiben (gleiche Dateien, vergleicht Stufe, Gründe, Werte und Reihenfolge; scheitert bei leerem Ordner). Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): scam check shared with the desktop`
+
+#### Aufgabe 6: HTML säubern und Tracker
+
+**Dateien:** Neu: `RULES/{HtmlSanitizer,TrackerFilter}.kt`. Ändern: `libs.versions.toml` (jsoup 1.24.1), `android/core/rules/build.gradle.kts` (kopiert `src/lib/trackerDomains.json` beim Bauen in die Ressourcen, keine zweite Liste im Repo). Test: `HtmlSanitizerTest`, `TrackerFilterTest`.
+
+**Liefert:**
+```kotlin
+enum class TrackerType { PIXEL, TRACKING_DOMAIN, HIDDEN }
+data class BlockedTracker(val type: TrackerType, val domain: String, val company: String?)
+data class CleanMail(
+    val html: String, val trackers: List<BlockedTracker>,
+    /** Remote pictures that are no trackers and were held back. */
+    val heldBack: Int,
+    /** The only remote addresses the reader may load. Empty if [allowRemoteImages] was false. */
+    val remoteImages: Set<String>,
+)
+object HtmlSanitizer {
+    fun scan(html: String, allowRemoteImages: Boolean): CleanMail
+    fun clean(html: String, allowRemoteImages: Boolean): String
+}
+object TrackerFilter { fun companyOf(host: String): String?; fun isTracker(url: String): Boolean }
+```
+Erlaubte Elemente und Attribute kommen aus `sanitizeEmailHtml` (`src/lib/sanitize.ts`). `cid:`-Bilder bleiben. `http:`-Bilder werden zu `https:`. Links behalten nur `http`, `https`, `mailto` und `tel`.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `noCode`: `<script>`, `onerror=`, `javascript:` (auch mit Tabulator und als `&#106;avascript:`), `<form>`, `<iframe>`, `<object>`, `<svg>` mit Skript, `<meta http-equiv=refresh>`, `<base>`, `<link>` → alles weg, der sichtbare Text bleibt.
+  - `noRequests`: Bilder in `src`, `srcset`, `background`, `style="…url(…)"`, `<style>@import`, `<video poster>` → bei `false` steht keine fremde Adresse mehr im Ergebnis außer in `href`; `heldBack` zählt echte Bilder.
+  - `trackersAlways`: Bild 1×1, verstecktes Bild und Bild von einer Adresse aus der Liste → auch bei `true` weg, mit Art und Firma.
+  - `desktopCases`: Die Beispiele aus `sanitize.test.ts` und `trackerScan.test.ts`, die für die App zutreffen → gleiche Zahl und Art der Tracker.
+  - `huge`: 512 KB, 5.000 Ebenen tief verschachtelt, am Ende abgeschnitten → Ergebnis in höchstens 5 s, keine Ausnahme.
+  - `layoutStays`: Newsletter aus Tabellen mit Breiten, Farben und `<style>` → Tabellen, Farben und Klassen sind noch da.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): clean html mails and block trackers`
+
+#### Aufgabe 7: Links prüfen und Ergebnis speichern
+
+**Dateien:** Neu: `RULES/LinkCheck.kt`, `DATA/ScamStore.kt`. Ändern: `DATA/db/MailDao.kt`, `android/core/data/build.gradle.kts` (hängt an `core/rules`), `APP/account/AccountSyncer.kt`. Test: `LinkCheckTest`, `ScamStoreTest`.
+
+**Liefert:**
+```kotlin
+enum class LinkWarning { IP_ADDRESS, PUNYCODE, TYPOSQUATTING, EXCESSIVE_SUBDOMAINS, SUSPICIOUS_TLD, URL_SHORTENER, REDIRECT_PARAM, DATA_EXFIL, NOT_ENCRYPTED, OTHER_TEXT }
+data class LinkResult(val host: String, val warnings: List<LinkWarning>) { val safe: Boolean }
+object LinkCheck {
+    fun check(href: String, shownText: String?): LinkResult
+    fun stripTracking(url: String): String
+    /** At most three, each with code link_mismatch and the params shown and real. */
+    fun mismatches(html: String, bulk: Boolean): List<ScamReason>
+}
+class ScamStore(db: AppDatabase, settings: SharedPreferences, clock: () -> Long) {
+    /** Newest first; for inbox mails that were not checked. Returns how many. */
+    suspend fun checkPending(accountId: String, limit: Int = 500): Int
+    suspend fun allowSender(mailId: Long)
+}
+```
+Wie am PC (`load_context`, `linkMismatch.ts`, `linkChecker.ts`): Eigene Domains kommen aus den Kontoadressen, bekannte aus den Empfängern in „Gesendet“ und aus Absendern, deren Mails älter als 7 Tage und nicht auffällig sind (Adresse ab 2, Domain ab 3 Mails; ohne Spam und Papierkorb). `URL_SHORTENER` und `NOT_ENCRYPTED` allein lassen `safe = true`. Ein `link_mismatch` hebt die Stufe auf mindestens `CAUTION` und senkt sie nie. Erlaubte Absender liegen in `app-settings`.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `desktopLinks`: Beispiele aus `linkMismatch.test.ts` → gleiches Ergebnis. Je Warnung ein Fall mit und einer ohne Treffer.
+  - `stripTracking`: `utm_source`, `fbclid` weg, der Rest der Adresse Zeichen für Zeichen gleich; ohne Tracking kommt derselbe Text zurück.
+  - `contextFromMails`: bekannte Domain wird erkannt; dieselben Mails als auffällig markiert → nicht bekannt.
+  - `checksOnlyInbox`, `onlyOnce`; `allowSender` setzt alle Mails dieses Absenders neu, Schreibweise egal.
+  - `oldMailWithoutHeaders`: Mail aus Schema 3 → kein `auth_fail`, keine Ausnahme.
+  - `failureIsQuiet`: Prüfung wirft → der Abruf gilt trotzdem als gelungen.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 6B, 8.7 ergänzen. Commit: `feat(android): check links and remember scam results`
+
+---
+
+### Worker 6C: Inhalte und Leser
+
+`ART: bau`, Sonnet, medium. Aufgaben 8 bis 12.
+
+#### Aufgabe 8: Anhänge und fehlende Angaben laden
+
+**Dateien:** Neu: `MAIL/MailContentLoader.kt`, `APP/PartCache.kt`. Ändern: `MAIL/imap/ImapMailbox.kt`, `MAIL/graph/{GraphModels,GraphClient}.kt`, `MAIL/pop3/RawMail.kt`, `APP/MailCore.kt`, `DATA/MailStore.kt`, `@xml/export_paths`. Test: `MailContentLoaderTest`, `PartCacheTest`.
+
+**Liefert:**
+```kotlin
+sealed interface PartResult {
+    data class Ready(val file: File) : PartResult
+    data object Offline : PartResult
+    data object Gone : PartResult          // mail or part is no longer on the server
+    data object NoSpace : PartResult
+    data object NeedsLogin : PartResult
+    data object Failed : PartResult
+}
+interface MailContentLoader {
+    /** Writes the decoded bytes to [target]. */
+    suspend fun part(mailId: Long, part: AttachmentInfo, target: File, onBytes: (Long) -> Unit): PartResult
+    /** For rows with complete = false: fetches text, HTML and details again. */
+    suspend fun complete(mailId: Long): Boolean
+}
+class PartCache(root: File, limitBytes: Long = 200L shl 20) {
+    suspend fun get(mailId: Long, part: AttachmentInfo): PartResult
+    fun size(): Long
+    fun clear()
+}
+```
+IMAP lädt in Stücken von 512 KB (`BODY.PEEK[part]<start.length>`), Outlook über `/attachments/{id}/$value`, POP3 aus der gespeicherten Quelle, ohne Netz. Alles läuft unter `AccountLocks`. Der Dateiname auf dem Gerät ist fest (`<mailId>/<nummer>`), der Name aus der Mail dient nur zur Anzeige und zum Teilen.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `allFourKinds`: 3 MB PDF je Art → Bytes gleich dem Original, keine Mail als gelesen markiert, das Laden hält nicht den ganzen Anhang im Speicher.
+  - `cancelLeavesNothing`: Abbruch nach der Hälfte → keine halbe Datei, ein neuer Versuch gelingt.
+  - `pop3Offline`: Flugmodus → `Ready`. IMAP offline → `Offline`.
+  - `oldRow`: Mail aus Schema 3 mit `part = null` → `complete` holt die Angaben, danach lädt der Anhang; `read`, `starred` und wartende Aktionen bleiben gleich. Auf dem Server weg → Mail bleibt, `Gone`.
+  - `badNames`: Anhang `../../x`, 300 Zeichen lang, leer oder doppelt → liegt nur unter `root`, geteilt wird ein sauberer Name mit Endung.
+  - `limit`: 200 MB überschritten → die am längsten nicht benutzten Dateien gehen, die eben geöffnete nie. Konto gelöscht → seine Dateien gehen mit.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): load attachments for all kinds`
+
+#### Aufgabe 9: Leser mit HTML
+
+**Dateien:** Neu: Modul `android/feature/reader` mit `READ/{ReaderScreen,ReaderViewModel,ReaderHost,MailWeb,PlainText}.kt`; `APP/ReaderBridge.kt`. Ändern: `android/settings.gradle.kts`, `INBOX/MailLayout.kt` (nimmt den Leser als Inhalt entgegen, `MailTextScreen` geht weg), `APP/MainActivity.kt`, `DATA/{MailRepository,db/MailDao}.kt`. Test: `ReaderViewModelTest`, `MailWebTest`, `MailLayoutTest`.
+
+**Liefert:**
+```kotlin
+data class ReaderMail(
+    val id: Long, val accountId: String, val subject: String, val fromName: String, val fromAddress: String, val recipients: String,
+    val receivedAt: Long, val read: Boolean, val starred: Boolean, val folderRole: FolderRole,
+    val text: String, val html: String?, val attachments: List<AttachmentInfo>, val inlineParts: List<AttachmentInfo>,
+    val scamLevel: ScamLevel, val scamReasons: List<ScamReason>, val complete: Boolean,
+)
+interface ReaderHost {
+    fun mail(id: Long): Flow<ReaderMail?>
+    /** Older and newer mails of the same thread and account, oldest first, without the mail itself. */
+    fun thread(id: Long): Flow<List<MailRow>>
+    fun remoteImagesAllowed(accountId: String): Flow<Boolean>
+    suspend fun complete(mailId: Long): Boolean
+    suspend fun part(mailId: Long, part: AttachmentInfo): PartResult
+    suspend fun remoteImage(url: String): RemoteImage?      // null: refused or failed
+    suspend fun allowSender(mailId: Long)
+    fun folders(accountId: String): Flow<List<FolderEntity>>
+    fun openLink(url: String)
+    fun share(file: File, name: String, mime: String)
+    fun open(file: File, name: String, mime: String): Boolean   // false: no app for it
+}
+class RemoteImage(val mime: String, val bytes: ByteArray)
+@Composable fun MailWeb(html: String, inline: (String) -> InputStream?, remote: suspend (String) -> RemoteImage?, onLink: (href: String, text: String?) -> Unit, onBroken: () -> Unit)
+```
+`MailWeb`: JavaScript, Datei- und Inhaltszugriff, DOM-Speicher, Cookies und Formulardaten aus. `shouldInterceptRequest` beantwortet **jede** Anfrage selbst: eingebettete Bilder unter `https://inline.prudii.invalid/<nr>`, erlaubte externe über `remote`, sonst leer. Dazu eine CSP im Dokument (`default-src 'none'; img-src https:; style-src 'unsafe-inline'`). Breite Mails werden eingepasst, Vergrößern mit zwei Fingern geht. `remoteImage` lädt nur Adressen aus `CleanMail.remoteImages`, prüft jede Weiterleitung mit `TrackerFilter`, höchstens 10 MB je Bild.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `noRequestsWhenBlocked`: HTML mit Bildern, Schrift und CSS von einem `MockWebServer` → 0 Anfragen. Derselbe Test läuft in Aufgabe 21 auf dem Gerät, weil Robolectric keine echte WebView hat.
+  - `settingsLocked`: alle oben genannten Schalter sind aus.
+  - `redirectToTracker`: erlaubtes Bild leitet auf einen Tracker um → `null`, der Tracker bekommt 0 Anfragen. Kein `Cookie` und kein `Referer` in den Anfragen.
+  - `brokenWeb`: keine WebView vorhanden oder `onRenderProcessGone` → der Text der Mail erscheint, `onBroken` einmal, kein Absturz.
+  - `openMarksRead`: öffnen → gelesen, genau eine Aktion. Umschalten auf ungelesen bleibt, solange die Mail offen ist.
+  - `mailDisappears`: offene Mail wird anderswo gelöscht → zurück zur Liste (eine Spalte) oder „Nichts gewählt“ (zwei).
+  - `incomplete`: `complete = false` → Text sofort sichtbar, Nachladen im Hintergrund; offline der Hinweis aus Zeile 352.
+  - `rotate`: Drehen und 400 ↔ 1280 dp → gleiche Mail, gleiche Scrollstelle.
+- [ ] Rot sehen, umsetzen (Mockup Zeile 340, 352, Tablet 441-473), Prüfung grün. Commit: `feat(android): read html mails`
+
+#### Aufgabe 10: Tracker, Betrugswarnung und Links
+
+**Dateien:** Neu: `READ/{TrackerLine,ScamBanner,LinkSheet}.kt`. Ändern: `READ/{ReaderScreen,ReaderViewModel}.kt`. Test: `ReaderWarningsTest`, `ReaderLayoutTest`, `ReaderStringsTest`.
+
+**Liefert:** grüne Zeile mit der Zahl der Tracker, Blatt mit Firmen und „Externe Bilder laden“ (Zeile 341), Warnung in zwei Stufen mit Gründen (343, 344), Blatt für verdächtige Links (354). Die Texte der Gründe kommen aus `src/lib/scam.ts` und `src/locales/*.json`.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `counts`: 2 Tracker, 3 Bilder → „2 Tracker blockiert“; nach „Externe Bilder laden“ sind die 3 Bilder da, die Tracker nicht. Gilt nur für diese Mail.
+  - `noLine`: weder Tracker noch Bilder → keine Zeile.
+  - `warningHidesPictures`: Stufe `WARNING` → externe Bilder bleiben aus, auch wenn das Konto sie erlaubt.
+  - `everyReason`: Zu jedem Grund aus `rules.rs` und `link_mismatch` gibt es in allen 7 Sprachen einen Text; ein unbekannter Grund zeigt einen allgemeinen Satz.
+  - `linkSafe`: sicherer Link → öffnet sofort, ohne Tracking-Teile. `linkBad`: das Blatt nennt das echte Ziel groß, „Abbrechen“ ist der auffällige Knopf; Doppeltippen öffnet nur einmal.
+  - `mailto`: öffnet die App für Mails; gibt es keine, kommt ein Hinweis.
+  - `trustSender`: Warnung verschwindet, auch bei den anderen Mails des Absenders.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): show trackers, scam warnings and bad links`
+
+#### Aufgabe 11: Anhänge und Bilder ansehen
+
+**Dateien:** Neu: `READ/{AttachmentRow,ImageViewer}.kt`. Test: `AttachmentsTest`.
+
+**Liefert:** Zeile je Anhang mit Name, Größe, Fortschritt und Abbruch; Antippen öffnet, Menü bietet „Teilen“ und „Speichern unter“ (`ACTION_CREATE_DOCUMENT`). Bilder (JPEG, PNG, GIF, WebP) öffnen in der App, Wischen blättert (Zeile 350).
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `states`: für jeden `PartResult` der passende Text und „Erneut versuchen“, wo es hilft.
+  - `noApp`: keine App für den Typ → Hinweis mit „Speichern unter“.
+  - `apkIsNotOpened`: `.apk` lässt sich nur speichern oder teilen, nicht direkt öffnen.
+  - `bigPicture`: Bild 12000 × 9000 → verkleinert geladen, kein Speicherfehler. Kaputtes Bild → Hinweis statt Absturz.
+  - `rotateWhileLoading`: Drehen bricht das Laden nicht ab; Verlassen der Mail schon.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): open, share and save attachments`
+
+#### Aufgabe 12: Unterhaltung, Verschieben, Menü und Tastatur
+
+**Dateien:** Neu: `READ/{ThreadList,MoveSheet,ReaderMenu}.kt`. Ändern: `INBOX/{MailLayout,InboxViewModel}.kt`, `DATA/db/MailDao.kt`. Test: `ThreadTest`, `MoveTest`, `ReaderKeysTest`.
+
+**Liefert:** `InboxViewModel.moveTo(mailIds: Set<Long>, folderId: Long)` und `InboxViewModel.step(by: Int)` (nächste oder vorige Mail der Liste), Ordnerblatt (Zeile 348), auch für die Mehrfachauswahl, Menü „Mehr“ (342): Als ungelesen markieren, Stern, Verschieben, Spam. POP3-Bestätigung für endgültiges Löschen wie Zeile 345.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `threadOrder`: 5 Mails, davon eine in „Gesendet“ und eine im Papierkorb → 4 Einträge, älteste zuerst, die geöffnete offen, der Papierkorb fehlt. Gmail: dieselbe Mail in zwei Ordnern (`gmailId`) erscheint einmal.
+  - `longThread`: 300 Mails → die ältesten sind hinter „Weitere anzeigen“, HTML wird nur für aufgeklappte geladen.
+  - `moveOnlySameAccount`: nur Ordner desselben Kontos, der jetzige fehlt. Auswahl aus zwei Konten → der Knopf ist aus und sagt warum. Danach „Rückgängig“.
+  - `keys`: Pfeil hoch/runter wechselt die Mail, Entf löscht mit „Rückgängig“, im Eingabefeld wirken beide nicht auf Mails. Strg+F öffnet ab Aufgabe 16 die Suche.
+  - `back`: eine Spalte → Mail zur Liste, zwei Spalten → aus der App; ein offenes Blatt schließt zuerst.
+  - `talkBack`: Reihenfolge Betreff, Absender, Warnung, Text, Anhänge, Aktionen; alle Knöpfe haben Namen.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 6C, 8.7 ergänzen. Commit: `feat(android): threads, move and keyboard in the reader`
+
+---
+
+### Worker 6D: Benachrichtigungen
+
+`ART: bau`, Sonnet, medium. Aufgaben 13 bis 15.
+
+#### Aufgabe 13: `MailNotifier`
+
+**Dateien:** Neu: `APP/{MailNotifier,AppSettings}.kt`. Ändern: `APP/account/AccountSyncer.kt`, `APP/{AppSync,PrudiiApp}.kt`. Test: `MailNotifierTest`, `AccountSyncerTest`.
+
+**Liefert:**
+```kotlin
+/** File "app-settings". Unknown values fall back to the default. */
+class AppSettings(context: Context) {
+    fun notify(accountId: String): Boolean          // default true
+    fun setNotify(accountId: String, on: Boolean)
+    var lockScreenDetails: Boolean                  // default false
+    fun forget(accountId: String)
+}
+data class NewMailNote(val id: Long, val fromName: String, val fromAddress: String, val subject: String, val preview: String, val receivedAt: Long)
+class MailNotifier(context: Context, settings: AppSettings) {
+    fun show(accountId: String, accountTitle: String, color: Int, mails: List<NewMailNote>)
+    fun cancel(mailIds: Collection<Long>)
+    /** Ids of the notes that are on screen now, by account. */
+    fun shown(): Map<String, Set<Long>>
+    fun forget(accountId: String)
+}
+```
+Kanal `mail:<accountId>` in der Kanalgruppe `mail`, Meldung mit Tag `mail:<mailId>`, Zusammenfassung mit Tag `mails:<accountId>`. Je Konto höchstens 10 Einzelmeldungen, die Zusammenfassung nennt die wahre Zahl. Nach **jedem** Abruf, auch nach einem gescheiterten oder abgebrochenen, läuft in `AccountSyncer` (unter `NonCancellable`): `unannounced` → `show` → `announced`, danach verschwinden Meldungen, deren Mail gelesen, verschoben oder weg ist. Bei ausgeschaltetem Konto, offener App oder fehlender Erlaubnis wird nur `announced` gerufen.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `groupOfThree`: 3 neue Mails → 3 Meldungen und eine Zusammenfassung, eine Gruppe. Eine Mail → nur sie mit Knöpfen, ohne „1 neue Mails“.
+  - `neverTwice`: zweiter Abruf ohne Neues → kein weiterer Ton (`setOnlyAlertOnce`), dieselben Meldungen. Absturz zwischen `show` und `announced` → danach weiter genau eine Meldung je Mail.
+  - `allKinds`: der Ablauf mit je einem Konto aller vier Arten.
+  - `readOnTablet`: Mail auf dem Server gelesen → Meldung nach dem nächsten Abruf weg, die der anderen bleiben; bei der letzten geht auch die Zusammenfassung. Bei POP3 geht sie nur, wenn sie auf diesem Gerät gelesen wird.
+  - `lockScreen`: Vorgabe → `VISIBILITY_PRIVATE`, die öffentliche Fassung enthält weder Absender noch Betreff noch Kontoadresse, auch nicht im Ticker und in der Zusammenfassung. Eingeschaltet → sichtbar.
+  - `manyMails`: 200 neue → 10 Meldungen, „200 neue Mails“.
+  - `noPermission`, `accountOff`, `appOpen` → keine Meldung, keine Ausnahme, Marken gelöscht. Danach einschalten → alte Mails werden nicht nachgemeldet.
+  - `accountDeleted`: Meldungen, Kanal und Einstellungen des Kontos sind weg.
+  - `emptyFields`: Mail ohne Absendernamen oder Betreff → Adresse beziehungsweise „(Kein Betreff)“.
+- [ ] Rot sehen, umsetzen (Mockup „Neue Mails in der Leiste“), Prüfung grün. Commit: `feat(android): notify about new mails`
+
+#### Aufgabe 14: Knöpfe und Öffnen
+
+**Dateien:** Neu: `APP/{MailNotificationReceiver,MailNavigation}.kt`. Ändern: `APP/{MailNotifier,MainActivity}.kt`, `AndroidManifest.xml` (Empfänger, `exported="false"`). Test: `MailNotificationReceiverTest`, `MailNavigationTest`.
+
+**Liefert:** Knöpfe „Gelesen“, „Archivieren“, „Löschen“ über `MailActions`; `EXTRA_OPEN_MAIL` (Long) in `MainActivity`; `MailNavigation` mit `sealed interface Screen { Inbox; Search; Settings(page: String?); Accounts(id: String?); Setup }` und gespeichertem Stapel. `PendingIntent`s sind `FLAG_IMMUTABLE`, nennen die Klasse direkt und unterscheiden sich je Mail durch `data`.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `buttonsOffline`: je Art ohne Netz → Aktion in `pending_ops`, Meldung sofort weg, beim nächsten Abruf gesendet. POP3 archiviert nur auf dem Gerät. Prozess war beendet → wirkt trotzdem.
+  - `noArchive`: Konto ohne Archivordner → der Knopf fehlt.
+  - `doubleTap`: zweimal „Löschen“ → eine Aktion.
+  - `rightMail`: zwei Meldungen, die zweite angetippt → die zweite Mail öffnet sich.
+  - `openGone`: Mail weg, verschoben oder Konto gelöscht → Posteingang mit kurzem Hinweis. Verschoben, aber vorhanden → die Mail öffnet sich.
+  - `openWhileElsewhere`: App steht in den Einstellungen oder in der Einrichtung mit Eingaben → Mail öffnet sich, Zurück führt dorthin, Eingaben sind noch da.
+  - `openedOnce`: Drehen nach dem Öffnen öffnet die Mail nicht noch einmal. Tippen auf die Zusammenfassung → Posteingang des Kontos.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): act on mails from the notification`
+
+#### Aufgabe 15: Seite „Benachrichtigungen“
+
+**Dateien:** Neu: Modul `android/feature/settings` mit `SET/{SettingsHost,SettingsViewModel,NotificationsPage}.kt`; `APP/SettingsBridge.kt`. Ändern: `ACC/AccountPage.kt` (Eintrag „Benachrichtigungen“), `APP/MainActivity.kt`. Test: `NotificationsPageTest`.
+
+**Liefert:** Schalter je Konto, Wahl für den Sperrbildschirm, Weg zu den Kanälen in Android (`ACTION_CHANNEL_NOTIFICATION_SETTINGS`), Hinweis mit Knopf, wenn die Erlaubnis fehlt.
+```kotlin
+data class SettingsAccount(val id: String, val title: String, val address: String, val color: Int, val kind: AccountKind, val notify: Boolean, val channelBlocked: Boolean, val remoteImages: Boolean, val wifiOnly: Boolean)
+// SettingsHost, extended in tasks 17 to 19
+val accounts: Flow<List<SettingsAccount>>
+val notificationsAllowed: Flow<Boolean>
+val lockScreenDetails: Flow<Boolean>
+fun setNotify(accountId: String, on: Boolean)
+fun setLockScreenDetails(on: Boolean)
+fun openChannel(accountId: String)
+fun askForNotifications()
+```
+
+- [ ] Fehlschlagende Tests schreiben: `switchPerAccount` (nur dieses Konto ändert sich, laufende Meldungen verschwinden beim Ausschalten), `blockedInAndroid` (Kanal dort ausgeschaltet → die Seite sagt es und führt hin), `permissionMissing`, `lockScreenChoice`, dazu Größen, Sprachen und dunkles Design.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Unabhängige Prüfung von 6D, 8.7 ergänzen. Commit: `feat(android): notification settings`
+
+---
+
+### Worker 6E: Suche und Einstellungen
+
+`ART: bau`, Sonnet, medium. Aufgaben 16 bis 19.
+
+#### Aufgabe 16: Suche
+
+**Dateien:** Neu: `DATA/SearchQuery.kt`, `INBOX/{SearchScreen,SearchViewModel}.kt`. Ändern: `DATA/{MailRepository,db/MailDao}.kt`, `INBOX/MailLayout.kt`, `APP/MainActivity.kt`. Test: `SearchQueryTest`, `MailDaoSearchTest`, `SearchViewModelTest`, `LongListTest`.
+
+**Liefert:**
+```kotlin
+data class SearchFilter(val accountId: String? = null, val since: Long? = null, val unread: Boolean = false, val withFiles: Boolean = false)
+/** Null: nothing to search for. */
+fun ftsQuery(input: String): String?
+fun MailRepository.search(input: String, filter: SearchFilter): Flow<PagingData<MailRow>>
+```
+Jedes Wort wird in Anführungszeichen gesetzt und als Wortanfang gesucht (`"mess*"`), alle Wörter müssen vorkommen. Sortiert wird nach Datum. Spam und Papierkorb fehlen, außer man sucht von dort aus. Gmail-Kopien (`gmailId`) erscheinen einmal. Chinesische Zeichen trennt `unicode61` nicht: Enthält die Eingabe welche, sucht die App mit `LIKE` in Betreff, Absender und Vorschau. Die letzten 10 Suchen liegen in `app-settings`, sind löschbar und stehen nie im Log.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `specialCharacters`: `"`, `*`, `-messe`, `OR`, `NEAR`, `a:b`, `(`, Emoji, nur Leerzeichen, 5.000 Zeichen → keine Ausnahme, Steuerzeichen gelten als Text.
+  - `finds`: „mess“ findet „Messe“; „MÜLLER“ findet „Müller“; zwei Wörter in verschiedenen Feldern; „合同“ findet einen chinesischen Betreff.
+  - `pendingCount`: eben gelöschte oder gelesene Mail verhält sich wie in der Liste.
+  - `filters`: jeder Filter allein und alle zusammen.
+  - `fast`: 50.000 Mails → erste Seite unter 500 ms im Test, der Abfrageplan nutzt `mail_fts`.
+  - `typing`: Suche startet 250 ms nach dem letzten Buchstaben; das Ergebnis einer alten Eingabe überschreibt nie ein neueres.
+  - `screens`: letzte Suchen, Treffer, keine Treffer mit „Filter entfernen“; immer sichtbar: „Durchsucht werden die Mails auf diesem Gerät.“ Zwei Spalten: Der Begriff bleibt beim Lesen stehen (Mockup „Suche, quer“). Strg+F öffnet die Suche.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): search mails on the device`
+
+#### Aufgabe 17: „Nur im WLAN“ und Übersicht der Synchronisierung
+
+**Dateien:** Neu: `SET/{SettingsPage,SyncPage}.kt`. Ändern: `APP/account/MailAccountStore.kt` (`wifiOnly: Boolean = false`), `SYNC/{SyncRunner,SyncPlanner,SyncSnapshot,InstantSync}.kt`, `SyncWord`, `ACC/FetchChoice.kt`. Test: `SyncRunnerTest`, `SyncPlannerTest`, `InstantSyncTest`, `MailAccountStoreTest`, `SyncPageTest`.
+
+**Liefert:** `MailAccount.wifiOnly`, `SyncWord.NO_WIFI`, Schalter auf der Abruf-Seite des Kontos und die Übersicht (Mockup Zeile 404 bis 412 und „Synchronisierung, quer“): letzter und nächster Abruf, „Jetzt abrufen“, Stand je Konto. Ein übersprungener Abruf zählt als Lauf, der nächste folgt im normalen Abstand. Kommt WLAN zurück, wird einmal nachgeholt.
+
+- [ ] Fehlschlagende Tests schreiben:
+  - `mobileSkips`: Mobilfunk → das Konto wird nicht abgerufen, Log `NO_WIFI`, die anderen schon. Kein Wecker in Dauerschleife.
+  - `userAlwaysWins`: „Jetzt abrufen“, das Öffnen eines Ordners und wartende Aktionen gehen auch im Mobilfunk.
+  - `instantFollows`: „Sofort“ trennt beim Wechsel auf Mobilfunk und verbindet im WLAN neu, ohne die Akku-Regeln aus Etappe 1 zu ändern.
+  - `vpn`: VPN über WLAN gilt als WLAN, VPN über Mobilfunk nicht. Kabel gilt als WLAN.
+  - `oldAccounts`: gespeicherte Konten ohne das Feld → `false`, keine neue Anmeldung.
+  - `honestTexts`: Im Mobilfunk steht „Wartet auf WLAN“ statt einer falschen Uhrzeit.
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): fetch on wifi only`
+
+#### Aufgabe 18: Darstellung, Wischen, Privatsphäre, Speicher
+
+**Dateien:** Neu: `SET/{DisplayPage,SwipePage,PrivacyPage,StoragePage}.kt`. Ändern: `APP/{AppSettings,MainActivity,ReaderBridge}.kt`, das Design in `core/ui`, `INBOX/SwipeRow.kt`. Test: `AppSettingsTest`, `SettingsPagesTest`, `SwipeRowTest`.
+
+**Liefert:**
+```kotlin
+enum class DarkMode { SYSTEM, LIGHT, DARK }
+enum class Palette { TERRACOTTA, SYSTEM }          // SYSTEM needs API 31
+enum class SwipeAction { ARCHIVE, DELETE, MARK_READ, NOTHING }
+// AppSettings gets
+var darkMode: DarkMode; var palette: Palette
+var swipeRight: SwipeAction                        // default ARCHIVE
+var swipeLeft: SwipeAction                         // default DELETE
+var stripTracking: Boolean                         // default true
+fun remoteImages(accountId: String): Boolean       // default false
+fun setRemoteImages(accountId: String, on: Boolean)
+```
+
+- [ ] Fehlschlagende Tests schreiben: `defaults` und `unknownValue` → Vorgabe; `themeAtOnce` (Wechsel ohne Neustart, die offene Mail bleibt); `greenStaysGreen` (Sicherheitsgrün folgt nie der Akzentfarbe); `noDynamicBelow31` (Auswahl fehlt); `swipeActions` (jede Aktion in beide Richtungen, „Nichts“ lässt sich nicht wischen, TalkBack-Aktionen passen dazu); `privacy` (kein Schalter für Tracker, externe Bilder je Konto); `storage` (Größe von Datenbank, Quellen und Anhängen; „Geladene Anhänge entfernen“ löscht keine Mail und keine POP3-Quelle).
+- [ ] Rot sehen, umsetzen, Prüfung grün. Commit: `feat(android): display, swipe, privacy and storage settings`
+
+#### Aufgabe 19: Reste aus Etappe 5 und Vollständigkeit
+
+**Dateien:** `ACC/`, `APP/proto/DiagnosticsPane.kt`, `android/app/src/lokal/…/LocalGraph.kt`, alle `strings.xml`. Test: `StringsTest` in jedem Modul, `SetupViewModelTest`.
+
+- [ ] Fehlschlagende Tests schreiben: `noGermanInEnglish` (keine festen Texte in Kotlin-Dateien der App-Module; behebt „Protokoll teilen“); `allLanguages` für `feature/reader` und `feature/settings` (gleiche Schlüssel, gleiche Platzhalter, Mehrzahlformen für ru); `homeDuringCheck` (Home und Neustart während der Kontoprüfung → Formular ohne Passwort ist noch da).
+- [ ] Rot sehen, beheben. Platzhalter-Importe `com.prudii.mail.proto.*` durch einzelne ersetzen. In `LocalGraph.kt` ergänzen: Anhang, eingebettetes Bild, Unterhaltung, Anmeldung abgebrochen, Freigabe nötig.
+- [ ] Prüfung grün. Unabhängige Prüfung von 6E, 8.7 ergänzen. Commit: `fix(android): texts and setup leftovers`
+
+---
+
+### Worker 6F: Gerätetest
+
+`ART: bau`, Sonnet, medium. Aufgaben 20 und 21. Der Emulator läuft nur mit `-no-window -gpu swiftshader_indirect` stabil. Es wird nur `com.prudii.mail.debug.lokal` benutzt.
+
+#### Aufgabe 20: Testpostfächer
+
+**Dateien:** Neu: `docs/android/messung/{testimap,testweb}.py`, `docs/android/messung/beispielmails/*.eml`. Ändern: `docs/android/messung/testpop3.py`. Test: ein Start je Skript mit einem Abruf.
+
+- [ ] `testimap.py`: örtlicher IMAP-Server mit TLS, IDLE, `BODYSTRUCTURE`, Teilabruf, Verschieben und wahlweise 50.000 erzeugten Mails. Vorher prüfen, ob GreenMail aus den Tests als eigener Server reicht; dann entfällt das Skript. `testweb.py` protokolliert jede Anfrage.
+- [ ] Mindestens 12 Beispielmails: Newsletter, Bilder eingebettet und extern, Tracker, Unterhaltung mit 5 Mails, PDF, großes Bild, Betrug in beiden Stufen, verdächtiger Link, kaputtes HTML, chinesisch, leer. Nur `example.test`. Commit: `test(android): local mailboxes for stage 6`
+
+#### Aufgabe 21: Lauf auf dem Gerät
+
+Protokoll nach `.superpowers/sdd/etappe-6/geraet/ergebnis.md` (lokal). Lange Ausgaben liest ein Teil-Agent.
+
+- [ ] **Update:** APK von `bd857db` mit Konten und Mails, dann `adb install -r` der neuen → Konten, Mails, POP3-Quellen und wartende Aktionen da, keine neue Anmeldung.
+- [ ] **Lesen** mit IMAP, Outlook (`LocalGraph`) und POP3: alle Beispielmails hell und dunkel, bei 400, 700, 1000 und 1280 dp, geteilter Bildschirm. `testweb.py` meldet **0 Anfragen**, bevor Bilder erlaubt sind, und danach keine an Tracker.
+- [ ] **Benachrichtigungen:** jede Kontoart, App offen, im Hintergrund und nach `am kill`; Knöpfe im Flugmodus; Sperrbildschirm; auf einem zweiten Gerät gelesen → nach dem nächsten Abruf weg.
+- [ ] **50.000 Mails:** Liste, Suche und Wechsel zwischen Mails. `adb shell dumpsys gfxinfo com.prudii.mail.debug.lokal` nach 60 s Scrollen: unter 5 % ruckelnde Bilder auf einem echten Gerät. Im Emulator zählt nur, dass nichts hängt oder abstürzt.
+- [ ] **TalkBack und Tastatur:** Liste, Leser, Suche und Einstellungen ohne Berühren bedienen.
+- [ ] **Aus Etappe 5 offen:** IMAP-Einrichtung, „genau ein Versuch“, Passwortwechsel-Meldung, Outlook „abgebrochen“ und „Freigabe nötig“, Kontoseiten bei 400, 700 und 1280 dp.
+- [ ] Gefundene Fehler mit Test beheben. Lokal grün: `./gradlew testDebugUnitTest lintDebug assembleDebug` in `android/` und `cargo test` in `src-tauri/`. Was nicht ging, steht ehrlich in 8.7: Gmail braucht ein echtes Konto, die Scroll-Messung ein echtes Gerät. Commit: `test(android): stage 6 on a device`
+- [ ] Danach den Branch pushen, PR öffnen, `gh pr merge --auto --merge`, Wache einrichten lassen, `worker_done`.
+
+---
+
+### 8.6 Offene Fragen an den Besitzer
+
+Keine hält den Bau auf. Ohne Antwort gilt die Vorgabe.
+
+1. **Suche auf dem Server:** Das Mockup zeigt Treffer vom Mailserver. Einzelne alte Mails von dort würden heute das Nachladen älterer Mails stören, das braucht einen eigenen Umbau. Vorgabe: Etappe 6 sucht nur auf dem Gerät, die Server-Suche kommt danach.
+2. **Unterhaltungen in der Liste:** Soll auch die Liste zusammenfassen? Vorgabe: nein, nur der Leser.
+3. **HTML-Mails im dunklen Design:** Vorgabe: heller Grund, damit alles lesbar bleibt.
+4. **„Neuer Ordner“ und „Papierkorb leeren“** stehen in den Mockups, aber nicht im Umfang von Etappe 6. Vorgabe: später.
+5. **„IMPORT“:** Im Auftrag für diesen Plan stand „IMPORT“ neben den vier Kontoarten. Vorgabe: Gemeint ist IMAP. Die Übernahme vom PC bleibt in Etappe 8.
+
+### 8.7 Stand Etappe 6
+
+**23.12.2026, Worker 6A fertig (Aufgaben 1 bis 4), nur lokal.** Grundlage ist `bd857db`. Commits: `e262ac9` (Schema 4), `08ba1cf` (IMAP/Gmail), `c609478` (Outlook/POP3), `0fab9e3` (Marken, `moveTo`), dazu ein Nachbesserungs-Commit nach der Prüfung. `./gradlew testDebugUnitTest lintDebug` war nach jeder Aufgabe grün. Nicht gepusht. Der nächste Schritt ist Worker 6B, Aufgabe 5.
+
+**Abweichungen und Hinweise von 6A:**
+- `MailEntity` und `NewMail` haben für alle neuen Felder Vorgaben (sonst kompilieren Aufrufer nicht). `complete` wird nur beim Neuanlegen `true`; für alte Zeilen setzt es Aufgabe 8 (`MailContentLoader.complete`). `scamLevel` und `scamReasons` füllt erst Aufgabe 7.
+- `ImapMailboxTest` läuft ohne Robolectric (GreenMail scheitert mit der Annotation am TLS); `SameMailFourWaysTest` ist eine eigene Robolectric-Klasse.
+- POP3 `part` zählt die Blätter ab 0 (nicht die IMAP-Abschnitte). Graph `isInline`-Bilder, auf die das HTML nicht zeigt, erscheinen weder als Anhang noch als `inlineParts` (altes Verhalten).
+- Delta-Links aus älteren Runden tragen das alte `$select`: die neuen Graph-Felder bleiben dort leer, die Mail wird gespeichert. `internetMessageHeaders` im Delta-`$select` nur mit MockWebServer geprüft, nicht gegen einen echten Server.
+- `ImapSyncer.syncFolder(accountId, folderId)` meldet `Ok(0)` und lässt Marken stehen. `moveTo` mit unbekanntem Ziel gibt `NoFolder(CUSTOM)`, mit dem jetzigen Ordner `Queued` ohne Aktion.
+- Randfall für Aufgabe 13: Eine Marke bleibt, bis `announced` sie löscht; wird eine markierte, später gelesene Mail wieder ungelesen, würde sie gemeldet.
+- Unabhängige Prüfung von 6A: keine wichtigen Funde. Behoben: `putAccountPage` markiert gelesene Mails nicht mehr. Offen, klein: Nicht-Text-Teile nur mit `Content-ID` und ohne Namen werden Anhänge mit leerem Namen (IMAP und POP3).
+
+**23.12.2026, Worker 6B fertig (Aufgaben 5 bis 7), nur lokal.** Commits: `da11665` (Betrugsprüfung), `0653dca` (HTML säubern, Tracker), dazu ein Commit für Links und Ergebnis speichern (Aufgabe 7) und einer für den Anhang ohne Namen. `./gradlew testDebugUnitTest lintDebug` war am Ende grün. Nicht gepusht. Der nächste Schritt ist Worker 6C, Aufgabe 8.
+
+**Hinweise von 6B (für 6C und für den Push):**
+- **Rust nicht geprüft:** Auf diesem Rechner gibt es kein `cargo`. `src-tauri/tests/scam_fixtures.rs` und die Fixtures in `test-fixtures/scam/` (42 Fälle, Soll-Werte aus den Rust-Regeln von Hand abgeleitet) sind ungelaufen. Vor dem Push auf einem Rechner mit Rust `cargo test --test scam_fixtures` laufen lassen; ein Fehler dort heißt: die Fixture oder der Kotlin-Port weicht ab, die Rust-Regeln gelten.
+- Fixtures mit verschiedenen Domänen nutzen die TLD `.example` statt `example.test`, weil die registrierbare Domain von `x.example.test` sonst `example.test` wäre. Markennamen aus `brands.rs` kommen vor.
+- `android/core/rules` ist ein reines Kotlin-JVM-Modul (`org.jetbrains.kotlin.jvm`), `core/data` hängt per `api` daran. jsoup 1.24.1; org.json nur für Tests. Der CI-Pfadfilter enthält `test-fixtures/**` und `src/lib/trackerDomains.json`.
+- `ScamContext.allowed` ist eine Menge kleingeschriebener Absender; `HeaderSignals.isBulk` zählt auch ESP-Absender. Rohe Kopfnamen sind egal (Groß/Klein).
+- `HtmlSanitizer`: `srcset` und `sizes` fallen immer weg; Bilder von Tracker-Hosts (auch Präfix-Hosts wie `img.`, `t.`) werden auch bei erlaubten Bildern gesperrt und gezählt; Eingabe wird bei 512 K Zeichen abgeschnitten. `CleanMail.remoteImages` ist die Erlaubnisliste für die WebView (6C).
+- `ScamStore`: Kontext aus den gespeicherten Mails (eigene Domänen = Absender im Ordner Gesendet; bekannt = Empfänger im Gesendet plus Absender, älter als 7 Tage, nicht markiert, nicht Spam/Papierkorb, Adresse ≥ 2, Domain ≥ 3 Mails). Vertraute Absender in `app-settings` (`scam_allowed`). Wie am PC hebt `link_mismatch` die Stufe auf Warnung (der Plan sagte „mindestens Vorsicht“). Eine Mail, deren Prüfung wirft, bleibt ungeprüft; wirft die Prüfung ganz, gilt der Abruf trotzdem als gelungen (Wort `scam-failed` im Log). `allowSender` prüft nur Posteingangs-Mails dieses Absenders neu.
+- Anhang nur mit Content-ID: heißt jetzt `attachment` (Bilder `attachment.png`), IMAP und POP3 (offener Punkt von 6A erledigt).
+- Unabhängige Prüfung von 6B (frischer Teil-Agent): behoben sind eine Lücke beim Entschlüsseln von CSS-Zeichen in `<style>`, die Link-Prüfung hielt Hosts mit Präfix (`click.` …) für Tracker (jetzt nur die Firmenliste), und eigene Adressen der Konten zählen als eigene und bekannte Adressen (`ScamStore.ownAddresses`, von `AppSync` gesetzt). Offen: Fehlt der HTML-Text einer Mail beim Abruf (nur Kopfdaten, zum Beispiel Outlook-Delta), läuft die Link-Regel nicht, und die Mail wird nicht neu geprüft; 6C soll die Prüfung beim Öffnen nachholen. Ein Testlauf von `testDebugUnitTest` schlug einmal fehl (Klasse nicht festgehalten), zwei Wiederholungen samt `--rerun-tasks` waren grün: bei Auffälligkeit auf einen flackernden Test achten.
+- Noch nicht verdrahtet: `LinkCheck.check`/`stripTracking` für die Anzeige (6C), und `add_reasons` beim Öffnen einer Mail (6C ruft `LinkCheck.mismatches` im Leser nicht auf, die Prüfung läuft nach dem Abruf).
+
+**23.12.2026, Worker 6C teilweise fertig (nur Aufgabe 8), nur lokal.** Commit `8699e9f` (`feat(android): load attachments for all kinds`); `./gradlew testDebugUnitTest lintDebug` grün. **Offen für den nächsten 6C-Worker: Aufgaben 9 bis 12** (Leser mit HTML, Tracker/Betrug/Link-Blatt, Anhang-Zeile/Bildansicht, Faden/Verschieben/Menü/Tastatur) samt unabhängiger Prüfung von 6C. Die Haken in den Aufgaben wurden nicht gesetzt; maßgeblich ist dieser Absatz.
+
+**Hinweise von 6C (Aufgabe 8):**
+- `MailContentLoader` (core/mail): `part(mailId, part, target, onBytes)` gibt `PartResult` (`Ready/Offline/Gone/NoSpace/NeedsLogin/Failed`) und schreibt in `<target>.part`, dann atomar umbenennen; `complete(mailId)` holt eine alte Zeile (`complete = 0`) neu und ruft `MailStore.completeMail` (Marken, Gelesen, Sterne bleiben). Läuft unter `AccountLocks.withAccount`. `DefaultMailContentLoader` ist in `AppSync.contentLoader` verdrahtet, `AppSync.parts` ist der `PartCache` (`cacheDir/parts`, 200 MB, LRU nach `lastModified`, die eben geöffnete Datei bleibt). `removeRest` löscht die Dateien der Mails eines Kontos (`MailDao.idsOfAccount`).
+- IMAP lädt in 512-KB-Stücken (`ImapMailbox.part`, `BODY.PEEK`, `TransferDecoder` für base64/quoted-printable im Strom); Outlook streamt `/messages/{id}/attachments/{aid}/$value` (`GraphMailClient.attachment`), `GraphMailClient.message` holt eine einzelne Mail; POP3 liest aus der gespeicherten Quelle (`extractRawPart`, gleiche Blattzählung wie `parseRawMail`). Alle neuen Schnittstellenmethoden haben Vorgaben, die werfen, damit alte Fälschungen weiter kompilieren.
+- `shareName(name, mime, taken)` (PartCache.kt) macht sichere Namen für Teilen/Speichern; `export_paths.xml` teilt jetzt `parts/` (ManifestTest angepasst). Noch **nicht** gebaut: `FileProvider`-URI-Erzeugung, Fortschritt in der Zeile (`PartCache.onProgress` ist da).
+- Nicht getestet (Lücke, klein): IMAP-`part` gegen `ScriptedImapServer` in 512-KB-Stücken und Graph-`attachment` gegen MockWebServer (3 MB, Weiterleitung nicht gefolgt) haben noch keinen eigenen Test; `MailContentLoaderTest` deckt POP3 (3 MB, nicht gelesen markiert), Abbruch, fehlende Quelle, IMAP ohne Anmeldung/offline und die alte Zeile ab.
+- Unter Windows hält `parseRawMail` die `.eml`-Datei offen (`SharedFileInputStream`-Kinder), sie lässt sich danach nicht löschen; der Test ersetzt das Löschen durch eine andere `source`. Unter Android kein Problem, aber ein Hinweis für Löschpfade (`Pop3Files.delete`).
+- **Aus 6B noch zu tun (Aufgabe 9/10):** Fehlt beim Abruf der HTML-Text (nur Köpfe, z. B. Outlook-Delta), muss der Leser beim Öffnen `MailContentLoader.complete` aufrufen und danach `LinkCheck.mismatches`/`add_reasons` und `LinkCheck.check/stripTracking` laufen lassen.
+- **Rust-Test ungelaufen:** Auf diesem Rechner gibt es weiterhin kein `cargo` (`which cargo`, `~/.cargo/bin`, `where rustc` leer). Vor dem Push auf einem Rechner mit Rust `cargo test --test scam_fixtures` in `src-tauri` ausführen (42 Fälle in `test-fixtures/scam/`).
+
+**23.12.2026, Worker 6C2 fertig (Aufgaben 9 bis 12), nur lokal.** Commits auf `5aad7cb`: `ef305b5` (Tracker, Betrugswarnung, Link-Blatt), `4500268` (Anhänge öffnen, teilen, speichern), `175b1e0` (Faden, Verschieben, Tastatur), `88d1143` (HTML-Mails), dazu ein Test-Commit für die Link-Nachprüfung. **Die Commits sind nach Thema geschnitten, nur der letzte baut vollständig.** `./gradlew testDebugUnitTest lintDebug` war vor den Commits grün. Nicht gepusht. Der nächste Schritt ist Worker 6D, Aufgabe 13.
+
+**Hinweise von 6C2:**
+- Neues Modul `feature/reader` (unabhängig von `feature/inbox`; die App verdrahtet beide in `MainActivity`/`ReaderBridge`). WebView ohne JavaScript, `shouldInterceptRequest` beantwortet jede Anfrage selbst (`WebPolicy`), Inline-Bilder unter `https://inline.prudii.invalid/<nr>`, CSP-Meta, heller Hintergrund.
+- Abweichungen: `MailTextScreen` bleibt Vorgabe, der Leser kommt über den Slot `MailLayout(detail = …)`. `ReaderHost` weicht vom Plan ab (`part(mailId, part, onBytes)`, `recheck`, `folders` mit `FolderRow`, `openLink`, `shareName`). Fremdbilder sind nie erlaubt (`remoteImagesAllowed = flowOf(false)`), bis es die Einstellung gibt. Spam = `moveTo` in den SPAM-Ordner des Kontos. `step` nutzt eine DAO-Nachbarabfrage im Ordner (`olderThan/newerThan`). Der Faden kommt aus `MailDao.thread` (ohne Papierkorb, Gmail-Kopien entdoppelt). Neue Meldung `Went.FOLDER`. `typing` ist bis Ctrl+F (Aufgabe 16) eine Konstante `false`.
+- Link-Nachprüfung aus 6B: `ScamStore.recheck(mailId)` prüft eine Posteingangs-Mail neu (mit `LinkCheck.mismatches`, sobald HTML da ist); Test `htmlArrivingLateIsCheckedOnRecheck`.
+- Unabhängige Prüfung von 6C (frischer Teil-Agent): behoben sind die Stufe `scamLevel` (Groß/Klein, `ReaderBridge`), die veraltete `WebPolicy` nach „Bilder laden“, fehlendes `WebView.destroy()` und die leere Ordnerliste bei „Spam“. **Offen, klein:** Verschieben-Blatt blendet den eigenen Ordner nicht aus (`currentFolder = null`); `viewed`/`saving` überstehen keine Drehung; Pfeiltasten im Leser fangen den Fokus ab; `heightIn(4000.dp)` der WebView; Fortschritt eines Teils, der auch Inline-Bild ist; erlaubte Bild-URLs werden als genauer Text verglichen; ein ViewModel je geöffneter Mail bleibt bis zum Ende der Activity (`images=true` hält dort); Fremdbilder ohne Sperre für lokale Adressen (nur nach Erlaubnis); `#`-Links lösen gegen den Inline-Host auf.
+- Offen: `cargo test --test scam_fixtures` vor dem Push. IMAP-`part` (512 KB) und Graph-`attachment` ohne eigenen Test. `parseRawMail` hält unter Windows weiter die `.eml` offen (Kinder des `SharedFileInputStream` lassen sich nicht schließen; nicht behoben, unter Android kein Problem). Kopien in `cacheDir/export/<uuid>/` räumt nur das System auf. Die Tests von `ReaderViewModel` entstanden nach dem Code, nicht rot zuerst. Handprüfung des Lesers auf dem Gerät und der TalkBack-Reihenfolge fehlt.
+
+**23.12.2026, Worker 6D, Aufgabe 13 fertig (Aufgaben 14 und 15 offen), nur lokal.** Commit `feat(android): notify about new mails`; `./gradlew testDebugUnitTest lintDebug` grün. Nicht gepusht. Der nächste Schritt ist Aufgabe 14 (Knöpfe und Öffnen), danach 15 und die unabhängige Prüfung von 6D.
+
+**Hinweise von 6D (Aufgabe 13):**
+- Neu: `APP/AppSettings.kt` (Datei `app-settings`, Schlüssel `notify:<id>`, `lock_screen_details`; falscher Typ → Vorgabe), `APP/MailNotifier.kt`, Symbol `ic_notify_mail`, Texte in `app/res/values*/notifications.xml` (7 Sprachen). `AppSync.settings` und `AppSync.notifier` sind öffentlich. Die Meldungen tragen `prudii.account` in den Extras; `shown()` liest daraus das Konto. Gruppe je Konto `mails:<id>` (`GROUP_ALERT_SUMMARY`), Zusammenfassung erst ab 2 Mails, Zahl in `prudii.count`.
+- `AccountSyncer.sync` ruft in `finally` (`NonCancellable`) `announceNew`: `unannounced` → `show` (nur wenn Konto an, App nicht offen = `!visible`, `areNotificationsEnabled`) → `announced` → Meldungen entfernen, deren Mail nicht mehr ungelesen im Posteingang ist (neue DAO-Abfrage `MailDao.unreadInboxAmong`). Die alte Zeile „announced nach Ok“ ist ersetzt. Fehler dort werden verschluckt.
+- Testhilfe: `FakeImap.readUids`/`setFlag(SEEN)` hält Gelesen-Marken auf dem „Server“ (sonst setzt der Abgleich sie zurück). `app/res/values/strings.xml` hat `tools:ignore="MissingTranslation"` für die deutschen Debug-Texte, bis Aufgabe 19 sie behebt.
+- Lücken: `allKinds` prüft nur IMAP und POP3 (Outlook/Gmail laufen durch denselben Pfad, haben aber keinen eigenen Test); `neverTwice` mit Absturz zwischen `show` und `announced` ist nur auf `MailNotifier`-Ebene geprüft (zweimal `show` mit denselben Mails). Beim Umschalten von `lockScreenDetails` bleiben schon sichtbare Meldungen in ihrer alten Fassung, bis sie neu gesendet werden (Aufgabe 15 kann sie über `forget`/neues `show` erneuern). Die Knöpfe fehlen noch (Aufgabe 14): die Einzelmeldung hat keinen `contentIntent`.
+
+**23.12.2026, Worker 6D2, Aufgaben 14 und 15 fertig, 6D damit abgeschlossen, nur lokal.** Commits `feat(android): act on mails from the notification` und `feat(android): notification settings` plus ein Fix-Commit nach der Prüfung. Nicht gepusht. `./gradlew :app:testDebugUnitTest :feature:settings:testDebugUnitTest :feature:accounts:testDebugUnitTest :app:lintDebug` grün.
+
+**Hinweise von 6D2:**
+- Aufgabe 14: `MailNavigation.kt` (Stapel in `SavedStateHandle`, Schlüssel `screenStack`), `MainViewModel` darauf umgebaut; `MailNotificationReceiver` (`READ/ARCHIVE/DELETE`, `goAsync`, Meldung zuerst weg, dann Aktion in `pending_ops`); Meldung öffnet ihre Mail (`prudii://mail/<id>`), Sammelmeldung den Posteingang des Kontos; fehlende Mail → Hinweis `mail_gone`. Der Archiv-Knopf fehlt, wenn das Konto keinen Archivordner hat (`canArchive`). `MailNotifier.refreshLockScreen()` schließt die Lücke aus Aufgabe 13 (Umschalten erneuert sichtbare Meldungen).
+- Aufgabe 15: neues Modul `feature/settings` (`SettingsHost`, `SettingsViewModel`, `NotificationsPage`), `AccountPage` hat die Zeile „Benachrichtigungen“, `app/SettingsBridge.kt` verbindet mit `AppSync` (Kanal gesperrt = `IMPORTANCE_NONE`; Ausschalten nimmt laufende Meldungen weg, `MailNotifier.cancelAccount`; Seite lädt bei `onResume` neu über `sync.refresh()`). `remoteImages`/`wifiOnly` sind noch `false` bis Aufgaben 17 bis 19.
+- `allKinds`-Lücke aus 13 geschlossen: `gmailAndOutlookAnnounceToo` (Outlook läuft über Graph, `app.graph.add`).
+- Tests für Aufgabe 14 wurden nach dem Code geschrieben, nicht rot zuerst. Nicht einzeln getestet: Knöpfe offline je Kontoart (READ geht im Fake sofort raus, DELETE bleibt mit Verzögerung in der Warteschlange), „Prozess war tot“, POP3-„nur auf dem Gerät“.
+- Unabhängige Prüfung (frischer Teil-Agent): behoben: lose Einzelmeldung bekam `GROUP_ALERT_SUMMARY` und wäre stumm geblieben (jetzt `GROUP_ALERT_ALL` ohne Sammelmeldung); Ausnahme in der Aktion des Empfängers konnte den Prozess beenden (jetzt gefangen); Seite zeigte nach Rückkehr aus Android-Einstellungen alten Stand (`onResume` → `refresh`). Offen, bewusst nicht behoben: `show` nach Absturz zwischen `show` und `announced` zählt Mails über dem Limit von 10 Meldungen erneut in die Sammelzahl; `MainActivity` ist exportiert, die Extras `openMail`/`openInboxOf` kann jede App senden (nur Öffnen, keine Daten); `mail_new_count` ohne `many` in es/fr/pt (Lint grün); Öffnen-Auftrag geht bei Neustart der Activity mitten im Laden verloren; Prozess-Tod-Test für Eingaben im Setup.
+- Offen für den Push: `cargo test --test scam_fixtures` (kein cargo auf diesem Rechner).
+
+**23.12.2026, Worker 6E (Teil 1), Aufgabe 16 fertig, Aufgabe 17 zur Hälfte, 18 und 19 offen, nur lokal.** Commits `87a7e5b feat(android): search mails on the device` und `b40e4b2 feat(android): fetch on wifi only (core, no UI yet)`. Nicht gepusht. Lokal grün: `:core:sync`, `:core:data`, `:feature:inbox`, `:app` (Tests, `:feature:inbox:lintDebug`). `cargo test --test scam_fixtures` bleibt Vermerk für den Push.
+
+**Hinweise von 6E (Teil 1):**
+- Aufgabe 16: `core/data/SearchQuery.kt` (`SearchFilter`, `searchWords`, `ftsQuery`, `likePatterns`), `MailDao` `searchFts`/`searchLike` (FTS4 `mail_fts`, CJK über LIKE), `MailRepository.search`, `feature/inbox/SearchViewModel.kt` + `SearchScreen.kt`, `app/SearchBridge.kt` (Verlauf in `AppSettings.recentSearches`, max. 10), Strg+F und Suchknopf in `MailLayout`/`InboxTopBar`. Abweichung: `SearchFilter.from: FolderRole?` (gezielte Suche in Spam/Papierkorb) ist neu. **Lücken:** kein UI für Konto-Filter (`SearchFilter.accountId` nur in der Datenschicht), kein UI für „Suche in Spam/Papierkorb“, `LongListTest` nicht um Suche erweitert.
+- Aufgabe 17, fertig: `AccountSchedule.wifiOnly` → `DueAccount.wifiOnly`, `MailAccount.wifiOnly` (JSON `optBoolean`, alte Konten false), `MailAccountStore.setWifiOnly`, `SyncWord.NO_WIFI`, `networkWordOf` (VPN über WLAN = wifi, VPN über Mobil = mobile, Ethernet = wifi). `SyncRunner.attempt` überspringt bei `wifiOnly && trigger != MANUAL && network == "mobile"`: `markRun`, Log `no-wifi`, `SyncPauseStore.waitForWifi`, kein Ergebnis in der Map. `AppSync` hat einen Default-Netzwerk-Callback, der bei WLAN/Ethernet die wartenden Konten einmal mit `SyncTrigger.SERVICE` abholt. Tests: `WifiOnlyTest` (`mobileSkips`, `userAlwaysWins`, `vpn`, `wifiFetchesAndForgets`), `MailAccountStoreTest.oldAccounts`.
+- Aufgabe 17, **offen:** (a) Schalter „Nur im WLAN“ auf der Abrufseite (`FetchChoice`/`AccountPage`, `AccountsHost.setWifiOnly` → `AppSync.setWifiOnly` → `MailAccountStore.setWifiOnly`, danach `core` neu planen wie bei `setMode`); (b) `feature/settings` `SettingsPage` + `SyncPage` (Übersicht: letzter/nächster Abruf, „Jetzt abrufen“, Zustand je Konto, Text „Wartet auf WLAN“ statt falscher Uhrzeit wenn `pauses.waitingForWifi()` den Konto enthält und Netz mobil); (c) `instantFollows` (Instant trennt auf Mobil, verbindet auf WLAN, `InstantSyncService.kt:105-135`, Etappe-1-Akkuregeln unverändert) und `honestTexts`; Tests `SyncPageTest`, `InstantSyncTest`, `SyncPlannerTest`.
+- Aufgaben 18 und 19 sind in 6E2 fertig (siehe unten).
+
+**23.12.2026, Worker 6E2 (Teil 2): Aufgaben 17 bis 19 fertig, nur lokal, nicht gepusht.** Commits: `10a7c12` (WLAN-Schalter und Abrufseite), `fbf5ec4 feat(android): display, swipe, privacy and storage settings`, `1619aea fix(android): texts and setup leftovers`, dazu der Commit mit diesem Stand. Lokal grün: `testDebugUnitTest` und `lintDebug` für alle Module; `testgraph.py` 18 Tests grün.
+
+**Hinweise von 6E2:**
+- Aufgabe 17: Schalter „Nur im WLAN“ in `FetchChoice` (nur wenn der Takt nicht „von Hand“ ist), Abrufseite `feature/settings/SyncPage.kt` (letzter/nächster Abruf, „Jetzt abrufen“, Zeile „Wartet auf WLAN“ ohne erfundene nächste Zeit). `InstantSyncService.idleFor` lässt WLAN-only-Konten im Mobilnetz aus dem IDLE und nimmt sie beim Netzwechsel wieder auf.
+- Aufgabe 18: `AppSettings` (Dateiname `app-settings`) hat jetzt `changes` (zählt bei jeder Änderung hoch), `darkMode`, `palette`, `swipeRight/Left`, `stripTracking`, `remoteImages(accountId)`. `MainActivity` baut das Design bei jeder Änderung neu (kein Neustart, offene Mail bleibt). `PrudiiTheme(darkMode, palette)`: „Vom Hintergrundbild“ nur ab API 31; `MailColors.signal` (Grün) folgt der Palette nie. Wischen: `SwipeAction {ARCHIVE, DELETE, MARK_READ, NOTHING}` je Seite, `MARK_READ` kommt sofort zurück, TalkBack-Aktionen folgen den Wischen. Privatsphäre: kein Tracker-Schalter (Tracker sind immer blockiert), Bilder je Konto, „Tracking aus Links entfernen“ (`ReaderHost.stripTracking`). Speicher: Datenbank, POP3-Quellen, geladene Anhänge; „Geladene Anhänge entfernen“ löscht nur `cacheDir/parts` (Test `removingAttachmentsLeavesMailsAndSources`).
+- Aufgabe 19: App-Texte (`log_*`, `open_failed`) jetzt Englisch als Standard plus 6 Sprachen, `tools:ignore="MissingTranslation"` entfernt. `StringsTest` in settings (neu), inbox, accounts; `noGermanInEnglish` auch im Reader; `russianPluralsHaveAllForms`. `homeDuringCheck` in `SetupViewModelTest`. Platzhalter-Import `com.prudii.mail.proto.*` aus allen Hauptquelltexten entfernt; in den Tests bleibt er, weil dort `ProtoTestBase` und die Fakes gemeint sind. `LocalGraph.kt`: Konto-Hinweis „abgebrochen“, „freigabe“ oder „offline“ liefert `CANCELLED`, `ADMIN_CONSENT`, `OFFLINE`. `testgraph.py` liefert jetzt `conversationId` (je 3 Mails eine Unterhaltung); Anhang und eingebettetes Bild hatte es schon. Kompiliert mit `-PprudiiLokal -PprudiiLokalGraph=https://localhost:8443`, auf einem Gerät nicht gelaufen.
+- Prüfung von 6E (selbst gelesen, kein Teil-Agent, wie in der Aufgabe verlangt): keine Befunde, die eine Änderung brauchten. Beobachtet: `AppSettings.changes` zählt bei jeder Einstellung (auch bei `notify`), `InboxBridge.states` rechnet dann neu, ist aber durch `distinctUntilChanged` gedeckt.
+- **Offen für den Push:** `cargo test --test scam_fixtures` in `src-tauri` (kein cargo hier). **Lücken:** keine Oberfläche für den Kontofilter der Suche und für die Suche in Spam und Papierkorb; `LongListTest` nicht um die Suche erweitert; `LocalGraph`/`testgraph.py` auf keinem Gerät probiert; Seiten Darstellung, Wischen, Privatsphäre, Speicher bei 400/700/1280 dp und in Dunkel nicht im Emulator angesehen.
+
+**Schon ausgewertet, nicht noch einmal lesen:** Etappe 5 samt 7.7, die Mockups (Zeilen in 8 und in den Aufgaben), der Android-Code (8.3), die PC-Vorlagen für Betrug und Links.
+
+**Nicht geprüft, beim Bauen klären:**
+- Ob Graph `internetMessageHeaders` in der Delta-Abfrage mit der Seitengröße der App zuverlässig liefert (Aufgabe 3). Sonst je Seite über `$batch` nachholen.
+- Wie Graph die Content-ID in der Anhänge-Liste liefert; sie gehört zu `fileAttachment`, nicht zum Grundtyp (Aufgabe 3).
+- Ob `shouldInterceptRequest` auch bei `blockNetworkLoads = true` gerufen wird (Aufgabe 9). Wenn nicht, bleibt der Schalter aus, und die App beantwortet weiter jede Anfrage selbst.
+- Ob eine sehr lange HTML-Mail in einer WebView mit voller Höhe ruckelt (Aufgaben 9 und 21). Sonst scrollt die WebView selbst, und der Kopf der Mail liegt darüber.
+- Ob es auf dem Rechner mit dem Emulator auch Rust gibt (Aufgabe 21).
+
+---
+
 ## Quellen
 
 - [Q1] Doze und Akku-Ausnahme: https://developer.android.com/training/monitoring-device-state/doze-standby
@@ -1567,6 +2283,8 @@ Hinweise für 5B und später:
 ---
 
 ## Stand
+
+**23.12.2026, Etappe 6 geplant:** Der Bauplan steht in Abschnitt 8, sein Stand in 8.7. Etappe 5 ist auf `main` (PR #61).
 
 **23.12.2026, Etappe 5 geplant:** Der Bauplan steht in Abschnitt 7, sein Stand in 7.7. Die Etappen 1 bis 4 sind auf `main` (PR #60).
 

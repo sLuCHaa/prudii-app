@@ -1,0 +1,90 @@
+package com.prudii.mail
+
+import android.app.NotificationManager
+import com.prudii.mail.mail.imap.FolderState
+import com.prudii.mail.proto.ProtoTestBase
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SettingsBridgeTest : ProtoTestBase() {
+    private val manager get() = app.getSystemService(NotificationManager::class.java)
+    private val tags get() = manager.activeNotifications.map { it.tag }
+    private val bridge get() = SettingsBridge(app, sync)
+
+    private fun fetched(id: String) {
+        app.imap.answer = { FolderState(1, 2, 1) }
+        addAccount(id)
+        pass(20)
+        app.imap.answer = { FolderState(1, 4, 3) }
+        sync.fetch(id)
+    }
+
+    @Test
+    fun switchingOffRemovesTheRunningNotesOfThatAccountOnly() {
+        fetched("a")
+        fetched("b")
+        assertTrue(tags.any { it == "mails:a" } && tags.any { it == "mails:b" })
+        bridge.setNotify("a", false)
+        assertFalse(sync.settings.notify("a"))
+        assertTrue(tags.none { it == "mails:a" })
+        assertEquals(2, sync.notifier.shown()["b"]?.size)
+        assertEquals(null, sync.notifier.shown()["a"])
+        // The channel stays: switching on again needs no new set-up.
+        assertTrue(manager.getNotificationChannel("mail:a") != null)
+    }
+
+    @Test
+    fun theStateFollowsTheSwitches() = runBlocking {
+        fetched("a")
+        val host = bridge
+        assertTrue(host.accounts.first().single().notify)
+        host.setNotify("a", false)
+        assertFalse(host.accounts.first().single().notify)
+        assertFalse(host.lockScreenDetails.first())
+        host.setLockScreenDetails(true)
+        assertTrue(host.lockScreenDetails.first())
+        assertTrue(sync.settings.lockScreenDetails)
+    }
+
+    @Test
+    fun aSwitchedOffChannelShowsAsBlocked() = runBlocking {
+        fetched("a")
+        assertFalse(bridge.accounts.first().single().channelBlocked)
+        manager.deleteNotificationChannel("mail:a")
+        manager.createNotificationChannel(
+            android.app.NotificationChannel("mail:a", "a", NotificationManager.IMPORTANCE_NONE),
+        )
+        assertTrue(bridge.accounts.first().single().channelBlocked)
+    }
+
+    @Test
+    fun removingAttachmentsLeavesMailsAndSources() = runBlocking {
+        fetched("a")
+        val source = java.io.File(app.filesDir, "pop3/a/x.eml").apply { parentFile!!.mkdirs(); writeText("Subject: x") }
+        val part = java.io.File(app.cacheDir, "parts/1/0").apply { parentFile!!.mkdirs(); writeText("attachment") }
+        val before = bridge.storageUse()
+        assertTrue(before.attachments > 0 && before.sources > 0 && before.database > 0)
+        bridge.clearAttachments()
+        assertFalse(part.exists())
+        assertTrue(source.exists())
+        val after = bridge.storageUse()
+        assertEquals(0L, after.attachments)
+        assertEquals(before.sources, after.sources)
+        assertEquals(1, bridge.accounts.first().size)
+    }
+
+    @Test
+    fun imagesAndSwipeFollowTheSettings() = runBlocking {
+        fetched("a")
+        val host = bridge
+        assertFalse(host.accounts.first().single().remoteImages)
+        host.setRemoteImages("a", true)
+        assertTrue(host.accounts.first().single().remoteImages)
+        host.setSwipe(right = true, com.prudii.mail.data.SwipeAction.NOTHING)
+        assertEquals(com.prudii.mail.data.SwipeAction.NOTHING, host.preferences.first().swipeRight)
+    }
+}

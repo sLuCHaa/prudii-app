@@ -1,0 +1,22 @@
+{
+  "from_name": "",
+  "from_email": "service@paypa1.com",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "warning",
+    "reasons": [
+      {
+        "code": "lookalike_domain",
+        "params": {
+          "domain": "paypa1.com",
+          "similar_to": "paypal.com"
+        }
+      }
+    ]
+  }
+}

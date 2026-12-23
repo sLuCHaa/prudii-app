@@ -1,0 +1,24 @@
+{
+  "from_name": "PayPal Service",
+  "from_email": "x@gmail.com",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [
+    "gmail.com"
+  ],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "caution",
+    "reasons": [
+      {
+        "code": "name_brand_mismatch",
+        "params": {
+          "brand": "paypal",
+          "domain": "gmail.com"
+        }
+      }
+    ]
+  }
+}

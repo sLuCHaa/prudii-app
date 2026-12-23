@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mail_group_name">Почта</string>
+    <string name="mail_no_subject">(Без темы)</string>
+    <string name="mail_new_public">Новое письмо</string>
+    <plurals name="mail_new_count">
+        <item quantity="one">%d новое письмо</item>
+        <item quantity="few">%d новых письма</item>
+        <item quantity="many">%d новых писем</item>
+        <item quantity="other">%d новых писем</item>
+    </plurals>
+    <string name="mail_gone">Этого письма больше нет.</string>
+    <string name="mail_action_read">Прочитано</string>
+    <string name="mail_action_archive">В архив</string>
+    <string name="mail_action_delete">Удалить</string>
+</resources>

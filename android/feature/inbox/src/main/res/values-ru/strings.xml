@@ -193,4 +193,13 @@
         <item quantity="many">%1$d писем удалятся и на сервере. Восстановить их потом нельзя.</item>
         <item quantity="other">%1$d письма удалятся и на сервере. Восстановить их потом нельзя.</item>
     </plurals>
+    <string name="moved">Письмо перемещено</string>
+    <string name="late_folder">Письмо лежит в другой папке.</string>
+    <string name="late_folder_many">Письма лежат в другой папке.</string>
+    <plurals name="moved_many">
+        <item quantity="one">Перемещено писем: %1$d</item>
+        <item quantity="few">Перемещено писем: %1$d</item>
+        <item quantity="many">Перемещено писем: %1$d</item>
+        <item quantity="other">Перемещено писем: %1$d</item>
+    </plurals>
 </resources>

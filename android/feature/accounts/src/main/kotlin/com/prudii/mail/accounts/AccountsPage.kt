@@ -66,6 +66,8 @@ fun AccountsRoute(
     modifier: Modifier = Modifier,
     /** Below the device area of the list; the app puts the test log here in the debug build. */
     footer: (@Composable () -> Unit)? = null,
+    /** Opens the page "Notifications"; null leaves the entry out. */
+    onNotifications: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
@@ -101,7 +103,7 @@ fun AccountsRoute(
         AccountsList(list, device, state.id, settings, viewModel, onAdd, onClose = onClose, footer = footer, modifier = it)
     }
     val detail: @Composable (Modifier) -> Unit = {
-        AccountDetail(state, current, viewModel, wide = isWide(), modifier = it)
+        AccountDetail(state, current, viewModel, wide = isWide(), modifier = it, onNotifications = onNotifications)
     }
     if (isWide()) {
         Row(modifier.fillMaxSize()) {

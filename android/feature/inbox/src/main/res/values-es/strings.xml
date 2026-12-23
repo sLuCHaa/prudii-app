@@ -185,4 +185,12 @@
         <item quantity="many">%1$d correos se eliminan también en el servidor. Después no se pueden recuperar.</item>
         <item quantity="other">%1$d correos se eliminan también en el servidor. Después no se pueden recuperar.</item>
     </plurals>
+    <string name="moved">Mensaje movido</string>
+    <string name="late_folder">Encontrarás el correo en la otra carpeta.</string>
+    <string name="late_folder_many">Encontrarás los correos en la otra carpeta.</string>
+    <plurals name="moved_many">
+        <item quantity="one">%1$d mensaje movido</item>
+        <item quantity="many">%1$d mensajes movidos</item>
+        <item quantity="other">%1$d mensajes movidos</item>
+    </plurals>
 </resources>

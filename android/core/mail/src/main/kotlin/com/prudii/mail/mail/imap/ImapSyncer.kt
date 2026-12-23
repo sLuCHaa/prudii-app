@@ -45,7 +45,9 @@ class ImapSyncer(
         guarded(accountId, { SyncResult.NeedsLogin }, SyncResult.Failed) {
             val folder = db.folderDao().folder(folderId)?.takeIf { it.accountId == accountId && it.selectable }
                 ?: return@guarded SyncResult.Ok(0)
-            SyncResult.Ok(syncFolder(folder))
+            // The marks stay: only a normal run reports the count, so that an aborted run's news is not lost here.
+            syncFolder(folder)
+            SyncResult.Ok(0)
         }
 
     /**
@@ -96,14 +98,14 @@ class ImapSyncer(
 
     private suspend fun ImapMailbox.syncAccount(accountId: String): SyncResult {
         val folders = store.putFolders(accountId, folders())
-        var fresh = 0
         // The inbox always goes first; the sort is stable.
         for (folder in folders.filter { it.selectable }.sortedBy { if (it.role == FolderRole.INBOX) 0 else 1 }) {
             if (isGmail && folder.role in GMAIL_COPIES) continue
             if (folder.role != FolderRole.INBOX && !isDue(folder)) continue
-            fresh += syncFolder(folder)
+            syncFolder(folder)
         }
-        return SyncResult.Ok(fresh)
+        // The marks stay on the rows until the caller has announced them: a run that breaks off leaves them for the next one.
+        return SyncResult.Ok(store.unannounced(accountId).size)
     }
 
     private suspend fun ImapMailbox.isDue(folder: FolderEntity): Boolean {
@@ -115,14 +117,13 @@ class ImapSyncer(
 
     private fun windowStart(): LocalDate = Instant.ofEpochMilli(clock()).atZone(ZoneOffset.UTC).toLocalDate().minusDays(WINDOW_DAYS)
 
-    /** Returns the number of new unread mails in the inbox. */
-    private suspend fun ImapMailbox.syncFolder(start: FolderEntity): Int {
+    /** New unread mails of an inbox are marked by the write that stores them. */
+    private suspend fun ImapMailbox.syncFolder(start: FolderEntity) {
         val state = open(start.path, writable = false)
         var folder = start
-        var fresh = 0
         if (folder.uidValidity != null && folder.uidValidity != state.uidValidity) {
             store.startReload(folder.id, state.uidValidity)
-            folder = db.folderDao().folder(folder.id) ?: return 0
+            folder = db.folderDao().folder(folder.id) ?: return
         }
         var syncedUpTo = folder.syncedUpTo
         if (syncedUpTo == null) {
@@ -133,8 +134,7 @@ class ImapSyncer(
             for (chunk in uidsAbove(syncedUpTo).sorted().chunked(CHUNK)) {
                 val mails = mails(chunk)
                 folder = folder.copy(syncedUpTo = chunk.last())
-                val created = store.putPage(folder, mails)
-                if (folder.role == FolderRole.INBOX) fresh += store.unreadAmong(created)
+                store.putPage(folder, mails, announce = folder.role == FolderRole.INBOX)
             }
             syncedUpTo = folder.syncedUpTo!!
         }
@@ -164,7 +164,6 @@ class ImapSyncer(
             folder.copy(serverUidNext = state.uidNext, serverMessages = state.messages, flagsCheckedAt = checkedAt ?: clock(), syncedAt = clock()),
             emptyList(),
         )
-        return fresh
     }
 
     private suspend fun save(folder: FolderEntity, mails: List<NewMail>): FolderEntity {

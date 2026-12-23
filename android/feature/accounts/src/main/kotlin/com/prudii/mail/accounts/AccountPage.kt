@@ -44,6 +44,7 @@ internal fun AccountDetail(
     model: AccountsViewModel,
     wide: Boolean,
     modifier: Modifier,
+    onNotifications: (() -> Unit)? = null,
 ) {
     // The account may be gone for one frame before the model has gone back to the list.
     if (account == null) return
@@ -52,7 +53,7 @@ internal fun AccountDetail(
         AccountsPage.POP3_RULE -> RulePage(account, state, model, modifier)
         AccountsPage.SIGN_AGAIN -> SignInAgainPage(account, state, model, modifier)
         AccountsPage.SERVERS -> ServerSettingsPage(account, state, model, modifier)
-        else -> AccountPage(account, state, model, wide, modifier)
+        else -> AccountPage(account, state, model, wide, modifier, onNotifications)
     }
 }
 
@@ -61,7 +62,10 @@ private fun FetchSubPage(account: AccountUi, model: AccountsViewModel, modifier:
     SetupScaffold(
         title = stringResource(R.string.fetch_bar, account.title), step = null, onBack = { onBack() }, modifier = modifier,
     ) {
-        FetchChoice(account.kind, account.mode, account.minutesNow, account.slower, onMode = model::setMode)
+        FetchChoice(
+            account.kind, account.mode, account.minutesNow, account.slower,
+            wifiOnly = account.wifiOnly, onWifiOnly = model::setWifiOnly, onMode = model::setMode,
+        )
     }
 }
 
@@ -89,6 +93,7 @@ private fun AccountPage(
     model: AccountsViewModel,
     wide: Boolean,
     modifier: Modifier,
+    onNotifications: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     SetupScaffold(
@@ -121,7 +126,10 @@ private fun AccountPage(
                 stringResource(R.string.account_fetch), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
             )
-            FetchChoice(account.kind, account.mode, account.minutesNow, account.slower, onMode = model::setMode)
+            FetchChoice(
+            account.kind, account.mode, account.minutesNow, account.slower,
+            wifiOnly = account.wifiOnly, onWifiOnly = model::setWifiOnly, onMode = model::setMode,
+        )
         } else {
             NavRow(stringResource(R.string.account_fetch), paceText(account)) { model.openFetch() }
         }
@@ -137,6 +145,9 @@ private fun AccountPage(
             singleLine = true,
         )
         ColorPicker(account.color, onPick = model::setColor)
+        if (onNotifications != null) {
+            NavRow(stringResource(R.string.account_notifications), null, onNotifications)
+        }
         if (account.kind == AccountKind.POP3) {
             NavRow(stringResource(R.string.pop3_rule_title), null) { model.openRule() }
         }

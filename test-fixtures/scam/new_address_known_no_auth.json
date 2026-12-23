@@ -1,0 +1,16 @@
+{
+  "from_name": "",
+  "from_email": "neu@partner.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [
+    "partner.example"
+  ],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

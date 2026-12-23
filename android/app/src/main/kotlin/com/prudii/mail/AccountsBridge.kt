@@ -87,6 +87,8 @@ internal class AccountsBridge(
 
     override fun setMode(id: String, mode: SyncMode) = sync.setMode(id, mode)
 
+    override fun setWifiOnly(id: String, on: Boolean) = sync.setWifiOnly(id, on)
+
     override fun setKeepAlive(on: Boolean) = sync.setKeepAlive(on)
 
     override fun samsungStepDone() = sync.samsungStepDone()
@@ -116,6 +118,6 @@ private fun accountUi(state: AccountState, unrestricted: Boolean): AccountUi {
         smtp = account.smtp?.let { ServerDraft(it.host, it.port, it.security) },
         pop3Rule = server.pop3Rule, appPassword = server.appPassword, mode = account.mode,
         minutesNow = currentMinutes(account.schedule(), unrestricted), slower = state.slower, needsLogin = state.needsLogin, loginSince = state.loginSince,
-        fetching = state.fetching, failing = state.outcome.isTrouble,
+        fetching = state.fetching, failing = state.outcome.isTrouble, wifiOnly = account.wifiOnly,
     )
 }

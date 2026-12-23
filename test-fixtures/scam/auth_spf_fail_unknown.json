@@ -1,0 +1,24 @@
+{
+  "from_name": "",
+  "from_email": "a@fremd.example",
+  "reply_to": [],
+  "headers": {
+    "Authentication-Results": "mx.example; spf=fail; dkim=none"
+  },
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "caution",
+    "reasons": [
+      {
+        "code": "auth_fail",
+        "params": {
+          "domain": "fremd.example",
+          "failed": "spf"
+        }
+      }
+    ]
+  }
+}

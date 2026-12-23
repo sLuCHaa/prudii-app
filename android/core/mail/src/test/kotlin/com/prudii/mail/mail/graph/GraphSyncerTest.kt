@@ -80,7 +80,10 @@ class GraphSyncerTest {
 
     @After fun tearDown() { db.close() }
 
-    private fun sync() = runBlocking { syncer.sync("a") }
+    /** A fetch as the account syncer ends it: what was reported is announced. */
+    private fun sync() = runBlocking { syncer.sync("a").also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }
+    private fun syncKeepingMarks() = runBlocking { syncer.sync("a") }
+    private fun marked() = runBlocking { store.unannounced("a") }
     private fun folder(path: String) = runBlocking { db.folderDao().folders("a").first { it.path == path } }
     private fun remoteIds(path: String): List<String> = runBlocking {
         db.query("SELECT remoteId FROM mails WHERE folderId = ?", arrayOf(folder(path).id)).use { c ->
@@ -619,5 +622,69 @@ class GraphSyncerTest {
         tokens.result = TokenResult.Offline
         assertEquals(SyncResult.Failed, sync())
         assertEquals(listOf(ConnectionTrouble.UNREACHABLE), troubles)
+    }
+
+    @Test fun markedForAllKinds() {
+        box.add("INBOX", NOW - 1 * DAY)
+        sync()
+        now += HOUR
+        box.add("INBOX", now - 10 * MINUTE)
+        box.add("INBOX", now - 9 * MINUTE)
+        box.add("INBOX", now - 8 * MINUTE, read = true)
+        assertEquals(SyncResult.Ok(2), syncKeepingMarks())
+        assertEquals(2, marked().size)
+    }
+
+    @Test fun abortKeepsMarks() {
+        box.add("INBOX", NOW - 1 * DAY)
+        sync()
+        now += HOUR
+        repeat(125) { box.add("INBOX", now - (it + 1) * 1000L) }
+        var calls = 0
+        box.hook = { if (it == "delta:INBOX" && ++calls == 3) throw GraphUnavailableException(ConnectionTrouble.SERVER) }
+        assertEquals(SyncResult.Failed, syncKeepingMarks())
+        assertEquals(totalRows() - 1, marked().size)
+        assertTrue(marked().isNotEmpty())
+        box.hook = {}
+        assertEquals(SyncResult.Ok(125), syncKeepingMarks())
+    }
+
+    @Test fun firstFetchIsSilent() {
+        fill("INBOX", 3)
+        assertEquals(SyncResult.Ok(0), syncKeepingMarks())
+        assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun olderIsSilent() {
+        box.add("INBOX", NOW - 1 * DAY)
+        repeat(5) { box.add("INBOX", NOW - 100 * DAY - it * SECOND) }
+        sync()
+        assertEquals(OlderResult.LOADED, older())
+        assertEquals(6, totalRows())
+        assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun reloadIsSilent() {
+        fill("INBOX", 3)
+        sync()
+        now += HOUR
+        box.expire()
+        box.add("INBOX", now - 10 * MINUTE, id = "fresh")
+        assertEquals(SyncResult.Ok(0), syncKeepingMarks())
+        assertTrue("fresh" in remoteIds("INBOX"))
+        assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun markedThenReadElsewhere() {
+        box.add("INBOX", NOW - 1 * DAY)
+        sync()
+        now += HOUR
+        val id = box.add("INBOX", now - 10 * MINUTE)
+        syncKeepingMarks()
+        assertEquals(1, marked().size)
+        now += HOUR
+        box.markRead(id, true)
+        assertEquals(SyncResult.Ok(0), syncKeepingMarks())
+        assertEquals(emptyList<Long>(), marked())
     }
 }

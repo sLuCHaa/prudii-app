@@ -217,6 +217,11 @@ class AccountsViewModel(
         host.setMode(id, mode)
     }
 
+    fun setWifiOnly(on: Boolean) {
+        val id = _state.value.id ?: return
+        host.setWifiOnly(id, on)
+    }
+
     fun fetchNow() {
         val id = _state.value.id ?: return
         host.fetch(id)

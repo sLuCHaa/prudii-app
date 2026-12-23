@@ -159,6 +159,8 @@
     <string name="fetch_interval_text">Toutes les 5, 15, 30 ou 60 minutes.</string>
     <string name="fetch_manual">À la main</string>
     <string name="fetch_manual_text">Prudii ne relève que lorsque tu le demandes.</string>
+    <string name="fetch_wifi_only">Wi-Fi uniquement</string>
+    <string name="fetch_wifi_only_text">Sur le réseau mobile, Prudii attend. « Relever maintenant » et l’ouverture d’un dossier fonctionnent toujours.</string>
     <string name="fetch_suggested">Suggestion pour ce compte.</string>
     <string name="fetch_pop3_note">POP3 ne connaît pas l’immédiat. Avec IMAP, les nouveaux mails arrivent plus vite.</string>
     <string name="fetch_all_hint">Chaque compte a son propre réglage. Tu peux le modifier plus tard dans Réglages, Compte, Relève.</string>
@@ -273,4 +275,5 @@
         <item quantity="many">%d actions n’ont pas encore atteint le serveur et seront perdues.</item>
         <item quantity="other">%d actions n’ont pas encore atteint le serveur et seront perdues.</item>
     </plurals>
+    <string name="account_notifications">Notifications</string>
 </resources>

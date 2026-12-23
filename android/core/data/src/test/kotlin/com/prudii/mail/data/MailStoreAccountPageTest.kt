@@ -107,8 +107,38 @@ class MailStoreAccountPageTest {
         val folder = store.folder(db, "a")
         store.putAccountPage(folder, listOf(remote("A"), remote("B", read = true)), 1, announce = true)
         store.putAccountPage(folder, listOf(remote("C")), 2, announce = false)
-        assertEquals(1, store.takeUnannounced(folder.id))
-        assertEquals(0, store.takeUnannounced(folder.id))
+        val marked = store.unannounced("a")
+        assertEquals(1, marked.size)
+        store.announced(marked)
+        assertEquals(emptyList<Long>(), store.unannounced("a"))
+    }
+
+    @Test fun putPageMarksOnlyNewUnreadMailsWhenAsked() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a")
+        store.putPage(inbox, listOf(remote("A"), remote("B", read = true)), announce = true)
+        store.putPage(inbox, listOf(remote("C")))
+        // A known mail is not marked by a later page that asks for it.
+        store.putPage(inbox, listOf(remote("C")), announce = true)
+        assertEquals(listOf(db.mailDao().byRemote(inbox.id, "A")!!.id), store.unannounced("a"))
+    }
+
+    @Test fun marksOnlyCountInAnInboxAndWhileUnread() = runBlocking {
+        db.account("a")
+        db.account("b")
+        val inbox = store.folder(db, "a")
+        val other = store.folder(db, "a", "x", FolderRole.CUSTOM)
+        val elsewhere = store.folder(db, "b")
+        store.putPage(inbox, listOf(remote("A"), remote("B"), remote("C"), remote("D")), announce = true)
+        store.putPage(other, listOf(remote("E")), announce = true)
+        store.putPage(elsewhere, listOf(remote("F")), announce = true)
+        val ids = listOf("A", "B", "C", "D").associateWith { db.mailDao().byRemote(inbox.id, it)!!.id }
+        // Read on the server, read by a waiting action, moved away by a waiting action.
+        store.putPage(inbox, listOf(remote("A", read = true)))
+        db.accountDao().insertOp(op("a", ids.getValue("B"), OpType.READ, true))
+        db.accountDao().insertOp(op("a", ids.getValue("C"), OpType.MOVE, null))
+        assertEquals(listOf(ids.getValue("D")), store.unannounced("a"))
+        assertEquals(1, store.unannounced("b").size)
     }
 
     @Test fun movedRowIsNoLongerUnannounced() = runBlocking {
@@ -118,7 +148,7 @@ class MailStoreAccountPageTest {
         store.putAccountPage(one, listOf(remote("A")), 1, announce = true)
         store.moveMail(db.mailDao().byRemote(one.id, "A")!!.id, two.id, "A")
         store.moveMail(db.mailDao().byRemote(two.id, "A")!!.id, one.id, "A")
-        assertEquals(0, store.takeUnannounced(one.id))
+        assertEquals(emptyList<Long>(), store.unannounced("a"))
     }
 
     @Test fun knownRowTakesNewContentButKeepsWaitingFlags() = runBlocking {

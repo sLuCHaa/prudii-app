@@ -26,10 +26,30 @@ private const val ORDER = " ORDER BY m.receivedAt DESC, m.id DESC"
 /** Kept apart so the plan of the folder list can be checked. */
 internal const val FOLDER_LIST_SQL = SELECT_ROW + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + ORDER
 
+/** Where the search looks: not spam or trash, unless asked for; Gmail copies count once; the filters of the search. */
+private const val SEARCH_WHERE =
+    " AND " + VISIBLE_M + " AND (f.role NOT IN ('TRASH', 'SPAM') OR f.role = :from) AND (:accountId IS NULL OR m.accountId = :accountId) " +
+        "AND (:since IS NULL OR m.receivedAt >= :since) AND (:unread = 0 OR " + READ_M + " = 0) AND (:files = 0 OR m.attachments <> '[]') " +
+        "AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
+        "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND " + VISIBLE_X +
+        " AND (fx.role NOT IN ('TRASH', 'SPAM') OR fx.role = :from))) "
+/** Kept apart so the plan of the search can be checked. */
+internal const val SEARCH_FTS_SQL =
+    SELECT_ROW + "WHERE m.id IN (SELECT docid FROM mail_fts WHERE mail_fts MATCH :match)" + SEARCH_WHERE + ORDER
+
+private const val LIKE_FIELDS = "(m.subject LIKE %s ESCAPE '\\' OR m.fromName LIKE %s ESCAPE '\\' OR m.fromAddress LIKE %s ESCAPE '\\' OR m.preview LIKE %s ESCAPE '\\')"
+private fun likeFor(p: String) = LIKE_FIELDS.replace("%s", p)
+private const val SEARCH_LIKE_SQL =
+    SELECT_ROW + "WHERE " + "(m.subject LIKE :l1 ESCAPE '\\' OR m.fromName LIKE :l1 ESCAPE '\\' OR m.fromAddress LIKE :l1 ESCAPE '\\' OR m.preview LIKE :l1 ESCAPE '\\') AND " +
+        "(m.subject LIKE :l2 ESCAPE '\\' OR m.fromName LIKE :l2 ESCAPE '\\' OR m.fromAddress LIKE :l2 ESCAPE '\\' OR m.preview LIKE :l2 ESCAPE '\\') AND " +
+        "(m.subject LIKE :l3 ESCAPE '\\' OR m.fromName LIKE :l3 ESCAPE '\\' OR m.fromAddress LIKE :l3 ESCAPE '\\' OR m.preview LIKE :l3 ESCAPE '\\')" +
+        SEARCH_WHERE + ORDER
+
 private const val DETAIL =
     "SELECT m.id AS id, m.accountId AS accountId, a.color AS accountColor, m.fromName AS fromName, m.fromAddress AS fromAddress, " +
         "m.subject AS subject, m.preview AS preview, m.receivedAt AS receivedAt, " + READ_M + " AS read, " + STAR_M + " AS starred, " +
-        "(m.attachments <> '[]') AS hasAttachments, f.role AS folder, m.recipients AS recipients, COALESCE(b.text, '') AS text, m.attachments AS attachments " +
+        "(m.attachments <> '[]') AS hasAttachments, f.role AS folder, m.recipients AS recipients, COALESCE(b.text, '') AS text, m.attachments AS attachments, b.html AS html, " +
+        "m.inlineParts AS inlineParts, m.scamLevel AS scamLevel, m.scamReasons AS scamReasons, m.complete AS complete, m.threadKey AS threadKey " +
         "FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId LEFT JOIN mail_bodies b ON b.mailId = m.id " +
         "WHERE m.id = :id AND " + VISIBLE_M
 
@@ -37,6 +57,8 @@ data class MailDetailRow(
     val id: Long, val accountId: String, val accountColor: Int, val fromName: String, val fromAddress: String, val subject: String,
     val preview: String, val receivedAt: Long, val read: Boolean, val starred: Boolean, val hasAttachments: Boolean, val folder: FolderRole,
     val recipients: String, val text: String, val attachments: List<AttachmentInfo>,
+    val html: String?, val inlineParts: List<AttachmentInfo>, val scamLevel: String?, val scamReasons: String, val complete: Boolean,
+    val threadKey: String?,
 )
 
 @Dao
@@ -60,17 +82,53 @@ interface MailDao {
     )
     fun starredList(accountId: String?, filter: Int): PagingSource<Int, MailRow>
 
+    @Query(SEARCH_FTS_SQL)
+    fun searchFts(match: String, from: FolderRole?, accountId: String?, since: Long?, unread: Int, files: Int): PagingSource<Int, MailRow>
+
+    @Query(SEARCH_LIKE_SQL)
+    fun searchLike(l1: String, l2: String, l3: String, from: FolderRole?, accountId: String?, since: Long?, unread: Int, files: Int): PagingSource<Int, MailRow>
+
     @Query(SELECT_ROW + "WHERE m.id IN (:ids) AND " + VISIBLE_M)
     fun rows(ids: List<Long>): Flow<List<MailRow>>
 
     @Query(DETAIL)
     fun detail(id: Long): Flow<MailDetailRow?>
 
+    /** The other mails of the conversation of [id] in the same account, oldest first. Not the trash; Gmail copies of one mail count once. */
+    @Query(
+        SELECT_ROW + "WHERE m.accountId = (SELECT accountId FROM mails WHERE id = :id) AND m.id <> :id AND m.threadKey IS NOT NULL " +
+            "AND m.threadKey = (SELECT threadKey FROM mails WHERE id = :id) AND f.role <> 'TRASH' AND " + VISIBLE_M +
+            " AND (m.gmailId IS NULL OR (m.gmailId IS NOT (SELECT gmailId FROM mails WHERE id = :id) " +
+            "AND NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId " +
+            "AND x.id < m.id AND fx.role <> 'TRASH' AND " + VISIBLE_X + "))) ORDER BY m.receivedAt ASC, m.id ASC",
+    )
+    fun thread(id: Long): Flow<List<MailRow>>
+
+    /** The mail below [id] in its folder's list (older), or null at the end. */
+    @Query(
+        "SELECT m.id FROM mails m WHERE m.folderId = (SELECT folderId FROM mails WHERE id = :id) AND " + VISIBLE_M +
+            " AND (m.receivedAt < (SELECT receivedAt FROM mails WHERE id = :id) OR (m.receivedAt = (SELECT receivedAt FROM mails WHERE id = :id) AND m.id < :id))" +
+            " ORDER BY m.receivedAt DESC, m.id DESC LIMIT 1",
+    )
+    suspend fun olderThan(id: Long): Long?
+
+    /** The mail above [id] in its folder's list (newer), or null at the top. */
+    @Query(
+        "SELECT m.id FROM mails m WHERE m.folderId = (SELECT folderId FROM mails WHERE id = :id) AND " + VISIBLE_M +
+            " AND (m.receivedAt > (SELECT receivedAt FROM mails WHERE id = :id) OR (m.receivedAt = (SELECT receivedAt FROM mails WHERE id = :id) AND m.id > :id))" +
+            " ORDER BY m.receivedAt ASC, m.id ASC LIMIT 1",
+    )
+    suspend fun newerThan(id: Long): Long?
+
     @Query("SELECT * FROM mails WHERE folderId = :folderId AND remoteId = :remoteId")
     suspend fun byRemote(folderId: Long, remoteId: String): MailEntity?
 
     @Query("SELECT * FROM mails WHERE accountId = :accountId AND remoteId = :remoteId")
     suspend fun byAccountRemote(accountId: String, remoteId: String): MailEntity?
+
+    /** The conversation key of a stored mail of this account with this Message-ID. */
+    @Query("SELECT threadKey FROM mails WHERE accountId = :accountId AND messageId = :messageId AND threadKey IS NOT NULL ORDER BY id LIMIT 1")
+    suspend fun threadKeyOf(accountId: String, messageId: String): String?
 
     @Query("UPDATE mails SET folderId = :folderId, remoteId = :remoteId, seenAt = :seenAt, unannounced = 0 WHERE id = :id")
     suspend fun moveTo(id: Long, folderId: Long, remoteId: String, seenAt: Long?)
@@ -88,28 +146,43 @@ interface MailDao {
     @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND receivedAt = :receivedAt")
     suspend fun countReceivedAt(folderId: Long, receivedAt: Long): Int
 
-    /** Outlook inbox: new, unread mails not yet handed over. */
-    @Query("UPDATE mails SET unannounced = 1 WHERE id = :id")
-    suspend fun markUnannounced(id: Long)
+    /** Marked, still unread and still in an inbox, waiting actions counted; newest first. */
+    @Query(
+        "SELECT m.id FROM mails m JOIN folders f ON f.id = m.folderId WHERE m.accountId = :accountId AND m.unannounced = 1 " +
+            "AND f.role = 'INBOX' AND " + READ_M + " = 0 AND " + VISIBLE_M + " ORDER BY m.receivedAt DESC, m.id DESC",
+    )
+    suspend fun unannouncedIds(accountId: String): List<Long>
 
-    @Query("SELECT COUNT(*) FROM mails WHERE folderId = :folderId AND unannounced = 1 AND `read` = 0")
-    suspend fun countUnannounced(folderId: Long): Int
+    /** Of these mails the ones that are still unread and in an inbox (waiting actions count). */
+    @Query(
+        "SELECT m.id FROM mails m JOIN folders f ON f.id = m.folderId WHERE m.id IN (:ids) " +
+            "AND f.role = 'INBOX' AND " + READ_M + " = 0 AND " + VISIBLE_M,
+    )
+    suspend fun unreadInboxAmong(ids: List<Long>): List<Long>
 
-    @Query("UPDATE mails SET unannounced = 0 WHERE folderId = :folderId AND unannounced = 1")
-    suspend fun clearUnannounced(folderId: Long)
+    @Query("UPDATE mails SET unannounced = 0 WHERE id IN (:ids)")
+    suspend fun clearUnannounced(ids: List<Long>)
 
     /** A fetched mail changed on the server: its shown fields follow; flags are not touched. */
     @Query(
         "UPDATE mails SET subject = :subject, fromName = :fromName, fromAddress = :fromAddress, recipients = :recipients, receivedAt = :receivedAt, " +
-            "preview = :preview, attachments = :attachments WHERE id = :id",
+            "preview = :preview, attachments = :attachments, threadKey = :threadKey, replyTo = :replyTo, headers = :headers, " +
+            "inlineParts = :inlineParts WHERE id = :id",
     )
     suspend fun updateContent(
         id: Long, subject: String, fromName: String, fromAddress: String, recipients: String, receivedAt: Long, preview: String,
-        attachments: List<AttachmentInfo>,
+        attachments: List<AttachmentInfo>, threadKey: String?, replyTo: List<String>, headers: Map<String, String>,
+        inlineParts: List<AttachmentInfo>,
     )
 
     @Query("UPDATE mail_bodies SET subject = :subject, sender = :sender, text = :text, html = :html WHERE mailId = :id")
     suspend fun updateBody(id: Long, subject: String, sender: String, text: String, html: String?)
+
+    @Query("UPDATE mails SET complete = 1 WHERE id = :id")
+    suspend fun setComplete(id: Long)
+
+    @Query("SELECT id FROM mails WHERE accountId = :accountId")
+    suspend fun idsOfAccount(accountId: String): List<Long>
 
     @Query("SELECT * FROM mail_bodies WHERE mailId = :id")
     suspend fun bodyOf(id: Long): MailBodyEntity?
@@ -146,9 +219,6 @@ interface MailDao {
     @Query("UPDATE mails SET remoteId = NULL WHERE folderId = :folderId")
     suspend fun detachAll(folderId: Long)
 
-    @Query("SELECT COUNT(*) FROM mails WHERE id IN (:ids) AND read = 0")
-    suspend fun unreadAmong(ids: List<Long>): Int
-
     @Query("SELECT MIN(CAST(remoteId AS INTEGER)) FROM mails WHERE folderId = :folderId AND remoteId IS NOT NULL AND CAST(remoteId AS INTEGER) > 0")
     suspend fun lowestUid(folderId: Long): Long?
 
@@ -160,4 +230,40 @@ interface MailDao {
 
     @Query("DELETE FROM mails WHERE id = :id")
     suspend fun delete(id: Long)
+
+    /** Inbox mails nobody has checked yet, newest first; mails waiting for a move or delete are left out. */
+    @Query(
+        "SELECT m.* FROM mails m JOIN folders f ON f.id = m.folderId WHERE m.accountId = :accountId AND f.role = 'INBOX' " +
+            "AND m.scamLevel IS NULL AND " + VISIBLE_M + " ORDER BY m.receivedAt DESC, m.id DESC LIMIT :limit",
+    )
+    suspend fun unchecked(accountId: String, limit: Int): List<MailEntity>
+
+    @Query("UPDATE mails SET scamLevel = :level, scamReasons = :reasons WHERE id = :id")
+    suspend fun setScam(id: Long, level: String?, reasons: String)
+
+    /** The senders (lower case, trimmed) of the mails outside spam, trash, sent and drafts that were not flagged, with their counts. */
+    @Query(
+        "SELECT lower(trim(m.fromAddress)) AS address, COUNT(*) AS mails FROM mails m JOIN folders f ON f.id = m.folderId " +
+            "WHERE f.role NOT IN ('SPAM', 'TRASH', 'SENT', 'DRAFTS') AND trim(m.fromAddress) <> '' AND m.receivedAt < :before " +
+            "AND (m.scamLevel IS NULL OR m.scamLevel NOT IN ('caution', 'warning')) AND " + VISIBLE_M + " GROUP BY address",
+    )
+    suspend fun senderCounts(before: Long): List<SenderCount>
+
+    /** The mails the user sent: their recipients, and the sender (one of the user's own addresses). */
+    @Query("SELECT m.recipients AS recipients, m.fromAddress AS sender FROM mails m JOIN folders f ON f.id = m.folderId WHERE f.role = 'SENT'")
+    suspend fun sentMails(): List<SentRow>
+
+    @Query("SELECT m.id FROM mails m JOIN folders f ON f.id = m.folderId WHERE f.role = 'INBOX' AND lower(trim(m.fromAddress)) = :address AND " + VISIBLE_M)
+    suspend fun inboxIdsOf(address: String): List<Long>
+
+    @Query("UPDATE mails SET scamLevel = NULL, scamReasons = '[]' WHERE lower(trim(fromAddress)) = :address")
+    suspend fun resetScam(address: String)
+}
+
+data class SenderCount(val address: String, val mails: Int) {
+    override fun toString() = "SenderCount(redacted)"
+}
+
+data class SentRow(val recipients: String, val sender: String) {
+    override fun toString() = "SentRow(redacted)"
 }

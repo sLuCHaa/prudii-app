@@ -82,6 +82,7 @@ data class AccountUi(
     val loginSince: Long?,
     val fetching: Boolean,
     val failing: Boolean,
+    val wifiOnly: Boolean = false,
 ) {
     override fun toString() = "AccountUi(redacted)"
 }
@@ -146,6 +147,9 @@ interface AccountsHost {
 
     /** How often the account is fetched; saved at once. */
     fun setMode(id: String, mode: SyncMode)
+
+    /** Only on Wi-Fi: on mobile data the account is not fetched by itself. */
+    fun setWifiOnly(id: String, on: Boolean)
 
     fun setKeepAlive(on: Boolean)
 

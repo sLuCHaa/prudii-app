@@ -10,6 +10,7 @@ object PrudiiIcons {
     @DrawableRes val Refresh = R.drawable.ic_arrows_clockwise
     @DrawableRes val More = R.drawable.ic_dots_three_vertical
     @DrawableRes val Settings = R.drawable.ic_gear_six
+    @DrawableRes val Search = R.drawable.ic_magnifying_glass
 
     @DrawableRes val Inbox = R.drawable.ic_tray
     @DrawableRes val Sent = R.drawable.ic_paper_plane_tilt

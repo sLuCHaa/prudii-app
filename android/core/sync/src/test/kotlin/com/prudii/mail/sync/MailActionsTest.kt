@@ -120,4 +120,45 @@ class MailActionsTest {
         assertTrue(db.pendingOpDao().forMail(mail).isEmpty())
         assertNotNull(db.mailDao().byId(mail))
     }
+
+    @Test fun moveToFolder() = runBlocking {
+        for (kind in listOf(AccountKind.IMAP, AccountKind.GMAIL, AccountKind.OUTLOOK, AccountKind.POP3)) {
+            val id = kind.name
+            db.account(id, kind)
+            val inbox = db.folder(id, "INBOX", FolderRole.INBOX)
+            val own = db.folder(id, "Project", FolderRole.CUSTOM)
+            val mail = db.mail(id, inbox, "1")
+            sent.clear()
+            val result = queue.moveTo(setOf(mail), own)
+            assertEquals(kind.name, QueueResult.Queued(listOf(db.pendingOpDao().forMail(mail).single().id), setOf(FolderRole.CUSTOM), setOf(id)), result)
+            val op = db.pendingOpDao().forMail(mail).single()
+            assertEquals(OpType.MOVE, op.type)
+            assertEquals(own, op.targetFolderId)
+            assertEquals(listOf(id to UNDO_MILLIS), sent)
+        }
+    }
+
+    @Test fun moveToFolderOfAnotherAccount() = runBlocking {
+        db.account("a")
+        db.account("b")
+        val ia = db.folder("a", "INBOX", FolderRole.INBOX)
+        val fa = db.folder("a", "Project", FolderRole.CUSTOM)
+        val fb = db.folder("b", "Project", FolderRole.CUSTOM)
+        val ma = db.mail("a", ia, "1")
+        assertEquals(QueueResult.OtherAccount, queue.moveTo(setOf(ma), fb))
+        // One mail of the other account is enough: nothing is queued at all.
+        val mb = db.mail("b", fb, "2")
+        assertEquals(QueueResult.OtherAccount, queue.moveTo(setOf(ma, mb), fa))
+        assertEquals(0, db.accountDao().opCount("a") + db.accountDao().opCount("b"))
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun moveToTheCurrentFolderQueuesNothing() = runBlocking {
+        db.account("a")
+        val inbox = db.folder("a", "INBOX", FolderRole.INBOX)
+        val mail = db.mail("a", inbox, "1")
+        assertEquals(QueueResult.Queued(emptyList()), queue.moveTo(setOf(mail), inbox))
+        assertEquals(0, db.accountDao().opCount("a"))
+        assertTrue(sent.isEmpty())
+    }
 }

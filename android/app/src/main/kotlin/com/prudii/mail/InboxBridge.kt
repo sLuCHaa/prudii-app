@@ -1,12 +1,12 @@
 package com.prudii.mail
 
 import com.prudii.mail.account.FetchOutcome
-import com.prudii.mail.proto.*
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.inbox.HostState
@@ -28,7 +28,9 @@ internal class InboxBridge(
     private val targets: AccountTargets,
 ) : InboxHost {
     /** Worked out once for all who watch, and only while somebody does. */
-    override val states: Flow<HostState> = combine(sync.states, online, ::hostState).distinctUntilChanged()
+    override val states: Flow<HostState> = combine(sync.states, online, sync.settings.changes) { state, up, _ ->
+        hostState(state, up, SwipeSides(sync.settings.swipeRight, sync.settings.swipeLeft))
+    }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
     override fun fetchAll() = sync.currentState().accounts.forEach { sync.fetch(it.account.id) }
@@ -40,7 +42,7 @@ internal class InboxBridge(
     override suspend fun loadOlder(scope: MailScope): OlderResult = sync.mail.loadOlder(scope)
 }
 
-internal fun hostState(state: AppState, online: Boolean) = HostState(
+internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = SwipeSides()) = HostState(
     online = online,
     fetching = state.accounts.filter { it.fetching }.ids(),
     needsLogin = state.accounts.filter { it.needsLogin }.associate { it.account.id to it.loginSince },
@@ -49,6 +51,7 @@ internal fun hostState(state: AppState, online: Boolean) = HostState(
     known = state.accounts.ids(),
     localOnly = state.accounts.filter { it.account.server.kind == AccountKind.POP3 }.ids(),
     serverDelete = state.accounts.filter { it.account.server.kind == AccountKind.POP3 && it.account.server.pop3Rule.withLocal }.ids(),
+    swipe = swipe,
 )
 
 private fun List<AccountState>.ids() = mapTo(mutableSetOf()) { it.account.id }

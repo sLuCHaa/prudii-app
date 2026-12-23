@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mail_group_name">邮件</string>
+    <string name="mail_no_subject">（无主题）</string>
+    <string name="mail_new_public">新邮件</string>
+    <plurals name="mail_new_count">
+        <item quantity="other">%d 封新邮件</item>
+    </plurals>
+    <string name="mail_gone">这封邮件已不存在。</string>
+    <string name="mail_action_read">标为已读</string>
+    <string name="mail_action_archive">归档</string>
+    <string name="mail_action_delete">删除</string>
+</resources>

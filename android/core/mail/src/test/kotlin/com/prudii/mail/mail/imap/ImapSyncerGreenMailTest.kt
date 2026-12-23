@@ -55,6 +55,7 @@ private val trustingSockets: javax.net.ssl.SSLSocketFactory = javax.net.ssl.SSLC
 class ImapSyncerGreenMailTest {
     private lateinit var db: AppDatabase
     private lateinit var server: GreenMail
+    private lateinit var store: MailStore
     private lateinit var syncer: ImapSyncer
     private var now = CLOCK
     private var trouble: Any? = null
@@ -69,7 +70,8 @@ class ImapSyncerGreenMailTest {
         server.setUser("user@example.org", "user", "secret")
         val config = ImapConfig("localhost", server.imaps.port, "user", ImapAuth.Password("secret"))
         val client = AngusImapClient(trustingSockets, ImapTimeouts()) { System.nanoTime() / 1_000_000 }
-        syncer = ImapSyncer(client, ImapConfigLookup { config }, MailStore(db), db, { now }) { trouble = it }
+        store = MailStore(db)
+        syncer = ImapSyncer(client, ImapConfigLookup { config }, store, db, { now }) { trouble = it }
     }
 
     @After
@@ -94,7 +96,7 @@ class ImapSyncerGreenMailTest {
         return inbox.appendMessage(message, flags, Date.from(arrived.atTime(12, 0).toInstant(ZoneOffset.UTC)))
     }
 
-    private fun sync(): SyncResult = runBlocking { syncer.sync("a") }.also {
+    private fun sync(): SyncResult = runBlocking { syncer.sync("a").also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }.also {
         if (it == SyncResult.Failed) org.junit.Assert.fail("the sync failed, trouble: $trouble")
     }
 

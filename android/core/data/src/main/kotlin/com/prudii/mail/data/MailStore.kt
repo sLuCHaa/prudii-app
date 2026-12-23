@@ -17,6 +17,12 @@ data class NewMail(
     val recipients: String, val receivedAt: Long, val flags: MailFlags, val attachments: List<AttachmentInfo>, val text: String, val html: String?,
     /** A delta item with only the id and what changed: the content fields are empty and must not replace a stored mail. */
     val partial: Boolean = false, val hasRead: Boolean = true, val hasStar: Boolean = true,
+    val inReplyTo: String? = null, val references: List<String> = emptyList(),
+    val serverThreadId: String? = null, val replyTo: List<String> = emptyList(),
+    /** Lower-case names, only those in [MAIL_HEADERS], topmost value. */
+    val headers: Map<String, String> = emptyMap(),
+    /** Pictures the HTML shows by cid:. Never part of [attachments]. */
+    val inlineParts: List<AttachmentInfo> = emptyList(),
 )
 data class RemoteFolder(val path: String, val name: String, val role: FolderRole, val selectable: Boolean)
 
@@ -46,8 +52,11 @@ open class MailStore(private val db: AppDatabase) {
             }
         }
     }
-    /** Returns the ids of rows that did not exist before. Also writes the cursors of [folder]. */
-    open suspend fun putPage(folder: FolderEntity, mails: List<NewMail>): List<Long> = db.withTransaction {
+    /**
+     * Returns the ids of rows that did not exist before. Also writes the cursors of [folder]. With [announce], the new
+     * unread mails are marked as not yet announced, in the same write that creates them.
+     */
+    open suspend fun putPage(folder: FolderEntity, mails: List<NewMail>, announce: Boolean = false): List<Long> = db.withTransaction {
         val dao = db.mailDao()
         // The folder or its account may be gone by now.
         if (db.folderDao().folder(folder.id) == null) return@withTransaction emptyList()
@@ -68,7 +77,9 @@ open class MailStore(private val db: AppDatabase) {
                         accountId = folder.accountId, folderId = folder.id, remoteId = mail.remoteId, messageId = mail.messageId, gmailId = mail.gmailId,
                         subject = mail.subject, fromName = mail.fromName, fromAddress = mail.fromAddress, recipients = mail.recipients,
                         receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
-                        attachments = mail.attachments,
+                        attachments = mail.attachments, threadKey = keyOf(folder.accountId, mail), replyTo = mail.replyTo,
+                        headers = limitHeaders(mail.headers), inlineParts = mail.inlineParts,
+                        unannounced = announce && !mail.flags.read,
                     ),
                 )
                 dao.insertBody(MailBodyEntity(id, mail.subject, "${mail.fromName} ${mail.fromAddress}".trim(), mail.text, mail.html))
@@ -107,7 +118,8 @@ open class MailStore(private val db: AppDatabase) {
                         accountId = folder.accountId, folderId = folder.id, remoteId = mail.remoteId, messageId = mail.messageId, gmailId = mail.gmailId,
                         subject = mail.subject, fromName = mail.fromName, fromAddress = mail.fromAddress, recipients = mail.recipients,
                         receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
-                        attachments = mail.attachments, seenAt = seenAt, unannounced = announce,
+                        attachments = mail.attachments, seenAt = seenAt, unannounced = announce && !mail.flags.read, threadKey = keyOf(folder.accountId, mail),
+                        replyTo = mail.replyTo, headers = limitHeaders(mail.headers), inlineParts = mail.inlineParts,
                     ),
                 )
                 dao.insertBody(MailBodyEntity(id, mail.subject, "${mail.fromName} ${mail.fromAddress}".trim(), mail.text, mail.html))
@@ -118,26 +130,54 @@ open class MailStore(private val db: AppDatabase) {
         created
     }
 
-    /** The unread mails of [folderId] created and not yet announced; they count as announced from now on. */
-    open suspend fun takeUnannounced(folderId: Long): Int = db.withTransaction {
-        val count = db.mailDao().countUnannounced(folderId)
-        db.mailDao().clearUnannounced(folderId)
-        count
+    /** Marked, still unread and still in an inbox (waiting actions count), newest first. */
+    open suspend fun unannounced(accountId: String): List<Long> = db.mailDao().unannouncedIds(accountId)
+
+    /** The marks of these mails go; nothing else changes. */
+    open suspend fun announced(mailIds: List<Long>) {
+        // In parts: SQLite takes a limited number of values in one query.
+        db.withTransaction { mailIds.chunked(900).forEach { db.mailDao().clearUnannounced(it) } }
+    }
+
+    /** The conversation of [mail]: looks up the key of the mails it answers among the stored ones of the same account. */
+    private suspend fun keyOf(accountId: String, mail: NewMail): String? {
+        val dao = db.mailDao()
+        val ids = (listOfNotNull(mail.inReplyTo) + mail.references.asReversed()).distinct()
+        val found = HashMap<String, String>()
+        if (mail.serverThreadId.isNullOrEmpty()) for (id in ids) dao.threadKeyOf(accountId, id)?.let { found[id] = it }
+        return threadKey(mail.serverThreadId, mail.references, mail.inReplyTo, mail.messageId) { found[it] }
     }
 
     private suspend fun updateContent(known: MailEntity, mail: NewMail) {
         val dao = db.mailDao()
+        val headers = limitHeaders(mail.headers)
         val preview = preview(mail.text)
         val sender = "${mail.fromName} ${mail.fromAddress}".trim()
         val body = dao.bodyOf(known.id)
         val same = known.subject == mail.subject && known.fromName == mail.fromName && known.fromAddress == mail.fromAddress &&
             known.recipients == mail.recipients && known.receivedAt == mail.receivedAt && known.preview == preview &&
-            known.attachments == mail.attachments && body != null && body.text == mail.text && body.html == mail.html &&
+            known.attachments == mail.attachments && known.replyTo == mail.replyTo && known.headers == headers &&
+            known.inlineParts == mail.inlineParts && known.threadKey == keyOf(known.accountId, mail) && body != null && body.text == mail.text && body.html == mail.html &&
             body.subject == mail.subject && body.sender == sender
         if (same) return
-        dao.updateContent(known.id, mail.subject, mail.fromName, mail.fromAddress, mail.recipients, mail.receivedAt, preview, mail.attachments)
+        dao.updateContent(
+            known.id, mail.subject, mail.fromName, mail.fromAddress, mail.recipients, mail.receivedAt, preview, mail.attachments,
+            keyOf(known.accountId, mail), mail.replyTo, headers, mail.inlineParts,
+        )
         if (body == null) dao.insertBody(MailBodyEntity(known.id, mail.subject, sender, mail.text, mail.html))
         else dao.updateBody(known.id, mail.subject, sender, mail.text, mail.html)
+    }
+
+    /**
+     * A row from before schema 4 gets what the server delivers now: details, parts, text and HTML. Read, starred and
+     * waiting actions stay as they are.
+     */
+    suspend fun completeMail(mailId: Long, mail: NewMail) {
+        db.withTransaction {
+            val known = db.mailDao().byId(mailId) ?: return@withTransaction
+            updateContent(known, mail.copy(subject = mail.subject.ifEmpty { known.subject }))
+            db.mailDao().setComplete(mailId)
+        }
     }
 
     /**
@@ -197,9 +237,6 @@ open class MailStore(private val db: AppDatabase) {
             db.folderDao().updateCursors(folderId, uidValidity, null, null, null, null, null, folder.syncedAt)
         }
     }
-
-    /** How many of the rows with these ids are unread (stored value, as the server gave it). */
-    suspend fun unreadAmong(ids: List<Long>): Int = if (ids.isEmpty()) 0 else db.mailDao().unreadAmong(ids)
 
     /**
      * The account now points to another mailbox: its folders, mails and cursors are the old server's and go. The

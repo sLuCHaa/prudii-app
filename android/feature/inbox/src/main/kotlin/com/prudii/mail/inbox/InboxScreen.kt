@@ -67,6 +67,7 @@ fun InboxScreen(
     onOpen: (Long) -> Unit,
     modifier: Modifier = Modifier,
     openMail: Long? = null,
+    onSearch: (() -> Unit)? = null,
     navigation: @Composable () -> Unit,
 ) {
     val current by viewModel.state.collectAsStateWithLifecycle()
@@ -80,7 +81,7 @@ fun InboxScreen(
             // On a low screen or with large text, a fixed banner would leave no room for the list.
             val fixedBanner = maxHeight / LocalDensity.current.fontScale >= 480.dp
             Column {
-                if (state.selection.isEmpty()) InboxTopBar(state, time, viewModel::fetchAll, navigation) else SelectionBar(state, viewModel)
+                if (state.selection.isEmpty()) InboxTopBar(state, time, viewModel::fetchAll, navigation, onSearch) else SelectionBar(state, viewModel)
                 SyncEdge(state.colors.filterKeys { it in state.syncing }.values.map { Color(it) })
                 if (fixedBanner) state.banner?.let { InboxBanner(it, viewModel, time) }
                 if (state.hasAccounts) FilterChips(state.filter, viewModel::setFilter)

@@ -1,0 +1,107 @@
+package com.prudii.mail
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.prudii.mail.data.SwipeAction
+import com.prudii.mail.ui.DarkMode
+import com.prudii.mail.ui.Palette
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** File "app-settings". Unknown values fall back to the default. */
+class AppSettings(context: Context) {
+    private val prefs: SharedPreferences = (context.applicationContext ?: context)
+        .getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    private val counter = MutableStateFlow(0)
+
+    /** Counts up whenever anything in the file changes, so that screens follow a setting at once. */
+    val changes: StateFlow<Int> = counter.asStateFlow()
+
+    // Kept in a field: the preferences hold their listeners only weakly.
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> counter.value++ }
+
+    init {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    var darkMode: DarkMode
+        get() = enumOf(DARK_MODE, DarkMode.SYSTEM)
+        set(value) = prefs.edit().putString(DARK_MODE, value.name).apply()
+
+    var palette: Palette
+        get() = enumOf(PALETTE, Palette.TERRACOTTA)
+        set(value) = prefs.edit().putString(PALETTE, value.name).apply()
+
+    var swipeRight: SwipeAction
+        get() = enumOf(SWIPE_RIGHT, SwipeAction.ARCHIVE)
+        set(value) = prefs.edit().putString(SWIPE_RIGHT, value.name).apply()
+
+    var swipeLeft: SwipeAction
+        get() = enumOf(SWIPE_LEFT, SwipeAction.DELETE)
+        set(value) = prefs.edit().putString(SWIPE_LEFT, value.name).apply()
+
+    /** Whether tracking parameters are cut from links that are opened. There is no switch for the trackers in mails. */
+    var stripTracking: Boolean
+        get() = bool(STRIP_TRACKING, true)
+        set(value) = prefs.edit().putBoolean(STRIP_TRACKING, value).apply()
+
+    /** Pictures from the internet, for each account; off until the user allows them. */
+    fun remoteImages(accountId: String): Boolean = bool(imagesKey(accountId), false)
+
+    fun setRemoteImages(accountId: String, on: Boolean) = prefs.edit().putBoolean(imagesKey(accountId), on).apply()
+
+    fun notify(accountId: String): Boolean = bool(notifyKey(accountId), true)
+
+    fun setNotify(accountId: String, on: Boolean) = prefs.edit().putBoolean(notifyKey(accountId), on).apply()
+
+    /** Whether the lock screen may show sender and subject. */
+    var lockScreenDetails: Boolean
+        get() = bool(LOCK_DETAILS, false)
+        set(value) = prefs.edit().putBoolean(LOCK_DETAILS, value).apply()
+
+    /** The last searches, newest first. Not a secret, but never written to the log. */
+    var recentSearches: List<String>
+        get() = try {
+            prefs.getString(RECENT, "").orEmpty().split('\n').filter { it.isNotBlank() }.take(MAX_SEARCHES)
+        } catch (_: ClassCastException) {
+            emptyList()
+        }
+        set(value) = prefs.edit().putString(RECENT, value.take(MAX_SEARCHES).joinToString("\n")).apply()
+
+    /** The account is gone: so are its settings. */
+    fun forget(accountId: String) = prefs.edit().remove(notifyKey(accountId)).remove(imagesKey(accountId)).apply()
+
+    private fun bool(key: String, default: Boolean): Boolean =
+        try {
+            prefs.getBoolean(key, default)
+        } catch (_: ClassCastException) {
+            default
+        }
+
+    /** An unknown or wrongly typed value is the default. */
+    private fun <T : Enum<T>> enumOf(key: String, default: T): T =
+        try {
+            val name = prefs.getString(key, null)
+            default.declaringJavaClass.enumConstants.firstOrNull { it.name == name } ?: default
+        } catch (_: ClassCastException) {
+            default
+        }
+
+    private fun imagesKey(accountId: String) = "images:$accountId"
+
+    private fun notifyKey(accountId: String) = "notify:$accountId"
+
+    private companion object {
+        const val FILE = "app-settings"
+        const val LOCK_DETAILS = "lock_screen_details"
+        const val DARK_MODE = "dark_mode"
+        const val PALETTE = "palette"
+        const val SWIPE_RIGHT = "swipe_right"
+        const val SWIPE_LEFT = "swipe_left"
+        const val STRIP_TRACKING = "strip_tracking"
+        const val RECENT = "recent_searches"
+        const val MAX_SEARCHES = 10
+    }
+}

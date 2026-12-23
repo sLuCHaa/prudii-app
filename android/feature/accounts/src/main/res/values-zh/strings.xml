@@ -157,6 +157,8 @@
     <string name="fetch_interval_text">每 5、15、30 或 60 分钟。</string>
     <string name="fetch_manual">手动</string>
     <string name="fetch_manual_text">只有你下达指令时,Prudii 才会收信。</string>
+    <string name="fetch_wifi_only">仅在 Wi-Fi 下</string>
+    <string name="fetch_wifi_only_text">使用移动数据时 Prudii 会等待。“立即收信”和打开文件夹仍可使用。</string>
     <string name="fetch_suggested">为此账户推荐。</string>
     <string name="fetch_pop3_note">POP3 不支持即时收信。使用 IMAP 时,新邮件会更快送达。</string>
     <string name="fetch_all_hint">每个账户都有自己的设置。你可以稍后在“设置”“账户”“收信”中更改。</string>
@@ -259,4 +261,5 @@
     <plurals name="servers_confirm_waiting">
         <item quantity="other">有 %d 项操作尚未到达服务器，将会丢失。</item>
     </plurals>
+    <string name="account_notifications">通知</string>
 </resources>

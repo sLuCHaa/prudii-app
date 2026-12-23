@@ -55,6 +55,7 @@ internal fun InboxTopBar(
     time: MailTime,
     onFetch: () -> Unit,
     navigation: @Composable () -> Unit,
+    onSearch: (() -> Unit)? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 6.dp),
@@ -76,6 +77,7 @@ internal fun InboxTopBar(
                 style = MaterialTheme.typography.labelSmall,
             )
         }
+        if (onSearch != null) IconButton(onSearch) { Icon(painterResource(PrudiiIcons.Search), stringResource(R.string.search)) }
         if (state.hasAccounts) {
             IconButton(onFetch) {
                 Icon(

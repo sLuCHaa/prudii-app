@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="log_text">El registro contiene horas y resultados de las descargas, pero ninguna cuenta ni correo.</string>
+    <string name="log_share">Compartir registro</string>
+    <string name="log_failed">No se pudo compartir el registro.</string>
+    <string name="open_failed">No se pudo abrir en este dispositivo.</string>
+</resources>

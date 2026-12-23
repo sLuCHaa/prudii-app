@@ -1,0 +1,18 @@
+{
+  "from_name": "Studio Halde",
+  "from_email": "news@halde.example",
+  "reply_to": [
+    "hallo@studio-halde.example"
+  ],
+  "headers": {
+    "X-Mailer": "Mailchimp Mailer 5"
+  },
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "none",
+    "reasons": []
+  }
+}

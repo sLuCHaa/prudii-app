@@ -94,8 +94,8 @@ class Pop3Syncer(
                         events.record(AccountKind.POP3, "server-delete")
                         forgetDeleted(accountId, it.deleted)
                     }
-                    // "Load older" leaves the count for the next normal run.
-                    if (it.result is SyncResult.Ok && !older) Outcome(SyncResult.Ok(pop3.takeUnannounced(accountId)), it.loaded, it.deleted) else it
+                    // "Load older" leaves the count for the next normal run; the marks stay until announced.
+                    if (it.result is SyncResult.Ok && !older) Outcome(SyncResult.Ok(pop3.unannouncedCount(accountId)), it.loaded, it.deleted) else it
                 }
                 is Pop3Outcome.Stopped -> when (done.why) {
                     is Pop3Listing.NeedsLogin -> Outcome(SyncResult.NeedsLogin)

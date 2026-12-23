@@ -408,6 +408,29 @@ class SetupViewModelTest {
     }
 
     @Test
+    fun homeDuringCheck() = test {
+        val saved = SavedStateHandle()
+        val gate = gated()
+        val m = model(saved)
+        m.choose("custom")
+        m.fill(password = "pw-very-secret")
+        m.setHost("mail.example.test")
+        m.connect()
+        assertTrue(m.now.busy)
+        // Home: the view model lives on and goes on checking.
+        assertTrue(m.now.busy)
+        // Home and then the system ends the process: the form comes back without the password.
+        for (key in saved.keys()) assertFalse(saved.get<Any>(key).toString().contains("pw-very-secret"))
+        val again = model(copyOf(saved))
+        assertFalse(again.now.busy)
+        assertEquals("me@example.test", again.now.form.address)
+        assertEquals("mail.example.test", again.now.form.host)
+        assertEquals("", again.now.password)
+        assertEquals(SetupNotice.PASSWORD_LOST, again.now.notice)
+        gate.complete(Unit)
+    }
+
+    @Test
     fun processDeath() = test {
         val saved = SavedStateHandle()
         val m = model(saved)

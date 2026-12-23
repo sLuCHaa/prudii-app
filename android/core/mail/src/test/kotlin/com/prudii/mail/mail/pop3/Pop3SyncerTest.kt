@@ -40,9 +40,9 @@ private const val MIB = 1024L * 1024
 
 private class SyncerDiskStore(db: AppDatabase) : MailStore(db) {
     var full = false
-    override suspend fun putPage(folder: FolderEntity, mails: List<NewMail>): List<Long> {
+    override suspend fun putPage(folder: FolderEntity, mails: List<NewMail>, announce: Boolean): List<Long> {
         if (full) throw SQLiteFullException("full")
-        return super.putPage(folder, mails)
+        return super.putPage(folder, mails, announce)
     }
 }
 
@@ -139,7 +139,10 @@ class Pop3SyncerTest {
 
     private fun newUidls(prefix: String) { server.forEachIndexed { i, m -> m.uidl = "$prefix$i" } }
 
-    private fun sync() = runBlocking { syncer.sync("a") }
+    /** A fetch as the account syncer ends it: what was reported is announced. */
+    private fun sync() = runBlocking { syncer.sync("a").also { if (it is SyncResult.Ok) mails.announced(mails.unannounced("a")) } }
+    private fun syncKeepingMarks() = runBlocking { syncer.sync("a") }
+    private fun marked() = runBlocking { mails.unannounced("a") }
     private fun older() = runBlocking { syncer.loadOlder("a", folder(FolderRole.INBOX).id) }
     private fun folder(role: FolderRole) = runBlocking { pop3.folders("a").getValue(role) }
     private fun mailCount() = runBlocking { db.accountDao().mailCount("a") }
@@ -551,5 +554,50 @@ class Pop3SyncerTest {
         assertEquals(SyncResult.Ok(0), sync())
         assertEquals(RowState.STORED, rows().single { it.uidl == "u1" }.state)
         assertEquals(1, count(RowState.TOO_LARGE))
+    }
+
+    @Test fun markedForAllKinds() {
+        add(1)
+        sync()
+        add(2)
+        assertEquals(SyncResult.Ok(2), syncKeepingMarks())
+        assertEquals(2, marked().size)
+        assertEquals(listOf("<m2@example.test>", "<m3@example.test>"), marked().map { id -> runBlocking { db.mailDao().byId(id)!!.messageId!! } }.sorted())
+    }
+
+    @Test fun abortKeepsMarks() {
+        add(1)
+        sync()
+        add(3)
+        failAfter = 3
+        assertEquals(SyncResult.Failed, syncKeepingMarks())
+        assertEquals(2, marked().size)
+        failAfter = Int.MAX_VALUE
+        // The third mail comes with the next run; the first two are reported once, with it.
+        assertEquals(SyncResult.Ok(3), syncKeepingMarks())
+        runBlocking { mails.announced(marked()) }
+        assertEquals(SyncResult.Ok(0), syncKeepingMarks())
+    }
+
+    @Test fun firstFetchIsSilent() {
+        add(5)
+        assertEquals(SyncResult.Ok(0), syncKeepingMarks())
+        assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun olderIsSilent() {
+        add(250)
+        sync()
+        assertEquals(OlderResult.LOADED, older())
+        assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun reloadIsSilent() {
+        add(30)
+        sync()
+        newUidls("n")
+        assertEquals(SyncResult.Ok(0), syncKeepingMarks())
+        assertEquals(30, mailCount())
+        assertEquals(emptyList<Long>(), marked())
     }
 }

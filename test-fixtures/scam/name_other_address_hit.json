@@ -1,0 +1,22 @@
+{
+  "from_name": "finanzen@firma.example",
+  "from_email": "x7@mailer.example",
+  "reply_to": [],
+  "headers": {},
+  "own_domains": [],
+  "known_domains": [],
+  "known_addresses": [],
+  "allowed": false,
+  "expect": {
+    "level": "warning",
+    "reasons": [
+      {
+        "code": "name_has_other_address",
+        "params": {
+          "address": "finanzen@firma.example",
+          "domain": "mailer.example"
+        }
+      }
+    ]
+  }
+}

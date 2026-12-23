@@ -35,7 +35,7 @@ import kotlinx.coroutines.delay
 private const val READING_MILLIS = 8_000L
 
 /** Where mails went. */
-internal enum class Went { ARCHIVE, ALL_MAIL, ARCHIVE_OR_ALL_MAIL, TRASH, DELETED }
+internal enum class Went { ARCHIVE, ALL_MAIL, ARCHIVE_OR_ALL_MAIL, TRASH, DELETED, FOLDER }
 
 /** Told at the bottom for a while. Not data classes: the same words twice are still two notices. */
 sealed class Notice(internal val at: Long) {
@@ -107,6 +107,7 @@ private val Went.icon
     get() = when (this) {
         Went.ARCHIVE, Went.ALL_MAIL, Went.ARCHIVE_OR_ALL_MAIL -> PrudiiIcons.Archive
         Went.TRASH, Went.DELETED -> PrudiiIcons.Trash
+        Went.FOLDER -> PrudiiIcons.Folder
     }
 
 @Composable
@@ -116,6 +117,7 @@ private fun Notice.text(): String = when (this) {
             Went.ARCHIVE, Went.ALL_MAIL, Went.ARCHIVE_OR_ALL_MAIL -> R.string.archived to R.plurals.archived_many
             Went.TRASH -> R.string.trashed to R.plurals.trashed_many
             Went.DELETED -> R.string.deleted to R.plurals.deleted_many
+            Went.FOLDER -> R.string.moved to R.plurals.moved_many
         }
         if (opIds.size == 1) stringResource(one) else pluralStringResource(many, opIds.size, opIds.size)
     }
@@ -145,4 +147,5 @@ private fun Went.place(many: Boolean): String = when (this) {
     Went.ARCHIVE_OR_ALL_MAIL -> ""
     Went.TRASH -> stringResource(if (many) R.string.late_trash_many else R.string.late_trash)
     Went.DELETED -> stringResource(if (many) R.string.late_deleted_many else R.string.late_deleted)
+    Went.FOLDER -> stringResource(if (many) R.string.late_folder_many else R.string.late_folder)
 }

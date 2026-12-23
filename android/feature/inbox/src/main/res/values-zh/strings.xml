@@ -169,4 +169,10 @@
     <plurals name="delete_text_many">
         <item quantity="other">%1$d 封邮件也会从服务器上删除，之后无法恢复。</item>
     </plurals>
+    <string name="moved">邮件已移动</string>
+    <string name="late_folder">你可以在另一个文件夹中找到这封邮件。</string>
+    <string name="late_folder_many">你可以在另一个文件夹中找到这些邮件。</string>
+    <plurals name="moved_many">
+        <item quantity="other">已移动 %1$d 封邮件</item>
+    </plurals>
 </resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search">Buscar</string>
+    <string name="search_hint">Buscar en el correo</string>
+    <string name="search_close">Cerrar la búsqueda</string>
+    <string name="search_clear">Borrar</string>
+    <string name="search_recent">Búsquedas recientes</string>
+    <string name="search_forget">Quitar «%1$s» de la lista</string>
+    <string name="search_forget_all">Vaciar la lista</string>
+    <string name="search_none">No se encontró ningún correo</string>
+    <string name="search_none_filter">No hay correos con estos filtros</string>
+    <string name="search_remove_filters">Quitar filtros</string>
+    <string name="search_device">Solo se buscan los correos de este dispositivo.</string>
+    <string name="search_since">Últimos 30 días</string>
+    <string name="search_empty_recent">Aquí aparecerán tus búsquedas.</string>
+    <string name="search_loading">Buscando…</string>
+</resources>

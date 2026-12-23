@@ -124,6 +124,7 @@ class GraphState:
             "subject": f"Testmail {n}", "from": (name, addr), "to": ["test@example.test"],
             "cc": ["cc@example.test"] if n % 5 == 0 else [], "html": html, "content": content,
             "attachments": att, "internetMessageId": f"<testgraph-{n}@example.test>",
+            "conversation": f"conv-{n // 3}",
         }
         self._log(folder, mid, "c")
         return mid
@@ -165,6 +166,7 @@ class GraphState:
                 "receivedDateTime": iso(m["received"]), "isRead": m["read"],
                 "flag": {"flagStatus": "flagged" if m["flagged"] else "notFlagged"},
                 "hasAttachments": bool(m["attachments"]), "internetMessageId": m["internetMessageId"],
+                "conversationId": m["conversation"],
                 "body": {"contentType": "html" if m["html"] else "text", "content": m["content"]},
                 "parentFolderId": self.folders[m["folder"]]["id"]}
 
