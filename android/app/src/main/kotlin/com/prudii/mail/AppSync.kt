@@ -391,8 +391,13 @@ class AppSync(
         guarded("Outbox note") { outboxNotifier.update(items, clock(), appOpen = visible) }
     }
 
+    /** The read happens under the lock too: a snapshot taken before waiting for it could be older than the one that went first. */
+    private suspend fun tellAboutOutboxFresh() = noteLock.withLock {
+        guarded("Outbox note") { outboxNotifier.update(outboxStore.all().first(), clock(), appOpen = visible) }
+    }
+
     /** The outbox as it is now, once; a failing read is logged like any other trouble and tells nothing. */
-    private suspend fun tellAboutOutboxNow() = guarded("Outbox note") { tellAboutOutbox(outboxStore.all().first()) }
+    private suspend fun tellAboutOutboxNow() = tellAboutOutboxFresh()
 
     /** What the screens do with the outbox. */
     /** Whether a mail is being sent right now: an update waits for that. */
@@ -429,6 +434,8 @@ class AppSync(
             accounts.accounts.collect { guarded("Mirror") { mirrorGate.syncAll() } }
         }
         scope.launch { guarded("Outbox note") { outboxStore.all().collect { tellAboutOutbox(it) } } }
+        // App start: shared files that were still loading when the last process ended will not be loaded any more.
+        scope.launch { guarded("Draft files") { drafts.failOrphans() } }
         // App start: whatever waits is sent; strays of an interrupted queueing are swept.
         scope.launch {
             guarded("Outbox start") {
@@ -784,13 +791,22 @@ class AppSync(
     /** The account and its ID go in one write; what is left is finished at the next start if this stops. */
     internal suspend fun deleteNow(id: String, begin: suspend (String) -> Unit = logins::delete) {
         // A send that is running ends first (or is cancelled after the wait); then nothing of the account is sent any more.
-        outboxRunner.stop(id, sendWaitMillis)
+        try {
+            outboxRunner.stop(id, sendWaitMillis)
+        } catch (e: CancellationException) {
+            // Cancelled while waiting: the account stays, so it is sent for again.
+            outboxRunner.resume(id)
+            throw e
+        }
         try {
             begin(id)
         } catch (e: Exception) {
             // The account was not taken out of the list: it stays, and so does what it still has to send. The failure goes on
             // up to be logged like any failed change.
-            if (accounts.find(id) != null) outboxRunner.resume(id)
+            if (accounts.find(id) != null) {
+                outboxRunner.resume(id)
+                wakeOutboxIfDue()
+            }
             throw e
         }
         removeRest(id)

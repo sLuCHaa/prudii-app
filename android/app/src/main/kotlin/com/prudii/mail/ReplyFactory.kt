@@ -78,19 +78,17 @@ class ReplyFactory(
             subject = if (forward) forwardSubject(mail.subject) else replySubject(mail.subject),
             text = signatureBlock(signature(mail.accountId, kind)), quoteText = quoted.first, quoteHtml = quoted.second, createdAt = 0, updatedAt = 0,
         )
-        val id = drafts.create(draft)
-        if (forward) {
-            val files = (mail.attachments + mail.inlineParts).map {
+        // The draft and its loading rows are made together: a process that ends in between cannot leave a forward without its files.
+        val files = if (forward) (mail.attachments + mail.inlineParts).map { part ->
+            { draftId: Long ->
                 DraftFileEntity(
-                    draftId = id, name = it.name, mime = it.mime, bytes = 0, file = null, originalFile = null, originalBytes = null,
-                    useOriginal = false, locationRemoved = false, contentId = it.contentId, state = FileState.LOADING, source = it,
+                    draftId = draftId, name = part.name, mime = part.mime, bytes = 0, file = null, originalFile = null, originalBytes = null,
+                    useOriginal = false, locationRemoved = false, contentId = part.contentId, state = FileState.LOADING, source = part,
                 )
             }
-            if (files.isNotEmpty()) {
-                drafts.addPending(id, files)
-                resume(id)
-            }
-        }
+        } else emptyList()
+        val id = drafts.createWithPending(draft, files)
+        if (files.isNotEmpty()) resume(id)
         return id
     }
 

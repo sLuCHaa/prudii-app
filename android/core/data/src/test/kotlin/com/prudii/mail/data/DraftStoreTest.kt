@@ -171,6 +171,33 @@ class DraftStoreTest {
             useOriginal = false, locationRemoved = false, contentId = null, state = FileState.LOADING, source = null)),
     ).single()
 
+    private fun loadingRow(source: com.prudii.mail.data.db.AttachmentInfo?, state: FileState = FileState.LOADING) = DraftFileEntity(
+        draftId = 0, name = "p", mime = "x/y", bytes = 0, file = null, originalFile = null, originalBytes = null,
+        useOriginal = false, locationRemoved = false, contentId = null, state = state, source = source,
+    )
+
+    @Test fun orphanedLoadingRowsFailAtStart() = runBlocking {
+        val id = store.create(draft())
+        val shared = pendingRow(id)
+        val fromMail = store.addPending(id, listOf(loadingRow(com.prudii.mail.data.db.AttachmentInfo("a.pdf", 5)))).single()
+        val ready = store.addPending(id, listOf(loadingRow(null))).single()
+        assertTrue(store.fillFile(ready) { it.write(ByteArray(3)) } is AddResult.Added)
+        assertEquals(1, store.failOrphans())
+        assertEquals(FileState.FAILED, db.draftDao().file(shared)!!.state)
+        // What can be loaded again from the mail keeps loading; a finished file stays.
+        assertEquals(FileState.LOADING, db.draftDao().file(fromMail)!!.state)
+        assertEquals(FileState.READY, db.draftDao().file(ready)!!.state)
+        assertEquals(0, store.failOrphans())
+    }
+
+    @Test fun draftAndItsLoadingRowsComeTogether() = runBlocking {
+        val info = com.prudii.mail.data.db.AttachmentInfo("a.pdf", 5)
+        val id = store.createWithPending(draft(), listOf({ d -> loadingRow(info).copy(draftId = d) }, { d -> loadingRow(info).copy(draftId = d, name = "b.pdf") }))
+        assertEquals(2, db.draftDao().files(id).size)
+        assertTrue(db.draftDao().files(id).all { it.state == FileState.LOADING && it.source == info && it.draftId == id })
+        assertTrue(File(root, id.toString()).isDirectory)
+    }
+
     @Test fun fillFileChecksLimitAtTheEnd() = runBlocking {
         val id = store.create(draft())
         val row = pendingRow(id)

@@ -14,8 +14,19 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import androidx.test.core.app.ApplicationProvider
 
-class OutboxNotifierTest : com.prudii.mail.proto.ProtoTestBase() {
+/**
+ * Runs on a plain application: the test app starts an `AppSync` of its own, whose notifier takes away every `outbox:` note
+ * it finds when it has nothing open. That raced with the notes posted here and made `onceEach` and `onlyWhenTheAppIsNotOpen` fail now and then.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class)
+class OutboxNotifierTest {
+    private val app: android.content.Context get() = ApplicationProvider.getApplicationContext()
     private lateinit var notifier: OutboxNotifier
     private val now = 10_000_000L
     private val manager get() = app.getSystemService(NotificationManager::class.java)

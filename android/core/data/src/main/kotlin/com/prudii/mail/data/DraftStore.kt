@@ -66,6 +66,28 @@ class DraftStore(private val db: AppDatabase, private val root: File, private va
         return id
     }
 
+    /** The draft and its loading rows in one transaction: a draft cannot be left without the files it was made to carry. */
+    suspend fun createWithPending(draft: DraftEntity, files: List<(draftId: Long) -> DraftFileEntity>): Long {
+        val now = clock()
+        val id = db.withTransaction {
+            val id = dao.insert(draft.copy(id = 0, createdAt = now, updatedAt = now))
+            for (file in files) dao.insertFile(file(id).copy(id = 0, draftId = id, bytes = 0, file = null, originalFile = null, originalBytes = null, state = FileState.LOADING))
+            id
+        }
+        File(root, id.toString()).mkdirs()
+        return id
+    }
+
+    /**
+     * Files that other apps offered carry no source to load from again. If the process ended while they were loading, the row would
+     * stay LOADING for good; at the start of a process nobody is loading any more, so they become FAILED (the user can remove them).
+     */
+    suspend fun failOrphans(): Int = db.withTransaction {
+        val rows = dao.filesIn(FileState.LOADING).filter { it.source == null }
+        rows.forEach { dao.updateFile(it.copy(state = FileState.FAILED)) }
+        rows.size
+    }
+
     fun draft(id: Long): Flow<DraftWithFiles?> =
         combine(dao.watch(id), dao.watchFiles(id)) { d, f -> d?.let { DraftWithFiles(it, f) } }
 
