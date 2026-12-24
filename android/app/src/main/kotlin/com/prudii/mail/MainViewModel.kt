@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.update
 
 private const val SESSION = "setupSession"
 private const val ACCOUNTS_SESSION = "accountsSession"
+private const val FROM_BUTTON = "composeFromButton"
 
 /** Where the mail list, the notification and the band send the user on the account screen. */
 internal interface AccountTargets {
@@ -80,6 +81,7 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
                 Undone.BACK -> {
                     // The old writing model is locked (it sent): the reopened draft gets a model of its own.
                     saved["composeSession"] = composeSession + 1
+                    saved[FROM_BUTTON] = null
                     navigation.push(Screen.Compose(notice.draftId))
                     update()
                 }
@@ -90,6 +92,9 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
 
     /** Counts the writing screens: a screen of the same draft that opens again (after "Undo") gets a new state. */
     val composeSession: Int get() = saved["composeSession"] ?: 0
+
+    /** The draft that the "compose" button opened: its screen grows out of the button. */
+    val composeFromButton: Long? get() = saved[FROM_BUTTON]
 
     /** The key of the state holder of the writing screen of [draftId]. */
     fun composeKey(draftId: Long) = "compose$draftId-$composeSession"
@@ -177,6 +182,7 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     /** A draft of the outbox or of the drafts page: it gets a writing state of its own, the old one may be closed. */
     fun openDraft(draftId: Long) {
         saved["composeSession"] = composeSession + 1
+        saved[FROM_BUTTON] = null
         navigation.push(Screen.Compose(draftId))
         update()
     }
@@ -193,15 +199,18 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
 
     /**
      * Opens a new draft above what is shown. [create] makes it; a second call while one is being made does nothing, so that
-     * Ctrl+N twice in a row opens one screen. No draft (null) or a failure opens nothing.
+     * Ctrl+N twice in a row opens one screen. No draft (null) or a failure opens nothing. [fromButton]: see [composeFromButton].
      */
-    fun openCompose(create: suspend () -> Long?) {
+    fun openCompose(create: suspend () -> Long?) = openCompose(fromButton = false, create)
+
+    fun openCompose(fromButton: Boolean, create: suspend () -> Long?) {
         if (creating) return
         creating = true
         viewModelScope.launch {
             try {
                 val id = create()
                 if (id != null) {
+                    if (fromButton) saved[FROM_BUTTON] = id
                     navigation.push(Screen.Compose(id))
                     update()
                 }
@@ -239,9 +248,13 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
         }
     }
 
-    /** The draft screen is over: back to what was below it, or to the list. */
-    fun closeCompose() {
-        if (navigation.top is Screen.Compose && !navigation.pop()) navigation.reset(Screen.Inbox)
+    /**
+     * The screen of the draft [draftId] is over: back to what was below it, or to the list. It may end a moment after another
+     * screen came above it; then that one stays and the draft goes from below.
+     */
+    fun closeCompose(draftId: Long) {
+        if (navigation.top == Screen.Compose(draftId) && !navigation.pop()) navigation.reset(Screen.Inbox)
+        else navigation.remove(Screen.Compose(draftId))
         update()
     }
 

@@ -1,6 +1,9 @@
 package com.prudii.mail.inbox
 
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.ColorScheme
@@ -13,6 +16,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
@@ -21,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -38,9 +43,15 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.prudii.mail.ui.COMPOSE_BOUNDS
 import com.prudii.mail.ui.LocalReducedMotion
+import com.prudii.mail.ui.LocalScreenVisibility
+import com.prudii.mail.ui.LocalSharedTransition
 import com.prudii.mail.ui.PrudiiIcons
 import com.prudii.mail.ui.PrudiiMotion
+import com.prudii.mail.ui.ScreenBounds
+import com.prudii.mail.ui.buttonGoes
+import com.prudii.mail.ui.buttonReturns
 import com.prudii.mail.ui.isDark
 
 /**
@@ -76,6 +87,7 @@ internal fun ComposeButton(labelled: () -> Boolean, onClick: () -> Unit, modifie
             }
         },
         modifier = modifier
+            .growsIntoSheet()
             .composeShadow(scheme)
             .clip(shape)
             .background(accentGround(scheme))
@@ -98,6 +110,24 @@ internal fun ComposeButton(labelled: () -> Boolean, onClick: () -> Unit, modifie
             icon.placeRelative(side, (height - iconSize) / 2)
             text?.placeRelative(textStart, (height - text.height) / 2)
         }
+    }
+}
+
+/** The writing screen grows out of the button and shrinks back into it. The button fades away under it, and in at the end. */
+@Composable
+private fun Modifier.growsIntoSheet(): Modifier {
+    val shared = LocalSharedTransition.current ?: return this
+    val screen = LocalScreenVisibility.current ?: return this
+    return with(shared) {
+        sharedBounds(
+            rememberSharedContentState(COMPOSE_BOUNDS),
+            screen,
+            enter = fadeIn(buttonReturns()),
+            exit = fadeOut(buttonGoes()),
+            boundsTransform = ScreenBounds,
+            // The button keeps its size in the middle: a new size in each frame would draw its shadow anew.
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.None, Alignment.Center),
+        )
     }
 }
 
