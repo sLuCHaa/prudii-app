@@ -7,6 +7,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
@@ -15,6 +16,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -74,7 +76,7 @@ enum class Palette { TERRACOTTA, SYSTEM }
 fun dynamicPaletteAvailable(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= Build.VERSION_CODES.S
 
 /**
- * [darkMode] and [palette] take effect at once. The colours that tell about safety (green, warning, star) are
+ * [darkMode] and [palette] take effect at once, the colours cross over (see ThemeMotion.kt). The colours that tell about safety (green, warning, star) are
  * [MailColors] and never follow the palette: green must stay green.
  */
 @Composable
@@ -85,18 +87,24 @@ fun PrudiiTheme(darkMode: DarkMode = DarkMode.SYSTEM, palette: Palette = Palette
         DarkMode.DARK -> true
     }
     val context = LocalContext.current
-    val scheme = when {
-        palette == Palette.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> wallpaperScheme(context, dark)
-        dark -> DarkScheme
-        else -> LightScheme
+    // A new configuration may bring new wallpaper colours.
+    val target = remember(context, LocalConfiguration.current, dark, palette) {
+        val scheme = when {
+            palette == Palette.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> wallpaperScheme(context, dark)
+            dark -> DarkScheme
+            else -> LightScheme
+        }
+        Look(dark, palette, scheme, if (dark) DarkMail else LightMail)
     }
+    val reduced = rememberReducedMotion()
+    val look = crossOver(target, reduced)
     CompositionLocalProvider(
-        LocalMailColors provides if (dark) DarkMail else LightMail,
-        LocalReducedMotion provides rememberReducedMotion(),
+        LocalMailColors provides look.mail,
+        LocalReducedMotion provides reduced,
     ) {
-        MaterialTheme(scheme, shapes = AppShapes, typography = AppTypography) {
+        MaterialTheme(look.scheme, shapes = AppShapes, typography = AppTypography) {
             // Pages that only paint a background have no Surface: their text would stay black in the dark theme.
-            CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+            CompositionLocalProvider(LocalContentColor provides look.scheme.onBackground, content = content)
         }
     }
 }
