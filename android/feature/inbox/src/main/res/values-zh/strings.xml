@@ -184,4 +184,5 @@
     <plurals name="outbox_trouble">
         <item quantity="other">发件箱中有 %1$d 封邮件需要处理</item>
     </plurals>
+    <string name="open_settings">设置</string>
 </resources>

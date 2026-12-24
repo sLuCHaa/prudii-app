@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -140,7 +141,7 @@ private fun Color.luminance() = 0.299f * red + 0.587f * green + 0.114f * blue
 
 /** The colours of the account, as in the settings. */
 @Composable
-internal fun ColorPicker(selected: Int?, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun ColorPicker(selected: Int?, onPick: (Int) -> Unit, modifier: Modifier = Modifier, onAuto: (() -> Unit)? = null) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.account_color), style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -163,6 +164,9 @@ internal fun ColorPicker(selected: Int?, onPick: (Int) -> Unit, modifier: Modifi
                     }
                 }
             }
+        }
+        if (onAuto != null) {
+            TextButton(onAuto, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.color_automatic)) }
         }
     }
 }

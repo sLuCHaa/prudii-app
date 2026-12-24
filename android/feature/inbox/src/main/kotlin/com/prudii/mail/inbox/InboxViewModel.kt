@@ -308,6 +308,7 @@ class InboxViewModel(
     fun openAccounts() = host.openAccounts()
     fun openOutbox() = host.openOutbox()
     fun openDrafts() = host.openDrafts()
+    fun openSettings() = host.openSettings()
     fun signInAgain(accountId: String) = host.signInAgain(accountId)
     fun fixPause() = host.fixPause()
 

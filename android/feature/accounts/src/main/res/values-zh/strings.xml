@@ -287,4 +287,5 @@
     <plurals name="signature_images_missing">
         <item quantity="other">缺少 %d 张图片，因为它们在文件旁边。请在电脑上保存带有嵌入图片的签名。</item>
     </plurals>
+    <string name="color_automatic">自动</string>
 </resources>

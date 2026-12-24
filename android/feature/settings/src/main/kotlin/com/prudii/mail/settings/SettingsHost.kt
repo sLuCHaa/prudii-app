@@ -1,6 +1,7 @@
 package com.prudii.mail.settings
 
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.ui.DarkMode
@@ -50,6 +51,10 @@ data class Preferences(
     val swipeLeft: SwipeAction = SwipeAction.DELETE,
     val stripTracking: Boolean = true,
     val hideStarred: Boolean = false,
+    val countAllFolders: Boolean = false,
+    val countCleanup: Boolean = true,
+    val countStarred: Boolean = false,
+    val mailSort: MailSort = MailSort.DATE_DESC,
 )
 
 /** Bytes the app holds on the device. Only [attachments] can be removed without losing a mail. */
@@ -125,6 +130,10 @@ interface SettingsHost {
     fun setStripTracking(on: Boolean)
 
     fun setHideStarred(on: Boolean)
+    fun setCountAllFolders(on: Boolean) = Unit
+    fun setCountCleanup(on: Boolean) = Unit
+    fun setCountStarred(on: Boolean) = Unit
+    fun setMailSort(sort: MailSort) = Unit
     fun setRemoteImages(accountId: String, on: Boolean)
 
     /** Measures the storage; may take a moment. */

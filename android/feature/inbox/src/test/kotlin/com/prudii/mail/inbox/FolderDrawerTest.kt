@@ -90,6 +90,19 @@ class FolderDrawerTest : LayoutTest() {
     }
 
     @Test
+    fun settings_entry_opens_settings() {
+        seed { twoAccounts() }
+        show()
+        openMenu()
+        button("Einstellungen").assertHeightIsAtLeast(48.dp).tap()
+        assertEquals(listOf("openSettings"), host.calls)
+        // The accounts keep their own entry.
+        openMenu()
+        button("Konten und Abruf").tap()
+        assertEquals(listOf("openSettings", "openAccounts"), host.calls)
+    }
+
+    @Test
     fun aFolderIsFetchedAndTheDrawerCloses() {
         lateinit var own: MailScope.Folder
         var inbox = 0L

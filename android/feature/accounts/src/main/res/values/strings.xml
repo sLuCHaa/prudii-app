@@ -296,4 +296,5 @@
         <item quantity="one">%d image is missing because it lay next to the file. Save the signature with embedded images on the PC.</item>
         <item quantity="other">%d images are missing because they lay next to the file. Save the signature with embedded images on the PC.</item>
     </plurals>
+    <string name="color_automatic">Automatic</string>
 </resources>

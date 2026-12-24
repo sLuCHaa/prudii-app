@@ -206,4 +206,5 @@
         <item quantity="many">%1$d correos de la bandeja de salida te necesitan</item>
         <item quantity="other">%1$d correos de la bandeja de salida te necesitan</item>
     </plurals>
+    <string name="open_settings">Ajustes</string>
 </resources>

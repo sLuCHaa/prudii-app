@@ -91,7 +91,7 @@ abstract class LayoutTest {
 
     /** The title of the list. */
     internal fun title(text: String) = compose.onNode(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-    internal fun mail(subject: String) = compose.onNode(hasContentDescription(subject, substring = true) and hasClickAction())
+    internal fun mail(subject: String) = compose.onNode(hasContentDescription(subject, substring = true) and hasClickAction() and !hasContentDescription("Einstellungen"))
     internal fun list() = compose.onNode(hasScrollToIndexAction() and SemanticsMatcher.expectValue(SemanticsProperties.TestTag, MAIL_LIST))
     internal fun SemanticsNodeInteraction.tap() = performClick().also { compose.waitForIdle() }
     /** What TalkBack offers for the mail, next to opening it. */

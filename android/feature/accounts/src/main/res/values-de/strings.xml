@@ -296,4 +296,5 @@
         <item quantity="one">%d Bild fehlt, weil es neben der Datei lag. Am PC die Signatur mit eingebetteten Bildern speichern.</item>
         <item quantity="other">%d Bilder fehlen, weil sie neben der Datei lagen. Am PC die Signatur mit eingebetteten Bildern speichern.</item>
     </plurals>
+    <string name="color_automatic">Automatisch</string>
 </resources>

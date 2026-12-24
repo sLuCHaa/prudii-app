@@ -217,4 +217,5 @@
         <item quantity="many">%1$d писем в исходящих требуют внимания</item>
         <item quantity="other">%1$d письма в исходящих требуют внимания</item>
     </plurals>
+    <string name="open_settings">Настройки</string>
 </resources>

@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 AccountsViewModel(
-                    AccountsBridge(sync, onlineStates(applicationContext)), createSavedStateHandle(), screens.signAgainOf.value,
+                    AccountsBridge(sync, onlineStates(applicationContext)), createSavedStateHandle(), screens.signAgainOf.value, screens.signatureOf.value,
                 )
             }
         }
@@ -359,7 +359,7 @@ class MainActivity : ComponentActivity() {
         } else if (shown is Screen.Settings) {
             val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
             BackHandler { screens.back() }
-            SettingsRoute(model, (shown as Screen.Settings).page, onOpen = screens::openSettings, onBack = { screens.back() })
+            SettingsRoute(model, (shown as Screen.Settings).page, onOpen = screens::openSettings, onBack = { screens.back() }, onOpenSignature = screens::openAccountSignature)
         } else if (setupOpen) {
             val setup =ViewModelProvider(this, setupFactory)["setup${screens.setupSession}", SetupViewModel::class.java]
             // Without an account there is nothing behind the setup: leaving ends the app.

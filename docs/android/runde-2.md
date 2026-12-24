@@ -243,14 +243,14 @@ Quelle: `src-tauri/src/commands/settings.rs`, `src/components/settings/SettingsP
 **4A.1 Markierte ausblenden.** Vorbild `src-tauri/src/inbox_view.rs:5-20`: gilt im gemeinsamen Posteingang und im Posteingang je Konto, nicht beim Filter „Markiert“ und nicht in anderen Ordnern. Auf dem Server ändert sich nichts. Die Zahl der Ungelesenen zählt ausgeblendete nicht mit.
 
 Parameter `hideStarred: Int` in `folderList`, `roleList`, `neighbour` und `FolderDao.rows` (mit `STAR_M`, damit noch nicht gesendete Änderungen zählen). Wert aus `AppSettings.changes`, Liste und Zähler folgen sofort.
-- [ ] Tests: `MailRepositoryTest.starred_hidden_in_inbox_only`, `MailRepositoryTest.starred_filter_still_shows_them`, `MailRepositoryTest.unread_count_skips_hidden`, `MailRepositoryTest.neighbour_works_when_open_mail_is_hidden`, `InboxViewModelTest.starring_open_mail_keeps_it_open`.
+- [x] Tests: `MailRepositoryTest.starred_hidden_in_inbox_only`, `MailRepositoryTest.starred_filter_still_shows_them`, `MailRepositoryTest.unread_count_skips_hidden`, `MailRepositoryTest.neighbour_works_when_open_mail_is_hidden`, `InboxViewModelTest.starring_open_mail_keeps_it_open`.
 
 **4A.2 Zähler und Sortierung.** `folderMenu(…, counts: Counts)` mit `data class Counts(val allFolders: Boolean, val cleanup: Boolean, val starred: Boolean)`; Markiert steht heute fest auf 0 (`FolderMenu.kt`, `merged`). `enum class MailSort { DATE_DESC, DATE_ASC, SENDER_ASC, SENDER_DESC, SUBJECT_ASC, SUBJECT_DESC }`; Betreff ohne „Re:“, „Fwd:“, „AW:“, „WG:“. Tagesüberschriften nur bei Datum. `neighbour` folgt der Sortierung.
-- [ ] Tests: `FolderMenuTest.counts_follow_switches`, `MailRepositoryTest.sort_by_subject_ignores_prefix`, `MailRepositoryTest.neighbour_follows_sort`, `DateGroupsTest.no_headers_when_sorted_by_sender`.
+- [x] Tests: `FolderMenuTest.counts_follow_switches`, `MailRepositoryTest.sort_by_subject_ignores_prefix`, `MailRepositoryTest.neighbour_follows_sort`, `DateGroupsTest.no_headers_when_sorted_by_sender`.
 
 **4A.3 Seiten.** `SettingsPages` neu ordnen: Posteingang (mit Wischen), Signaturen (Kontoliste → Seite aus 2.2), Aussehen, Lesen, Schreiben, Mitteilungen und Abruf, Speicher und Übernahme, Updates. Alte Schlüssel bleiben gültig, damit ein gespeicherter Bildschirmstapel nicht abstürzt. „Einstellungen“ direkt unten in Schublade und Leiste statt nur über die Kontoliste. Farbwähler auf der Kontoseite.
-- [ ] Tests: `SettingsPagesTest.every_page_opens_and_goes_back`, `SettingsPagesTest.old_key_opens_new_page`, `FolderDrawerTest.settings_entry_opens_settings`, `SettingsBridgeTest.account_color_is_saved_and_kept_after_sync`.
-- [ ] Prüfbefehl, „Stand“, Commit. Kein Push.
+- [x] Tests: `SettingsPagesTest.every_page_opens_and_goes_back`, `SettingsPagesTest.old_key_opens_new_page`, `FolderDrawerTest.settings_entry_opens_settings`, `SettingsBridgeTest.account_color_is_saved_and_kept_after_sync`.
+- [x] Prüfbefehl, „Stand“, Commit. Kein Push.
 
 ### 4B: Aussehen, Lesen, Schreiben
 
@@ -286,4 +286,6 @@ Parameter `hideStarred: Int` in `folderList`, `roleList`, `neighbour` und `Folde
 - **Randfunde:** Remote-Bilder erscheinen in der Verfassen-Vorschau nicht. Alte Entwürfe ohne `signature.html` bekommen die Kontosignatur beim Öffnen.
 - **Etappe 3 gebaut (24.12.2026)**, lokal, nicht gepusht: `41c42f76` (Schublade, Kopfzeile), `950f0eab` (neighbour, Index, Schema 6), dazu ein Commit für `step()` mit Bereich und Filter. `origin/main` (Mailanzeige) vorher eingemergt. `testDebugUnitTest lintDebug assembleDebug` grün.
 - **Randfunde 3:** Konten in der Schublade zeigen keine Ungelesenen-Zahl, nur unten bei „Alle“. `MailScope.Starred` hat noch kein eigenes neighbour (Ordner der Mail springt ein). 400/700/1280 dp nicht auf dem Gerät geprüft.
-- **Nächster Schritt:** Etappe 4A (Schublade aus 3 ist da, Schema jetzt 6). Etappe 1 wartet auf die Freigabe.
+- **Etappe 4A gebaut (24.12.2026)**, lokal, nicht gepusht: `911503da` (Markierte ausblenden), `6728ed8a` (Zähler, Sortierung), dazu ein Commit `feat(android): settings pages, inbox page, account colour` (Seiten, Posteingang-Seite, Kontofarbe, „Einstellungen“ in Schublade und Leiste). Alte Seitenschlüssel (`display`, `swipe`, `privacy`, `sync`) führen auf die neue Seite. `testDebugUnitTest lintDebug assembleDebug` grün.
+- **Randfunde 4A:** Der ungeordnete SQL-Weg bei Sortierung nach Absender oder Betreff hat keinen Index. `lower()` in SQLite kennt nur ASCII, Umlaute sortieren darum nach dem Code. Die erste Liste lädt mit der Standard-Einstellung und baut sich dann neu auf. Die Farbe „Automatisch“ nimmt die freie Farbe zum Zeitpunkt des Tippens; die Farbe eines alten Kontos ohne gespeicherte Farbe zeigt `ACCOUNT_COLORS.first()`, was von der Spiegelfarbe abweichen kann. Nicht auf dem Gerät geprüft (400, 700, 1280 dp, hell und dunkel).
+- **Nächster Schritt:** Etappe 4B. Etappe 1 wartet auf die Freigabe.

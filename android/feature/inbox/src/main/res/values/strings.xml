@@ -195,4 +195,5 @@
         <item quantity="one">%1$d mail needs you in the outbox</item>
         <item quantity="other">%1$d mails need you in the outbox</item>
     </plurals>
+    <string name="open_settings">Settings</string>
 </resources>

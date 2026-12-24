@@ -58,6 +58,7 @@ internal class MenuActions(
     val openAccounts: () -> Unit,
     val openOutbox: () -> Unit = {},
     val openDrafts: () -> Unit = {},
+    val openSettings: () -> Unit = {},
 )
 
 /** Accounts on top, their folders below. Fills the drawer and the unfolded rail; [navigation] is the start of the title line. */
@@ -123,14 +124,23 @@ internal fun FolderList(
         }
     }
     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    Row(
-        Modifier.padding(8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = actions.openAccounts)
-            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-        Arrangement.spacedBy(14.dp),
-        Alignment.CenterVertically,
+    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+        FooterEntry(PrudiiIcons.Mail, stringResource(R.string.open_accounts), actions.openAccounts, Modifier.weight(1f))
+        FooterEntry(PrudiiIcons.Settings, stringResource(R.string.open_settings), actions.openSettings, Modifier.weight(1f))
+    }
+}
+
+/** An entry at the foot of the drawer: icon above, text below, at least 48 dp high. */
+@Composable
+private fun FooterEntry(@DrawableRes icon: Int, text: String, onClick: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+        Arrangement.Center,
+        Alignment.CenterHorizontally,
     ) {
-        Icon(painterResource(PrudiiIcons.Settings), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(R.string.open_accounts), style = MaterialTheme.typography.titleSmall)
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
     }
 }
 

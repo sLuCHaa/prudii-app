@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -40,12 +41,16 @@ internal fun SyncPage(
     onFetchAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SettingsScaffold(stringResource(R.string.sync_title), onBack, modifier) {
-        Button(onFetchAll, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = accounts.none { it.status == SyncStatus.FETCHING }) {
-            Text(stringResource(R.string.sync_fetch_all))
-        }
-        for (account in accounts) AccountSync(account, now)
+    SettingsScaffold(stringResource(R.string.sync_title), onBack, modifier) { SyncContent(accounts, now, onFetchAll) }
+}
+
+/** The body of the fetch page; also shown below the notifications. */
+@Composable
+internal fun ColumnScope.SyncContent(accounts: List<SyncAccount>, now: Long, onFetchAll: () -> Unit) {
+    Button(onFetchAll, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = accounts.none { it.status == SyncStatus.FETCHING }) {
+        Text(stringResource(R.string.sync_fetch_all))
     }
+    for (account in accounts) AccountSync(account, now)
 }
 
 @Composable

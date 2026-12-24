@@ -206,4 +206,5 @@
         <item quantity="many">%1$d messages de la boîte d’envoi ont besoin de vous</item>
         <item quantity="other">%1$d messages de la boîte d’envoi ont besoin de vous</item>
     </plurals>
+    <string name="open_settings">Paramètres</string>
 </resources>

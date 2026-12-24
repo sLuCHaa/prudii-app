@@ -42,6 +42,7 @@ internal class InboxBridge(
     override fun openAccounts() = targets.openAccounts()
     override fun openOutbox() = targets.openOutbox()
     override fun openDrafts() = targets.openDrafts()
+    override fun openSettings() = targets.openSettings()
     override suspend fun openFolder(folderId: Long) = sync.mail.openFolder(folderId)
     override suspend fun openAll(role: FolderRole) = sync.mail.openAll(role)
     override suspend fun loadOlder(scope: MailScope): OlderResult = sync.mail.loadOlder(scope)

@@ -87,4 +87,18 @@ class SettingsBridgeTest : ProtoTestBase() {
         host.setSwipe(right = true, com.prudii.mail.data.SwipeAction.NOTHING)
         assertEquals(com.prudii.mail.data.SwipeAction.NOTHING, host.preferences.first().swipeRight)
     }
+
+    @Test
+    fun account_color_is_saved_and_kept_after_sync() = runBlocking {
+        fetched("a")
+        val chosen = com.prudii.mail.data.db.ACCOUNT_COLORS.last()
+        sync.setLook("a", "", chosen)
+        pass(20)
+        assertEquals(chosen, bridge.accounts.first().single().color)
+        // Another fetch rebuilds the mirror of the account; the colour stays.
+        app.imap.answer = { FolderState(1, 6, 5) }
+        sync.fetch("a")
+        pass(20)
+        assertEquals(chosen, bridge.accounts.first().single().color)
+    }
 }

@@ -304,4 +304,5 @@
         <item quantity="one">%d image manque, car elle se trouvait à côté du fichier. Enregistrez la signature avec les images intégrées sur le PC.</item>
         <item quantity="other">%d images manquent, car elles se trouvaient à côté du fichier. Enregistrez la signature avec les images intégrées sur le PC.</item>
     </plurals>
+    <string name="color_automatic">Automatique</string>
 </resources>

@@ -119,6 +119,7 @@ internal fun ServersForm.changesMailbox(account: AccountUi): Boolean =
 private const val PAGE = "page"
 private const val ID = "id"
 private const val DIRECT = "direct"
+private const val DIRECT_SIGNATURE = "directSignature"
 const val NAME_MAX = 60
 
 class AccountsViewModel(
@@ -126,6 +127,8 @@ class AccountsViewModel(
     private val saved: SavedStateHandle,
     /** Opens "Sign in again" of this account at the start, as the notification does; "back" then leaves the screen. */
     signAgainFor: String? = null,
+    /** Opens the signature page of this account at the start, as the settings do; "back" then leaves the screen. */
+    signatureFor: String? = null,
 ) : ViewModel() {
     private val list = MutableStateFlow<List<AccountUi>?>(null)
 
@@ -154,6 +157,9 @@ class AccountsViewModel(
         } else if (signAgainFor != null) {
             set(AccountsState(AccountsPage.SIGN_AGAIN, signAgainFor))
             saved[DIRECT] = true
+        } else if (signatureFor != null) {
+            set(AccountsState(AccountsPage.SIGNATURE, signatureFor))
+            saved[DIRECT_SIGNATURE] = true
         }
         viewModelScope.launch { host.accounts.collect(::onAccounts) }
         viewModelScope.launch { host.device.collect { _device.value = it } }
@@ -320,7 +326,12 @@ class AccountsViewModel(
         when (_state.value.page) {
             AccountsPage.LIST -> return false
             AccountsPage.ACCOUNT -> set(AccountsState())
-            AccountsPage.FETCH, AccountsPage.POP3_RULE, AccountsPage.SIGNATURE -> change { it.copy(page = AccountsPage.ACCOUNT) }
+            AccountsPage.SIGNATURE -> {
+                // Came straight to this page from the settings: the way back is there.
+                if (saved.get<Boolean>(DIRECT_SIGNATURE) == true) return false
+                change { it.copy(page = AccountsPage.ACCOUNT) }
+            }
+            AccountsPage.FETCH, AccountsPage.POP3_RULE -> change { it.copy(page = AccountsPage.ACCOUNT) }
             AccountsPage.SIGN_AGAIN, AccountsPage.SERVERS -> {
                 job?.cancel()
                 job = null
@@ -344,6 +355,9 @@ class AccountsViewModel(
         val id = _state.value.id ?: return
         host.setLook(id, _state.value.name.trim(), color)
     }
+
+    /** "Automatic": the account gets the colour that is free, as a new account would. */
+    fun setColorAuto() = setColor(host.nextColor())
 
     fun setMode(mode: SyncMode) {
         val id = _state.value.id ?: return

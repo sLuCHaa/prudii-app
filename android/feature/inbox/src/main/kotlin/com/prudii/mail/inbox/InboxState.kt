@@ -24,6 +24,7 @@ interface InboxHost {
     /** The pages of the mails that wait to go out and of the drafts on this device. */
     fun openOutbox() = Unit
     fun openDrafts() = Unit
+    fun openSettings() = Unit
 
     /** Fetches the folder unless it is fresh; returns when that is done. */
     suspend fun openFolder(folderId: Long)

@@ -301,4 +301,5 @@
         <item quantity="one">Falta %d imagen porque estaba junto al archivo. Guarda la firma con las imágenes incrustadas en el PC.</item>
         <item quantity="other">Faltan %d imágenes porque estaban junto al archivo. Guarda la firma con las imágenes incrustadas en el PC.</item>
     </plurals>
+    <string name="color_automatic">Automático</string>
 </resources>

@@ -2,6 +2,7 @@ package com.prudii.mail.settings
 
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Palette
@@ -66,7 +68,7 @@ internal fun SwitchRow(title: String, text: String?, checked: Boolean, onChange:
 @Composable
 fun DisplayRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val prefs by model.preferences.collectAsStateWithLifecycle()
-    DisplayPage(prefs, onBack, model::setDarkMode, model::setPalette, model::setHideStarred, modifier)
+    DisplayPage(prefs, onBack, model::setDarkMode, model::setPalette, modifier)
 }
 
 /** Dark mode and palette. "From the wallpaper" is offered only where Android has it; safety colours never follow it. */
@@ -76,7 +78,6 @@ internal fun DisplayPage(
     onBack: () -> Unit,
     onDarkMode: (DarkMode) -> Unit,
     onPalette: (Palette) -> Unit,
-    onHideStarred: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     SettingsScaffold(stringResource(R.string.display_title), onBack, modifier) {
@@ -98,7 +99,6 @@ internal fun DisplayPage(
             stringResource(R.string.display_green_note), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SwitchRow(stringResource(R.string.display_hide_starred), stringResource(R.string.display_hide_starred_text), prefs.hideStarred, onHideStarred)
     }
 }
 
@@ -112,15 +112,64 @@ fun SwipeRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier 
 
 @Composable
 internal fun SwipePage(prefs: Preferences, onBack: () -> Unit, onSwipe: (right: Boolean, SwipeAction) -> Unit, modifier: Modifier = Modifier) {
+    SettingsScaffold(stringResource(R.string.swipe_title), onBack, modifier) { SwipeContent(prefs, onSwipe) }
+}
+
+@Composable
+private fun SwipeContent(prefs: Preferences, onSwipe: (right: Boolean, SwipeAction) -> Unit) {
     val options = listOf(
         SwipeAction.ARCHIVE to stringResource(R.string.swipe_archive),
         SwipeAction.DELETE to stringResource(R.string.swipe_delete),
         SwipeAction.MARK_READ to stringResource(R.string.swipe_read),
         SwipeAction.NOTHING to stringResource(R.string.swipe_nothing),
     )
-    SettingsScaffold(stringResource(R.string.swipe_title), onBack, modifier) {
-        ChoiceGroup(stringResource(R.string.swipe_right), options, prefs.swipeRight) { onSwipe(true, it) }
-        ChoiceGroup(stringResource(R.string.swipe_left), options, prefs.swipeLeft) { onSwipe(false, it) }
+    ChoiceGroup(stringResource(R.string.swipe_right), options, prefs.swipeRight) { onSwipe(true, it) }
+    ChoiceGroup(stringResource(R.string.swipe_left), options, prefs.swipeLeft) { onSwipe(false, it) }
+}
+
+// ---- Inbox
+
+@Composable
+fun InboxRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val prefs by model.preferences.collectAsStateWithLifecycle()
+    InboxPage(
+        prefs, onBack, model::setSwipe, model::setHideStarred, model::setCountAllFolders,
+        model::setCountCleanup, model::setCountStarred, model::setMailSort, modifier,
+    )
+}
+
+/** Swiping, starred mails, the counts in the folder list and the order of the lists. */
+@Composable
+internal fun InboxPage(
+    prefs: Preferences,
+    onBack: () -> Unit,
+    onSwipe: (right: Boolean, SwipeAction) -> Unit,
+    onHideStarred: (Boolean) -> Unit,
+    onCountAll: (Boolean) -> Unit,
+    onCountCleanup: (Boolean) -> Unit,
+    onCountStarred: (Boolean) -> Unit,
+    onSort: (MailSort) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SettingsScaffold(stringResource(R.string.inbox_title), onBack, modifier) {
+        SwipeContent(prefs, onSwipe)
+        SwitchRow(stringResource(R.string.display_hide_starred), stringResource(R.string.display_hide_starred_text), prefs.hideStarred, onHideStarred)
+        SectionTitle(stringResource(R.string.inbox_counts_title))
+        SwitchRow(stringResource(R.string.inbox_count_all), stringResource(R.string.inbox_count_all_text), prefs.countAllFolders, onCountAll)
+        SwitchRow(stringResource(R.string.inbox_count_cleanup), stringResource(R.string.inbox_count_cleanup_text), prefs.countCleanup, onCountCleanup)
+        SwitchRow(stringResource(R.string.inbox_count_starred), stringResource(R.string.inbox_count_starred_text), prefs.countStarred, onCountStarred)
+        ChoiceGroup(
+            stringResource(R.string.inbox_sort_title),
+            listOf(
+                MailSort.DATE_DESC to stringResource(R.string.sort_date_desc),
+                MailSort.DATE_ASC to stringResource(R.string.sort_date_asc),
+                MailSort.SENDER_ASC to stringResource(R.string.sort_sender_asc),
+                MailSort.SENDER_DESC to stringResource(R.string.sort_sender_desc),
+                MailSort.SUBJECT_ASC to stringResource(R.string.sort_subject_asc),
+                MailSort.SUBJECT_DESC to stringResource(R.string.sort_subject_desc),
+            ),
+            prefs.mailSort, onSort,
+        )
     }
 }
 
@@ -130,7 +179,10 @@ internal fun SwipePage(prefs: Preferences, onBack: () -> Unit, onSwipe: (right: 
 fun PrivacyRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val prefs by model.preferences.collectAsStateWithLifecycle()
     val state by model.state.collectAsStateWithLifecycle()
-    PrivacyPage(prefs, state?.accounts.orEmpty(), onBack, model::setRemoteImages, model::setStripTracking, modifier)
+    PrivacyPage(
+        prefs, state?.accounts.orEmpty(), onBack, model::setRemoteImages, model::setStripTracking, modifier,
+        stringResource(R.string.page_reading),
+    )
 }
 
 /** Pictures from the internet per account and links without tracking. Trackers in mails are always blocked: no switch. */
@@ -142,8 +194,9 @@ internal fun PrivacyPage(
     onImages: (String, Boolean) -> Unit,
     onStrip: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.privacy_title),
 ) {
-    SettingsScaffold(stringResource(R.string.privacy_title), onBack, modifier) {
+    SettingsScaffold(title, onBack, modifier) {
         Text(stringResource(R.string.privacy_trackers), style = MaterialTheme.typography.bodyMedium)
         SectionTitle(stringResource(R.string.privacy_images_title))
         Text(
@@ -159,17 +212,31 @@ internal fun PrivacyPage(
 // ---- Storage
 
 @Composable
-fun StorageRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun StorageRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, onOpenImport: () -> Unit = {}) {
     val use by model.storage.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.measureStorage() }
-    StoragePage(use, onBack, model::clearAttachments, modifier)
+    StoragePage(
+        use, onBack, model::clearAttachments, modifier, stringResource(R.string.page_storage),
+        if (model.importAvailable) {
+            { PageRow(stringResource(R.string.import_title), stringResource(R.string.settings_import_text)) { onOpenImport() } }
+        } else {
+            {}
+        },
+    )
 }
 
 @Composable
-internal fun StoragePage(use: StorageUse?, onBack: () -> Unit, onClear: () -> Unit, modifier: Modifier = Modifier) {
+internal fun StoragePage(
+    use: StorageUse?,
+    onBack: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.storage_title),
+    extra: @Composable ColumnScope.() -> Unit = {},
+) {
     val context = LocalContext.current
     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
-    SettingsScaffold(stringResource(R.string.storage_title), onBack, modifier) {
+    SettingsScaffold(title, onBack, modifier) {
         if (use == null) {
             Text(stringResource(R.string.storage_measuring))
         } else {
@@ -184,6 +251,7 @@ internal fun StoragePage(use: StorageUse?, onBack: () -> Unit, onClear: () -> Un
                 Text(stringResource(R.string.storage_clear))
             }
         }
+        extra()
     }
 }
 

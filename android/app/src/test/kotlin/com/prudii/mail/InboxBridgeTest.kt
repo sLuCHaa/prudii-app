@@ -54,6 +54,7 @@ internal class RecordedTargets : AccountTargets {
     override fun openOutbox() {}
 
     override fun openDrafts() {}
+    override fun openSettings() {}
 
     override fun openAccounts() {
         seen += "list"

@@ -2,6 +2,7 @@ package com.prudii.mail.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.data.backup.BackupException
 import com.prudii.mail.data.backup.ImportPreview
@@ -76,6 +77,10 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
     fun setStripTracking(on: Boolean) = host.setStripTracking(on)
 
     fun setHideStarred(on: Boolean) = host.setHideStarred(on)
+    fun setCountAllFolders(on: Boolean) = host.setCountAllFolders(on)
+    fun setCountCleanup(on: Boolean) = host.setCountCleanup(on)
+    fun setCountStarred(on: Boolean) = host.setCountStarred(on)
+    fun setMailSort(sort: MailSort) = host.setMailSort(sort)
     fun setRemoteImages(accountId: String, on: Boolean) = host.setRemoteImages(accountId, on)
 
     fun fetchAll() = host.fetchAll()

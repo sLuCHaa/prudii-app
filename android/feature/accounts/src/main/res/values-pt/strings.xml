@@ -301,4 +301,5 @@
         <item quantity="one">%d imagem está faltando porque ficava ao lado do arquivo. No PC, salve a assinatura com as imagens incorporadas.</item>
         <item quantity="other">%d imagens estão faltando porque ficavam ao lado do arquivo. No PC, salve a assinatura com as imagens incorporadas.</item>
     </plurals>
+    <string name="color_automatic">Automático</string>
 </resources>

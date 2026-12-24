@@ -78,6 +78,10 @@ internal class FakeHost : InboxHost {
         calls += "openDrafts"
     }
 
+    override fun openSettings() {
+        calls += "openSettings"
+    }
+
     override suspend fun openFolder(folderId: Long) {
         calls += "openFolder $folderId"
         opened.await()

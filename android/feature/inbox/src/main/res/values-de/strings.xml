@@ -195,4 +195,5 @@
         <item quantity="one">%1$d Mail im Postausgang braucht dich</item>
         <item quantity="other">%1$d Mails im Postausgang brauchen dich</item>
     </plurals>
+    <string name="open_settings">Einstellungen</string>
 </resources>

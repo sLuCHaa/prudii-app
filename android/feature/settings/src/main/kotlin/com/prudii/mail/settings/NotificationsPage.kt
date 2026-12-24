@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,11 +47,19 @@ import com.prudii.mail.ui.PrudiiIcons
 @Composable
 fun NotificationsRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by model.state.collectAsStateWithLifecycle()
+    val sync by model.sync.collectAsStateWithLifecycle()
     val shown = state ?: return
     NotificationsPage(
         shown, onBack,
         onNotify = model::setNotify, onLockScreen = model::setLockScreenDetails,
         onOpenChannel = model::openChannel, onAllow = model::askForNotifications, modifier = modifier,
+        title = stringResource(R.string.page_notifications),
+        extra = {
+            sync?.let {
+                SectionTitle(stringResource(R.string.sync_title))
+                SyncContent(it, System.currentTimeMillis(), model::fetchAll)
+            }
+        },
     )
 }
 
@@ -63,11 +72,13 @@ internal fun NotificationsPage(
     onOpenChannel: (String) -> Unit,
     onAllow: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.notif_title),
+    extra: @Composable ColumnScope.() -> Unit = {},
 ) {
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack, Modifier.size(48.dp)) { Icon(painterResource(PrudiiIcons.Back), stringResource(R.string.settings_back)) }
-            Text(stringResource(R.string.notif_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
@@ -93,6 +104,7 @@ internal fun NotificationsPage(
                 LockChoice(R.string.notif_lock_hidden, selected = !state.lockScreenDetails) { onLockScreen(false) }
                 LockChoice(R.string.notif_lock_shown, selected = state.lockScreenDetails) { onLockScreen(true) }
             }
+            extra()
         }
     }
 }

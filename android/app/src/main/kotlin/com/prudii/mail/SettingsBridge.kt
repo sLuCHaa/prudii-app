@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import com.prudii.mail.data.db.ACCOUNT_COLORS
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.settings.Preferences
@@ -88,7 +89,8 @@ internal class SettingsBridge(
         Preferences(
             darkMode = sync.settings.darkMode, palette = sync.settings.palette, dynamicAvailable = dynamicPaletteAvailable(),
             swipeRight = sync.settings.swipeRight, swipeLeft = sync.settings.swipeLeft, stripTracking = sync.settings.stripTracking,
-            hideStarred = sync.settings.hideStarredInInbox,
+            hideStarred = sync.settings.hideStarredInInbox, countAllFolders = sync.settings.countAllFolders,
+            countCleanup = sync.settings.countCleanup, countStarred = sync.settings.countStarred, mailSort = sync.settings.mailSort,
         )
     }.distinctUntilChanged()
 
@@ -103,6 +105,14 @@ internal class SettingsBridge(
     override fun setStripTracking(on: Boolean) { sync.settings.stripTracking = on }
 
     override fun setHideStarred(on: Boolean) { sync.settings.hideStarredInInbox = on }
+
+    override fun setCountAllFolders(on: Boolean) { sync.settings.countAllFolders = on }
+
+    override fun setCountCleanup(on: Boolean) { sync.settings.countCleanup = on }
+
+    override fun setCountStarred(on: Boolean) { sync.settings.countStarred = on }
+
+    override fun setMailSort(sort: MailSort) { sync.settings.mailSort = sort }
 
     override fun setRemoteImages(accountId: String, on: Boolean) {
         sync.settings.setRemoteImages(accountId, on)

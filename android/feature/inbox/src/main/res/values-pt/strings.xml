@@ -206,4 +206,5 @@
         <item quantity="many">%1$d mensagens da caixa de saída precisam de si</item>
         <item quantity="other">%1$d mensagens da caixa de saída precisam de si</item>
     </plurals>
+    <string name="open_settings">Configurações</string>
 </resources>
