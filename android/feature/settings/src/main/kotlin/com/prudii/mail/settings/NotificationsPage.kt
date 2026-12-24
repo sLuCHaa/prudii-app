@@ -49,8 +49,10 @@ fun NotificationsRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: M
     val state by model.state.collectAsStateWithLifecycle()
     val sync by model.sync.collectAsStateWithLifecycle()
     val shown = state ?: return
+    val prefs by model.preferences.collectAsStateWithLifecycle()
     NotificationsPage(
         shown, onBack,
+        allOff = prefs.allNotificationsOff, onAllOff = model::setAllNotificationsOff,
         onNotify = model::setNotify, onLockScreen = model::setLockScreenDetails,
         onOpenChannel = model::openChannel, onAllow = model::askForNotifications, modifier = modifier,
         title = stringResource(R.string.page_notifications),
@@ -73,6 +75,8 @@ internal fun NotificationsPage(
     onAllow: () -> Unit,
     modifier: Modifier = Modifier,
     title: String = stringResource(R.string.notif_title),
+    allOff: Boolean? = null,
+    onAllOff: (Boolean) -> Unit = {},
     extra: @Composable ColumnScope.() -> Unit = {},
 ) {
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
@@ -92,6 +96,10 @@ internal fun NotificationsPage(
                         Button(onAllow, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.notif_allow)) }
                     }
                 }
+            }
+            // The one switch above all accounts; null: this page is shown without it.
+            if (allOff != null) {
+                SwitchRow(stringResource(R.string.notif_all_off), stringResource(R.string.notif_all_off_text), allOff, onAllOff)
             }
             for (account in state.accounts) {
                 AccountSwitch(account, onNotify, onOpenChannel)

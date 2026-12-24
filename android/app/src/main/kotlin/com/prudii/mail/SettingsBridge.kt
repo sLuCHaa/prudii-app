@@ -97,6 +97,8 @@ internal class SettingsBridge(
             swipeRight = sync.settings.swipeRight, swipeLeft = sync.settings.swipeLeft, stripTracking = sync.settings.stripTracking,
             hideStarred = sync.settings.hideStarredInInbox, countAllFolders = sync.settings.countAllFolders,
             countCleanup = sync.settings.countCleanup, countStarred = sync.settings.countStarred, mailSort = sync.settings.mailSort,
+            undoSendSeconds = sync.settings.undoSendSeconds, composeFont = sync.settings.composeFont,
+            composeSizePt = sync.settings.composeSizePt, allNotificationsOff = sync.settings.allNotificationsOff,
         )
     }.distinctUntilChanged()
 
@@ -120,6 +122,19 @@ internal class SettingsBridge(
         } catch (_: ActivityNotFoundException) {
             // No such page on this device: the row does nothing.
         }
+    }
+
+    override fun setUndoSendSeconds(seconds: Int) { sync.settings.undoSendSeconds = seconds }
+
+    override fun setComposeFont(font: com.prudii.mail.ui.ComposeFont) { sync.settings.composeFont = font }
+
+    override fun setComposeSizePt(sizePt: Int) { sync.settings.composeSizePt = sizePt }
+
+    /** The account choices stay as they are; the running notes of all accounts go when the switch is turned on. */
+    override fun setAllNotificationsOff(off: Boolean) {
+        sync.settings.allNotificationsOff = off
+        if (off) sync.currentState().accounts.forEach { sync.notifier.cancelAccount(it.account.id) }
+        changes.update { it + 1 }
     }
 
     override fun setSwipe(right: Boolean, action: SwipeAction) {

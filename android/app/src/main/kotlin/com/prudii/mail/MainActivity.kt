@@ -46,7 +46,6 @@ import com.prudii.mail.reader.ReaderViewModel
 import kotlinx.coroutines.flow.first
 import com.prudii.mail.inbox.MailLayout
 import com.prudii.mail.inbox.MessageBar
-import com.prudii.mail.sync.UNDO_MILLIS
 import com.prudii.mail.ui.PrudiiIcons
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -334,7 +333,9 @@ class MainActivity : ComponentActivity() {
                         }
                         if (told != null) Toast.makeText(this@MainActivity, told, Toast.LENGTH_SHORT).show()
                         screens.closeCompose()
-                        if (why == ComposeClosed.SENT) screens.showSendNotice(SendNotice.Sending(screen.draftId, System.currentTimeMillis()))
+                        val wait = sync.settings.undoSendSeconds * 1_000L
+                        // Waiting time 0: the mail goes out at once, there is nothing to take back.
+                        if (why == ComposeClosed.SENT && wait > 0) screens.showSendNotice(SendNotice.Sending(screen.draftId, System.currentTimeMillis(), wait))
                     },
                     onOpenAccount = screens::signInAgain,
                     modifier = modifier,
@@ -398,7 +399,7 @@ class MainActivity : ComponentActivity() {
     private fun SendBar(modifier: Modifier) {
         val notice by screens.sendNotices.collectAsStateWithLifecycle()
         val shown = notice ?: return
-        val millis = if (shown is SendNotice.Sending) UNDO_MILLIS else 8_000L
+        val millis = if (shown is SendNotice.Sending) shown.millis else 8_000L
         MessageBar(
             text = stringResource(
                 when (shown) {
@@ -414,7 +415,7 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    /** The five seconds are over. A mail that cannot go out now is said to wait. */
+    /** The waiting time is over. A mail that cannot go out now is said to wait. */
     private fun endSendNotice(notice: SendNotice) {
         screens.hideSendNotice(notice)
         if (notice !is SendNotice.Sending) return

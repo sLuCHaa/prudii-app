@@ -192,4 +192,12 @@
     <string name="reading_text_size">Taille du texte des mails</string>
     <string name="reading_text_size_text">Suit aussi la taille de police du système.</string>
     <string name="reading_text_size_percent">%1$d %%</string>
+    <string name="writing_undo">Délai pour reprendre un e-mail envoyé</string>
+    <string name="writing_undo_none">Aucun délai : envoyer aussitôt</string>
+    <string name="writing_undo_seconds">%1$d s</string>
+    <string name="writing_font">Police pour écrire</string>
+    <string name="writing_size">Taille de police pour écrire</string>
+    <string name="writing_size_pt">%1$d pt</string>
+    <string name="notif_all_off">Désactiver toutes les notifications</string>
+    <string name="notif_all_off_text">Aucun compte n\'annonce les nouveaux e-mails. Le choix de chaque compte est conservé.</string>
 </resources>

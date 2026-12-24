@@ -18,7 +18,10 @@ import com.prudii.mail.mail.send.MimeBuilder
 import com.prudii.mail.mail.send.OutgoingMail
 import com.prudii.mail.mail.send.newMessageId
 import com.prudii.mail.rules.Recipient
-import com.prudii.mail.sync.UNDO_MILLIS
+import com.prudii.mail.ui.ComposeFont
+import com.prudii.mail.ui.OUTGOING_LINE_HEIGHT
+import com.prudii.mail.ui.composeStyled
+import com.prudii.mail.ui.DEFAULT_COMPOSE_SIZE
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +40,8 @@ internal class OutboxMails(
     private val clock: () -> Long = System::currentTimeMillis,
     /** The name in From of an account ("Name beim Senden"); empty: only the address. Never logged. */
     private val names: (accountId: String) -> String = { "" },
+    /** Font and size in pt of written mails. */
+    private val typography: () -> Pair<ComposeFont, Int> = { ComposeFont.PRUDII to DEFAULT_COMPOSE_SIZE },
 ) {
     /** Null: the draft or the account is gone, or a file is not there. */
     private fun composed(
@@ -63,8 +68,12 @@ internal class OutboxMails(
             ?: if (signatureHtml != null && !draft.quoteText.isNullOrBlank()) {
                 "<blockquote style=\"white-space:pre-wrap\">" + escapeHtml(draft.quoteText!!).replace("\r\n", "\n") + "</blockquote>"
             } else null
-        val html = if (quote == null && signatureHtml == null) null else {
-            val written = "<div>" + escapeHtml(draft.text).replace("\r\n", "\n").replace("\n", "<br>") + "</div>"
+        // A font or size other than the default makes the mail HTML (the text part stays as it is).
+        val (font, sizePt) = typography()
+        val styled = composeStyled(font, sizePt)
+        val html = if (quote == null && signatureHtml == null && !styled) null else {
+            val open = if (styled) "<div style=\"font-family:${font.stack};font-size:${sizePt}pt;line-height:$OUTGOING_LINE_HEIGHT\">" else "<div>"
+            val written = open + escapeHtml(draft.text).replace("\r\n", "\n").replace("\n", "<br>") + "</div>"
             val block = if (signatureHtml != null) "<br><br><div>$signatureHtml</div>" else ""
             written + block + if (quote != null) "<br><br>$quote" else ""
         }
@@ -153,12 +162,14 @@ class OutboxBridge internal constructor(
     private val store: OutboxStore,
     private val mails: OutboxMails,
     private val accounts: (String) -> MailAccount?,
-    /** [com.prudii.mail.sync.OutboxScheduler.now]. */
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** The wait before a sent mail goes out; 0: at once. */
+    private val undoMillis: () -> Long = { com.prudii.mail.sync.UNDO_MILLIS },
+    /** [com.prudii.mail.sync.OutboxScheduler.now]. */
     private val wake: (delayMillis: Long) -> Unit,
 ) {
     /**
-     * The mail is built and kept as a file; it goes out after [UNDO_MILLIS], so that "undo" still works.
+     * The mail is built and kept as a file; it goes out after the waiting time of the settings, so that "undo" still works.
      * A draft with a file that is not loaded yet, or one that is gone, is [QueueMail.DraftGone]: nothing is left out silently.
      */
     suspend fun queue(draftId: Long): QueueMail = withContext(dispatcher) {
@@ -166,8 +177,9 @@ class OutboxBridge internal constructor(
         val account = accounts(draft.accountId) ?: return@withContext QueueMail.DraftGone
         val messageId = newMessageId(sender(account))
         val write = mails.forFile(draftId, messageId) ?: return@withContext QueueMail.DraftGone
-        val result = store.queue(draftId, messageId, UNDO_MILLIS) { write(it) }
-        if (result is QueueMail.Queued) wake(UNDO_MILLIS)
+        val delay = undoMillis()
+        val result = store.queue(draftId, messageId, delay) { write(it) }
+        if (result is QueueMail.Queued) wake(delay)
         result
     }
 

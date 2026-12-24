@@ -80,6 +80,10 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
     fun setClock(clock: ClockMode) = host.setClock(clock)
     fun setMailTextSize(size: MailTextSize) = host.setMailTextSize(size)
     fun openLanguageSettings() = host.openLanguageSettings()
+    fun setUndoSendSeconds(seconds: Int) = host.setUndoSendSeconds(seconds)
+    fun setComposeFont(font: com.prudii.mail.ui.ComposeFont) = host.setComposeFont(font)
+    fun setComposeSizePt(sizePt: Int) = host.setComposeSizePt(sizePt)
+    fun setAllNotificationsOff(off: Boolean) = host.setAllNotificationsOff(off)
     fun setSwipe(right: Boolean, action: SwipeAction) = host.setSwipe(right, action)
     fun setStripTracking(on: Boolean) = host.setStripTracking(on)
 

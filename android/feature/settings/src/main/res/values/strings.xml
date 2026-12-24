@@ -187,4 +187,12 @@
     <string name="reading_text_size">Text size of mails</string>
     <string name="reading_text_size_text">Also follows the font size of the system.</string>
     <string name="reading_text_size_percent">%1$d %%</string>
+    <string name="writing_undo">Time to take back a sent mail</string>
+    <string name="writing_undo_none">No wait: send at once</string>
+    <string name="writing_undo_seconds">%1$d s</string>
+    <string name="writing_font">Font for writing</string>
+    <string name="writing_size">Font size for writing</string>
+    <string name="writing_size_pt">%1$d pt</string>
+    <string name="notif_all_off">Switch off all notifications</string>
+    <string name="notif_all_off_text">No account tells you about new mail. The choice of each account is kept.</string>
 </resources>

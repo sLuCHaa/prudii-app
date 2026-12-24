@@ -197,4 +197,12 @@
     <string name="reading_text_size">Размер текста письма</string>
     <string name="reading_text_size_text">Также учитывает размер шрифта системы.</string>
     <string name="reading_text_size_percent">%1$d %%</string>
+    <string name="writing_undo">Время на возврат отправленного письма</string>
+    <string name="writing_undo_none">Без ожидания: отправлять сразу</string>
+    <string name="writing_undo_seconds">%1$d с</string>
+    <string name="writing_font">Шрифт при написании</string>
+    <string name="writing_size">Размер шрифта при написании</string>
+    <string name="writing_size_pt">%1$d пт</string>
+    <string name="notif_all_off">Отключить все уведомления</string>
+    <string name="notif_all_off_text">Ни один аккаунт не сообщает о новых письмах. Выбор для каждого аккаунта сохраняется.</string>
 </resources>

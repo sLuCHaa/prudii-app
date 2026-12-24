@@ -7,6 +7,9 @@ import com.prudii.mail.data.SyncMode
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Accent
 import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.ComposeFont
+import com.prudii.mail.ui.DEFAULT_COMPOSE_SIZE
+import com.prudii.mail.ui.DEFAULT_UNDO_SECONDS
 import com.prudii.mail.ui.Density
 import com.prudii.mail.ui.MailTextSize
 import com.prudii.mail.data.backup.ImportPreview
@@ -65,6 +68,11 @@ data class Preferences(
     val countCleanup: Boolean = true,
     val countStarred: Boolean = false,
     val mailSort: MailSort = MailSort.DATE_DESC,
+    val undoSendSeconds: Int = DEFAULT_UNDO_SECONDS,
+    val composeFont: ComposeFont = ComposeFont.PRUDII,
+    val composeSizePt: Int = DEFAULT_COMPOSE_SIZE,
+    /** One switch above all accounts; their own choices are kept. */
+    val allNotificationsOff: Boolean = false,
 )
 
 /** Bytes the app holds on the device. Only [attachments] can be removed without losing a mail. */
@@ -142,6 +150,10 @@ interface SettingsHost {
 
     /** Opens the language setting of Android for this app. */
     fun openLanguageSettings() = Unit
+    fun setUndoSendSeconds(seconds: Int) = Unit
+    fun setComposeFont(font: ComposeFont) = Unit
+    fun setComposeSizePt(sizePt: Int) = Unit
+    fun setAllNotificationsOff(off: Boolean) = Unit
     fun setSwipe(right: Boolean, action: SwipeAction)
     fun setStripTracking(on: Boolean)
 

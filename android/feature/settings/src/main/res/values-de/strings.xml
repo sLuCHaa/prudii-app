@@ -187,4 +187,12 @@
     <string name="reading_text_size">Textgröße der Mail</string>
     <string name="reading_text_size_text">Folgt zusätzlich der Schriftgröße des Systems.</string>
     <string name="reading_text_size_percent">%1$d %%</string>
+    <string name="writing_undo">Zeit zum Zurückholen einer gesendeten Mail</string>
+    <string name="writing_undo_none">Keine Wartezeit: sofort senden</string>
+    <string name="writing_undo_seconds">%1$d s</string>
+    <string name="writing_font">Schrift beim Schreiben</string>
+    <string name="writing_size">Schriftgröße beim Schreiben</string>
+    <string name="writing_size_pt">%1$d pt</string>
+    <string name="notif_all_off">Alle Benachrichtigungen aus</string>
+    <string name="notif_all_off_text">Kein Konto meldet neue Mails. Die Auswahl der einzelnen Konten bleibt erhalten.</string>
 </resources>

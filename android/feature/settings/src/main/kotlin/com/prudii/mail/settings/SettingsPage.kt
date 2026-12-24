@@ -95,10 +95,30 @@ internal fun SignaturesPage(accounts: List<SettingsAccount>, onBack: () -> Unit,
 
 /** Name and signature belong to the account: the page says so and leads to the signatures. */
 @Composable
-internal fun WritingPage(onBack: () -> Unit, onSignatures: () -> Unit, modifier: Modifier = Modifier) {
+internal fun WritingPage(
+    onBack: () -> Unit,
+    onSignatures: () -> Unit,
+    modifier: Modifier = Modifier,
+    prefs: Preferences = Preferences(),
+    onUndoSeconds: (Int) -> Unit = {},
+    onFont: (com.prudii.mail.ui.ComposeFont) -> Unit = {},
+    onSize: (Int) -> Unit = {},
+) {
     SettingsScaffold(stringResource(R.string.writing_title), onBack, modifier) {
         Text(stringResource(R.string.writing_text), style = MaterialTheme.typography.bodyMedium)
         PageRow(stringResource(R.string.signatures_title), stringResource(R.string.settings_signatures_text), onSignatures)
+        ChoiceGroup(
+            stringResource(R.string.writing_undo),
+            com.prudii.mail.ui.UNDO_SECONDS.map {
+                it to if (it == 0) stringResource(R.string.writing_undo_none) else stringResource(R.string.writing_undo_seconds, it)
+            },
+            prefs.undoSendSeconds, onUndoSeconds,
+        )
+        ChoiceGroup(stringResource(R.string.writing_font), com.prudii.mail.ui.ComposeFont.entries.map { it to it.label }, prefs.composeFont, onFont)
+        ChoiceGroup(
+            stringResource(R.string.writing_size),
+            com.prudii.mail.ui.COMPOSE_SIZES.map { it to stringResource(R.string.writing_size_pt, it) }, prefs.composeSizePt, onSize,
+        )
     }
 }
 
@@ -126,7 +146,13 @@ fun SettingsRoute(
         }
         SettingsPages.APPEARANCE -> DisplayRoute(model, onBack, modifier)
         SettingsPages.READING -> PrivacyRoute(model, onBack, modifier)
-        SettingsPages.WRITING -> WritingPage(onBack, { onOpen(SettingsPages.SIGNATURES) }, modifier)
+        SettingsPages.WRITING -> {
+            val prefs by model.preferences.collectAsStateWithLifecycle()
+            WritingPage(
+                onBack, { onOpen(SettingsPages.SIGNATURES) }, modifier, prefs,
+                model::setUndoSendSeconds, model::setComposeFont, model::setComposeSizePt,
+            )
+        }
         SettingsPages.NOTIFICATIONS -> NotificationsRoute(model, onBack, modifier)
         SettingsPages.STORAGE -> StorageRoute(model, onBack, modifier, onOpenImport = { onOpen(SettingsPages.IMPORT) })
         SettingsPages.IMPORT -> if (model.importAvailable) ImportRoute(model, onBack, modifier) else SettingsPage(onOpen, onBack, modifier, model.updatesAvailable)

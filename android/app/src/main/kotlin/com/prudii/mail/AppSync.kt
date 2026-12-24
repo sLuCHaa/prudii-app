@@ -266,7 +266,7 @@ class AppSync(
         scam = scamStore,
         notifier = notifier,
         mayNotify = { id ->
-            !visible && settings.notify(id) &&
+            !visible && !settings.allNotificationsOff && settings.notify(id) &&
                 appContext.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
         },
     )
@@ -316,7 +316,7 @@ class AppSync(
     }
     private val outboxStore = OutboxStore(database, outboxRoot, draftsRoot, clock, UUID.randomUUID().toString())
     private val outboxScheduler = OutboxScheduler(appContext)
-    private val outboxMails = OutboxMails(database, { accounts.find(it) }, outboxRoot, draftsRoot, clock, { settings.sender(it).name })
+    private val outboxMails = OutboxMails(database, { accounts.find(it) }, outboxRoot, draftsRoot, clock, { settings.sender(it).name }, { settings.composeFont to settings.composeSizePt })
 
     /** One sender per kind; its outcome goes to the log as one word. */
     private val senderOf: (AccountKind) -> MailSender? = { kind ->
@@ -406,7 +406,7 @@ class AppSync(
     /** Whether a mail is being sent right now: an update waits for that. */
     suspend fun isSendingNow(): Boolean = outboxStore.isSending()
 
-    val outbox = OutboxBridge(database, outboxStore, outboxMails, { accounts.find(it) }, dispatcher) { outboxScheduler.now(it) }
+    val outbox = OutboxBridge(database, outboxStore, outboxMails, { accounts.find(it) }, dispatcher, undoMillis = { settings.undoSendSeconds * 1_000L }) { outboxScheduler.now(it) }
 
     /** The outbox page, the drafts page and their numbers. */
     internal val boxes: BoxScreens by lazy { BoxScreens(this, clock) }

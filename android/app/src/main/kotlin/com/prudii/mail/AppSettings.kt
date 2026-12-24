@@ -7,6 +7,11 @@ import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Accent
 import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.COMPOSE_SIZES
+import com.prudii.mail.ui.ComposeFont
+import com.prudii.mail.ui.DEFAULT_COMPOSE_SIZE
+import com.prudii.mail.ui.DEFAULT_UNDO_SECONDS
+import com.prudii.mail.ui.UNDO_SECONDS
 import com.prudii.mail.ui.Density
 import com.prudii.mail.ui.MailTextSize
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +84,34 @@ class AppSettings(context: Context) {
     var mailTextSize: MailTextSize
         get() = enumOf(MAIL_TEXT_SIZE, MailTextSize.P100)
         set(value) = prefs.edit().putString(MAIL_TEXT_SIZE, value.name).apply()
+
+    /** Seconds a sent mail waits so that it can be taken back; 0: it goes out at once. Not used for moving and deleting. */
+    var undoSendSeconds: Int
+        get() = try {
+            prefs.getInt(UNDO_SEND, DEFAULT_UNDO_SECONDS).takeIf { it in UNDO_SECONDS } ?: DEFAULT_UNDO_SECONDS
+        } catch (_: ClassCastException) {
+            DEFAULT_UNDO_SECONDS
+        }
+        set(value) = prefs.edit().putInt(UNDO_SEND, if (value in UNDO_SECONDS) value else DEFAULT_UNDO_SECONDS).apply()
+
+    /** Font of mails that are written. */
+    var composeFont: ComposeFont
+        get() = enumOf(COMPOSE_FONT, ComposeFont.PRUDII)
+        set(value) = prefs.edit().putString(COMPOSE_FONT, value.name).apply()
+
+    /** Size of the font of mails that are written, in pt. */
+    var composeSizePt: Int
+        get() = try {
+            prefs.getInt(COMPOSE_SIZE, DEFAULT_COMPOSE_SIZE).takeIf { it in COMPOSE_SIZES } ?: DEFAULT_COMPOSE_SIZE
+        } catch (_: ClassCastException) {
+            DEFAULT_COMPOSE_SIZE
+        }
+        set(value) = prefs.edit().putInt(COMPOSE_SIZE, if (value in COMPOSE_SIZES) value else DEFAULT_COMPOSE_SIZE).apply()
+
+    /** One switch above all accounts; the choice of each account is not touched by it. */
+    var allNotificationsOff: Boolean
+        get() = bool(ALL_NOTIFY_OFF, false)
+        set(value) = prefs.edit().putBoolean(ALL_NOTIFY_OFF, value).apply()
 
     var swipeRight: SwipeAction
         get() = enumOf(SWIPE_RIGHT, SwipeAction.ARCHIVE)
@@ -226,6 +259,10 @@ class AppSettings(context: Context) {
         const val DENSITY = "density"
         const val CLOCK = "clock"
         const val MAIL_TEXT_SIZE = "mail_text_size"
+        const val UNDO_SEND = "undo_send_delay"
+        const val COMPOSE_FONT = "compose_font"
+        const val COMPOSE_SIZE = "compose_size_pt"
+        const val ALL_NOTIFY_OFF = "all_notifications_off"
         const val SWIPE_RIGHT = "swipe_right"
         const val SWIPE_LEFT = "swipe_left"
         const val STRIP_TRACKING = "strip_tracking"

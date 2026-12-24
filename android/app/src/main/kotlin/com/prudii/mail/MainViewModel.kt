@@ -35,7 +35,7 @@ internal interface AccountTargets {
 /** The bar at the bottom after sending. [at] is when it appeared. Nothing here holds an address or a subject. */
 internal sealed class SendNotice(val at: Long) {
     /** "Sending …" with "Undo" for the draft [draftId]. */
-    class Sending(val draftId: Long, at: Long) : SendNotice(at)
+    class Sending(val draftId: Long, at: Long, val millis: Long = com.prudii.mail.sync.UNDO_MILLIS) : SendNotice(at)
     class TooLate(at: Long) : SendNotice(at)
     class Offline(at: Long) : SendNotice(at)
 }

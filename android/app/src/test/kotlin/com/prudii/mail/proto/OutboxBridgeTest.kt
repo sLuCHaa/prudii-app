@@ -189,6 +189,55 @@ class OutboxBridgeTest : ProtoTestBase() {
     }
 
     @Test
+    fun undo_delay_is_used() {
+        addAccount("a", MINE)
+        sync.settings.undoSendSeconds = 15
+        val id = queue("a")
+
+        // Longer than the old five seconds, shorter than the chosen fifteen.
+        app.now += 10_000
+        run()
+        assertTrue(app.server.delivered.isEmpty())
+        assertTrue(runBlocking { sync.outbox.undo(id) })
+
+        sync.settings.undoSendSeconds = 3
+        queue("a")
+        app.now += 4_000
+        run()
+        assertEquals(1, app.server.delivered.size)
+    }
+
+    @Test
+    fun zero_delay_sends_at_once() {
+        addAccount("a", MINE)
+        sync.settings.undoSendSeconds = 0
+        queue("a")
+        run()
+        assertEquals(1, app.server.delivered.size)
+    }
+
+    @Test
+    fun font_makes_html_with_text_part() {
+        addAccount("a", MINE)
+        // The default font and size: a plain mail, no HTML.
+        queue("a")
+        app.now += UNDO_MILLIS + 1_000
+        run()
+        assertFalse(app.server.texts.single().contains("text/html"))
+
+        sync.settings.composeFont = com.prudii.mail.ui.ComposeFont.GEORGIA
+        sync.settings.composeSizePt = 14
+        queue("a")
+        app.now += UNDO_MILLIS + 1_000
+        run()
+        val sent = app.server.texts.last()
+        assertTrue(sent, sent.contains("text/html"))
+        assertTrue(sent, sent.contains("text/plain"))
+        assertTrue(sent, sent.contains("font-size:14pt"))
+        assertTrue(sent, sent.contains("Georgia"))
+    }
+
+    @Test
     fun gonePartsGiveATypedAnswer() {
         addAccount("a", MINE)
         val id = draft("a")

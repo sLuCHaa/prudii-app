@@ -182,4 +182,12 @@
     <string name="reading_text_size">邮件文字大小</string>
     <string name="reading_text_size_text">同时跟随系统字体大小。</string>
     <string name="reading_text_size_percent">%1$d %%</string>
+    <string name="writing_undo">撤回已发送邮件的时间</string>
+    <string name="writing_undo_none">不等待：立即发送</string>
+    <string name="writing_undo_seconds">%1$d 秒</string>
+    <string name="writing_font">写信字体</string>
+    <string name="writing_size">写信字号</string>
+    <string name="writing_size_pt">%1$d 磅</string>
+    <string name="notif_all_off">关闭所有通知</string>
+    <string name="notif_all_off_text">没有账户会提示新邮件。各账户的选择会保留。</string>
 </resources>

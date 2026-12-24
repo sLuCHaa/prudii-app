@@ -192,4 +192,12 @@
     <string name="reading_text_size">Tamaño del texto del correo</string>
     <string name="reading_text_size_text">También sigue el tamaño de letra del sistema.</string>
     <string name="reading_text_size_percent">%1$d %%</string>
+    <string name="writing_undo">Tiempo para recuperar un correo enviado</string>
+    <string name="writing_undo_none">Sin espera: enviar de inmediato</string>
+    <string name="writing_undo_seconds">%1$d s</string>
+    <string name="writing_font">Fuente al escribir</string>
+    <string name="writing_size">Tamaño de fuente al escribir</string>
+    <string name="writing_size_pt">%1$d pt</string>
+    <string name="notif_all_off">Desactivar todas las notificaciones</string>
+    <string name="notif_all_off_text">Ninguna cuenta avisa de correo nuevo. Se conserva la elección de cada cuenta.</string>
 </resources>
