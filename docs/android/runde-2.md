@@ -46,7 +46,7 @@ Reihenfolge 2 → 3 → 4A → 4B. 4A braucht die Schublade aus 3, 4B das HTML-S
 
 ## Etappe 1: Stil und Bewegung
 
-Vorschau für den Besitzer: `runde2-bewegung.html` (liegt außerhalb des Repos). Sie benutzt genau die Werte aus der Tabelle unten. **Nicht beginnen, bevor der Besitzer sie freigegeben hat.** Seine Änderungen zuerst hier eintragen.
+Vorschau für den Besitzer: `runde2-bewegung.html` (liegt außerhalb des Repos). Sie benutzt genau die Werte aus der Tabelle unten. **Vom Besitzer freigegeben am 24.12.2026, ohne Änderungen.**
 
 ### Warum es heute nicht hochwertig wirkt
 
@@ -73,15 +73,15 @@ val LocalReducedMotion: ProvidableCompositionLocal<Boolean> // true, wenn ANIMAT
 ```
 
 Formen: small 12, medium 16, large 20, extraLarge 28 dp.
-- [ ] Test `MotionTest.reduced_motion_follows_system_scale`: Skala 0 → `true`, 1 → `false`.
-- [ ] Bauen, Test grün, Commit.
+- [x] Test `MotionTest.reduced_motion_follows_system_scale`: Skala 0 → `true`, 1 → `false`.
+- [x] Bauen, Test grün, Commit.
 
 **1A.2 Schrift.** Amulya (Überschriften, 700) und Synonym (Text, 400/500/600) aus `src/assets/fonts/` als TTF nach `core/ui/src/main/res/font/`. Kyrillisch und Chinesisch fallen auf die Systemschrift zurück.
-- [ ] **Zuerst die Lizenz prüfen.** Im Repo liegt keine. Erlaubt sie das Einbetten oder Umwandeln nicht: Systemschrift behalten, im „Stand“ vermerken, dem Besitzer melden.
-- [ ] Test `FontTest.headline_uses_amulya_body_uses_synonym`; Bilder mit den vorhandenen `*Shots.kt` bei Schriftgröße 1,0 und 2,0 in de, ru und zh, nichts abgeschnitten.
+- [x] **Zuerst die Lizenz prüfen.** Ergebnis: Sie erlaubt es nicht, die Systemschrift bleibt. Im Repo liegt keine. Erlaubt sie das Einbetten oder Umwandeln nicht: Systemschrift behalten, im „Stand“ vermerken, dem Besitzer melden.
+- Entfällt: Test `FontTest.headline_uses_amulya_body_uses_synonym`; Bilder mit den vorhandenen `*Shots.kt` bei Schriftgröße 1,0 und 2,0 in de, ru und zh, nichts abgeschnitten.
 
 **1A.3 Liste und Knopf.** „Verfassen“: 56 dp hoch, Radius 20, Verlauf in Akzentfarbe, Symbol und Text; beim Herunterscrollen nur das Symbol. Zeile mit Bild 44 dp und Kontopunkt, ungelesen mit Akzentstrich links und halbfett. Karten Radius 20 mit weichem Schatten, dunkel mit Linie statt Schatten.
-- [ ] Test `ComposeButtonTest.label_shows_at_top_and_hides_on_scroll`; TalkBack liest immer „Verfassen“.
+- [x] Test `ComposeButtonTest.label_shows_at_top_and_hides_on_scroll`; TalkBack liest immer „Verfassen“.
 
 ### 1B: Bewegungen
 
@@ -276,9 +276,20 @@ Parameter `hideStarred: Int` in `folderList`, `roleList`, `neighbour` und `Folde
 
 ## Stand
 
-- **Plan fertig (24.12.2026).** Nichts gebaut, keine Android-Tests gelaufen.
+- **Plan fertig (24.12.2026).**
 - **Ausgewertet, nicht noch einmal lesen:** Desktop-Einstellungen (`settings.rs`, `SettingsPanel.tsx`, `localStorage`), Signaturweg der Android-App und des Desktops, Posteingang und Zähler, Stil und Bewegungen beider Apps.
 - **Ausgeschlossen:** Der gemeinsame Posteingang muss nicht neu gebaut werden. Eine Room-Migration für Signaturen ist nicht nötig. Auch der Desktop kann keine HTML-Datei als Signatur laden, es gibt dort also kein Vorbild.
 - **Offen, vor dem Bauen prüfen:** `AnimatedVisibilityScope` in `AnimatedPane` (1B.1); freie Schema-Version (3.2); Zeilennummern mit `~` sind ungefähr.
 - **Vorschau geprüft** in Chrome am Rechner und bei 390 px Breite: alle neun Bewegungen laufen durch, keine Fehler. Auf einem echten Handy nicht getestet.
-- **Nächster Schritt:** Etappe 2 auf `sLuCHaa/android-runde2` beginnen. Etappe 1 wartet auf die Freigabe.
+- **Nächster Schritt:** Etappe 2 auf `sLuCHaa/android-runde2` beginnen.
+
+### Stand Etappe 1 (Branch `sLuCHaa/android-runde2-stil`, nur lokal)
+
+- **1A ist gebaut und geprüft.** Prüfbefehl: `testDebugUnitTest lintDebug assembleDebug` grün am 24.12.2026 (2211 Tests, 0 Fehler, 223 übersprungen, vor allem Bilder).
+- **1A.1:** `core/ui/.../Motion.kt` (`PrudiiMotion`, `LocalReducedMotion`, folgt der Systemeinstellung auch bei offener App), Formen in `PrudiiTheme.kt`.
+- **1A.2 entfällt:** Die Lizenz erlaubt keine Schriftdateien im öffentlichen Repo. Die Systemschrift bleibt.
+- **1A.3:** `ComposeButton.kt` (Handy, zwei Spalten, Leiste), Zeile in `MailRowItem.kt`, `core/ui/.../PrudiiCard.kt` für Entwürfe, Ausgang und die offene Mail. `compose_new` heißt jetzt „Verfassen“ / „Compose“. Die Liste hat unten 104 dp Platz für den Knopf.
+- **Entschieden:** Bild 44 dp wie im Plan (Vorschau: 42). Der Kartenschatten ist `Modifier.shadow`, nicht `dropShadow`: `dropShadow` legt ein Bitmap in Kartengröße an und bricht bei sehr langen Mails ab. Er wirkt darum etwas enger als in der Vorschau.
+- **Offen:** Die Einstellungen stehen noch nicht in Karten, weil die Etappen 4A und 4B dieselben Dateien ändern; danach dort `PrudiiCard` einsetzen. Der Hinweisbalken liegt weiter über dem Knopf; in der Vorschau rückt der Knopf nach oben (gehört zu 1B).
+- **Nicht am Gerät gesehen:** HTML-Mail in der Karte (weiße Seite, dunkles Aussehen, langes Scrollen), Kartenschatten, Hintergrundbild-Farben, TalkBack.
+- **Nächster Schritt:** 1B.1 auf demselben Branch.
