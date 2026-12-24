@@ -1,8 +1,6 @@
 package com.prudii.mail.accounts
 
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
@@ -28,7 +26,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -79,11 +76,7 @@ fun AccountsRoute(
     }
     // Pages with a password stay out of screenshots and the recent-apps view.
     val secure = state.page == AccountsPage.SIGN_AGAIN || state.page == AccountsPage.SERVERS
-    val window = LocalActivity.current?.window
-    DisposableEffect(window, secure) {
-        if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { if (secure) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-    }
+    SecureWindow(secure)
     // Google wants its consent screen opened, once.
     state.consent?.let { pending ->
         LaunchedEffect(pending) {

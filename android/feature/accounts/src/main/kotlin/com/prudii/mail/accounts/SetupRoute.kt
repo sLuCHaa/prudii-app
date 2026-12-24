@@ -11,12 +11,10 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import android.view.WindowManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,11 +43,7 @@ fun SetupRoute(
     }
     // Pages with a password stay out of screenshots and the recent-apps view.
     val secure = state.page == SetupPage.SIGN_IN || state.page == SetupPage.SERVERS || state.page == SetupPage.CHECK
-    val window = activity?.window
-    DisposableEffect(window, secure) {
-        if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { if (secure) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-    }
+    SecureWindow(secure)
     // Google wants its consent screen opened, once.
     state.consent?.let { pending ->
         LaunchedEffect(pending) {
