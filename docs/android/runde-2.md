@@ -153,7 +153,7 @@ Seite: Vorschau auf weißem Grund (WebView ohne JavaScript, Netz aus), „HTML-D
 - [ ] Tests: `DraftStoreTest.sweep_keeps_signature`, `ComposeViewModelTest.removed_signature_stays_removed_after_account_change`, `ComposeViewModelTest.account_change_swaps_html_signature`, `ComposeViewModelTest.only_html_signature_is_empty_draft`, `ComposeScreenTest.signature_block_can_be_removed`.
 
 **2.4 Senden.** In `OutboxMails.composed()`: HTML = Text, Signatur, Zitat, auch ohne HTML-Zitat. Der Textteil bekommt die Textfassung der Signatur. `data:`-Bilder werden Dateien im Entwurfsordner mit `contentId` = erste 16 Hex-Zeichen von SHA-256 + `@prudii`; gleiche Bilder nur einmal.
-- [ ] Tests: `OutboxBridgeTest.html_signature_without_quote_sends_html_and_text`, `OutboxBridgeTest.signature_stands_above_quote`, `OutboxBridgeTest.data_image_becomes_cid_part_once`, `OutboxBridgeTest.text_only_mail_stays_text_only`.
+- [x] Tests: `OutboxBridgeTest.html_signature_without_quote_sends_html_and_text`, `OutboxBridgeTest.signature_stands_above_quote`, `OutboxBridgeTest.data_image_becomes_cid_part_once`, `OutboxBridgeTest.text_only_mail_stays_text_only`.
 - [ ] Prüfbefehl für alles, „Stand“ schreiben, Commit. Kein Push.
 
 ---
@@ -255,10 +255,10 @@ Parameter `hideStarred: Int` in `folderList`, `roleList`, `neighbour` und `Folde
 ### 4B: Aussehen, Lesen, Schreiben
 
 **4B.1 Aussehen und Lesen.** `Preferences` (`SettingsHost.kt:45`) erweitern um `density`, `accent`, `clock`, `mailTextSize`; gespeichert in `AppSettings`, unbekannte Werte fallen auf den Standard. Akzentwerte aus `src/lib/accents.ts`; daraus helle und dunkle Farben mit mindestens 4,5:1 Kontrast für Text auf Akzent. Textgröße über `WebSettings.textZoom`, malgenommen mit der Schriftgröße des Systems.
-- [ ] Tests: `AccentTest.all_accents_have_contrast_light_and_dark`, `AppSettingsTest.unknown_values_use_default`, `MailWebTest.text_zoom_combines_with_system`, `InboxScreenTest.row_grows_with_large_font_in_compact`.
+- [x] Tests: `AccentTest.all_accents_have_contrast_light_and_dark`, `AppSettingsTest.unknown_values_use_default`, `MailWebTest.text_zoom_combines_with_system`, `InboxScreenTest.row_grows_with_large_font_in_compact`.
 
 **4B.2 Schreiben und Mitteilungen.** Wartezeit statt `UNDO_MILLIS` an `OutboxBridge.kt:116-117` und `MainActivity.kt:400`. **Nicht** für Verschieben und Löschen (`MailActions.kt:56,75`), dort bleiben 5 s. Bei 0 s kein „Rückgängig“ nach dem Senden. Schrift und Größe wie `src/lib/outgoingHtml.ts:47,59`; weicht eine vom Standard ab, geht die Mail als HTML mit Textteil hinaus. Der Schalter für alle Mitteilungen lässt die Einstellungen je Konto stehen.
-- [ ] Tests: `OutboxBridgeTest.undo_delay_is_used`, `OutboxBridgeTest.zero_delay_sends_at_once`, `OutboxBridgeTest.font_makes_html_with_text_part`, `SettingsBridgeTest.global_switch_keeps_account_choices`.
+- [x] Tests: `OutboxBridgeTest.undo_delay_is_used`, `OutboxBridgeTest.zero_delay_sends_at_once`, `OutboxBridgeTest.font_makes_html_with_text_part`, `SettingsBridgeTest.global_switch_keeps_account_choices`.
 
 **4B.3 Abnahme von 2 bis 4.**
 - [ ] Prüfbefehl für alles; Bilder bei 400, 700 und 1280 dp, hell und dunkel.
@@ -288,4 +288,6 @@ Parameter `hideStarred: Int` in `folderList`, `roleList`, `neighbour` und `Folde
 - **Randfunde 3:** Konten in der Schublade zeigen keine Ungelesenen-Zahl, nur unten bei „Alle“. `MailScope.Starred` hat noch kein eigenes neighbour (Ordner der Mail springt ein). 400/700/1280 dp nicht auf dem Gerät geprüft.
 - **Etappe 4A gebaut (24.12.2026)**, lokal, nicht gepusht: `911503da` (Markierte ausblenden), `6728ed8a` (Zähler, Sortierung), dazu ein Commit `feat(android): settings pages, inbox page, account colour` (Seiten, Posteingang-Seite, Kontofarbe, „Einstellungen“ in Schublade und Leiste). Alte Seitenschlüssel (`display`, `swipe`, `privacy`, `sync`) führen auf die neue Seite. `testDebugUnitTest lintDebug assembleDebug` grün.
 - **Randfunde 4A:** Der ungeordnete SQL-Weg bei Sortierung nach Absender oder Betreff hat keinen Index. `lower()` in SQLite kennt nur ASCII, Umlaute sortieren darum nach dem Code. Die erste Liste lädt mit der Standard-Einstellung und baut sich dann neu auf. Die Farbe „Automatisch“ nimmt die freie Farbe zum Zeitpunkt des Tippens; die Farbe eines alten Kontos ohne gespeicherte Farbe zeigt `ACCOUNT_COLORS.first()`, was von der Spiegelfarbe abweichen kann. Nicht auf dem Gerät geprüft (400, 700, 1280 dp, hell und dunkel).
-- **Nächster Schritt:** Etappe 4B. Etappe 1 wartet auf die Freigabe.
+- **Etappe 4B gebaut (24.12.2026)**: `b7026edd` (Aussehen, Lesen), `0051955a` (Kontrast, Akzentpunkt), `35fea1e1` (Senden zurückholen, Schrift, globaler Mitteilungsschalter), `7d61840d` (Review-Fixes: Rückgängig-Dauer, Schrift beim Einreihen festgehalten). `origin/main` eingemergt (Konflikt in `MailWeb.kt`, beides behalten). `testDebugUnitTest lintDebug assembleDebug` grün. Reviews ohne Critical.
+- **Randfunde 4B:** Sprache nur ab Android 13 (Systemseite). Uhrzeit gilt in Liste und Suche, nicht in Leser und Verfassen. Textgröße (Faktor mal Systemschrift) auf dem Gerät prüfen: kein Doppelzählen. 4B.3 Emulator und Bilder bei 400/700/1280 dp nicht gemacht.
+- **Nächster Schritt:** PR prüfen lassen; Etappe 1 wartet auf die Freigabe.
