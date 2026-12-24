@@ -59,6 +59,35 @@ class FolderMenuTest {
     }
 
     @Test
+    fun top_stays_when_account_is_chosen() {
+        val accounts = listOf(account("a"), account("b"))
+        val folders = listOf(folder(1, "a", FolderRole.INBOX, 2), folder(2, "b", FolderRole.INBOX, 3), folder(3, "b", FolderRole.SENT))
+        for (chosen in listOf(null, "a", "b")) {
+            val menu = folderMenu(accounts, folders, app, chosen)
+            assertEquals(listOf(MailScope.AllOf(FolderRole.INBOX), MailScope.Starred(null)), menu.top.map { it.scope })
+            assertEquals(listOf(FolderRole.INBOX, FolderRole.STARRED), menu.top.map { it.role })
+        }
+        assertEquals(listOf(FolderRole.INBOX, FolderRole.SENT), folderMenu(accounts, folders, app, "b").folders.map { it.role })
+        assertEquals(listOf(FolderRole.SENT), folderMenu(accounts, folders, app, null).folders.map { it.role })
+    }
+
+    @Test
+    fun top_unread_is_sum() {
+        val folders = listOf(folder(1, "a", FolderRole.INBOX, 2), folder(2, "b", FolderRole.INBOX, 3), folder(3, "b", FolderRole.SPAM, 9))
+        val menu = folderMenu(listOf(account("a"), account("b")), folders, app, "a")
+        assertEquals(5, menu.top.first().unread)
+        assertEquals(0, menu.top.last().unread)
+    }
+
+    @Test
+    fun single_account_has_no_top() {
+        val menu = folderMenu(listOf(account("a")), listOf(folder(1, "a", FolderRole.INBOX, 2)), app, null)
+        assertEquals(emptyList<MenuFolder>(), menu.top)
+        assertEquals(listOf(FolderRole.INBOX, FolderRole.STARRED), menu.folders.map { it.role })
+        assertEquals(emptyList<MenuFolder>(), folderMenu(emptyList(), emptyList(), app, null).top)
+    }
+
+    @Test
     fun accountsTellTheirState() {
         val accounts = listOf(account("ok"), account("busy"), account("out"), account("count", AccountKind.POP3))
         val state = app.copy(fetching = setOf("busy"), needsLogin = mapOf("out" to null), localOnly = setOf("count"))

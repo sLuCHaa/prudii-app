@@ -150,6 +150,10 @@
         <item quantity="one">%1$d of %2$d account up to date · %3$s</item>
         <item quantity="other">%1$d of %2$d accounts up to date · %3$s</item>
     </plurals>
+    <plurals name="sync_all">
+        <item quantity="one">%1$d account, %2$s</item>
+        <item quantity="other">%1$d accounts, %2$s</item>
+    </plurals>
     <plurals name="actions_failed">
         <item quantity="one">%1$d action did not work</item>
         <item quantity="other">%1$d actions did not work</item>

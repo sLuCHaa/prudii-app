@@ -103,6 +103,9 @@ data class InboxState(
     /** The list the app starts with. */
     val atHome: Boolean get() = scope == MailScope.AllOf(FolderRole.INBOX)
     val hasAccounts: Boolean get() = accounts > 0
+
+    /** All inboxes of two accounts or more, which the title says. */
+    val allInboxes: Boolean get() = atHome && menu.top.isNotEmpty()
 }
 
 /** Where deleting for good takes effect; decides the question. MIXED: the mails of several kinds. */

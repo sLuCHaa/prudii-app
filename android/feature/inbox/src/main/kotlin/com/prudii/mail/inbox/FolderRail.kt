@@ -103,6 +103,7 @@ private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onC
             Arrangement.spacedBy(4.dp),
             Alignment.CenterHorizontally,
         ) {
+            for (folder in menu.top) FolderIcon(folder, folder.scope == scope) { actions.open(folder.scope) }
             if (menu.accounts.size > 1) {
                 AccountTile(null, menu.chosen == null, 40.dp) { actions.choose(null) }
                 for (account in menu.accounts) AccountTile(account, menu.chosen == account, 40.dp) { actions.choose(account.id) }

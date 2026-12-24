@@ -17,6 +17,10 @@ internal class MailTime(private val context: Context, private val today: LocalDa
     fun moment(at: Long) =
         if (dayOf(at, zone) == today) clock(at) else format(at, DATE or DateUtils.FORMAT_SHOW_TIME)
 
+    /** "2 minutes ago" in the language of the device. */
+    fun ago(at: Long, now: Long = System.currentTimeMillis()): String =
+        DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+
     fun inList(at: Long, group: DateGroup) = when (group) {
         DateGroup.TODAY -> if (dayOf(at, zone) == today) clock(at) else format(at, DATE)
         DateGroup.YESTERDAY -> context.getString(R.string.group_yesterday)

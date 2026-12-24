@@ -32,7 +32,7 @@ class MessageActionsTest : LayoutTest() {
     fun archivingGoesBackToTheList() {
         open()
         label("Archivieren").tap()
-        title("Posteingang").assertIsDisplayed()
+        title("Alle Posteingänge").assertIsDisplayed()
         text("Nachricht archiviert").assertIsDisplayed()
         button("Rückgängig").tap()
         mail("Kursplan").assertIsDisplayed()

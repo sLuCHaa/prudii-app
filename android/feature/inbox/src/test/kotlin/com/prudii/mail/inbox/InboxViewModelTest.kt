@@ -526,6 +526,34 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun choose_opens_inbox_of_account() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        box.folder("a")
+        val inbox = box.folder("b")
+        val model = model()
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.now.scope)
+        model.choose("b")
+        assertEquals(MailScope.Folder(inbox.id), model.now.scope)
+        assertEquals("b", model.now.menu.chosen?.id)
+        model.choose(null)
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.now.scope)
+        assertNull(model.now.menu.chosen)
+    }
+
+    @Test
+    fun choose_account_without_inbox_keeps_list() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        box.folder("a")
+        box.folder("b", role = FolderRole.SENT, path = "Sent")
+        val model = model()
+        model.choose("b")
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.now.scope)
+        assertEquals("b", model.now.menu.chosen?.id)
+    }
+
+    @Test
     fun theChosenAccountIsKeptAndTheInboxForgetsIt() = test {
         box.account("a", "Arbeit")
         box.account("b", "Privat")

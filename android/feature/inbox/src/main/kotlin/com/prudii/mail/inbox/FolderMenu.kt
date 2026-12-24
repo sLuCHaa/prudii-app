@@ -16,6 +16,8 @@ data class FolderMenu(
     /** Mails in the outbox and drafts on this device, for all accounts; shown only if not 0. */
     val outbox: Int = 0,
     val drafts: Int = 0,
+    /** With two accounts or more: all inboxes and the starred mails, above the accounts, whichever account is chosen. Else empty. */
+    val top: List<MenuFolder> = emptyList(),
 )
 
 data class MenuAccount(
@@ -54,17 +56,22 @@ internal fun folderMenu(accounts: List<AccountEntity>, folders: List<FolderRow>,
     }
     val only = entries.singleOrNull()
     val account = only ?: entries.find { it.id == chosen }
+    val top = if (entries.size < 2) emptyList() else listOf(
+        MenuFolder(MailScope.AllOf(FolderRole.INBOX), FolderRole.INBOX, "", true, entries.sumOf { it.unread }),
+        MenuFolder(MailScope.Starred(null), FolderRole.STARRED, "", true, 0),
+    )
     return FolderMenu(
         entries,
         account,
         when {
             entries.isEmpty() -> emptyList()
-            account == null -> merged(folders)
-            else -> ofAccount(account.id, folders.filter { it.accountId == account.id }, alone = only != null)
+            account == null -> merged(folders, onTop = top.isNotEmpty())
+            else -> ofAccount(account.id, folders.filter { it.accountId == account.id }, alone = only != null, onTop = top.isNotEmpty())
         },
         inboxOnly = account != null && account.id in app.localOnly,
         outbox = app.outbox,
         drafts = app.drafts,
+        top = top,
     )
 }
 
@@ -74,20 +81,22 @@ private val fixed =
 /** Gmail's copies of mails from other folders follow the usual folders. */
 private val order = fixed + listOf(FolderRole.STARRED, FolderRole.IMPORTANT, FolderRole.ALL, FolderRole.CUSTOM)
 
-private fun merged(folders: List<FolderRow>): List<MenuFolder> {
+/** [onTop]: the inbox and the starred mails are in [FolderMenu.top]. */
+private fun merged(folders: List<FolderRow>, onTop: Boolean): List<MenuFolder> {
     val roles = fixed.filter { role -> role == FolderRole.INBOX || folders.any { it.role == role } }
         .map { role -> MenuFolder(MailScope.AllOf(role), role, "", true, folders.filter { it.role == role }.sumOf { it.counted }) }
+    if (onTop) return roles.drop(1)
     return roles.take(1) + MenuFolder(MailScope.Starred(null), FolderRole.STARRED, "", true, 0) + roles.drop(1)
 }
 
 /** [alone]: the only account, so its inbox is the inbox the app starts with. */
-private fun ofAccount(id: String, folders: List<FolderRow>, alone: Boolean): List<MenuFolder> {
+private fun ofAccount(id: String, folders: List<FolderRow>, alone: Boolean, onTop: Boolean): List<MenuFolder> {
     val own = folders.map {
         val scope = if (alone && it.role == FolderRole.INBOX) MailScope.AllOf(FolderRole.INBOX) else MailScope.Folder(it.id)
         MenuFolder(scope, it.role, it.name, false, it.counted)
     }
     val starred = MenuFolder(MailScope.Starred(id), FolderRole.STARRED, "", false, 0)
-        .takeIf { folders.none { it.role == FolderRole.STARRED } }
+        .takeIf { !onTop && folders.none { it.role == FolderRole.STARRED } }
     return (own + listOfNotNull(starred)).sortedBy { order.indexOf(it.role) }
 }
 

@@ -159,17 +159,22 @@ class InboxViewModel(
         fetchFolder(scope)
     }
 
-    /** Shows the folders of an account in the menu, or those of all accounts. The list stays. */
+    /**
+     * Shows the folders of an account in the menu, or those of all accounts, and opens the inbox of the account, or all inboxes.
+     * An account without an inbox leaves the list as it is.
+     */
     fun choose(accountId: String?) {
         saved[ACCOUNT] = accountId
         view.update { it.copy(account = accountId) }
+        if (accountId == null) return open(Inbox)
+        viewModelScope.launch {
+            val inbox = repository.folders().first().find { it.accountId == accountId && it.role == FolderRole.INBOX }
+            if (inbox != null && view.value.account == accountId) open(MailScope.Folder(inbox.id))
+        }
     }
 
     /** The list the app starts with. */
-    fun openInbox() {
-        choose(null)
-        open(Inbox)
-    }
+    fun openInbox() = choose(null)
 
     /** Marks the mail as read, once: the user may take that back while it stays open. */
     fun openMail(id: Long) {

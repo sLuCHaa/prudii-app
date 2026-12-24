@@ -79,6 +79,7 @@ internal fun FolderList(
         Text(APP_NAME, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
     }
     LazyColumn(Modifier.weight(1f)) {
+        folders(menu.top, scope, actions)
         if (menu.accounts.size > 1) item("accounts", "accounts") {
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp),

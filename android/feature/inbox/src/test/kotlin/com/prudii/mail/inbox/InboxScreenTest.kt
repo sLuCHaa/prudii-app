@@ -121,6 +121,19 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
     }
 
     @Test
+    fun title_is_all_inboxes() {
+        seed {
+            mail(arbeit(), "Vertragsentwurf")
+            account("b", "Privat")
+            folder("b")
+        }
+        show()
+        text("Alle Posteingänge").assertIsDisplayed()
+        text("Posteingang").assertDoesNotExist()
+        compose.onNode(hasText("2 Konten", substring = true)).assertIsDisplayed()
+    }
+
+    @Test
     fun loading() {
         seed { mail(arbeit(), "Vertragsentwurf") }
         host.change { it.copy(fetching = setOf("a")) }
@@ -302,7 +315,7 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
         }
         host.change { it.copy(localOnly = setOf("p")) }
         show()
-        text("Alle Konten · 14:32 synchronisiert").assertIsDisplayed()
+        compose.onNode(hasText("3 Konten", substring = true)).assertIsDisplayed()
         for (id in listOf("a", "o", "p")) {
             list().performScrollToNode(hasContentDescription("Betreff $id", substring = true))
             compose.onNode(hasContentDescription("Betreff $id", substring = true)).assertIsDisplayed()
