@@ -41,12 +41,17 @@ import com.prudii.mail.data.MailRow
 import com.prudii.mail.ui.Avatar
 import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.mailPicture
+import com.prudii.mail.ui.mailSender
 
 /** The picture of a row, also while the row is loading. */
 internal val RowPicture = 44.dp
 
+internal val RowSide = 8.dp
+internal val RowGap = 1.dp
+
 /** The space around the rounded ground of a row; the ground behind a swiped row keeps the same. */
-internal fun Modifier.aroundRow() = padding(horizontal = 8.dp, vertical = 1.dp)
+internal fun Modifier.aroundRow() = padding(RowSide, RowGap)
 
 /** [account] is null if there is only one, then the row does not name it. [open]: shown next to the list. [chosen] is null while nothing is selected. */
 @Composable
@@ -96,7 +101,7 @@ internal fun MailRowItem(
                 Check()
             } else {
                 Box {
-                    Avatar(row.fromName, row.fromAddress, RowPicture)
+                    Box(Modifier.mailPicture(row.id)) { Avatar(row.fromName, row.fromAddress, RowPicture) }
                     if (account != null) {
                         val ground = if (selected) scheme.primaryContainer else scheme.background
                         AccountDot(Color(row.accountColor), ground, Modifier.align(Alignment.BottomEnd))
@@ -105,12 +110,14 @@ internal fun MailRowItem(
             }
             Column(Modifier.weight(1f).clearAndSetSemantics {}) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OneLine(
-                        sender,
-                        MaterialTheme.typography.titleSmall.copy(fontWeight = if (row.read) FontWeight.Normal else FontWeight.SemiBold),
-                        if (row.read) quiet else scheme.onSurface,
-                        Modifier.weight(1f),
-                    )
+                    Box(Modifier.weight(1f)) {
+                        OneLine(
+                            sender,
+                            MaterialTheme.typography.titleSmall.copy(fontWeight = if (row.read) FontWeight.Normal else FontWeight.SemiBold),
+                            if (row.read) quiet else scheme.onSurface,
+                            Modifier.mailSender(row.id),
+                        )
+                    }
                     Text(
                         time,
                         color = if (row.read) faint else scheme.onPrimaryContainer,

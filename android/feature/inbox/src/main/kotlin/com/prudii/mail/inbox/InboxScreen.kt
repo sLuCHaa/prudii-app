@@ -56,6 +56,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.prudii.mail.ui.LocalMailColors
+import com.prudii.mail.ui.MailRowMotion
 import kotlinx.coroutines.delay
 
 private const val SKELETONS = 6
@@ -200,9 +201,11 @@ private fun LazyListScope.mails(
     when (val item = mails[index]) {
         null -> SkeletonRow()
         is InboxItem.Header -> GroupHeading(item.group)
-        is InboxItem.Mail -> MailListRow(
-            item.row, time.inList(item.row.receivedAt, item.group), state, model, open = item.row.id == openMail,
-        ) { onOpen(item.row.id) }
+        is InboxItem.Mail -> MailRowMotion(item.row.id) {
+            MailListRow(
+                item.row, time.inList(item.row.receivedAt, item.group), state, model, open = item.row.id == openMail,
+            ) { onOpen(item.row.id) }
+        }
     }
 }
 
