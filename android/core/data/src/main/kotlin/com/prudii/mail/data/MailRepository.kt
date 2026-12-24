@@ -6,6 +6,7 @@ import com.prudii.mail.data.db.AppDatabase
 import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.MailDetailRow
+import com.prudii.mail.data.db.MailSortSql
 import com.prudii.mail.data.db.OpReason
 import com.prudii.mail.data.db.OpType
 import kotlinx.coroutines.flow.Flow
@@ -25,10 +26,16 @@ sealed interface MailScope {
     data class Starred(val accountId: String?) : MailScope
 }
 enum class MailFilter { ALL, UNREAD, STARRED, ATTACHMENTS }
+/** The order of a list. A subject is sorted without "Re:", "Fwd:", "AW:" and "WG:". */
+enum class MailSort { DATE_DESC, DATE_ASC, SENDER_ASC, SENDER_DESC, SUBJECT_ASC, SUBJECT_DESC }
 data class FolderRow(
     val id: Long, val accountId: String, val name: String, val role: FolderRole, val unread: Int, val syncedAt: Long?, val loading: Boolean,
     /** As of the last fetch, the server has no mail that is not stored here. False also if that is not known. */
     val complete: Boolean,
+    /** All mails in the folder that are shown, read or not. */
+    val total: Int = 0,
+    /** Starred mails of the folder that the list of starred mails shows. */
+    val starred: Int = 0,
 )
 data class MailText(val row: MailRow, val recipients: String, val text: String, val attachments: List<AttachmentInfo>)
 data class FailedOp(
@@ -53,7 +60,9 @@ private const val IDS = 900
 
 /** Reading side, for the screens. Pending actions are already applied. */
 class MailRepository(private val db: AppDatabase) {
-    fun mails(scope: MailScope, filter: MailFilter, hideStarred: Boolean = false): PagingSource<Int, MailRow> = when (scope) {
+    fun mails(scope: MailScope, filter: MailFilter, hideStarred: Boolean = false, sort: MailSort = MailSort.DATE_DESC): PagingSource<Int, MailRow> =
+        if (sort != MailSort.DATE_DESC) db.mailDao().sortedList(MailSortSql.list(scope, filter.ordinal, hideStarred.toInt(), sort))
+        else when (scope) {
         is MailScope.Folder -> db.mailDao().folderList(scope.id, filter.ordinal, hideStarred.toInt())
         is MailScope.AllOf -> db.mailDao().roleList(scope.role, filter.ordinal, hideStarred.toInt())
         is MailScope.Starred -> db.mailDao().starredList(scope.accountId, filter.ordinal)
@@ -85,8 +94,9 @@ class MailRepository(private val db: AppDatabase) {
     /** The mail next to [id] in the list of its folder: [older] below it, else above it. Null at the end. */
     suspend fun neighbour(id: Long, older: Boolean): Long? = if (older) db.mailDao().olderThan(id) else db.mailDao().newerThan(id)
     /** The mail next to [id] in the list [scope] shows with [filter], in the same order: [older] below it, else above it. Null at the end. */
-    suspend fun neighbour(id: Long, older: Boolean, scope: MailScope, filter: MailFilter, hideStarred: Boolean = false): Long? {
+    suspend fun neighbour(id: Long, older: Boolean, scope: MailScope, filter: MailFilter, hideStarred: Boolean = false, sort: MailSort = MailSort.DATE_DESC): Long? {
         val dao = db.mailDao()
+        if (sort != MailSort.DATE_DESC) return dao.sortedNeighbour(MailSortSql.neighbour(id, older, scope, filter.ordinal, hideStarred.toInt(), sort))
         val f = filter.ordinal
         val h = hideStarred.toInt()
         return when (scope) {

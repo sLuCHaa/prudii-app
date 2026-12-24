@@ -105,7 +105,7 @@ internal fun inboxState(
         },
         today = day,
         zone = zone,
-        menu = folderMenu(accounts, folders, app, view.account),
+        menu = folderMenu(accounts, folders, app, view.account, app.counts),
         mails = view.mails,
     )
 }

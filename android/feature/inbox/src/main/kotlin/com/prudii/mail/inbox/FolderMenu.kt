@@ -42,7 +42,7 @@ data class MenuFolder(
     val unread: Int,
 )
 
-internal fun folderMenu(accounts: List<AccountEntity>, folders: List<FolderRow>, app: HostState, chosen: String?): FolderMenu {
+internal fun folderMenu(accounts: List<AccountEntity>, folders: List<FolderRow>, app: HostState, chosen: String?, counts: Counts = Counts()): FolderMenu {
     val entries = accounts.map { account ->
         val inbox = folders.find { it.accountId == account.id && it.role == FolderRole.INBOX }
         MenuAccount(
@@ -58,15 +58,15 @@ internal fun folderMenu(accounts: List<AccountEntity>, folders: List<FolderRow>,
     val account = only ?: entries.find { it.id == chosen }
     val top = if (entries.size < 2) emptyList() else listOf(
         MenuFolder(MailScope.AllOf(FolderRole.INBOX), FolderRole.INBOX, "", true, entries.sumOf { it.unread }),
-        MenuFolder(MailScope.Starred(null), FolderRole.STARRED, "", true, 0),
+        MenuFolder(MailScope.Starred(null), FolderRole.STARRED, "", true, if (counts.starred) folders.sumOf { it.starred } else 0),
     )
     return FolderMenu(
         entries,
         account,
         when {
             entries.isEmpty() -> emptyList()
-            account == null -> merged(folders, onTop = top.isNotEmpty())
-            else -> ofAccount(account.id, folders.filter { it.accountId == account.id }, alone = only != null, onTop = top.isNotEmpty())
+            account == null -> merged(folders, onTop = top.isNotEmpty(), counts)
+            else -> ofAccount(account.id, folders.filter { it.accountId == account.id }, alone = only != null, onTop = top.isNotEmpty(), counts)
         },
         inboxOnly = account != null && account.id in app.localOnly,
         outbox = app.outbox,
@@ -82,24 +82,31 @@ private val fixed =
 private val order = fixed + listOf(FolderRole.STARRED, FolderRole.IMPORTANT, FolderRole.ALL, FolderRole.CUSTOM)
 
 /** [onTop]: the inbox and the starred mails are in [FolderMenu.top]. */
-private fun merged(folders: List<FolderRow>, onTop: Boolean): List<MenuFolder> {
+private fun merged(folders: List<FolderRow>, onTop: Boolean, counts: Counts): List<MenuFolder> {
     val roles = fixed.filter { role -> role == FolderRole.INBOX || folders.any { it.role == role } }
-        .map { role -> MenuFolder(MailScope.AllOf(role), role, "", true, folders.filter { it.role == role }.sumOf { it.counted }) }
+        .map { role -> MenuFolder(MailScope.AllOf(role), role, "", true, folders.filter { it.role == role }.sumOf { it.counted(counts) }) }
     if (onTop) return roles.drop(1)
-    return roles.take(1) + MenuFolder(MailScope.Starred(null), FolderRole.STARRED, "", true, 0) + roles.drop(1)
+    return roles.take(1) + MenuFolder(MailScope.Starred(null), FolderRole.STARRED, "", true, if (counts.starred) folders.sumOf { it.starred } else 0) + roles.drop(1)
 }
 
 /** [alone]: the only account, so its inbox is the inbox the app starts with. */
-private fun ofAccount(id: String, folders: List<FolderRow>, alone: Boolean, onTop: Boolean): List<MenuFolder> {
+private fun ofAccount(id: String, folders: List<FolderRow>, alone: Boolean, onTop: Boolean, counts: Counts): List<MenuFolder> {
     val own = folders.map {
         val scope = if (alone && it.role == FolderRole.INBOX) MailScope.AllOf(FolderRole.INBOX) else MailScope.Folder(it.id)
-        MenuFolder(scope, it.role, it.name, false, it.counted)
+        MenuFolder(scope, it.role, it.name, false, it.counted(counts))
     }
-    val starred = MenuFolder(MailScope.Starred(id), FolderRole.STARRED, "", false, 0)
+    val starred = MenuFolder(MailScope.Starred(id), FolderRole.STARRED, "", false, if (counts.starred) folders.sumOf { it.starred } else 0)
         .takeIf { !onTop && folders.none { it.role == FolderRole.STARRED } }
     return (own + listOfNotNull(starred)).sortedBy { order.indexOf(it.role) }
 }
 
-/** Elsewhere the number would only distract. */
-private val FolderRow.counted
-    get() = if (role == FolderRole.INBOX || role == FolderRole.SPAM || role == FolderRole.CUSTOM) unread else 0
+/**
+ * The number a folder shows: the unread mails of an inbox always; those of the other folders if asked for; in spam and trash,
+ * if asked for, all mails that lie there instead.
+ */
+private fun FolderRow.counted(counts: Counts) = when {
+    role == FolderRole.INBOX -> unread
+    (role == FolderRole.SPAM || role == FolderRole.TRASH) && counts.cleanup -> total
+    counts.allFolders -> unread
+    else -> 0
+}

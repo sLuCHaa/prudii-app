@@ -30,6 +30,14 @@ class AppSettingsTest {
         assertTrue(settings.stripTracking)
         assertFalse(settings.remoteImages("a"))
         assertFalse(settings.hideStarredInInbox)
+        assertEquals(listOf(false, true, false), listOf(settings.countAllFolders, settings.countCleanup, settings.countStarred))
+        assertEquals(com.prudii.mail.data.MailSort.DATE_DESC, settings.mailSort)
+        settings.mailSort = com.prudii.mail.data.MailSort.SUBJECT_ASC
+        settings.countCleanup = false
+        assertEquals(com.prudii.mail.data.MailSort.SUBJECT_ASC, AppSettings(context).mailSort)
+        assertFalse(AppSettings(context).countCleanup)
+        prefs.edit().putString("mail_sort", "RANDOM").commit()
+        assertEquals(com.prudii.mail.data.MailSort.DATE_DESC, AppSettings(context).mailSort)
     }
 
     @Test

@@ -4,6 +4,7 @@ import androidx.paging.PagingData
 import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
@@ -57,7 +58,14 @@ data class HostState(
     val outboxTrouble: Int = 0,
     /** Starred mails are left out of the inboxes (and their unread counts); the setting decides. */
     val hideStarred: Boolean = false,
+    /** Which folders show a number; the settings decide. */
+    val counts: Counts = Counts(),
+    /** The order of the lists; the settings decide. Day headers stand only if it is by date. */
+    val sort: MailSort = MailSort.DATE_DESC,
 )
+
+/** Which folders show a number: unread in all of them, how many lie in spam and trash, how many are starred. */
+data class Counts(val allFolders: Boolean = false, val cleanup: Boolean = true, val starred: Boolean = false)
 
 /** Only one is shown at a time. */
 sealed interface Banner {

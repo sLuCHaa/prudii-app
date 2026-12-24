@@ -1,5 +1,8 @@
 package com.prudii.mail.inbox
 
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.data.MailRow
+import com.prudii.mail.data.MailSort
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -44,5 +47,20 @@ class DateGroupsTest {
         val received = at("2027-01-15T00:30")
         val now = at("2027-01-15T14:45")
         assertEquals(DateGroup.YESTERDAY, dateGroup(received, now, ZoneId.of("UTC")))
+    }
+
+    private fun mail(group: DateGroup) = InboxItem.Mail(MailRow(1, "a", 0, "", "", "", "", 0, false, false, false, FolderRole.INBOX), group)
+
+    @Test
+    fun no_headers_when_sorted_by_sender() {
+        val today = mail(DateGroup.TODAY)
+        val older = mail(DateGroup.OLDER)
+        for (sort in MailSort.entries) {
+            val byDate = sort == MailSort.DATE_DESC || sort == MailSort.DATE_ASC
+            assertEquals(sort.name, if (byDate) InboxItem.Header(DateGroup.TODAY) else null, separator(null, today, sort))
+            assertEquals(sort.name, if (byDate) InboxItem.Header(DateGroup.OLDER) else null, separator(today, older, sort))
+            assertEquals(sort.name, null, separator(today, today, sort))
+            assertEquals(sort.name, null, separator(today, null, sort))
+        }
     }
 }

@@ -149,6 +149,56 @@ class MailRepositoryTest {
         assertEquals(a1, repo.neighbour(a3, true, MailScope.Folder(ia.id), MailFilter.ALL))
     }
 
+    @Test fun sort_by_subject_ignores_prefix() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        val subjects = listOf("Cherry", "AW: Banana", "re: Date", "Fwd: RE: wg: Apple", "Note: Elder")
+        val ids = store.putPage(inbox, subjects.mapIndexed { i, s -> newMail(i + 1L, subject = s) })
+        val byName = ids.zip(subjects).toMap()
+        val scope = MailScope.Folder(inbox.id)
+        val asc = repo.mails(scope, MailFilter.ALL, sort = MailSort.SUBJECT_ASC).all().map { byName.getValue(it.id) }
+        assertEquals(listOf("Fwd: RE: wg: Apple", "AW: Banana", "Cherry", "re: Date", "Note: Elder"), asc)
+        val desc = repo.mails(MailScope.AllOf(FolderRole.INBOX), MailFilter.ALL, sort = MailSort.SUBJECT_DESC).all().map { byName.getValue(it.id) }
+        assertEquals(asc.reversed(), desc)
+        val senders = store.putPage(store.folder(db, "a", "Other", FolderRole.CUSTOM), listOf(newMail(11, fromName = "Zed"), newMail(12, fromName = "amy")))
+        val bySender = repo.mails(MailScope.Folder(db.folderDao().folders("a").first { it.role == FolderRole.CUSTOM }.id), MailFilter.ALL, sort = MailSort.SENDER_ASC).all().map { it.id }
+        assertEquals(listOf(senders[1], senders[0]), bySender)
+    }
+
+    @Test fun neighbour_follows_sort() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        // Newest first would be c, b, a; by subject it is a, b, c with the dates the other way round.
+        val (c, b, a) = store.putPage(inbox, listOf(newMail(1, at = 300, subject = "Cc"), newMail(2, at = 200, subject = "Re: Bb"), newMail(3, at = 100, subject = "Aa")))
+        val scope = MailScope.Folder(inbox.id)
+        val all = MailScope.AllOf(FolderRole.INBOX)
+        for (s in listOf(scope, all)) {
+            assertEquals(b, repo.neighbour(a, true, s, MailFilter.ALL, sort = MailSort.SUBJECT_ASC))
+            assertEquals(c, repo.neighbour(b, true, s, MailFilter.ALL, sort = MailSort.SUBJECT_ASC))
+            assertEquals(null, repo.neighbour(c, true, s, MailFilter.ALL, sort = MailSort.SUBJECT_ASC))
+            assertEquals(b, repo.neighbour(c, false, s, MailFilter.ALL, sort = MailSort.SUBJECT_ASC))
+            assertEquals(null, repo.neighbour(a, false, s, MailFilter.ALL, sort = MailSort.SUBJECT_ASC))
+            assertEquals(b, repo.neighbour(c, true, s, MailFilter.ALL, sort = MailSort.SUBJECT_DESC))
+            assertEquals(b, repo.neighbour(a, true, s, MailFilter.ALL, sort = MailSort.DATE_ASC))
+            assertEquals(c, repo.neighbour(b, true, s, MailFilter.ALL, sort = MailSort.DATE_ASC))
+            assertEquals(a, repo.neighbour(b, true, s, MailFilter.ALL, sort = MailSort.DATE_DESC))
+        }
+        // A mail waiting to move is not a neighbour.
+        db.accountDao().insertOp(op("a", b, OpType.MOVE))
+        assertEquals(c, repo.neighbour(a, true, scope, MailFilter.ALL, sort = MailSort.SUBJECT_ASC))
+    }
+
+    @Test fun counts_per_folder() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        val trash = store.folder(db, "a", "Trash", FolderRole.TRASH)
+        store.putPage(inbox, listOf(newMail(1, starred = true, read = true), newMail(2)))
+        store.putPage(trash, listOf(newMail(3, starred = true), newMail(4, read = true)))
+        val rows = repo.folders().first().associateBy { it.role }
+        assertEquals(listOf(2, 1, 1), listOf(rows.getValue(FolderRole.INBOX).total, rows.getValue(FolderRole.INBOX).starred, rows.getValue(FolderRole.INBOX).unread))
+        assertEquals(listOf(2, 0, 1), listOf(rows.getValue(FolderRole.TRASH).total, rows.getValue(FolderRole.TRASH).starred, rows.getValue(FolderRole.TRASH).unread))
+    }
+
     @Test fun neighbour_respects_filter() = runBlocking {
         db.account("a")
         val inbox = store.folder(db, "a", "INBOX", FolderRole.INBOX)

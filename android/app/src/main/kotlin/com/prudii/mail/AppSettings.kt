@@ -2,6 +2,7 @@ package com.prudii.mail
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Palette
@@ -77,6 +78,26 @@ class AppSettings(context: Context) {
     var hideStarredInInbox: Boolean
         get() = bool(HIDE_STARRED, false)
         set(value) = prefs.edit().putBoolean(HIDE_STARRED, value).apply()
+
+    /** Whether every folder shows its unread mails, not only the inbox. */
+    var countAllFolders: Boolean
+        get() = bool(COUNT_ALL, false)
+        set(value) = prefs.edit().putBoolean(COUNT_ALL, value).apply()
+
+    /** Whether spam and trash show how many mails lie in them. */
+    var countCleanup: Boolean
+        get() = bool(COUNT_CLEANUP, true)
+        set(value) = prefs.edit().putBoolean(COUNT_CLEANUP, value).apply()
+
+    /** Whether the starred mails show how many there are. */
+    var countStarred: Boolean
+        get() = bool(COUNT_STARRED, false)
+        set(value) = prefs.edit().putBoolean(COUNT_STARRED, value).apply()
+
+    /** The order of the mail lists. */
+    var mailSort: MailSort
+        get() = enumOf(MAIL_SORT, MailSort.DATE_DESC)
+        set(value) = prefs.edit().putString(MAIL_SORT, value.name).apply()
 
     /** Pictures from the internet, for each account; off until the user allows them. */
     fun remoteImages(accountId: String): Boolean = bool(imagesKey(accountId), false)
@@ -186,6 +207,10 @@ class AppSettings(context: Context) {
         const val SWIPE_LEFT = "swipe_left"
         const val STRIP_TRACKING = "strip_tracking"
         const val HIDE_STARRED = "hide_starred_in_inbox"
+        const val COUNT_ALL = "count_all_folders"
+        const val COUNT_CLEANUP = "count_cleanup_folders"
+        const val COUNT_STARRED = "count_starred"
+        const val MAIL_SORT = "mail_sort"
         const val RECENT = "recent_searches"
         const val LAST_SENDER = "last_sender"
         const val MAX_SEARCHES = 10

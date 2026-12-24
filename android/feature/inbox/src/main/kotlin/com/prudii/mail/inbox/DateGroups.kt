@@ -1,5 +1,6 @@
 package com.prudii.mail.inbox
 
+import com.prudii.mail.data.MailSort
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -19,3 +20,9 @@ fun dateGroup(receivedAt: Long, now: Long, zone: ZoneId): DateGroup {
 }
 
 internal fun dayOf(at: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+
+/** The day header between two neighbours of a list; only a list by date has them. */
+internal fun separator(before: InboxItem?, after: InboxItem?, sort: MailSort): InboxItem.Header? {
+    val byDate = sort == MailSort.DATE_DESC || sort == MailSort.DATE_ASC
+    return if (!byDate || after !is InboxItem.Mail || (before as? InboxItem.Mail)?.group == after.group) null else InboxItem.Header(after.group)
+}
