@@ -11,7 +11,7 @@
     <string name="folder_important">Important</string>
     <string name="all_accounts">All accounts</string>
     <string name="open_accounts">Accounts and fetching</string>
-    <string name="compose_new">Write a mail</string>
+    <string name="compose_new">Compose</string>
     <string name="fetch_now">Sync now</string>
     <string name="sync_done">%1$s · synced %2$s</string>
     <string name="sync_running">Syncing…</string>

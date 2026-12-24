@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -41,13 +39,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import com.prudii.mail.ui.PrudiiIcons
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
@@ -105,6 +102,8 @@ internal fun MailLayout(
     val twoPanes = maxWidth >= 800.dp || (maxWidth >= 600.dp && hinges.isNotEmpty())
     val rail = maxWidth >= 1000.dp && maxWidth > maxHeight
     val time = state?.let { rememberMailTime(it) }
+    // Saved, or the button would start with its word over a list that comes back scrolled.
+    val listAtTop = rememberSaveable { mutableStateOf(true) }
 
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -158,17 +157,24 @@ internal fun MailLayout(
                 }
                 val beside = if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
                 Box(Modifier.weight(1f).then(beside)) {
-                    Panes(viewModel, mail, time, twoPanes, if (rail) 384.dp else 336.dp, hinges, actions, detail, search.takeIf { searching }, search?.let { { it.open() } }) {
+                    Panes(
+                        viewModel, mail, time, twoPanes, if (rail) 384.dp else 336.dp, hinges, actions, detail,
+                        search.takeIf { searching }, search?.let { { it.open() } },
+                        onListAtTop = { listAtTop.value = it },
+                        composeOverList = onCompose != null && !rail,
+                    ) {
                         if (rail) Spacer(Modifier.width(6.dp)) else MenuButton { scope.launch { drawer.open() } }
                     }
                     if (onCompose != null && !rail && !searching && !selecting && (twoPanes || mail == null)) {
-                        FloatingActionButton(
-                            onClick = { onCompose(state?.menu?.chosen?.id) },
-                            modifier = Modifier.align(if (twoPanes) Alignment.BottomStart else Alignment.BottomEnd).safeDrawingPadding()
-                                .padding(start = if (twoPanes) 336.dp - 72.dp else 0.dp, end = 16.dp, bottom = 16.dp, top = 16.dp)
-                                .testTag("compose-fab"),
-                            shape = CircleShape,
-                        ) { Icon(painterResource(PrudiiIcons.Compose), stringResource(R.string.compose_new)) }
+                        // On a fold the list reaches up to the hinge.
+                        val pane = with(LocalDensity.current) { hinges.firstOrNull()?.left?.toDp() } ?: 336.dp
+                        val place = if (twoPanes) {
+                            Modifier.align(Alignment.BottomStart).width(pane)
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+                        } else Modifier.align(Alignment.BottomEnd).safeDrawingPadding()
+                        Box(place.padding(16.dp), Alignment.BottomEnd) {
+                            ComposeButton({ listAtTop.value }, { onCompose(state?.menu?.chosen?.id) }, Modifier.testTag("compose-fab"))
+                        }
                     }
                     notice?.let { NoticeBar(it, viewModel, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)) }
                 }
@@ -196,6 +202,8 @@ private fun Panes(
     detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)?,
     search: SearchViewModel?,
     onSearch: (() -> Unit)?,
+    onListAtTop: (Boolean) -> Unit,
+    composeOverList: Boolean,
     navigation: @Composable () -> Unit,
 ) {
     // A list that makes way for a mail comes back at the same place.
@@ -229,6 +237,8 @@ private fun Panes(
                         if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)) else Modifier,
                         openMail = if (twoPanes) mail?.id else null,
                         onSearch = onSearch,
+                        onAtTop = onListAtTop,
+                        spaceBelow = if (composeOverList) 104.dp else 0.dp,
                         navigation = navigation,
                     )
                 }
