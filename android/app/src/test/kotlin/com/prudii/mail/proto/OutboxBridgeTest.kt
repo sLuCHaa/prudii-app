@@ -261,6 +261,21 @@ class OutboxBridgeTest : ProtoTestBase() {
     }
 
     @Test
+    fun text_quote_goes_into_html_below_signature() {
+        val raw = sent(draftWith("Zitat-Text <x>", null, "<p>Sig-Zeile</p>"))
+        val html = raw.substringAfter("text/html")
+        assertTrue(html.contains("Zitat-Text &lt;x&gt;"))
+        assertTrue(html.indexOf("Sig-Zeile") < html.indexOf("Zitat-Text"))
+    }
+
+    @Test
+    fun data_image_jpg_is_jpeg() {
+        val raw = sent(draftWith(null, null, "<p>Sig</p><img src=\"data:image/jpg;base64,$tinyPng\">"))
+        assertTrue(raw.contains("Content-Type: image/jpeg"))
+        assertFalse(raw.contains("data:image"))
+    }
+
+    @Test
     fun data_image_becomes_cid_part_once() {
         val img = "<img src=\"data:image/png;base64,$tinyPng\">"
         val raw = sent(draftWith(null, null, "<p>Sig-Zeile</p>$img<p>und nochmal</p>$img"))

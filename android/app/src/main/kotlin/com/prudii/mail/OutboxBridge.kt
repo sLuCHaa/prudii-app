@@ -60,6 +60,9 @@ internal class OutboxMails(
         val head = if (signature == null) draft.text else draft.text + "\r\n\r\n" + signatureText(signature)
         val text = if (draft.quoteText.isNullOrEmpty()) head else head + "\r\n\r\n" + draft.quoteText
         val quote = draft.quoteHtml?.takeIf { it.isNotBlank() }
+            ?: if (signatureHtml != null && !draft.quoteText.isNullOrBlank()) {
+                "<blockquote style=\"white-space:pre-wrap\">" + escapeHtml(draft.quoteText!!).replace("\r\n", "\n") + "</blockquote>"
+            } else null
         val html = if (quote == null && signatureHtml == null) null else {
             val written = "<div>" + escapeHtml(draft.text).replace("\r\n", "\n").replace("\n", "<br>") + "</div>"
             val block = if (signatureHtml != null) "<br><br><div>$signatureHtml</div>" else ""
@@ -86,7 +89,7 @@ internal class OutboxMails(
      */
     private fun cidImages(html: String, dir: File, into: MutableList<ComposedFile>): String =
         DATA_IMAGE.replace(html) { m ->
-            val kind = m.groupValues[2].lowercase()
+            val kind = m.groupValues[2].lowercase().let { if (it == "jpg") "jpeg" else it }
             val bytes = try {
                 java.util.Base64.getMimeDecoder().decode(m.groupValues[3])
             } catch (_: IllegalArgumentException) {
@@ -136,7 +139,7 @@ internal class OutboxMails(
 }
 
 private val DATA_IMAGE =
-    Regex("src\\s*=\\s*([\"'])data:image/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\\s]*)\\1", RegexOption.IGNORE_CASE)
+    Regex("src\\s*=\\s*([\"'])data:image/(png|jpe?g|gif|webp);base64,([A-Za-z0-9+/=\\s]*)\\1", RegexOption.IGNORE_CASE)
 
 private fun escapeHtml(text: String) =
     text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
