@@ -217,6 +217,8 @@ class InboxBridgeTest : ProtoTestBase() {
         eventually { ended == 1 }
         assertEquals("nobody looks any more", 1 to 1, watched to ended)
         online.value = true
-        assertTrue("nothing old", bridge.states.first().online)
+        // The old state is dropped on another thread just after the last watcher left: wait for the new one.
+        val again = withContext(Dispatchers.Default) { withTimeoutOrNull(10_000) { bridge.states.first { it.online } } }
+        assertTrue("nothing old", again?.online == true)
     }
 }
