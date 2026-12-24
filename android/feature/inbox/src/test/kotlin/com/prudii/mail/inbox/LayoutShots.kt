@@ -135,6 +135,8 @@ class LayoutShots(private val size: String, private val mode: String) {
 
     /** The button for a new mail: with its word at the top of the list, as an icon further down. */
     @Test fun composeButton() {
+        // It sets its own sizes, so it runs once for light and once for dark.
+        assumeTrue(size == sizes().first()[0])
         mailbox("a")
         runBlocking {
             val inbox = db.folderDao().folders("a").first { it.role == FolderRole.INBOX }
