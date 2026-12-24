@@ -67,21 +67,21 @@ fun Accent.colors(dark: Boolean): AccentColors? {
     if (this == Accent.TERRACOTTA) return if (dark) {
         AccentColors(Color(0xFFE0764C), InkLight, Color(0xFF3A2620), Color(0xFFEBA68B), Color(0xFFB4522E))
     } else {
-        AccentColors(Color(0xFFB4522E), Color.White, Color(0xFFF6E6E0), Color(0xFF632D19), Color(0xFFE0764C))
+        AccentColors(Color(0xFFB4522E), Color.White, Color(0xFFFCF3F0), Color(0xFF632D19), Color(0xFFE0764C))
     }
     val white = Color.White
     val black = Color.Black
     return if (dark) {
-        val primary = shift(base, white) { contrast(InkLight, it) >= MIN_CONTRAST }
         val container = mix(base, GroundDark, 0.78f)
+        val primary = shift(base, white) { contrast(InkLight, it) >= MIN_CONTRAST && contrast(it, container) >= MIN_CONTRAST }
         val onContainer = shift(base, white) { contrast(it, container) >= MIN_CONTRAST }
-        val light = shift(base, black) { contrast(white, it) >= MIN_CONTRAST }
+        val light = shift(base, black) { contrast(white, it) >= MIN_CONTRAST && contrast(it, DarkScheme.inverseSurface) >= MIN_CONTRAST }
         AccentColors(primary, InkLight, container, onContainer, light)
     } else {
-        val primary = shift(base, black) { contrast(white, it) >= MIN_CONTRAST }
         val container = mix(base, white, 0.88f)
+        val primary = shift(base, black) { contrast(white, it) >= MIN_CONTRAST && contrast(it, container) >= MIN_CONTRAST }
         val onContainer = shift(base, black) { contrast(it, container) >= MIN_CONTRAST }
-        AccentColors(primary, white, container, onContainer, shift(base, white) { contrast(InkLight, it) >= MIN_CONTRAST })
+        AccentColors(primary, white, container, onContainer, shift(base, white) { contrast(InkLight, it) >= MIN_CONTRAST && contrast(it, LightScheme.inverseSurface) >= MIN_CONTRAST })
     }
 }
 
@@ -101,6 +101,9 @@ enum class ClockMode { SYSTEM, H12, H24 }
 
 /** Size of the text of a mail, in percent. */
 enum class MailTextSize(val percent: Int) { P100(100), P115(115), P130(130), P150(150) }
+
+/** Whether the dark look is shown after the setting is applied (forced light or dark, or the system's); set by [PrudiiTheme]. */
+val LocalDarkTheme = staticCompositionLocalOf { false }
 
 /** What the look settings change besides the colours; set by [PrudiiTheme]. */
 data class Appearance(

@@ -20,11 +20,11 @@ data class MailColors(
 internal val LightScheme = lightColorScheme(
     primary = Color(0xFFB4522E),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFF6E6E0),
+    primaryContainer = Color(0xFFFCF3F0),
     onPrimaryContainer = Color(0xFF632D19),
     secondary = Color(0xFF52525B),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFF6E6E0),
+    secondaryContainer = Color(0xFFFCF3F0),
     onSecondaryContainer = Color(0xFF632D19),
     tertiary = Color(0xFF854D0E),
     onTertiary = Color(0xFFFFFFFF),

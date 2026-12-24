@@ -70,7 +70,7 @@ fun PrudiiTheme(darkMode: DarkMode = DarkMode.SYSTEM, accent: Accent = Accent.TE
         accent == Accent.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> wallpaperScheme(context, dark)
         else -> (if (dark) DarkScheme else LightScheme).let { base -> accent.colors(dark)?.let(base::withAccent) ?: base }
     }
-    CompositionLocalProvider(LocalMailColors provides if (dark) DarkMail else LightMail, LocalAppearance provides appearance) {
+    CompositionLocalProvider(LocalMailColors provides if (dark) DarkMail else LightMail, LocalAppearance provides appearance, LocalDarkTheme provides dark) {
         MaterialTheme(scheme, typography = AppTypography) {
             // Pages that only paint a background have no Surface: their text would stay black in the dark theme.
             CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)

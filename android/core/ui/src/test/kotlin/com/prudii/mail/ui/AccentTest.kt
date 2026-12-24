@@ -16,6 +16,9 @@ class AccentTest {
                 val surface = if (dark) DarkScheme.surface else LightScheme.surface
                 assertTrue("$where accent as text on surface", contrast(c.primary, surface) >= MIN_CONTRAST)
                 assertTrue("$where text on container", contrast(c.onContainer, c.container) >= MIN_CONTRAST)
+                assertTrue("$where accent on container", contrast(c.primary, c.container) >= MIN_CONTRAST)
+                val inverse = if (dark) DarkScheme.inverseSurface else LightScheme.inverseSurface
+                assertTrue("$where snackbar action", contrast(c.inversePrimary, inverse) >= MIN_CONTRAST)
             }
         }
     }

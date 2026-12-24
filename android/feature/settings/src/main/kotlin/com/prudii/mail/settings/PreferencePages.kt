@@ -2,7 +2,6 @@ package com.prudii.mail.settings
 
 import android.text.format.Formatter
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -34,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
+import com.prudii.mail.ui.LocalDarkTheme
 import com.prudii.mail.ui.Accent
 import com.prudii.mail.ui.ClockMode
 import com.prudii.mail.ui.Density
@@ -166,7 +166,7 @@ private fun accentName(accent: Accent): Int = when (accent) {
 /** The colour of the accent as the theme shows it; the wallpaper has none of its own. */
 @Composable
 private fun AccentDot(accent: Accent) {
-    val color = accent.colors(isSystemInDarkTheme())?.primary ?: MaterialTheme.colorScheme.outline
+    val color = accent.colors(LocalDarkTheme.current)?.primary ?: MaterialTheme.colorScheme.outline
     Box(Modifier.padding(start = 12.dp).size(20.dp).background(color, CircleShape))
 }
 
