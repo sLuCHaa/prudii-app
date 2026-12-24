@@ -91,11 +91,13 @@ class AccountMapperTest {
         assertFalse(kept.contains("alert"))
     }
 
-    @Test fun signatureEntitiesAreDecoded() {
-        // Not HTML at all after cleaning (no usable markup): the text fallback decodes entities.
-        val r = map(account("1") { put("signature_text", "Anna&#10;Beispiel &#x26; Co &#39;x&#39;"); put("signature_html", "") }).single()
-        assertEquals("Anna&#10;Beispiel &#x26; Co &#39;x&#39;", r.sender.signature)
-        assertEquals("Anna Beispiel & Co 'x'", com.prudii.mail.mail.imap.decodeHtmlEntities("Anna&#32;Beispiel &#x26; Co &#39;x&#39;"))
+    @Test fun tooLargeHtmlFallsBackToDecodedText() {
+        // About 1 MB in, 720 KB cleaned of HTML: the import refuses it (over 500 KB), so the text fallback with decoded entities is used.
+        val html = "<p>" + "Anna &amp; Co &#39;x&#39; ".repeat(40_000) + "</p>"
+        val r = map(account("1") { put("signature_html", html) }).single()
+        assertNull(r.signatureHtml)
+        assertTrue(r.sender.signature.startsWith("Anna & Co 'x' Anna & Co 'x'"))
+        assertEquals(com.prudii.mail.SIGNATURE_MAX, r.sender.signature.length)
     }
 
     @Test fun oldBackupWithoutNewFieldsIsPlainImap() {

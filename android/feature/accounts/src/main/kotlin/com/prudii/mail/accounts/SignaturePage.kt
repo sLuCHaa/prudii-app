@@ -3,7 +3,9 @@ package com.prudii.mail.accounts
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -24,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,11 +128,17 @@ private fun HtmlPreview(html: String) {
         "<html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head>" +
             "<body style=\"margin:8px;color:#000;background:#fff\">$html</body></html>"
     }
+    var view by remember { mutableStateOf<WebView?>(null) }
+    DisposableEffect(Unit) { onDispose { view?.destroy() } }
     AndroidView(
         modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 320.dp).testTag("signature_preview")
             .background(Color.White),
         factory = { context ->
             WebView(context).apply {
+                webViewClient = object : WebViewClient() {
+                    // Links in the preview open nothing.
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?) = true
+                }
                 settings.javaScriptEnabled = false
                 settings.blockNetworkLoads = true
                 settings.allowFileAccess = false
@@ -138,7 +147,7 @@ private fun HtmlPreview(html: String) {
                 isLongClickable = false
             }
         },
-        update = { it.loadDataWithBaseURL(null, page, "text/html", "utf-8", null) },
+        update = { view = it; it.loadDataWithBaseURL(null, page, "text/html", "utf-8", null) },
     )
 }
 
