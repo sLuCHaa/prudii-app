@@ -59,6 +59,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prudii.mail.data.MailText
 import kotlinx.coroutines.launch
 
+/** The list next to a mail. */
+private val ListWidth = 336.dp
+
+/** The same with the folders beside it: there the window is wider. */
+private val ListWidthBesideRail = 384.dp
+
 private val NoMenu = FolderMenu(emptyList(), null, emptyList())
 
 /** Folders, list and mail, side by side as far as the window has room. [actions] end the title line of an open mail. */
@@ -158,7 +164,7 @@ internal fun MailLayout(
                 val beside = if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
                 Box(Modifier.weight(1f).then(beside)) {
                     Panes(
-                        viewModel, mail, time, twoPanes, if (rail) 384.dp else 336.dp, hinges, actions, detail,
+                        viewModel, mail, time, twoPanes, if (rail) ListWidthBesideRail else ListWidth, hinges, actions, detail,
                         search.takeIf { searching }, search?.let { { it.open() } },
                         onListAtTop = { listAtTop.value = it },
                         composeOverList = onCompose != null && !rail,
@@ -167,7 +173,7 @@ internal fun MailLayout(
                     }
                     if (onCompose != null && !rail && !searching && !selecting && (twoPanes || mail == null)) {
                         // On a fold the list reaches up to the hinge.
-                        val pane = with(LocalDensity.current) { hinges.firstOrNull()?.left?.toDp() } ?: 336.dp
+                        val pane = with(LocalDensity.current) { hinges.firstOrNull()?.left?.toDp() } ?: ListWidth
                         val place = if (twoPanes) {
                             Modifier.align(Alignment.BottomStart).width(pane)
                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))

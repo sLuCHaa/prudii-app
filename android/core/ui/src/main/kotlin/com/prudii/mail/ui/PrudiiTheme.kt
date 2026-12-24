@@ -8,12 +8,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +60,9 @@ private val AppShapes = Shapes(
 @RequiresApi(Build.VERSION_CODES.S)
 private fun wallpaperScheme(context: Context, dark: Boolean) =
     if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+
+/** The app can be dark while the system is not, so the colours decide. */
+val ColorScheme.isDark: Boolean get() = background.luminance() < .5f
 
 /** Which of the two looks is shown. */
 enum class DarkMode { SYSTEM, LIGHT, DARK }

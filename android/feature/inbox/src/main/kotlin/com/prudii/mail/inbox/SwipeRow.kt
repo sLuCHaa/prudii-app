@@ -117,8 +117,14 @@ internal fun SwipeRow(toEnd: Swipe?, toStart: Swipe?, undone: Flow<Unit>, conten
         val shown = if (shift > 0) toEnd else if (shift < 0) toStart else null
         if (shown != null) Behind(shown, atStart = shift > 0, Modifier.matchParentSize())
         Box(Modifier.offset { IntOffset(shift.roundToInt(), 0) }) {
-            // Rows have no ground of their own; without one, the colour behind would show through.
-            Box(Modifier.matchParentSize().aroundRow().background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium))
+            // Rows have no ground of their own; without one, the colour behind would show through. It is wider than the
+            // row, because the open mail can have the very colour that lies behind it.
+            if (shown != null) {
+                Box(
+                    Modifier.matchParentSize().padding(vertical = 1.dp)
+                        .background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium),
+                )
+            }
             content()
         }
     }

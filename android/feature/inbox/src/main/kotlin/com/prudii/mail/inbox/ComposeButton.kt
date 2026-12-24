@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
@@ -42,6 +41,7 @@ import androidx.compose.ui.util.lerp
 import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.PrudiiIcons
 import com.prudii.mail.ui.PrudiiMotion
+import com.prudii.mail.ui.isDark
 
 /**
  * Starts a new mail: icon and word, or the icon alone as a square. [labelled] is a lambda, so that a change only
@@ -95,8 +95,8 @@ internal fun ComposeButton(labelled: () -> Boolean, onClick: () -> Unit, modifie
         val width = limits.constrainWidth(lerp(square, full, open()))
         val height = limits.constrainHeight(lerp(square, high, open()))
         layout(width, height) {
-            icon.place(side, (height - iconSize) / 2)
-            text?.place(textStart, (height - text.height) / 2)
+            icon.placeRelative(side, (height - iconSize) / 2)
+            text?.placeRelative(textStart, (height - text.height) / 2)
         }
     }
 }
@@ -110,8 +110,7 @@ private fun accentGround(scheme: ColorScheme) = Brush.verticalGradient(
 @Composable
 private fun Modifier.composeShadow(scheme: ColorScheme): Modifier {
     val shape = MaterialTheme.shapes.large
-    // The app can be dark while the system is not, so the colours decide.
-    val dark = scheme.background.luminance() < .5f
+    val dark = scheme.isDark
     val glow = Shadow(
         radius = 22.dp,
         spread = (-8).dp,

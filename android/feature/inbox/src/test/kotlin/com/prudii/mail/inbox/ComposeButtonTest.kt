@@ -148,6 +148,16 @@ class ComposeButtonTest : LayoutTest() {
         assertLabel(false)
     }
 
+    @Test fun inRightToLeftTheIconComesFirstFromTheRight() {
+        longList("ar-ldrtl-w400dp-h800dp-port")
+        val button = fab().getUnclippedBoundsInRoot()
+        val word = compose.onNodeWithTag("compose-label", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals("the button lies on the other side", 16.dp, button.left)
+        // Margin 16, icon 24 and gap 10 on the right, only the margin on the left.
+        assertEquals(button.right - 50.dp, word.right)
+        assertEquals(button.left + 16.dp, word.left)
+    }
+
     @Test fun nextToAMailTheButtonStaysInTheListPane() {
         longList(UPRIGHT)
         for (index in listOf(0, 20)) {

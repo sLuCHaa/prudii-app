@@ -1,14 +1,21 @@
 package com.prudii.mail.inbox
 
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import com.prudii.mail.ui.PrudiiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The marks of a row that only the eye sees; what is spoken stays one sentence. */
 @Config(qualifiers = PHONE)
@@ -67,6 +74,21 @@ class MailRowItemTest : LayoutTest() {
         assertEquals(3.dp, stroke.right - stroke.left)
         assertEquals(row.top + 18.dp, stroke.top)
         assertEquals(row.bottom - 18.dp, stroke.bottom)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun a_loading_row_is_as_high_as_a_real_one() {
+        seed { mail(twoAccounts().getValue("b"), "Kursplan", text = "Anbei der Plan") }
+        show()
+        // The row keeps 1 dp above and below its ground.
+        val real = mail("Kursplan").getUnclippedBoundsInRoot().run { bottom - top } + 2.dp
+        compose.activityRule.scenario.onActivity {
+            it.setContent { PrudiiTheme { Box(Modifier.testTag("loading")) { SkeletonRow() } } }
+        }
+        compose.waitForIdle()
+        val loading = compose.onNodeWithTag("loading").getUnclippedBoundsInRoot().run { bottom - top }
+        assertEquals(real.value, loading.value, 1f)
     }
 
     @Test

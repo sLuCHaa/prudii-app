@@ -86,7 +86,7 @@ internal fun Message(
     }
 }
 
-/** A row that is not loaded yet. */
+/** A row that is not loaded yet, as high as a real one, so that nothing moves when the mails come. */
 @Composable
 internal fun SkeletonRow() {
     val color = MaterialTheme.colorScheme.outlineVariant
@@ -95,7 +95,7 @@ internal fun SkeletonRow() {
         Arrangement.spacedBy(13.dp),
     ) {
         Box(Modifier.size(RowPicture).background(color, CircleShape))
-        Column(Modifier.weight(1f).padding(vertical = 5.dp), Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = 2.dp), Arrangement.spacedBy(7.dp)) {
             for (width in listOf(0.45f, 0.8f, 0.65f)) {
                 Box(Modifier.fillMaxWidth(width).height(11.dp).background(color, RoundedCornerShape(6.dp)))
             }
