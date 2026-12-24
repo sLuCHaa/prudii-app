@@ -81,6 +81,17 @@ class MailRepository(private val db: AppDatabase) {
     fun thread(id: Long): Flow<List<MailRow>> = db.mailDao().thread(id)
     /** The mail next to [id] in the list of its folder: [older] below it, else above it. Null at the end. */
     suspend fun neighbour(id: Long, older: Boolean): Long? = if (older) db.mailDao().olderThan(id) else db.mailDao().newerThan(id)
+    /** The mail next to [id] in the list [scope] shows with [filter], in the same order: [older] below it, else above it. Null at the end. */
+    suspend fun neighbour(id: Long, older: Boolean, scope: MailScope, filter: MailFilter): Long? {
+        val dao = db.mailDao()
+        val f = filter.ordinal
+        return when (scope) {
+            is MailScope.Folder -> if (older) dao.olderInFolder(id, scope.id, f) else dao.newerInFolder(id, scope.id, f)
+            is MailScope.AllOf -> if (older) dao.olderInRole(id, scope.role, f) else dao.newerInRole(id, scope.role, f)
+            // The starred list has no neighbour of its own yet: the folder of the mail stands in.
+            is MailScope.Starred -> neighbour(id, older)
+        }
+    }
     /** Those of the mails that are seen somewhere, in no order. */
     fun rows(ids: Set<Long>): Flow<List<MailRow>> =
         if (ids.isEmpty()) flowOf(emptyList())

@@ -28,6 +28,19 @@ private const val ORDER = " ORDER BY m.receivedAt DESC, m.id DESC"
 /** Kept apart so the plan of the folder list can be checked. */
 internal const val FOLDER_LIST_SQL = SELECT_ROW + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + ORDER
 
+private const val ROLE_WHERE =
+    "WHERE f.role = :role AND " + VISIBLE_M +
+        " AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
+        "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND fx.role = :role AND " + VISIBLE_X + "))" + FILTER
+/** Kept apart so the plan of the list of all folders of a kind can be checked. */
+internal const val ROLE_LIST_SQL = SELECT_ROW + ROLE_WHERE + ORDER
+
+private const val AT = "(SELECT receivedAt FROM mails WHERE id = :id)"
+private const val OLDER = " AND (m.receivedAt < " + AT + " OR (m.receivedAt = " + AT + " AND m.id < :id))"
+private const val NEWER = " AND (m.receivedAt > " + AT + " OR (m.receivedAt = " + AT + " AND m.id > :id))"
+private const val ORDER_ASC = " ORDER BY m.receivedAt ASC, m.id ASC LIMIT 1"
+private const val NEIGHBOUR_SELECT = "SELECT m.id FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId "
+
 /** Where the search looks: not spam or trash, unless asked for; Gmail copies count once; the filters of the search. */
 private const val SEARCH_WHERE =
     " AND " + VISIBLE_M + " AND (f.role NOT IN ('TRASH', 'SPAM') OR f.role = :from) AND (:accountId IS NULL OR m.accountId = :accountId) " +
@@ -73,12 +86,7 @@ interface MailDao {
     @Query(FOLDER_LIST_SQL)
     fun folderList(folderId: Long, filter: Int): PagingSource<Int, MailRow>
 
-    @Query(
-        SELECT_ROW + "WHERE f.role = :role AND " + VISIBLE_M +
-            " AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
-            "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND fx.role = :role AND " + VISIBLE_X + "))" +
-            FILTER + ORDER,
-    )
+    @Query(ROLE_LIST_SQL)
     fun roleList(role: FolderRole, filter: Int): PagingSource<Int, MailRow>
 
     @Query(
@@ -110,6 +118,21 @@ interface MailDao {
             "AND x.id < m.id AND fx.role <> 'TRASH' AND " + VISIBLE_X + "))) ORDER BY m.receivedAt ASC, m.id ASC",
     )
     fun thread(id: Long): Flow<List<MailRow>>
+
+    /** The mail below [id] in the list of the folder with this id (older), or null at the end. [filter] is the ordinal of MailFilter. */
+    @Query(NEIGHBOUR_SELECT + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + OLDER + ORDER + " LIMIT 1")
+    suspend fun olderInFolder(id: Long, folderId: Long, filter: Int): Long?
+
+    /** The mail above [id] in the list of the folder with this id (newer), or null at the top. */
+    @Query(NEIGHBOUR_SELECT + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + NEWER + ORDER_ASC)
+    suspend fun newerInFolder(id: Long, folderId: Long, filter: Int): Long?
+
+    /** As [olderInFolder], in the list of all folders of a role; Gmail copies count once. */
+    @Query(NEIGHBOUR_SELECT + ROLE_WHERE + OLDER + ORDER + " LIMIT 1")
+    suspend fun olderInRole(id: Long, role: FolderRole, filter: Int): Long?
+
+    @Query(NEIGHBOUR_SELECT + ROLE_WHERE + NEWER + ORDER_ASC)
+    suspend fun newerInRole(id: Long, role: FolderRole, filter: Int): Long?
 
     /** The mail below [id] in its folder's list (older), or null at the end. */
     @Query(

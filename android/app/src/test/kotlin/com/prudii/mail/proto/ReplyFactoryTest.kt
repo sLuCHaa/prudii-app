@@ -144,6 +144,21 @@ class ReplyFactoryTest : ProtoTestBase() {
         assertTrue(d.files.isEmpty())
     }
 
+    @Test fun reply_uses_account_of_mail() {
+        val first = mail()
+        runBlocking { addAccount("b", IMAP.copy(user = "bob@example.test")) }
+        val folder = runBlocking {
+            sync.mail.db.folderDao().insert(FolderEntity(accountId = "b", path = "pb", name = "INBOX", role = FolderRole.INBOX, selectable = true, uidValidity = 1, syncedUpTo = 0, backfillTo = 0, serverUidNext = 1, serverMessages = 1, flagsCheckedAt = null, syncedAt = null))
+        }
+        val second = runBlocking {
+            sync.mail.db.mailDao().insertMail(
+                MailEntity(accountId = "b", folderId = folder, remoteId = "1", messageId = "<mb@example.test>", gmailId = null, subject = "s", fromName = "", fromAddress = "mara@example.test", recipients = "bob@example.test", receivedAt = START, preview = "", read = true, starred = false, attachments = emptyList(), complete = true),
+            )
+        }
+        assertEquals("a", draftOf(runBlocking { factory().create(first, DraftKind.REPLY)!! }).draft.accountId)
+        assertEquals("b", draftOf(runBlocking { factory().create(second, DraftKind.REPLY)!! }).draft.accountId)
+    }
+
     @Test fun replyToReplacesTheSender() {
         val id = mail(replyTo = listOf("list@example.test"))
         val d = draftOf(runBlocking { factory().create(id, DraftKind.REPLY)!! })

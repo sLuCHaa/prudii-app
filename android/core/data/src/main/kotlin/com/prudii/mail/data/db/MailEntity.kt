@@ -22,6 +22,7 @@ data class AttachmentInfo(
     indices = [
         Index(value = ["folderId", "remoteId"], unique = true),
         Index(value = ["folderId", "receivedAt"]),
+        Index(value = ["receivedAt", "id"]),
         Index(value = ["accountId", "messageId"]),
         Index(value = ["accountId", "remoteId"]),
         Index(value = ["accountId", "threadKey"]),

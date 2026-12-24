@@ -132,4 +132,57 @@ class MailRepositoryTest {
         }
         assertTrue(plan.toString(), plan.contains("index_mails_folderId_receivedAt"))
     }
+
+    @Test fun neighbour_crosses_accounts_in_all_inboxes() = runBlocking {
+        db.account("a"); db.account("b")
+        val ia = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        val ib = store.folder(db, "b", "INBOX", FolderRole.INBOX)
+        val (a1, a3) = store.putPage(ia, listOf(newMail(1, at = 100), newMail(3, at = 300)))
+        val (b2) = store.putPage(ib, listOf(newMail(2, at = 200)))
+        val all = MailScope.AllOf(FolderRole.INBOX)
+        assertEquals(b2, repo.neighbour(a3, true, all, MailFilter.ALL))
+        assertEquals(a1, repo.neighbour(b2, true, all, MailFilter.ALL))
+        assertEquals(null, repo.neighbour(a1, true, all, MailFilter.ALL))
+        assertEquals(b2, repo.neighbour(a1, false, all, MailFilter.ALL))
+        assertEquals(null, repo.neighbour(a3, false, all, MailFilter.ALL))
+        // In one folder the other account does not count.
+        assertEquals(a1, repo.neighbour(a3, true, MailScope.Folder(ia.id), MailFilter.ALL))
+    }
+
+    @Test fun neighbour_respects_filter() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        val ids = store.putPage(inbox, listOf(newMail(1, at = 100, read = false), newMail(2, at = 200, read = true), newMail(3, at = 300, read = false)))
+        val all = MailScope.AllOf(FolderRole.INBOX)
+        assertEquals(ids[1], repo.neighbour(ids[2], true, all, MailFilter.ALL))
+        assertEquals(ids[0], repo.neighbour(ids[2], true, all, MailFilter.UNREAD))
+        assertEquals(ids[2], repo.neighbour(ids[0], false, all, MailFilter.UNREAD))
+        assertEquals(ids[0], repo.neighbour(ids[2], true, MailScope.Folder(inbox.id), MailFilter.UNREAD))
+        // A mail waiting to move is not a neighbour.
+        db.accountDao().insertOp(op("a", ids[1], OpType.MOVE))
+        assertEquals(ids[0], repo.neighbour(ids[2], true, all, MailFilter.ALL))
+    }
+
+    @Test fun gmail_copy_counts_once_in_all_inboxes() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        val other = store.folder(db, "a", "Label", FolderRole.INBOX)
+        val (g1) = store.putPage(inbox, listOf(newMail(1, at = 100, gmailId = "g1")))
+        store.putPage(other, listOf(newMail(2, at = 100, gmailId = "g1")))
+        val (g3) = store.putPage(inbox, listOf(newMail(3, at = 200, gmailId = "g3")))
+        val all = MailScope.AllOf(FolderRole.INBOX)
+        assertEquals(2, repo.mails(all, MailFilter.ALL).all().size)
+        assertEquals(g1, repo.neighbour(g3, true, all, MailFilter.ALL))
+        assertEquals(null, repo.neighbour(g1, true, all, MailFilter.ALL))
+        assertEquals(g3, repo.neighbour(g1, false, all, MailFilter.ALL))
+    }
+
+    @Test fun roleListUsesTheIndex() {
+        val sql = com.prudii.mail.data.db.ROLE_LIST_SQL.replace(Regex(":\\w+"), "0")
+        val plan = StringBuilder()
+        db.openHelper.writableDatabase.query("EXPLAIN QUERY PLAN $sql").use { c ->
+            while (c.moveToNext()) plan.append(c.getString(c.getColumnIndexOrThrow("detail"))).append('\n')
+        }
+        assertTrue(plan.toString(), plan.contains("index_mails_receivedAt_id"))
+    }
 }
