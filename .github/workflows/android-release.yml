@@ -26,23 +26,31 @@ on:
         type: string
         default: ''
 
+# Standard: nur Lesen. Schreibrecht hat allein der Job "publish" (Release anlegen);
+# der Gradle-Bau laeuft im Job "build" mit reinem Leserecht.
 permissions:
-  contents: write
+  contents: read
+
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'android-v0.0.1' }}
+  PUBLISH: ${{ github.event_name == 'push' || inputs.dry_run == false }}
 
 concurrency:
   group: android-release
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build and release
+  build:
+    name: Build
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    permissions:
+      contents: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'android-v0.0.0' }}
-      PUBLISH: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+    outputs:
+      apk: ${{ steps.pack.outputs.apk }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,40 +138,59 @@ jobs:
           jq -n --argjson code "$CODE" --arg name "$NAME" --arg url "$url" --arg sha "$sha" --arg notes "$notes" \
             '{versionCode:$code, versionName:$name, url:$url, sha256:$sha, notes:$notes}' > android-latest.json
           cat android-latest.json
-          {
-            echo "apk=$apk"
-            echo "notes<<EOF"
-            echo "$notes"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$notes" > notes.txt
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
 
       - name: Upload build as artifact
-        if: env.PUBLISH != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-build
+          retention-days: ${{ env.PUBLISH == 'true' && 1 || 7 }}
           path: |
             prudii-mail-*.apk
+            prudii-mail-*.apk.sha256
             android-latest.json
+            notes.txt
+
+  publish:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push' || inputs.dry_run == false
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-build
 
       - name: Create release (never Latest)
-        if: env.PUBLISH == 'true'
         env:
-          APK: ${{ steps.pack.outputs.apk }}
-          NOTES: ${{ steps.pack.outputs.notes }}
+          APK: ${{ needs.build.outputs.apk }}
         run: |
-          gh release create "$TAG" --latest=false --title "Prudii Mail Android ${TAG#android-v}" \
-            --notes "$NOTES" "$APK" "$APK.sha256"
+          # --target: Fehlt der Tag noch (workflow_dispatch), zeigt er auf den gebauten Stand.
+          gh release create "$TAG" --latest=false --target "$GITHUB_SHA" --title "Prudii Mail Android ${TAG#android-v}" \
+            --notes-file notes.txt "$APK" "$APK.sha256"
           DELETE_TAG="$TAG" scripts/android-latest-check.sh
 
       - name: Update android-stable manifest
-        if: env.PUBLISH == 'true'
         run: |
+          created=
           if ! gh release view android-stable >/dev/null 2>&1; then
+            created=android-stable
             gh release create android-stable --latest=false --title "Android stable" \
               --notes "Manifest fuer den Update-Check der Android-App. Nicht loeschen." android-latest.json
           else
             gh release upload android-stable android-latest.json --clobber
             gh release edit android-stable --latest=false
           fi
-          scripts/android-latest-check.sh
+          # Nur ein eben angelegtes android-stable darf die Pruefung wieder loeschen.
+          DELETE_TAG="$created" scripts/android-latest-check.sh

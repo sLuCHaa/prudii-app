@@ -1,11 +1,8 @@
 package com.prudii.mail.update
 
-import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
-import okhttp3.Call
 import okhttp3.OkHttpClient
 import org.json.JSONException
 import org.json.JSONObject
@@ -36,18 +33,14 @@ class UpdateChecker internal constructor(
         }
     }
 
-    private suspend fun fetch(): String? {
-        var call: Call? = null
-        val watch = coroutineContext[Job]?.invokeOnCompletion { if (it != null) call?.cancel() }
-        try {
-            get(client, url, fetchPolicy).use { response ->
-                if (!response.isSuccessful) return null
-                val source = response.body.source()
-                if (source.request(MAX_MANIFEST + 1L)) return null // more than 64 KiB
-                return source.buffer.readUtf8()
+    private suspend fun fetch(): String? = abortable { started ->
+        get(client, url, fetchPolicy, started = started).use { response ->
+            val source = response.body.source()
+            when {
+                !response.isSuccessful -> null
+                source.request(MAX_MANIFEST + 1L) -> null // more than 64 KiB
+                else -> source.buffer.readUtf8()
             }
-        } finally {
-            watch?.dispose()
         }
     }
 

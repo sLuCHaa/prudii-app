@@ -87,4 +87,29 @@ class BackupArchiveTest {
             assertEquals(BackupException.Kind.DAMAGED, kindOf { a.json("accounts.json") })
         }
     }
+
+    @Test fun deeplyNestedJsonIsReported() {
+        val deep = "[".repeat(2_000_000).b()
+        // Unpacked with little gain, so that only the nesting is tested and not the size limit.
+        val f = file()
+        ZipOutputStream(f.outputStream()).use { z ->
+            z.setLevel(0)
+            z.putNextEntry(ZipEntry("manifest.json")); z.write(GOOD_MANIFEST.b()); z.closeEntry()
+            z.putNextEntry(ZipEntry("accounts.json")); z.write(deep); z.closeEntry()
+        }
+        BackupArchive.open(f).use { a ->
+            assertEquals(BackupException.Kind.DAMAGED, kindOf { a.json("accounts.json") })
+        }
+    }
+
+    @Test fun damagedEntryIsReported() {
+        val f = zipOf(file(), mapOf("manifest.json" to GOOD_MANIFEST.b(), "accounts.json" to ByteArray(5000) { (it * 31 % 127).toByte() }))
+        val bytes = f.readBytes()
+        val at = String(bytes, Charsets.ISO_8859_1).indexOf("accounts.json") + "accounts.json".length
+        for (i in at until at + 40) bytes[i] = -1
+        f.writeBytes(bytes)
+        BackupArchive.open(f).use { a ->
+            assertEquals(BackupException.Kind.DAMAGED, kindOf { a.json("accounts.json") })
+        }
+    }
 }

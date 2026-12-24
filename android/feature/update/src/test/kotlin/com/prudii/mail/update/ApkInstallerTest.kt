@@ -2,8 +2,10 @@ package com.prudii.mail.update
 
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.provider.Settings
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -11,6 +13,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,6 +22,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 private class FakeSessions(var canRequest: Boolean = true, var status: SessionStatus = SessionStatus.Success) : InstallSessions {
     var opened = 0
@@ -122,5 +127,48 @@ class ApkInstallerTest {
         val confirm = Intent("confirm")
         val result = installer(FakeSessions(status = SessionStatus.Pending(confirm))).install(f, withHash(f))
         assertEquals(InstallResult.NeedsUserAction(confirm), result)
+    }
+
+    @Test
+    fun refusalOfTheSystemIsAResult() = runTest {
+        for (e in listOf(SecurityException("policy"), IllegalStateException("too many sessions"))) {
+            val sessions = object : InstallSessions {
+                override fun canRequestInstalls() = true
+                override fun permissionIntent() = Intent()
+                override suspend fun install(file: File, userActionNotRequired: Boolean, later: (SessionStatus) -> Unit) = throw e
+            }
+            val f = file()
+            val installer = ApkInstaller(ApkVerifier("com.prudii.mail") { ArchiveInfo("com.prudii.mail", 9) }, { 1 }, ready, sessions, "Google")
+            assertEquals(InstallResult.Invalid, installer.install(f, withHash(f)))
+        }
+    }
+
+    @Test
+    fun failedWriteLeavesNoSession() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val missing = File(temp.root, "missing.apk")
+        val status = PackageInstallerSessions(context).install(missing, userActionNotRequired = true) {}
+        assertEquals(SessionStatus.Failed(PackageInstaller.STATUS_FAILURE_STORAGE), status)
+        assertTrue(context.packageManager.packageInstaller.mySessions.isEmpty())
+        assertTrue(shadowOf(context).registeredReceivers.none { r -> r.intentFilter.actionsIterator().asSequence().any { "update.RESULT" in it } })
+    }
+
+    @Test
+    fun silentUpdatePermissionIsDeclared() {
+        val context = RuntimeEnvironment.getApplication()
+        @Suppress("DEPRECATION")
+        val asked = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        assertTrue("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" in asked)
+        assertTrue("android.permission.REQUEST_INSTALL_PACKAGES" in asked)
+    }
+
+    @Test
+    fun cancelledCheckCanBeRepeated() = runTest {
+        val controller = UpdateController(
+            { throw CancellationException("left") },
+            UpdateDownloader(OkHttpClient(), temp.root), installer(FakeSessions()),
+        )
+        assertTrue(runCatching { controller.check() }.exceptionOrNull() is CancellationException)
+        assertEquals(UpdateState.Idle, controller.state.value)
     }
 }

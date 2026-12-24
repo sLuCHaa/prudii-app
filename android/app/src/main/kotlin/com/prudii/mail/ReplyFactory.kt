@@ -1,5 +1,6 @@
 package com.prudii.mail
 
+import com.prudii.mail.mail.imap.decodeHtmlEntities
 import android.content.Context
 import com.prudii.mail.data.DraftStore
 import com.prudii.mail.data.db.AppDatabase
@@ -162,7 +163,7 @@ class ReplyFactory(
         var s = html.replace(Regex("(?is)<(script|style|head)\\b.*?(</\\1\\s*>|$)"), " ")
             .replace(Regex("(?i)<br\\s*/?>|</(p|div|li|tr|h[1-6]|blockquote)\\s*>"), "\n")
             .replace(Regex("<[^>]*>?"), "")
-        s = s.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+        s = decodeHtmlEntities(s)
         return s.lines().joinToString("\n") { it.trim() }.replace(Regex("\n{3,}"), "\n\n").trim()
     }
 

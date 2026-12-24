@@ -2,6 +2,7 @@ package com.prudii.mail
 
 import android.app.Application
 import com.prudii.mail.mail.graph.OkHttpGraphClient
+import com.prudii.mail.settings.clearImportCache
 import com.prudii.mail.sync.OutboxProvider
 import com.prudii.mail.sync.OutboxRunner
 import com.prudii.mail.sync.SyncCore
@@ -30,6 +31,7 @@ open class PrudiiApp : Application(), SyncCoreProvider, OutboxProvider {
         super.onCreate()
         // Left-over copies of picked files, from a run that was stopped.
         clearComposeCache(this)
+        clearImportCache(this)
         sync = createSync()
         // Before the first fetch: an adding or deleting that a stop interrupted is finished first.
         runBlocking { sync.finishLeftovers() }

@@ -5,6 +5,7 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -140,6 +141,9 @@ class UpdateDownloaderTest {
         val p = HostPolicy.DEFAULT
         assertTrue(p.allows("https://github.com/a/b"))
         assertTrue(p.allows("https://objects.githubusercontent.com/x"))
+        // Where GitHub sends the downloads of a release today.
+        assertTrue(p.allows("https://release-assets.githubusercontent.com/x"))
+        assertFalse(p.allows("https://raw.githubusercontent.com/x"))
         assertFalse(p.allows("http://github.com/a"))
         assertFalse(p.allows("https://evil.example/a"))
         assertFalse(p.allows("not a url"))
@@ -155,5 +159,19 @@ class UpdateDownloaderTest {
         assertFalse("lowerVersionCodeIsInvalid", verifier(code = 4).verify(file, good, 4))
         assertFalse(verifier().verify(file, info(sha = "0".repeat(64)), 4))
         assertFalse(ApkVerifier("com.prudii.mail") { null }.verify(file, good, 4))
+    }
+
+    @Test
+    fun cancelAbortsAStalledDownload() {
+        server.enqueue(MockResponse.Builder().headersDelay(20, TimeUnit.SECONDS).body(Buffer().write(payload)).build())
+        val t0 = System.nanoTime()
+        runBlocking {
+            val job = launch(Dispatchers.Default) { downloader().download(info()) { _, _ -> } }
+            server.takeRequest(5, TimeUnit.SECONDS)
+            job.cancelAndJoin()
+            assertTrue(job.isCancelled)
+        }
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 8_000)
+        assertFalse(File(dir(), "prudii-update.apk").exists())
     }
 }

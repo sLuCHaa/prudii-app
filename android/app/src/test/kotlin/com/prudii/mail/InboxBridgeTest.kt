@@ -18,7 +18,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -71,6 +75,11 @@ class InboxBridgeTest : ProtoTestBase() {
     private val bridge by lazy { InboxBridge(sync, online, CoroutineScope(Dispatchers.Unconfined), targets) }
 
     private fun now() = runBlocking { bridge.states.first() }
+
+    /** Waits in real time, up to ten seconds, until the condition holds; the final assertions then say what is wrong. */
+    private suspend fun eventually(condition: () -> Boolean) = withContext(Dispatchers.Default) {
+        withTimeoutOrNull(10_000) { while (!condition()) delay(10) }
+    }
 
     @Test
     fun aFetchedAccountHasNoTrouble() {
@@ -196,14 +205,20 @@ class InboxBridgeTest : ProtoTestBase() {
             }
         }
         val bridge = InboxBridge(sync, counted, CoroutineScope(Dispatchers.Unconfined), RecordedTargets())
-        val seen = List(2) { mutableListOf<Boolean>() }
+        val seen = List(2) { CopyOnWriteArrayList<Boolean>() }
         val watchers = seen.map { states -> launch { bridge.states.collect { states += it.online } } }
+        // The counts come from the database on another thread, so the states arrive a moment later.
+        eventually { seen.all { it == listOf(true) } }
         online.value = false
+        eventually { seen.all { it == listOf(true, false) } }
         assertEquals(listOf(listOf(true, false), listOf(true, false)), seen)
         assertEquals(1 to 0, watched to ended)
         watchers.forEach { it.cancel() }
+        eventually { ended == 1 }
         assertEquals("nobody looks any more", 1 to 1, watched to ended)
         online.value = true
-        assertTrue("nothing old", bridge.states.first().online)
+        // The old state is dropped on another thread just after the last watcher left: wait for the new one.
+        val again = withContext(Dispatchers.Default) { withTimeoutOrNull(10_000) { bridge.states.first { it.online } } }
+        assertTrue("nothing old", again?.online == true)
     }
 }

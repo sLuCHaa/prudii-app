@@ -49,6 +49,11 @@ import java.io.File
 /** Where the copy of the chosen backup lives while the import runs; always deleted afterwards. */
 internal const val IMPORT_CACHE_NAME = "import.zip"
 
+/** Removes the copy of a backup that a stopped run left in the cache. */
+fun clearImportCache(context: android.content.Context) {
+    File(context.cacheDir, IMPORT_CACHE_NAME).delete()
+}
+
 @Composable
 fun ImportRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -175,6 +180,12 @@ private fun PreviewStep(preview: ImportPreview, onApply: (ImportSelection) -> Un
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 Text(account.displayName.ifBlank { account.address }, style = MaterialTheme.typography.titleMedium)
                 if (account.displayName.isNotBlank()) Text(account.address, style = MaterialTheme.typography.bodyMedium)
+                for (server in listOfNotNull(account.incoming, account.outgoing)) {
+                    Text(
+                        "${server.protocol}: ${server.host}:${server.port}", // technical names, not translated
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 val detail = buildList {
                     if (account.alreadyHere) add(stringResource(R.string.import_already_here))
                     if (account.needsSignIn) add(stringResource(R.string.import_needs_sign_in))

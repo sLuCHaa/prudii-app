@@ -1,5 +1,9 @@
 package com.prudii.mail.update
 
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -103,5 +107,19 @@ class UpdateCheckerTest {
         assertNull(request.headers["Authorization"])
         assertNull(request.headers["Cookie"])
         assertEquals("GET", request.method)
+    }
+
+    @Test
+    fun cancelAbortsAStalledCheck() {
+        server.enqueue(MockResponse.Builder().headersDelay(20, TimeUnit.SECONDS).body(json()).build())
+        val checker = UpdateChecker(OkHttpClient(), server.url("/x").toString(), 1, HostPolicy(setOf("localhost", "127.0.0.1"), false))
+        val t0 = System.nanoTime()
+        runBlocking {
+            val job = launch(Dispatchers.Default) { checker.check() }
+            server.takeRequest(5, TimeUnit.SECONDS)
+            job.cancelAndJoin()
+            assertTrue(job.isCancelled)
+        }
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 8_000)
     }
 }

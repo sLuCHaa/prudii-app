@@ -38,6 +38,8 @@ object BackupCrypto {
             JSONObject(envelope)
         } catch (_: JSONException) {
             throw BackupException(BackupException.Kind.DAMAGED, "credentials are not readable")
+        } catch (_: StackOverflowError) {
+            throw BackupException(BackupException.Kind.DAMAGED, "credentials are not readable")
         }
         val version = header.optInt("v", -1)
         val kdf = header.optString("kdf")
@@ -56,7 +58,7 @@ object BackupCrypto {
         } catch (_: IllegalArgumentException) {
             throw BackupException(BackupException.Kind.DAMAGED, "credentials are not readable")
         }
-        if (nonce.size != NONCE_BYTES || ciphertext.size < TAG_BITS / 8) {
+        if (salt.isEmpty() || nonce.size != NONCE_BYTES || ciphertext.size < TAG_BITS / 8) {
             throw BackupException(BackupException.Kind.DAMAGED, "credentials are not readable")
         }
 
