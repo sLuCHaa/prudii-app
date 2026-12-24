@@ -217,6 +217,45 @@ class OutboxBridgeTest : ProtoTestBase() {
     }
 
     @Test
+    fun undo_bar_wait_is_the_wait_queue_used() {
+        addAccount("a", MINE)
+        sync.settings.undoSendSeconds = 15
+        val first = draft("a")
+        runBlocking { sync.outbox.queue(first) }
+        // A later change of the setting does not change what the bar of this mail shows.
+        sync.settings.undoSendSeconds = 3
+        assertEquals(15_000L, sync.outbox.takeDelay(first))
+        assertNull(sync.outbox.takeDelay(first))
+    }
+
+    @Test
+    fun zero_wait_gives_no_undo_bar() {
+        addAccount("a", MINE)
+        sync.settings.undoSendSeconds = 0
+        val id = draft("a")
+        runBlocking { sync.outbox.queue(id) }
+        // MainActivity shows the bar only for a wait above 0.
+        assertEquals(0L, sync.outbox.takeDelay(id))
+    }
+
+    @Test
+    fun font_is_fixed_when_queued() {
+        addAccount("a", MINE)
+        sync.settings.composeFont = com.prudii.mail.ui.ComposeFont.GEORGIA
+        sync.settings.composeSizePt = 14
+        queue("a")
+        // Changed while the mail waits.
+        sync.settings.composeFont = com.prudii.mail.ui.ComposeFont.COURIER
+        sync.settings.composeSizePt = 10
+        app.now += UNDO_MILLIS + 1_000
+        run()
+        val sent = app.server.texts.single()
+        assertTrue(sent, sent.contains("font-size:14pt"))
+        assertTrue(sent, sent.contains("Georgia"))
+        assertFalse(sent, sent.contains("Courier"))
+    }
+
+    @Test
     fun font_makes_html_with_text_part() {
         addAccount("a", MINE)
         // The default font and size: a plain mail, no HTML.

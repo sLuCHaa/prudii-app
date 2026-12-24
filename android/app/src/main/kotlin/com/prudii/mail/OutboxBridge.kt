@@ -50,6 +50,7 @@ internal class OutboxMails(
         files: List<DraftFileEntity>,
         messageId: String,
         date: Long,
+        style: Pair<ComposeFont, Int>,
     ): ComposedMail? {
         val composedFiles = files.map { file ->
             val name = (if (file.useOriginal) file.originalFile else null) ?: file.file ?: return null
@@ -69,7 +70,7 @@ internal class OutboxMails(
                 "<blockquote style=\"white-space:pre-wrap\">" + escapeHtml(draft.quoteText!!).replace("\r\n", "\n") + "</blockquote>"
             } else null
         // A font or size other than the default makes the mail HTML (the text part stays as it is).
-        val (font, sizePt) = typography()
+        val (font, sizePt) = style
         val styled = composeStyled(font, sizePt)
         val html = if (quote == null && signatureHtml == null && !styled) null else {
             val open = if (styled) "<div style=\"font-family:${font.stack};font-size:${sizePt}pt;line-height:$OUTGOING_LINE_HEIGHT\">" else "<div>"
@@ -83,6 +84,22 @@ internal class OutboxMails(
             to = draft.to, cc = draft.cc, bcc = draft.bcc, subject = draft.subject,
             inReplyTo = draft.inReplyTo, references = draft.references, text = text, html = html, files = composedFiles + inlineFiles,
         )
+    }
+
+    private fun saveStyle(dir: File, style: Pair<ComposeFont, Int>) {
+        try {
+            dir.mkdirs()
+            File(dir, STYLE_FILE).writeText(style.first.name + "\n" + style.second, Charsets.UTF_8)
+        } catch (_: java.io.IOException) {
+        }
+    }
+
+    /** Font and size fixed when the mail was queued; none saved: the settings now. */
+    private fun savedStyle(dir: File): Pair<ComposeFont, Int> = try {
+        val (name, size) = File(dir, STYLE_FILE).readText(Charsets.UTF_8).lines()
+        ComposeFont.valueOf(name) to size.trim().toInt()
+    } catch (_: Exception) {
+        typography()
     }
 
     /** The draft's HTML signature; null: none, left out for this mail, or not readable. */
@@ -125,9 +142,13 @@ internal class OutboxMails(
     suspend fun forFile(draftId: Long, messageId: String): ((File) -> Unit)? {
         val draft = db.draftDao().byId(draftId) ?: return null
         val account = accounts(draft.accountId) ?: return null
-        val mail = composed(account, draft, db.draftDao().files(draftId), messageId, clock()) ?: return null
+        val style = typography()
+        val mail = composed(account, draft, db.draftDao().files(draftId), messageId, clock(), style) ?: return null
         val outlook = account.server.kind == AccountKind.OUTLOOK
-        return { target -> target.outputStream().buffered().use { MimeBuilder.write(mail, withBcc = outlook, withFiles = true, out = it) } }
+        // Font and size are fixed now: the sender builds the mail again later and must not follow a changed setting.
+        return { target ->
+            saveStyle(File(draftsRoot, draftId.toString()), style)
+            target.outputStream().buffered().use { MimeBuilder.write(mail, withBcc = outlook, withFiles = true, out = it) } }
     }
 
     /** What the sender needs. Null: the draft, the account or a file is gone; the runner then fails the mail. */
@@ -135,7 +156,7 @@ internal class OutboxMails(
         val draft = db.draftDao().byId(row.draftId) ?: return null
         val account = accounts(row.accountId) ?: return null
         val files = db.draftDao().files(row.draftId)
-        val mail = composed(account, draft, files, row.messageId, row.queuedAt) ?: return null
+        val mail = composed(account, draft, files, row.messageId, row.queuedAt, savedStyle(File(draftsRoot, draft.id.toString()))) ?: return null
         val outlook = account.server.kind == AccountKind.OUTLOOK
         val to = (draft.to + draft.cc + draft.bcc).map { it.address }.distinctBy { it.lowercase() }
         return OutgoingMail(
@@ -146,6 +167,8 @@ internal class OutboxMails(
         )
     }
 }
+
+private const val STYLE_FILE = "compose-style"
 
 private val DATA_IMAGE =
     Regex("src\\s*=\\s*([\"'])data:image/(png|jpe?g|gif|webp);base64,([A-Za-z0-9+/=\\s]*)\\1", RegexOption.IGNORE_CASE)
@@ -179,9 +202,17 @@ class OutboxBridge internal constructor(
         val write = mails.forFile(draftId, messageId) ?: return@withContext QueueMail.DraftGone
         val delay = undoMillis()
         val result = store.queue(draftId, messageId, delay) { write(it) }
-        if (result is QueueMail.Queued) wake(delay)
+        if (result is QueueMail.Queued) {
+            delays[draftId] = delay
+            wake(delay)
+        }
         result
     }
+
+    private val delays = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
+    /** The wait [queue] used for this draft (what the undo bar shows); null: not queued by this run. Read once. */
+    fun takeDelay(draftId: Long): Long? = delays.remove(draftId)
 
     fun items(): Flow<List<OutboxItem>> = store.all()
 

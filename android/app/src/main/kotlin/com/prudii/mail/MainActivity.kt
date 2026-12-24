@@ -333,7 +333,7 @@ class MainActivity : ComponentActivity() {
                         }
                         if (told != null) Toast.makeText(this@MainActivity, told, Toast.LENGTH_SHORT).show()
                         screens.closeCompose()
-                        val wait = sync.settings.undoSendSeconds * 1_000L
+                        val wait = sync.outbox.takeDelay(screen.draftId) ?: 0L
                         // Waiting time 0: the mail goes out at once, there is nothing to take back.
                         if (why == ComposeClosed.SENT && wait > 0) screens.showSendNotice(SendNotice.Sending(screen.draftId, System.currentTimeMillis(), wait))
                     },

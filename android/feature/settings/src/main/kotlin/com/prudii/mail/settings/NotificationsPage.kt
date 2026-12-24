@@ -102,7 +102,7 @@ internal fun NotificationsPage(
                 SwitchRow(stringResource(R.string.notif_all_off), stringResource(R.string.notif_all_off_text), allOff, onAllOff)
             }
             for (account in state.accounts) {
-                AccountSwitch(account, onNotify, onOpenChannel)
+                AccountSwitch(account, onNotify, onOpenChannel, enabled = allOff != true)
             }
             Text(
                 stringResource(R.string.notif_lock_title), Modifier.padding(top = 12.dp).semantics { heading() },
@@ -118,11 +118,11 @@ internal fun NotificationsPage(
 }
 
 @Composable
-private fun AccountSwitch(account: SettingsAccount, onNotify: (String, Boolean) -> Unit, onOpenChannel: (String) -> Unit) {
+private fun AccountSwitch(account: SettingsAccount, onNotify: (String, Boolean) -> Unit, onOpenChannel: (String) -> Unit, enabled: Boolean) {
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                .toggleable(account.notify, role = Role.Switch, onValueChange = { onNotify(account.id, it) })
+                .toggleable(account.notify, enabled = enabled, role = Role.Switch, onValueChange = { onNotify(account.id, it) })
                 .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -131,7 +131,7 @@ private fun AccountSwitch(account: SettingsAccount, onNotify: (String, Boolean) 
                 Text(account.title, style = MaterialTheme.typography.titleMedium)
                 Text(account.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(account.notify, onCheckedChange = null)
+            Switch(account.notify, onCheckedChange = null, enabled = enabled)
         }
         if (account.channelBlocked) {
             Text(stringResource(R.string.notif_blocked), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
