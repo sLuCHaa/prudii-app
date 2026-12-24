@@ -3,6 +3,8 @@ package com.prudii.mail
 import com.prudii.mail.account.MailAccount
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.OutboxItem
+import com.prudii.mail.data.SIGNATURE_FILE
+import com.prudii.mail.rules.signatureText
 import com.prudii.mail.data.OutboxStore
 import com.prudii.mail.data.QueueMail
 import com.prudii.mail.data.db.AppDatabase
@@ -49,18 +51,63 @@ internal class OutboxMails(
             if (file.state != FileState.READY) return null
             ComposedFile(File(File(draftsRoot, draft.id.toString()), name), file.name, file.mime, file.contentId)
         }
-        // The quote travels as text below the answer; with an HTML original also as HTML (inline images included).
-        val text = if (draft.quoteText.isNullOrEmpty()) draft.text else draft.text + "\r\n\r\n" + draft.quoteText
-        val html = draft.quoteHtml?.takeIf { it.isNotBlank() }?.let { quote ->
-            "<div>" + escapeHtml(draft.text).replace("\r\n", "\n").replace("\n", "<br>") + "</div><br><br>" + quote
+        // Order: text, signature, quote. The HTML signature (the draft's own copy; none or empty: no signature) also gets
+        // a text version for the text part. The quote travels as text; with an HTML original also as HTML (inline images included).
+        val dir = File(draftsRoot, draft.id.toString())
+        val signature = signatureOf(dir)
+        val inlineFiles = ArrayList<ComposedFile>()
+        val signatureHtml = signature?.let { cidImages(it, dir, inlineFiles) }
+        val head = if (signature == null) draft.text else draft.text + "\r\n\r\n" + signatureText(signature)
+        val text = if (draft.quoteText.isNullOrEmpty()) head else head + "\r\n\r\n" + draft.quoteText
+        val quote = draft.quoteHtml?.takeIf { it.isNotBlank() }
+        val html = if (quote == null && signatureHtml == null) null else {
+            val written = "<div>" + escapeHtml(draft.text).replace("\r\n", "\n").replace("\n", "<br>") + "</div>"
+            val block = if (signatureHtml != null) "<br><br><div>$signatureHtml</div>" else ""
+            written + block + if (quote != null) "<br><br>$quote" else ""
         }
         // The in-app label of the account is not a sender name: From has the name the user set for sending, else the address.
         return ComposedMail(
             messageId = messageId, date = date, from = Recipient(sender(account), names(account.id).trim()),
             to = draft.to, cc = draft.cc, bcc = draft.bcc, subject = draft.subject,
-            inReplyTo = draft.inReplyTo, references = draft.references, text = text, html = html, files = composedFiles,
+            inReplyTo = draft.inReplyTo, references = draft.references, text = text, html = html, files = composedFiles + inlineFiles,
         )
     }
+
+    /** The draft's HTML signature; null: none, left out for this mail, or not readable. */
+    private fun signatureOf(dir: File): String? = try {
+        File(dir, SIGNATURE_FILE).takeIf { it.isFile }?.readText(Charsets.UTF_8)?.takeIf { it.isNotBlank() }
+    } catch (_: java.io.IOException) {
+        null
+    }
+
+    /**
+     * `data:` pictures become files of the draft folder, shown by cid:. The ID is the first 16 hex characters of the
+     * SHA-256 of the bytes plus "@prudii", so the same picture is one part. A picture that cannot be read is left out.
+     */
+    private fun cidImages(html: String, dir: File, into: MutableList<ComposedFile>): String =
+        DATA_IMAGE.replace(html) { m ->
+            val kind = m.groupValues[2].lowercase()
+            val bytes = try {
+                java.util.Base64.getMimeDecoder().decode(m.groupValues[3])
+            } catch (_: IllegalArgumentException) {
+                return@replace ""
+            }
+            if (bytes.isEmpty()) return@replace ""
+            val hex = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).take(8).joinToString("") { "%02x".format(it) }
+            val cid = "$hex@prudii"
+            if (into.none { it.contentId == cid }) {
+                val ext = if (kind == "jpeg") "jpg" else kind
+                val file = File(dir, "sig-$hex.$ext")
+                try {
+                    dir.mkdirs()
+                    if (!file.isFile || file.length() != bytes.size.toLong()) file.writeBytes(bytes)
+                } catch (_: java.io.IOException) {
+                    return@replace ""
+                }
+                into += ComposedFile(file, file.name, "image/$kind", cid)
+            }
+            "src=\"cid:$cid\""
+        }
 
     /** The mail as it is written to the outbox file. Null if it cannot be built. */
     suspend fun forFile(draftId: Long, messageId: String): ((File) -> Unit)? {
@@ -87,6 +134,9 @@ internal class OutboxMails(
         )
     }
 }
+
+private val DATA_IMAGE =
+    Regex("src\\s*=\\s*([\"'])data:image/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\\s]*)\\1", RegexOption.IGNORE_CASE)
 
 private fun escapeHtml(text: String) =
     text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")

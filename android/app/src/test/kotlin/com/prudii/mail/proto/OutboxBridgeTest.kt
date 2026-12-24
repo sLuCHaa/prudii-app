@@ -208,4 +208,78 @@ class OutboxBridgeTest : ProtoTestBase() {
         run()
         assertEquals(1, app.server.delivered.size)
     }
+
+    // ---- HTML signature ----
+
+    private val tinyPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
+    private var accountAdded = false
+
+    private fun draftWith(quoteText: String?, quoteHtml: String?, signature: String?): Long = runBlocking {
+        if (!accountAdded) { addAccount("a", MINE); accountAdded = true }
+        val id = sync.drafts.create(
+            DraftEntity(
+                accountId = "a", kind = DraftKind.NEW, originalId = null, inReplyTo = null, references = emptyList(),
+                to = listOf(Recipient("to@example.test")), cc = emptyList(), bcc = emptyList(),
+                subject = "Betreff", text = "Hallo", quoteText = quoteText, quoteHtml = quoteHtml, createdAt = 0, updatedAt = 0,
+            ),
+        )
+        if (signature != null) assertTrue(sync.drafts.setSignatureHtml(id, signature))
+        id
+    }
+
+    /** Queues the draft, lets it go out and gives the mail as the server got it; quoted-printable soft breaks and "=3D" undone. */
+    private fun sent(draftId: Long): String {
+        assertTrue(runBlocking { sync.outbox.queue(draftId) } is QueueMail.Queued)
+        app.now += UNDO_MILLIS + 1_000
+        run()
+        return app.server.sources.last().replace("=\r\n", "").replace("=3D", "=")
+    }
+
+    @Test
+    fun html_signature_without_quote_sends_html_and_text() {
+        val raw = sent(draftWith(null, null, "<p><b>Sig-Zeile</b></p>"))
+        assertTrue(raw.contains("multipart/alternative"))
+        val text = raw.substringAfter("text/plain").substringBefore("text/html")
+        assertTrue(text.contains("Hallo"))
+        assertTrue(text.contains("Sig-Zeile"))
+        assertFalse(text.contains("<b>"))
+        val html = raw.substringAfter("text/html")
+        assertTrue(html.contains("Hallo"))
+        assertTrue(html.contains("<b>Sig-Zeile</b>"))
+    }
+
+    @Test
+    fun signature_stands_above_quote() {
+        val raw = sent(draftWith("Zitat-Text", "<blockquote>Zitat-Html</blockquote>", "<p>Sig-Zeile</p>"))
+        val text = raw.substringAfter("text/plain").substringBefore("text/html")
+        assertTrue(text.indexOf("Hallo") < text.indexOf("Sig-Zeile"))
+        assertTrue(text.indexOf("Sig-Zeile") < text.indexOf("Zitat-Text"))
+        val html = raw.substringAfter("text/html")
+        assertTrue(html.indexOf("Hallo") < html.indexOf("Sig-Zeile"))
+        assertTrue(html.indexOf("Sig-Zeile") < html.indexOf("Zitat-Html"))
+    }
+
+    @Test
+    fun data_image_becomes_cid_part_once() {
+        val img = "<img src=\"data:image/png;base64,$tinyPng\">"
+        val raw = sent(draftWith(null, null, "<p>Sig-Zeile</p>$img<p>und nochmal</p>$img"))
+        val bytes = java.util.Base64.getDecoder().decode(tinyPng)
+        val hex = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).take(8).joinToString("") { "%02x".format(it) }
+        val cid = "$hex@prudii"
+        assertEquals(1, Regex("Content-ID: <" + Regex.escape(cid) + ">").findAll(raw).count())
+        assertEquals(2, Regex("cid:" + Regex.escape(cid)).findAll(raw).count())
+        assertFalse(raw.contains("data:image"))
+        assertTrue(raw.contains("multipart/related"))
+    }
+
+    @Test
+    fun text_only_mail_stays_text_only() {
+        val plain = sent(draftWith(null, null, null))
+        assertFalse(plain.contains("text/html"))
+        assertFalse(plain.contains("multipart"))
+        // "Left out for this mail" is the same as none.
+        val left = sent(draftWith(null, null, ""))
+        assertFalse(left.contains("text/html"))
+    }
 }

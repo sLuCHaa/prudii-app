@@ -52,6 +52,13 @@ fun importSignature(bytes: ByteArray): SignatureResult {
     return SignatureResult.Ok(SignatureImport(cleaned, text, missing))
 }
 
+/** The text version of a (cleaned) HTML signature, as it goes into the text part of a mail. */
+fun signatureText(html: String): String {
+    val body = Jsoup.parseBodyFragment(html)
+    body.outputSettings().prettyPrint(false)
+    return textOf(body.body())
+}
+
 private fun decodeSignature(bytes: ByteArray): String {
     fun bom(n: Int) = bytes.size >= n
     if (bom(3) && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
