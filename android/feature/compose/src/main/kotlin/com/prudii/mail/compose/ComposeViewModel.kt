@@ -97,6 +97,7 @@ class ComposeViewModel(
             current.copy(files = draft.files, accounts = accounts)
         } else {
             val d = draft.draft
+            val html = loadSignature(d.accountId, d.kind)
             ComposeUi.Editing(
                 form = ComposeForm(
                     accountId = account,
@@ -105,8 +106,61 @@ class ComposeViewModel(
                     showCopies = d.cc.isNotEmpty() || d.bcc.isNotEmpty(),
                 ),
                 files = draft.files, accounts = accounts, savedAt = null, notice = null, focus = null,
-                quote = d.quoteText, kind = d.kind, originalId = d.originalId,
+                quote = d.quoteText, kind = d.kind, originalId = d.originalId, signatureHtml = html,
             )
+        }
+    }
+
+    /** True once the user has left the HTML signature out of this mail: a change of sender does not bring it back. */
+    private var signatureRemoved = false
+    private val signatureLock = Mutex()
+
+    /** The signature block of the draft: its own copy if there is one, else the account's, which is copied at once. Never throws. */
+    private suspend fun loadSignature(accountId: String, kind: DraftKind): String? = try {
+        val own = host.draftSignature(draftId)
+        when {
+            own == null -> host.accountSignatureHtml(accountId, kind)?.also { host.setDraftSignature(draftId, it) }
+            own.isEmpty() -> null.also { signatureRemoved = true }
+            else -> own
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun swapHtmlSignature(accountId: String) {
+        viewModelScope.launch {
+            signatureLock.withLock {
+                if (signatureRemoved) return@withLock
+                val kind = (state.value as? ComposeUi.Editing)?.kind ?: return@withLock
+                val html = try {
+                    host.accountSignatureHtml(accountId, kind).also { host.setDraftSignature(draftId, it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                state.update { if (it is ComposeUi.Editing && it.form.accountId == accountId) it.copy(signatureHtml = html) else it }
+            }
+        }
+    }
+
+    /** Leaves the HTML signature out of this mail only. */
+    fun removeSignature() {
+        if (sendStarted || leaving) return
+        viewModelScope.launch {
+            signatureLock.withLock {
+                signatureRemoved = true
+                state.update { if (it is ComposeUi.Editing) it.copy(signatureHtml = null) else it }
+                try {
+                    host.setDraftSignature(draftId, "")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.SAVE_FAILED) else it }
+                }
+            }
         }
     }
 
@@ -171,7 +225,9 @@ class ComposeViewModel(
     fun setBody(value: TextFieldValue) = edit { it.copy(body = value) }
     fun setAccount(id: String) {
         val kind = (state.value as? ComposeUi.Editing)?.kind ?: DraftKind.NEW
+        val before = (state.value as? ComposeUi.Editing)?.form?.accountId
         edit { it.copy(accountId = id, body = swapSignature(it.body, signature(it.accountId, kind), signature(id, kind))) }
+        if (before != null && before != id && (state.value as? ComposeUi.Editing)?.form?.accountId == id) swapHtmlSignature(id)
     }
     fun showCopies() = edit { it.copy(showCopies = true) }
 

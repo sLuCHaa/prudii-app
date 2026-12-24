@@ -122,4 +122,5 @@
         <item quantity="many">%1$d brouillons</item>
         <item quantity="other">%1$d brouillons</item>
     </plurals>
+    <string name="compose_signature_remove">Retirer la signature</string>
 </resources>

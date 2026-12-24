@@ -122,4 +122,5 @@
         <item quantity="many">%1$d borradores</item>
         <item quantity="other">%1$d borradores</item>
     </plurals>
+    <string name="compose_signature_remove">Omitir la firma</string>
 </resources>

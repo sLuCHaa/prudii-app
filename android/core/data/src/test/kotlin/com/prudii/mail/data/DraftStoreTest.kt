@@ -278,4 +278,19 @@ class DraftStoreTest {
         assertTrue(fresh.exists())
         assertEquals(2, filesOf(id).size)
     }
+
+    @Test fun sweep_keeps_signature() = runBlocking {
+        val id = store.create(draft())
+        assertTrue(store.setSignatureHtml(id, "<p>Sig</p>"))
+        File(root, "$id/$SIGNATURE_FILE").setLastModified(now - 2 * 3600_000)
+        store.sweep()
+        assertEquals("<p>Sig</p>", store.signatureHtml(id))
+        // The marker "left out" is an empty file and stays as well.
+        assertTrue(store.setSignatureHtml(id, ""))
+        File(root, "$id/$SIGNATURE_FILE").setLastModified(now - 2 * 3600_000)
+        store.sweep()
+        assertEquals("", store.signatureHtml(id))
+        assertTrue(store.setSignatureHtml(id, null))
+        assertNull(store.signatureHtml(id))
+    }
 }

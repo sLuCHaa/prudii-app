@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.combine
 const val MAX_FILES_BYTES = 25L * 1024 * 1024
 private const val STRAY_AGE_MILLIS = 3600_000L
 
+/** The draft's own copy of the HTML signature, in its folder. An empty file means: left out for this mail. */
+const val SIGNATURE_FILE = "signature.html"
+
 data class DraftWithFiles(val draft: DraftEntity, val files: List<DraftFileEntity>) {
     override fun toString() = "DraftWithFiles(redacted)"
 }
@@ -250,9 +253,44 @@ class DraftStore(private val db: AppDatabase, private val root: File, private va
         for (dir in root.listFiles { f -> f.isDirectory }.orEmpty()) {
             val known = dir.name.toLongOrNull()?.let { dao.fileNames(it).toSet() }.orEmpty()
             for (f in dir.listFiles().orEmpty()) {
-                if (f.name !in known && f.lastModified() < limit) f.delete()
+                if (f.name != SIGNATURE_FILE && f.name !in known && f.lastModified() < limit) f.delete()
             }
             if (dir.name.toLongOrNull()?.let { dao.byId(it) } == null && dir.listFiles().isNullOrEmpty()) dir.delete()
+        }
+    }
+
+    /** The draft's HTML signature; null: no copy yet, empty: left out for this mail. A text that cannot be read counts as none. */
+    suspend fun signatureHtml(draftId: Long): String? {
+        val file = File(dirOf(draftId), SIGNATURE_FILE)
+        return try {
+            if (file.isFile) file.readText(Charsets.UTF_8) else null
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    /** Stores the copy ([html] null: removes it, empty: the marker "left out"). False: the draft is not editable. */
+    suspend fun setSignatureHtml(draftId: Long, html: String?): Boolean {
+        if (editable(draftId) == null) return false
+        val dir = dirOf(draftId)
+        val file = File(dir, SIGNATURE_FILE)
+        if (html == null) {
+            file.delete()
+            return true
+        }
+        dir.mkdirs()
+        val part = File(dir, "$SIGNATURE_FILE.part")
+        try {
+            part.writeText(html, Charsets.UTF_8)
+            if (!part.renameTo(file)) {
+                file.delete()
+                if (!part.renameTo(file)) return false
+            }
+            return true
+        } catch (_: IOException) {
+            return false
+        } finally {
+            part.delete()
         }
     }
 

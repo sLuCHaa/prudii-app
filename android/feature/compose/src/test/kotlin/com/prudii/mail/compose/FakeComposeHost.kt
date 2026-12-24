@@ -79,6 +79,12 @@ class FakeComposeHost(draft: DraftEntity? = blankDraft(), accounts: List<SenderA
         return sendAnswer
     }
 
+    val accountHtml = mutableMapOf<String, String>()
+    var draftHtml: String? = null
+    override suspend fun accountSignatureHtml(accountId: String, kind: DraftKind): String? = accountHtml[accountId]
+    override suspend fun draftSignature(draftId: Long): String? = draftHtml
+    override suspend fun setDraftSignature(draftId: Long, html: String?) { draftHtml = html }
+
     /** The account goes and takes its drafts with it. */
     fun removeAccount(id: String) {
         accountList.value = accountList.value.filter { it.id != id }

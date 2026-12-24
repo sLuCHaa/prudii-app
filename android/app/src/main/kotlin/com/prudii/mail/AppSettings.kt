@@ -29,10 +29,11 @@ const val SIGNATURE_MAX = 2000
 const val SENDER_NAME_MAX = 100
 
 /** The signature that goes into a draft of this kind; empty if there is none or the switch is off. */
-fun SenderSettings.signatureFor(kind: com.prudii.mail.data.db.DraftKind): String {
-    val on = if (kind == com.prudii.mail.data.db.DraftKind.NEW) onNew else onReply
-    return if (on) signature.trim() else ""
-}
+fun SenderSettings.signatureFor(kind: com.prudii.mail.data.db.DraftKind): String = if (signatureOn(kind)) signature.trim() else ""
+
+/** Whether the switch for new mails (or for replies and forwards) is on; it counts for text and HTML signatures alike. */
+fun SenderSettings.signatureOn(kind: com.prudii.mail.data.db.DraftKind): Boolean =
+    if (kind == com.prudii.mail.data.db.DraftKind.NEW) onNew else onReply
 
 /** File "app-settings". Unknown values fall back to the default. */
 class AppSettings(context: Context) {

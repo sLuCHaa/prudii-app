@@ -113,6 +113,50 @@ class ComposeViewModelTest {
         assertEquals(1, host.discarded)
     }
 
+    private fun withHtml(): FakeComposeHost = FakeComposeHost().also {
+        it.accountHtml["a"] = "<p>Sig A</p>"
+        it.accountHtml["b"] = "<p>Sig B</p>"
+    }
+
+    @Test fun removed_signature_stays_removed_after_account_change() = runTest(dispatcher) {
+        val h = withHtml()
+        val m = model(h = h)
+        assertEquals("<p>Sig A</p>", m.editing().signatureHtml)
+        m.removeSignature()
+        runCurrent()
+        assertNull(m.editing().signatureHtml)
+        assertEquals("", h.draftHtml)
+        m.setAccount("b")
+        runCurrent()
+        assertNull(m.editing().signatureHtml)
+        assertEquals("", h.draftHtml)
+    }
+
+    @Test fun account_change_swaps_html_signature() = runTest(dispatcher) {
+        val h = withHtml()
+        val m = model(h = h)
+        assertEquals("<p>Sig A</p>", h.draftHtml)
+        m.setAccount("b")
+        runCurrent()
+        assertEquals("<p>Sig B</p>", m.editing().signatureHtml)
+        assertEquals("<p>Sig B</p>", h.draftHtml)
+        h.accountHtml.remove("a")
+        m.setAccount("a")
+        runCurrent()
+        assertNull(m.editing().signatureHtml)
+        assertNull(h.draftHtml)
+    }
+
+    @Test fun only_html_signature_is_empty_draft() = runTest(dispatcher) {
+        val h = withHtml()
+        val m = model(h = h)
+        assertEquals("<p>Sig A</p>", m.editing().signatureHtml)
+        m.close()
+        runCurrent()
+        assertEquals(1, h.discarded)
+        assertEquals(listOf(ComposeClosed.EMPTY), closed)
+    }
+
     private fun TestScope.signed(text: String, kind: DraftKind = DraftKind.NEW): ComposeViewModel {
         val h = FakeComposeHost(blankDraft().copy(text = text, kind = kind))
         val m = ComposeViewModel(h, 1, SavedStateHandle(), signature = { id, _ -> if (id == "a") "Gruß\nAlex" else "Beste Grüße\nAnna" })

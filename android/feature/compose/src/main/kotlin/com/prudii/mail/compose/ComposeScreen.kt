@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -229,6 +230,7 @@ private fun Form(model: ComposeViewModel, ui: ComposeUi.Editing, onOpenAccount: 
                     ComposeField.BODY, stringResource(R.string.compose_body), form.body, ui.focus, model, model::setBody,
                     Modifier.fillMaxWidth().heightIn(min = 240.dp), singleLine = false, readOnly = ui.sending,
                 )
+                ui.signatureHtml?.let { SignatureBlock(it, model::removeSignature, ui.sending) }
                 for (file in ui.files) FileRow(file, model)
                 for (file in ui.pending) PendingRow(file, model)
                 if (ui.files.isNotEmpty()) FilesTotal(ui.files)
@@ -398,5 +400,38 @@ private fun Quote(text: String) {
             text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("quote"),
         )
+    }
+}
+
+/** The HTML signature as a finished block below the text; the X leaves it out of this mail. No script, no network, no links. */
+@Composable
+private fun SignatureBlock(html: String, onRemove: () -> Unit, locked: Boolean) {
+    val page = remember(html) {
+        "<html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head>" +
+            "<body style=\"margin:8px;color:#000;background:#fff\">$html</body></html>"
+    }
+    var view by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    DisposableEffect(Unit) { onDispose { view?.destroy() } }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("signature_block"), verticalAlignment = Alignment.Top) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            modifier = Modifier.weight(1f).heightIn(min = 64.dp, max = 240.dp).background(Color.White).testTag("signature_preview"),
+            factory = { context ->
+                android.webkit.WebView(context).apply {
+                    webViewClient = object : android.webkit.WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?) = true
+                    }
+                    settings.javaScriptEnabled = false
+                    settings.blockNetworkLoads = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    setBackgroundColor(android.graphics.Color.WHITE)
+                    isLongClickable = false
+                }
+            },
+            update = { view = it; it.loadDataWithBaseURL(null, page, "text/html", "utf-8", null) },
+        )
+        IconButton(onRemove, enabled = !locked, modifier = Modifier.testTag("signature_remove")) {
+            Icon(painterResource(PrudiiIcons.Close), stringResource(R.string.compose_signature_remove))
+        }
     }
 }
