@@ -20,6 +20,7 @@ import com.prudii.mail.data.AccountLocks
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.ScamStore
+import com.prudii.mail.data.SignatureStore
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AccountInfo
@@ -294,6 +295,8 @@ class AppSync(
         dispatcher = dispatcher,
     )
 
+    /** The HTML signature of each account, one file each. */
+    val signatures = SignatureStore(File(appContext.filesDir, "signatures"))
     private val draftsRoot = File(appContext.filesDir, "drafts")
     private val outboxRoot = File(appContext.filesDir, "outbox")
     internal val drafts = DraftStore(database, draftsRoot, clock)
@@ -511,7 +514,7 @@ class AppSync(
 
     /** Takes accounts from a desktop backup; [openSignIn] shows the sign-in of an account that came without one. */
     internal fun importBridge(openSignIn: (String) -> Unit = {}, saved: (String) -> Unit = ::accountSaved) =
-        ImportBridge(accounts, logins, settings, database, pop3Store, pauses, clock, saved, openSignIn)
+        ImportBridge(accounts, logins, settings, database, pop3Store, pauses, clock, saved, openSignIn, signatures)
 
     /** The running fetches by hand and first fetches; also guards [fetching], [rest] and [tried]. */
     private val fetches = HashMap<String, Job>()
@@ -814,6 +817,7 @@ class AppSync(
         notifier.forget(id)
         outboxNotifier.forget(id)
         settings.forget(id)
+        signatures.forget(id)
         logins.finished(id)
         syncer.report(id, null)
     }

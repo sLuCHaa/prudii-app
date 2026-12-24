@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Why a signature file or pasted text was not taken. */
+enum class SignatureProblem { EMPTY, TOO_LARGE, UNREADABLE }
+
 enum class AccountsPage { LIST, ACCOUNT, FETCH, POP3_RULE, SIGN_AGAIN, SERVERS, SIGNATURE }
 
 /** The question before an account is removed. */
@@ -58,6 +61,14 @@ data class AccountsState(
     val moveWaiting: Int? = null,
     /** Name, signature and switches of the open account; null until they are read. */
     val sender: SenderDraft? = null,
+    /** The HTML signature of the open account; null: none, the text field is shown. */
+    val signatureHtml: String? = null,
+    /** Pictures that lay next to the file just loaded and are therefore not in the signature. */
+    val missingImages: Int = 0,
+    /** Why the last file or pasted text was not taken; null: nothing wrong. */
+    val signatureProblem: SignatureProblem? = null,
+    /** Other accounts that have an HTML signature to take over. */
+    val signatureSources: List<AccountUi> = emptyList(),
 ) {
     /** Only a failing outgoing server can be skipped. */
     val canSaveAnyway: Boolean
@@ -194,7 +205,7 @@ class AccountsViewModel(
 
     fun openSignature() {
         val id = current.value?.id ?: return
-        change { it.copy(page = AccountsPage.SIGNATURE, sender = null) }
+        change { it.copy(page = AccountsPage.SIGNATURE, sender = null, signatureHtml = null, missingImages = 0, signatureProblem = null) }
         loadSender(id)
     }
 
@@ -207,7 +218,82 @@ class AccountsViewModel(
             } catch (_: Exception) {
                 SenderDraft()
             }
-            _state.update { if (it.page == AccountsPage.SIGNATURE && it.id == id && it.sender == null) it.copy(sender = read) else it }
+            val html = try {
+                host.signatureHtml(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val sources = list.value.orEmpty().filter { other ->
+                other.id != id && try {
+                    host.signatureHtml(other.id) != null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            _state.update {
+                if (it.page == AccountsPage.SIGNATURE && it.id == id && it.sender == null) {
+                    it.copy(sender = read, signatureHtml = html, signatureSources = sources)
+                } else it
+            }
+        }
+    }
+
+    /** The bytes of a signature file or pasted text: cleaned and kept as the HTML signature of the open account. */
+    fun importSignature(bytes: ByteArray?) {
+        val id = _state.value.id ?: return
+        if (bytes == null) {
+            _state.update { it.copy(signatureProblem = SignatureProblem.UNREADABLE) }
+            return
+        }
+        when (val result = com.prudii.mail.rules.importSignature(bytes)) {
+            is com.prudii.mail.rules.SignatureResult.Ok -> {
+                val html = result.import.html
+                _state.update { it.copy(signatureHtml = html, missingImages = result.import.missingImages, signatureProblem = null) }
+                editSender { it.copy(signature = "") }
+                viewModelScope.launch { saveHtml(id, html) }
+            }
+            com.prudii.mail.rules.SignatureResult.Empty -> _state.update { it.copy(signatureProblem = SignatureProblem.EMPTY) }
+            com.prudii.mail.rules.SignatureResult.TooLarge -> _state.update { it.copy(signatureProblem = SignatureProblem.TOO_LARGE) }
+        }
+    }
+
+    /** Takes the HTML signature of another account. */
+    fun takeSignatureFrom(otherId: String) {
+        val id = _state.value.id ?: return
+        viewModelScope.launch {
+            val html = try {
+                host.signatureHtml(otherId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+            _state.update { it.copy(signatureHtml = html, missingImages = 0, signatureProblem = null) }
+            editSender { it.copy(signature = "") }
+            saveHtml(id, html)
+        }
+    }
+
+    /** Removes the HTML signature: the text field is back. */
+    fun removeSignatureHtml() {
+        val id = _state.value.id ?: return
+        _state.update { it.copy(signatureHtml = null, missingImages = 0, signatureProblem = null) }
+        viewModelScope.launch { saveHtml(id, null) }
+    }
+
+    fun signatureProblemSeen() = _state.update { it.copy(signatureProblem = null) }
+
+    private suspend fun saveHtml(id: String, html: String?) {
+        try {
+            host.setSignatureHtml(id, html)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _state.update { it.copy(signatureProblem = SignatureProblem.UNREADABLE) }
         }
     }
 

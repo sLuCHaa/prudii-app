@@ -282,10 +282,23 @@
     <string name="signature_title">Assinatura</string>
     <string name="signature_row_text">Em novos e-mails e respostas</string>
     <string name="signature_bar">Assinatura: %1$s</string>
-    <string name="signature_placement">A assinatura fica abaixo do seu texto e acima da citação. Apenas texto simples.</string>
+    <string name="signature_placement">A assinatura fica abaixo do seu texto e acima da citação. Escreva texto simples ou carregue uma assinatura HTML.</string>
     <string name="signature_count">%1$d / %2$d</string>
     <string name="signature_on_new">Adicionar a assinatura a novos e-mails</string>
     <string name="signature_on_reply">Adicionar a assinatura a respostas e encaminhamentos</string>
     <string name="signature_name">Nome ao enviar</string>
     <string name="signature_name_hint">Vazio: o destinatário vê apenas o endereço.</string>
+    <string name="signature_placement_html">A assinatura HTML é adicionada como um bloco pronto abaixo do seu texto e acima da citação. Você pode omiti-la em um único e-mail.</string>
+    <string name="signature_load_file">Carregar arquivo HTML</string>
+    <string name="signature_paste_html">Colar HTML</string>
+    <string name="signature_take_from">Usar de outra conta</string>
+    <string name="signature_remove">Remover</string>
+    <string name="signature_cancel">Cancelar</string>
+    <string name="signature_file_empty">Este arquivo não contém nenhuma assinatura.</string>
+    <string name="signature_file_too_large">O arquivo é grande demais. O limite é 1 MB.</string>
+    <string name="signature_file_unreadable">Não foi possível ler o arquivo.</string>
+    <plurals name="signature_images_missing">
+        <item quantity="one">%d imagem está faltando porque ficava ao lado do arquivo. No PC, salve a assinatura com as imagens incorporadas.</item>
+        <item quantity="other">%d imagens estão faltando porque ficavam ao lado do arquivo. No PC, salve a assinatura com as imagens incorporadas.</item>
+    </plurals>
 </resources>

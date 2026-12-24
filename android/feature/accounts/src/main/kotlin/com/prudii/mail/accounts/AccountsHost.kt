@@ -171,6 +171,12 @@ interface AccountsHost {
     /** Name for sending, signature and switches of the account. */
     suspend fun sender(id: String): SenderDraft = SenderDraft()
 
+    /** The HTML signature of the account; null: none. */
+    suspend fun signatureHtml(id: String): String? = null
+
+    /** Keeps the HTML signature of the account; null removes it. */
+    suspend fun setSignatureHtml(id: String, html: String?) {}
+
     /** Saves them; an empty name means only the address in From. */
     fun setSender(id: String, sender: SenderDraft) {}
 

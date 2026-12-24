@@ -277,10 +277,23 @@
     <string name="signature_title">Signature</string>
     <string name="signature_row_text">On new mails and replies</string>
     <string name="signature_bar">Signature: %1$s</string>
-    <string name="signature_placement">The signature goes below your text and above the quoted message. Plain text only.</string>
+    <string name="signature_placement">The signature goes below your text and above the quoted message. Write plain text here, or load an HTML signature.</string>
     <string name="signature_count">%1$d / %2$d</string>
     <string name="signature_on_new">Add signature to new emails</string>
     <string name="signature_on_reply">Add signature to replies and forwards</string>
     <string name="signature_name">Name when sending</string>
     <string name="signature_name_hint">Empty: only the address is shown to the recipient.</string>
+    <string name="signature_placement_html">The HTML signature is added as a finished block below your text and above the quoted message. You can leave it out for a single mail.</string>
+    <string name="signature_load_file">Load HTML file</string>
+    <string name="signature_paste_html">Paste HTML</string>
+    <string name="signature_take_from">Take over from another account</string>
+    <string name="signature_remove">Remove</string>
+    <string name="signature_cancel">Cancel</string>
+    <string name="signature_file_empty">That file has no signature in it.</string>
+    <string name="signature_file_too_large">That file is too large. The limit is 1 MB.</string>
+    <string name="signature_file_unreadable">That file could not be read.</string>
+    <plurals name="signature_images_missing">
+        <item quantity="one">%d image is missing because it lay next to the file. Save the signature with embedded images on the PC.</item>
+        <item quantity="other">%d images are missing because they lay next to the file. Save the signature with embedded images on the PC.</item>
+    </plurals>
 </resources>

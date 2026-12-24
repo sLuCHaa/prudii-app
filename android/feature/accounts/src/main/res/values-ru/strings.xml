@@ -293,10 +293,25 @@
     <string name="signature_title">Подпись</string>
     <string name="signature_row_text">В новых письмах и ответах</string>
     <string name="signature_bar">Подпись: %1$s</string>
-    <string name="signature_placement">Подпись стоит под вашим текстом и перед цитатой. Только обычный текст.</string>
+    <string name="signature_placement">Подпись стоит под вашим текстом и перед цитатой. Введите обычный текст или загрузите HTML-подпись.</string>
     <string name="signature_count">%1$d / %2$d</string>
     <string name="signature_on_new">Добавлять подпись в новые письма</string>
     <string name="signature_on_reply">Добавлять подпись в ответы и пересылаемые письма</string>
     <string name="signature_name">Имя при отправке</string>
     <string name="signature_name_hint">Пусто: получатель видит только адрес.</string>
+    <string name="signature_placement_html">HTML-подпись добавляется готовым блоком под вашим текстом и перед цитатой. В отдельном письме её можно убрать.</string>
+    <string name="signature_load_file">Загрузить HTML-файл</string>
+    <string name="signature_paste_html">Вставить HTML</string>
+    <string name="signature_take_from">Взять из другой учётной записи</string>
+    <string name="signature_remove">Удалить</string>
+    <string name="signature_cancel">Отмена</string>
+    <string name="signature_file_empty">В этом файле нет подписи.</string>
+    <string name="signature_file_too_large">Файл слишком большой. Предел: 1 МБ.</string>
+    <string name="signature_file_unreadable">Не удалось прочитать файл.</string>
+    <plurals name="signature_images_missing">
+        <item quantity="one">Не хватает %d изображения, потому что оно лежало рядом с файлом. Сохраните подпись со встроенными изображениями на ПК.</item>
+        <item quantity="few">Не хватает %d изображений, потому что они лежали рядом с файлом. Сохраните подпись со встроенными изображениями на ПК.</item>
+        <item quantity="many">Не хватает %d изображений, потому что они лежали рядом с файлом. Сохраните подпись со встроенными изображениями на ПК.</item>
+        <item quantity="other">Не хватает %d изображения, потому что они лежали рядом с файлом. Сохраните подпись со встроенными изображениями на ПК.</item>
+    </plurals>
 </resources>

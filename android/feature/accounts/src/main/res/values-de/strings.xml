@@ -277,10 +277,23 @@
     <string name="signature_title">Signatur</string>
     <string name="signature_row_text">Bei neuen Mails und Antworten</string>
     <string name="signature_bar">Signatur: %1$s</string>
-    <string name="signature_placement">Die Signatur steht unter dem Text und vor dem Zitat. Nur reiner Text.</string>
+    <string name="signature_placement">Die Signatur steht unter dem Text und vor dem Zitat. Hier steht reiner Text, oder lade eine HTML-Signatur.</string>
     <string name="signature_count">%1$d / %2$d</string>
     <string name="signature_on_new">Signatur zu neuen E-Mails hinzufügen</string>
     <string name="signature_on_reply">Signatur zu Antworten und Weiterleitungen hinzufügen</string>
     <string name="signature_name">Name beim Senden</string>
     <string name="signature_name_hint">Leer: Der Empfänger sieht nur die Adresse.</string>
+    <string name="signature_placement_html">Die HTML-Signatur steht als fertiger Block unter dem Text und vor dem Zitat. Für eine einzelne E-Mail lässt sie sich weglassen.</string>
+    <string name="signature_load_file">HTML-Datei laden</string>
+    <string name="signature_paste_html">HTML einfügen</string>
+    <string name="signature_take_from">Von anderem Konto übernehmen</string>
+    <string name="signature_remove">Entfernen</string>
+    <string name="signature_cancel">Abbrechen</string>
+    <string name="signature_file_empty">In dieser Datei steht keine Signatur.</string>
+    <string name="signature_file_too_large">Die Datei ist zu groß. Die Grenze liegt bei 1 MB.</string>
+    <string name="signature_file_unreadable">Die Datei konnte nicht gelesen werden.</string>
+    <plurals name="signature_images_missing">
+        <item quantity="one">%d Bild fehlt, weil es neben der Datei lag. Am PC die Signatur mit eingebetteten Bildern speichern.</item>
+        <item quantity="other">%d Bilder fehlen, weil sie neben der Datei lagen. Am PC die Signatur mit eingebetteten Bildern speichern.</item>
+    </plurals>
 </resources>

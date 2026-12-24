@@ -50,12 +50,25 @@ class AccountMapperTest {
     }
 
     @Test fun signatureComesFromSignaturesJson() {
-        val sigs = JSONArray().put(JSONObject().put("id", "s1").put("text", "Anna\nBye").put("html", "<p>x</p>"))
+        val sigs = JSONArray().put(JSONObject().put("id", "s1").put("text", "Anna\nBye"))
         val r = map(account("1") { put("signature_id", "s1"); put("signature_on_reply", false) }, sigs = sigs).single()
         assertEquals("Anna\nBye", r.sender.signature)
         assertTrue(r.sender.onNew)
         assertFalse(r.sender.onReply)
         assertEquals("Anna", r.sender.name)
+    }
+
+    @Test fun html_signature_is_kept() {
+        val html = "<p>Anna <b>Example</b></p><script>alert(1)</script>"
+        val sigs = JSONArray().put(JSONObject().put("id", "s1").put("text", "Anna").put("html", html))
+        val r = map(account("1") { put("signature_id", "s1") }, sigs = sigs).single()
+        val kept = r.signatureHtml!!
+        assertTrue(kept.contains("<b>Example</b>"))
+        assertFalse(kept.contains("script"))
+        assertEquals("", r.sender.signature)
+        val old = map(account("2") { put("signature_html", "<p>Hi</p>") }).single()
+        assertTrue(old.signatureHtml!!.contains("Hi"))
+        assertNull(map(account("3") { put("signature_text", "plain") }).single().signatureHtml)
     }
 
     @Test fun oldBackupTakesSignatureFromAccount() {
@@ -71,12 +84,18 @@ class AccountMapperTest {
     @Test fun plainTextOnlyNoHtmlLeaks() {
         val html = "<p>Hi<br>there</p><script>alert(1)</script><style>p{}</style><b>bold</b>"
         val r = map(account("1") { put("signature_html", html) }).single()
-        assertEquals("Hi\nthere\nbold", r.sender.signature)
+        assertEquals("", r.sender.signature)
+        val kept = r.signatureHtml!!
+        assertTrue(kept.contains("<b>bold</b>"))
+        assertFalse(kept.contains("script"))
+        assertFalse(kept.contains("alert"))
     }
 
     @Test fun signatureEntitiesAreDecoded() {
-        val r = map(account("1") { put("signature_html", "<p>Anna&#10;Beispiel &#x26; Co &#39;x&#39;</p>") }).single()
-        assertEquals("Anna\nBeispiel & Co 'x'", r.sender.signature)
+        // Not HTML at all after cleaning (no usable markup): the text fallback decodes entities.
+        val r = map(account("1") { put("signature_text", "Anna&#10;Beispiel &#x26; Co &#39;x&#39;"); put("signature_html", "") }).single()
+        assertEquals("Anna&#10;Beispiel &#x26; Co &#39;x&#39;", r.sender.signature)
+        assertEquals("Anna Beispiel & Co 'x'", com.prudii.mail.mail.imap.decodeHtmlEntities("Anna&#32;Beispiel &#x26; Co &#39;x&#39;"))
     }
 
     @Test fun oldBackupWithoutNewFieldsIsPlainImap() {

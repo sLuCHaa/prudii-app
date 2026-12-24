@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -116,6 +117,43 @@ class SignaturePageTest {
         assertFalse(host.senders["imap"]!!.onNew)
         compose.onNodeWithText("Signatur zu Antworten und Weiterleitungen hinzufügen").performScrollTo().performClick()
         assertFalse(host.senders["imap"]!!.onReply)
+    }
+
+    private val withMissingImages =
+        "<html><body><p>Alex Example</p><img src=\"sig_files/a.png\"><img src=\"sig_files/b.png\"></body></html>".toByteArray()
+
+    @Test
+    fun import_shows_preview_and_missing_images() {
+        draw()
+        model.importSignature(withMissingImages)
+        compose.waitForIdle()
+        compose.onNodeWithTag("signature_preview").performScrollTo().assertExists()
+        compose.onNodeWithText(
+            "2 Bilder fehlen, weil sie neben der Datei lagen. Am PC die Signatur mit eingebetteten Bildern speichern.",
+        ).performScrollTo().assertIsDisplayed()
+        assertTrue(host.signatureHtmls["imap"]!!.contains("Alex Example"))
+        compose.onNodeWithText("0 / 2000").assertDoesNotExist()
+    }
+
+    @Test
+    fun remove_brings_back_text_field() {
+        draw()
+        model.importSignature(withMissingImages)
+        compose.waitForIdle()
+        compose.onNodeWithText("Entfernen").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("signature_preview").assertDoesNotExist()
+        compose.onNodeWithText("0 / 2000").performScrollTo().assertIsDisplayed()
+        assertFalse(host.signatureHtmls.containsKey("imap"))
+    }
+
+    @Test
+    fun emptyFileIsNamed() {
+        draw()
+        model.importSignature("   ".toByteArray())
+        compose.waitForIdle()
+        assertEquals(SignatureProblem.EMPTY, model.state.value.signatureProblem)
+        assertFalse(host.signatureHtmls.containsKey("imap"))
     }
 
     @Test

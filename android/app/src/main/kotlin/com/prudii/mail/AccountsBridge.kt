@@ -17,10 +17,12 @@ import com.prudii.mail.mail.auth.MicrosoftLogin
 import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.sync.SamsungBattery
 import com.prudii.mail.sync.currentMinutes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /** Connects the account screens with [AppSync]; it only passes things on. */
 internal class AccountsBridge(
@@ -102,6 +104,10 @@ internal class AccountsBridge(
 
     override suspend fun sender(id: String): SenderDraft =
         sync.settings.sender(id).let { SenderDraft(it.name, it.signature, it.onNew, it.onReply) }
+
+    override suspend fun signatureHtml(id: String): String? = withContext(Dispatchers.IO) { sync.signatures.html(id) }
+
+    override suspend fun setSignatureHtml(id: String, html: String?) = withContext(Dispatchers.IO) { sync.signatures.set(id, html) }
 
     override fun setSender(id: String, sender: SenderDraft) =
         sync.settings.setSender(id, SenderSettings(sender.name, sender.signature, sender.onNew, sender.onReply))

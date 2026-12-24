@@ -6,6 +6,7 @@ import com.prudii.mail.account.MailAccountStore
 import com.prudii.mail.account.MappedAccount
 import com.prudii.mail.account.SaveResult
 import com.prudii.mail.account.mapAccounts
+import com.prudii.mail.data.SignatureStore
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.backup.BackupArchive
 import com.prudii.mail.data.backup.BackupException
@@ -55,6 +56,7 @@ internal class ImportBridge(
     /** An account came in whole and can be fetched. */
     private val saved: (String) -> Unit,
     private val openSignIn: (String) -> Unit = {},
+    private val signatures: SignatureStore? = null,
 ) : ImportHost {
     private val importer = BackupImporter(KnownAccounts { address, host ->
         accounts.accounts.value.any {
@@ -106,6 +108,7 @@ internal class ImportBridge(
                         }
                         if (added == SaveResult.SAVED) {
                             settings.setSender(id, mapped.sender)
+                            signatures?.set(id, mapped.signatureHtml)
                             // Without a login the planner must not try it again and again: the pause says so.
                             if (needs) pauses.loginRejected(id, pauses.loginVersion(id))
                         }
