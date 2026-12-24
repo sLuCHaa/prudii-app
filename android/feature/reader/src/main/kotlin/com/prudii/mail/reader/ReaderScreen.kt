@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,9 +38,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -219,6 +222,8 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
     val entries by vm.thread.collectAsState()
     val shown by vm.threadShown.collectAsState()
     val expanded by vm.expanded.collectAsState()
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ground = if (dark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.background
     var broken by rememberSaveable(mail.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Bar(actions, mail, onMoveSheet)
@@ -234,17 +239,20 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
             if (offline) Text(stringResource(R.string.reader_offline), Modifier.testTag("offline"), color = MaterialTheme.colorScheme.error)
             TrackerLine(s.trackers, s.heldBack, s.canLoadImages, vm::loadImages, onDetails)
             when (val body = s.body) {
-                is Body.Plain -> PlainText(body.text)
+                is Body.Plain -> PlainText(body.text, onLink = vm::link)
                 is Body.Html -> if (broken) {
                     Text(stringResource(R.string.reader_broken), Modifier.testTag("broken"), style = MaterialTheme.typography.bodySmall)
-                    PlainText(mail.text)
+                    PlainText(mail.text, onLink = vm::link)
                 } else MailWeb(
-                    html = body.html,
+                    html = if (dark) body.darkHtml else body.html,
                     inline = { nr -> inlineBytes(vm, mail, body, nr) },
                     remote = { url -> if (url in body.remote) vm.fetchRemote(url) else null },
                     onLink = { href, text -> vm.link(href, text) },
                     onBroken = { broken = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 4000.dp).testTag("web"),
+                    // As high as the mail. The limit is far beyond any mail and keeps the layout within what Compose can measure.
+                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(ground)
+                        .heightIn(max = 50_000.dp).testTag("web"),
+                    ground = ground.takeIf { dark },
                 )
             }
             if (mail.attachments.isNotEmpty()) {

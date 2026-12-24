@@ -10,6 +10,7 @@ import com.prudii.mail.rules.BlockedTracker
 import com.prudii.mail.rules.HtmlSanitizer
 import com.prudii.mail.rules.LinkCheck
 import com.prudii.mail.rules.LinkWarning
+import com.prudii.mail.rules.MailFit
 import com.prudii.mail.rules.ScamLevel
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
@@ -46,8 +47,8 @@ internal const val INLINE_HOST = "https://inline.prudii.invalid/"
 sealed interface Body {
     data class Plain(val text: String) : Body
 
-    /** [html] is clean; pictures by cid: point to [INLINE_HOST]. [remote] are the only outside addresses that may be loaded. */
-    data class Html(val html: String, val remote: Set<String>, val inline: List<AttachmentInfo>) : Body {
+    /** [html] is clean; pictures by cid: point to [INLINE_HOST]. [remote] are the only outside addresses that may be loaded. [darkHtml] is the same for the dark look. */
+    data class Html(val html: String, val remote: Set<String>, val inline: List<AttachmentInfo>, val darkHtml: String = html) : Body {
         override fun toString() = "Html(redacted)"
     }
 }
@@ -125,7 +126,8 @@ class ReaderViewModel(
         val html = mail.html
         if (html.isNullOrBlank()) return ReaderUi.Shown(mail, Body.Plain(mail.text), emptyList(), 0, false, emptyMap())
         val scan = HtmlSanitizer.scan(html, allowRemote)
-        val shown = Body.Html(withInline(scan.html, mail.inlineParts), scan.remoteImages, mail.inlineParts)
+        val fitted = MailFit.fit(scan.html)
+        val shown = Body.Html(withInline(fitted.html, mail.inlineParts), scan.remoteImages, mail.inlineParts, withInline(fitted.darkHtml, mail.inlineParts))
         val canLoad = scan.heldBack > 0 && !allowRemote && mail.scamLevel != ScamLevel.WARNING
         return ReaderUi.Shown(mail, shown, scan.trackers, scan.heldBack, canLoad, LinkCheck.texts(scan.html))
     }
