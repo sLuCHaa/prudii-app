@@ -1,17 +1,25 @@
 package com.prudii.mail
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import com.prudii.mail.data.db.DraftEntity
@@ -19,6 +27,7 @@ import com.prudii.mail.data.db.DraftKind
 import com.prudii.mail.proto.GMAIL
 import com.prudii.mail.proto.ProtoTestBase
 import com.prudii.mail.rules.Recipient
+import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val FAB = "compose-fab"
 
@@ -120,6 +130,28 @@ class ScreenMotionTest : ProtoTestBase() {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w400dp-h800dp-mdpi")
+    fun the_list_behind_is_darker_up_to_the_edge() = app { scenario ->
+        fun colours() = scenario.read {
+            val view = it.window.decorView
+            val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(picture))
+            // The edge that the smaller list leaves free, and an empty place in the list.
+            picture.getPixel(1, 300) to picture.getPixel(20, 300)
+        }
+        val (rest, _) = colours()
+        val id = draft()
+        val screens = scenario.screens()
+        freeze()
+        scenario.onActivity { screens.openCompose { id } }
+        frames(5)
+        val (edge, list) = colours()
+        assertNotEquals(rest, list)
+        assertEquals(list, edge)
+    }
+
+    @Test
     fun closing_goes_back_into_the_button() = app { scenario ->
         val button = bounds(FAB)!!
         compose.onNodeWithTag(FAB).performClick()
@@ -206,13 +238,61 @@ class ScreenMotionTest : ProtoTestBase() {
         val tops = mutableListOf<Float>()
         frames(40) { bounds(LEAVING)?.let { tops += it.top } }
         settle()
-        // A second close would have taken the draft below away as well.
+        // Only the sent draft goes, the one below stays.
         assertEquals(listOf(Screen.Inbox, Screen.Compose(below)), screens.navigation.stack.value)
         val notice = screens.sendNotices.value as SendNotice.Sending
         assertEquals(sent, notice.draftId)
         scenario.onActivity { screens.hideSendNotice(notice) }
+        // A second close would have left a second notice.
         assertNull("one notice", screens.sendNotices.value)
         assertTrue("it left upwards: $tops", tops.isNotEmpty() && tops.min() < 0f)
+    }
+
+    @Test
+    fun a_mail_from_the_button_flies_off_too() = app { scenario ->
+        compose.onNodeWithTag(FAB).performClick()
+        settle()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(hasSetTextAction())[0].performTextInput("to@example.test,")
+        settle()
+        val full = bounds("compose-sheet")!!
+        send(scenario.screens())
+        val way = mutableListOf<Rect>()
+        frames(40) { if (bounds(LEAVING) != null) bounds("compose-sheet")?.let(way::add) }
+        settle()
+        assertTrue("it left upwards: $way", way.isNotEmpty() && way.minOf { it.top } < -50 * app.resources.displayMetrics.density)
+        assertEquals("and did not shrink into the button", 1, way.map { it.size }.toSet().size)
+        assertEquals(full.size, way.first().size)
+        compose.onNodeWithTag(FAB).assertExists()
+    }
+
+    /** A share from another app over a draft that the button opened: that one only lies behind, it does not open or close itself. */
+    @Test
+    fun a_draft_from_the_button_keeps_still_behind_another_one() = app { scenario ->
+        val screens = scenario.screens()
+        compose.onNodeWithTag(FAB).performClick()
+        settle()
+        val above = draft()
+        // Where the content of the first draft lies in its own sheet.
+        fun inside(screen: String): Float? {
+            fun top(tag: String) = compose.onAllNodes(hasTestTag(tag) and hasAnyAncestor(hasTestTag(screen)), useUnmergedTree = true)
+                .fetchSemanticsNodes().singleOrNull()?.positionInRoot?.y
+            return top("compose-sheet")?.let { sheet -> top("send")?.minus(sheet) }
+        }
+        val rest = inside(SCREEN)!!
+        freeze()
+        scenario.onActivity { screens.openIncoming { above } }
+        val opening = mutableListOf<Float>()
+        frames(30) { inside(LEAVING)?.let(opening::add) }
+        settle()
+        freeze()
+        scenario.onActivity { screens.closeCompose(above) }
+        val closing = mutableListOf<Float>()
+        frames(30) { inside(SCREEN)?.let(closing::add) }
+        settle()
+        assertTrue("$rest behind the new one: $opening", opening.size > 3 && opening.all { abs(it - rest) < 1f })
+        assertTrue("$rest and back: $closing", closing.size > 3 && closing.all { abs(it - rest) < 1f })
+        compose.onNodeWithTag("send").assertIsDisplayed()
     }
 
     @Test
@@ -235,11 +315,16 @@ class ScreenMotionTest : ProtoTestBase() {
         val screens = scenario.screens()
         scenario.onActivity { screens.openSettings(null) }
         settle()
+        val entry = compose.onNodeWithText("Notifications").fetchSemanticsNode().boundsInRoot.center
         freeze()
         scenario.back()
         frames(4)
         assertTrue("still on its way out", bounds(LEAVING) != null)
         compose.onNodeWithText("Settings").assertDoesNotExist()
+        compose.onRoot().performTouchInput { click(entry) }
+        frames(2)
+        assertTrue("the touch met it on its way out", bounds(LEAVING) != null)
+        assertEquals("and opened nothing", listOf(Screen.Inbox), screens.navigation.stack.value)
         scenario.back()
         assertTrue("this back is for the list", scenario.read { it.isFinishing })
     }
@@ -313,6 +398,19 @@ class ScreenMotionTest : ProtoTestBase() {
             screens.closeCompose(id)
         }
         assertEquals(listOf(Screen.Inbox, Screen.Accounts(null)), screens.navigation.stack.value)
+    }
+
+    @Test
+    fun a_closed_draft_goes_once_when_it_lies_there_twice() = app { scenario ->
+        val id = draft()
+        val screens = scenario.screens()
+        scenario.onActivity {
+            screens.openDraft(id)
+            screens.openAccounts()
+            screens.openDraft(id)
+            screens.closeCompose(id)
+        }
+        assertEquals(listOf(Screen.Inbox, Screen.Compose(id), Screen.Accounts(null)), screens.navigation.stack.value)
     }
 
     /** A password page that takes the place of another one: the one that leaves must not open the window to screenshots. */

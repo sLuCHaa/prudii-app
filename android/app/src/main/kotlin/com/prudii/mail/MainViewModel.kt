@@ -253,8 +253,9 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
      * screen came above it; then that one stays and the draft goes from below.
      */
     fun closeCompose(draftId: Long) {
-        if (navigation.top == Screen.Compose(draftId) && !navigation.pop()) navigation.reset(Screen.Inbox)
-        else navigation.remove(Screen.Compose(draftId))
+        val screen = Screen.Compose(draftId)
+        if (navigation.top != screen) navigation.remove(screen)
+        else if (!navigation.pop()) navigation.reset(Screen.Inbox)
         update()
     }
 

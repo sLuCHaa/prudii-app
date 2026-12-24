@@ -7,11 +7,9 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.VisibilityThreshold
@@ -21,14 +19,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.unveilIn
-import androidx.compose.animation.veilOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +39,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -85,7 +81,20 @@ internal data class Place(val screen: Screen, val depth: Int, val key: String, v
 
 private enum class Change { PAGE, OPEN, CLOSE, SENT }
 
-private fun Transition.Segment<Place>.change(sentKey: String?): Change = change(initialState, targetState, sentKey)
+/** The key of the writing screen that opens or closes in this change; null: none does. */
+private fun Transition.Segment<Place>.sheet(sentKey: String?): String? = when (change(initialState, targetState, sentKey)) {
+    Change.OPEN -> targetState.key
+    Change.CLOSE -> initialState.key
+    Change.PAGE, Change.SENT -> null
+}
+
+/** The key of the place that lies behind a writing screen that comes or goes; null: none does. */
+private val Transition.Segment<Place>.behind: String?
+    get() = when (change(initialState, targetState, sentKey = null)) {
+        Change.OPEN -> initialState.key
+        Change.CLOSE, Change.SENT -> targetState.key
+        Change.PAGE -> null
+    }
 
 private fun change(from: Place, to: Place, sentKey: String?): Change {
     val forward = to.depth >= from.depth
@@ -124,12 +133,13 @@ internal fun ScreenChange(place: Place, sentKey: () -> String?, content: @Compos
                 Box(
                     Modifier.fillMaxSize().givesUpFocus(leaving).then(if (leaving) Modifier.inert(true, LEAVING) else Modifier.testTag(SCREEN)),
                 ) {
-                    if (shown.screen is Screen.Compose) {
-                        // While it opens and closes the sheet has a motion of its own; the other changes move it as a whole.
-                        val own = { transition.segment.change(sentKey()).let { it == Change.OPEN || it == Change.CLOSE } }
-                        Sheet(shown.fromButton, own) { content(shown) }
-                    } else {
-                        content(shown)
+                    Behind({ !reduced && transition.segment.behind == shown.key }) {
+                        if (shown.screen is Screen.Compose) {
+                            // While it opens or closes the sheet has a motion of its own; any other change moves it as a whole.
+                            Sheet(shown.fromButton, { transition.segment.sheet(sentKey()) == shown.key }) { content(shown) }
+                        } else {
+                            content(shown)
+                        }
                     }
                 }
             }
@@ -144,11 +154,10 @@ private val PageWay = 30.dp
 private val SheetWay = 18.dp
 private val SentWay = 110.dp
 private const val BEHIND = .97f
-private val Veil = Color.Black.copy(alpha = .12f)
+private const val VEIL = .12f
 
 private fun crossFade() = ContentTransform(fadeIn(tween(FADE_MILLIS)), fadeOut(tween(FADE_MILLIS)), sizeTransform = null)
 
-@OptIn(ExperimentalAnimationApi::class) // the veil
 private fun AnimatedContentTransitionScope<Place>.screenChange(change: Change, density: Density, rtl: Boolean): ContentTransform {
     fun px(way: Dp) = with(density) { way.roundToPx() }
     val rise = px(SheetWay)
@@ -160,32 +169,55 @@ private fun AnimatedContentTransitionScope<Place>.screenChange(change: Change, d
             slideInHorizontally(move) { way } + fadeIn(fade) to slideOutHorizontally(move) { -way } + fadeOut(fade)
         }
         Change.OPEN -> {
-            val behind = scaleOut(PrudiiMotion.room(), targetScale = BEHIND) + veilOut(PrudiiMotion.room(), Veil)
             val sheet = if (targetState.fromButton) EnterTransition.None
             else slideInVertically(PrudiiMotion.room(IntOffset.VisibilityThreshold)) { rise } + fadeIn(PrudiiMotion.room())
             // The list stays behind the sheet until that covers it.
-            sheet to behind + ExitTransition.KeepUntilTransitionsFinished
+            sheet to ExitTransition.KeepUntilTransitionsFinished
         }
         Change.CLOSE -> {
             val sheet = if (initialState.fromButton) ExitTransition.None
             else slideOutVertically(PrudiiMotion.fast(IntOffset.VisibilityThreshold)) { rise } + fadeOut(PrudiiMotion.fast())
-            comesForward(PrudiiMotion.fast(), PrudiiMotion.fast()) to sheet
+            EnterTransition.None to sheet
         }
         Change.SENT -> {
             val away = -px(SentWay)
             val sheet = slideOutVertically(sent()) { away } + scaleOut(sent(), targetScale = .94f) + fadeOut(sent())
-            comesForward(PrudiiMotion.fast(), PrudiiMotion.fast()) to sheet
+            EnterTransition.None to sheet
         }
     }
     // Deeper places lie above, on the way in and on the way out.
     return ContentTransform(enter, exit, targetContentZIndex = targetState.depth.toFloat(), sizeTransform = null)
 }
 
-@OptIn(ExperimentalAnimationApi::class)
-private fun comesForward(size: FiniteAnimationSpec<Float>, light: FiniteAnimationSpec<Color>) =
-    scaleIn(size, initialScale = BEHIND) + unveilIn(light, Veil)
-
 private fun <T> sent() = tween<T>(SENT_MILLIS, easing = PrudiiMotion.Accelerate)
+
+/**
+ * While [on], the place steps back behind the writing screen: it gets smaller, and darker up to the edges of the screen, which
+ * the smaller place no longer reaches.
+ */
+@Composable
+private fun AnimatedVisibilityScope.Behind(on: () -> Boolean, content: @Composable () -> Unit) {
+    val away = transition.animateFloat(
+        { if (!on()) snap() else if (targetState == EnterExitState.Visible) PrudiiMotion.fast() else PrudiiMotion.room() },
+        label = "behind",
+    ) { if (it == EnterExitState.Visible) 0f else 1f }
+    Box(
+        Modifier.fillMaxSize().drawWithContent {
+            drawContent()
+            if (on()) drawRect(Color.Black, alpha = (VEIL * away.value).coerceIn(0f, 1f))
+        },
+    ) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                val size = if (on()) 1f - (1f - BEHIND) * away.value else 1f
+                scaleX = size
+                scaleY = size
+                // The menu waits just outside the left edge and would look in there.
+                clip = on()
+            },
+        ) { content() }
+    }
+}
 
 /** The keyboard of a place on its way out goes at once, unless the next place has taken the focus already. */
 @Composable
