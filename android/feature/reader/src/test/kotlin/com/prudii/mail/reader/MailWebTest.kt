@@ -30,6 +30,17 @@ class MailWebTest {
         assertEquals(listOf("https://pics.example.test/a.png"), asked)
     }
 
+    @Test fun ownPageIsNotBlocked() {
+        val p = policy()
+        // The page the WebView builds from loadMail() is a data: address of the main frame: it passes.
+        assertEquals(null, p.intercept("data:text/html;charset=utf-8;base64,PHA+eDwvcD4=", mainFrame = true))
+        // The same inside the mail, and every other main frame address, stays refused.
+        assertEquals(403, p.intercept("data:text/html,hi", mainFrame = false)!!.statusCode)
+        assertEquals(403, p.intercept("file:///etc/hosts", mainFrame = true)!!.statusCode)
+        assertEquals(403, p.intercept("http://pics.example.test/", mainFrame = true)!!.statusCode)
+        assertEquals(emptyList<String>(), asked)
+    }
+
     @Test fun inlinePicturesAreAnswered() {
         val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0)
         val r = policy(inline = png).answer(inlineUrl(0))
