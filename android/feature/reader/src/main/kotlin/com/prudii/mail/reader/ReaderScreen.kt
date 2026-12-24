@@ -61,6 +61,8 @@ import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.mail.PartResult
 import com.prudii.mail.ui.PrudiiCard
 import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.afterMailMotion
+import com.prudii.mail.ui.mailSender
 import java.text.DateFormat
 import java.util.Date
 
@@ -231,7 +233,7 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
         ) {
             Text(mail.subject, Modifier.semantics { heading() }.testTag("subject"), style = MaterialTheme.typography.headlineSmall)
             Column {
-                Text(mail.fromName.ifBlank { mail.fromAddress }, style = MaterialTheme.typography.titleMedium)
+                Text(mail.fromName.ifBlank { mail.fromAddress }, Modifier.mailSender(mail.id), style = MaterialTheme.typography.titleMedium)
                 if (mail.fromName.isNotBlank()) Text(mail.fromAddress, style = MaterialTheme.typography.bodySmall)
                 if (mail.recipients.isNotBlank()) Text(stringResource(R.string.reader_to, mail.recipients), style = MaterialTheme.typography.bodySmall)
                 Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(mail.receivedAt)), style = MaterialTheme.typography.bodySmall)
@@ -253,7 +255,7 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
                         onBroken = { broken = true },
                         // The page is white in the dark theme too: its corners follow those of the card, 8 dp further in.
                         modifier = Modifier.padding(8.dp).fillMaxWidth().heightIn(min = 200.dp, max = 4000.dp)
-                            .clip(MaterialTheme.shapes.small).testTag("web"),
+                            .clip(MaterialTheme.shapes.small).testTag("web").afterMailMotion(),
                     )
                 }
             }

@@ -30,25 +30,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
@@ -60,6 +53,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import com.prudii.mail.ui.COMPOSE_BOUNDS
+import com.prudii.mail.ui.FADE_MILLIS
 import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.LocalScreenVisibility
 import com.prudii.mail.ui.LocalSharedTransition
@@ -67,7 +61,9 @@ import com.prudii.mail.ui.PrudiiMotion
 import com.prudii.mail.ui.ScreenBounds
 import com.prudii.mail.ui.buttonGoes
 import com.prudii.mail.ui.buttonReturns
+import com.prudii.mail.ui.givesUpFocus
 import com.prudii.mail.ui.inert
+import com.prudii.mail.ui.stepsBack
 
 /** Test tags of the ground of a screen: the one that is shown, and one on its way out. */
 internal const val SCREEN = "screen"
@@ -149,12 +145,9 @@ internal fun ScreenChange(place: Place, sentKey: () -> String?, content: @Compos
 
 private const val PAGE_MILLIS = 300
 private const val SENT_MILLIS = 250
-private const val FADE_MILLIS = 120
 private val PageWay = 30.dp
 private val SheetWay = 18.dp
 private val SentWay = 110.dp
-private const val BEHIND = .97f
-private const val VEIL = .12f
 
 private fun crossFade() = ContentTransform(fadeIn(tween(FADE_MILLIS)), fadeOut(tween(FADE_MILLIS)), sizeTransform = null)
 
@@ -191,41 +184,14 @@ private fun AnimatedContentTransitionScope<Place>.screenChange(change: Change, d
 
 private fun <T> sent() = tween<T>(SENT_MILLIS, easing = PrudiiMotion.Accelerate)
 
-/**
- * While [on], the place steps back behind the writing screen: it gets smaller, and darker up to the edges of the screen, which
- * the smaller place no longer reaches.
- */
+/** While [on], the place steps back behind the writing screen. */
 @Composable
 private fun AnimatedVisibilityScope.Behind(on: () -> Boolean, content: @Composable () -> Unit) {
     val away = transition.animateFloat(
         { if (!on()) snap() else if (targetState == EnterExitState.Visible) PrudiiMotion.fast() else PrudiiMotion.room() },
         label = "behind",
     ) { if (it == EnterExitState.Visible) 0f else 1f }
-    Box(
-        Modifier.fillMaxSize().drawWithContent {
-            drawContent()
-            if (on()) drawRect(Color.Black, alpha = (VEIL * away.value).coerceIn(0f, 1f))
-        },
-    ) {
-        Box(
-            Modifier.fillMaxSize().graphicsLayer {
-                val size = if (on()) 1f - (1f - BEHIND) * away.value else 1f
-                scaleX = size
-                scaleY = size
-                // The menu waits just outside the left edge and would look in there.
-                clip = on()
-            },
-        ) { content() }
-    }
-}
-
-/** The keyboard of a place on its way out goes at once, unless the next place has taken the focus already. */
-@Composable
-private fun Modifier.givesUpFocus(leaving: Boolean): Modifier {
-    val focus = LocalFocusManager.current
-    var has by remember { mutableStateOf(false) }
-    LaunchedEffect(leaving) { if (leaving && has) focus.clearFocus(force = true) }
-    return onFocusChanged { has = it.hasFocus }
+    Box(Modifier.fillMaxSize().stepsBack { if (on()) away.value else null }) { content() }
 }
 
 /** The ground of the writing screen. One [fromButton] grows out of the "compose" button and shrinks back into it. */

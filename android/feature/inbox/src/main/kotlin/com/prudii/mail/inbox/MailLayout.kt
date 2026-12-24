@@ -1,6 +1,15 @@
 package com.prudii.mail.inbox
 
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -33,12 +42,16 @@ import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -57,6 +70,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prudii.mail.data.MailText
+import com.prudii.mail.ui.BackPeek
+import com.prudii.mail.ui.FADE_MILLIS
+import com.prudii.mail.ui.LocalReducedMotion
+import com.prudii.mail.ui.PrudiiMotion
+import com.prudii.mail.ui.inert
+import com.prudii.mail.ui.rememberBackPeek
 import kotlinx.coroutines.launch
 
 /** The list next to a mail. */
@@ -133,7 +152,17 @@ internal fun MailLayout(
     )
 
     BackHandler(drawer.isClosed && state?.atHome == false) { viewModel.openInbox() }
-    BackHandler(drawer.isClosed && !twoPanes && mail != null, viewModel::closeMail)
+    val peek = rememberBackPeek()
+    val reduced = LocalReducedMotion.current
+    PredictiveBackHandler(drawer.isClosed && !twoPanes && mail != null) { gesture ->
+        try {
+            gesture.collect { if (!reduced) peek.follow(it.progress, it.awayFromEdge) }
+            viewModel.closeMail()
+        } finally {
+            // The mail goes on from where the finger left it, to its row or back to its place.
+            peek.release()
+        }
+    }
     val selecting = state?.selection?.isNotEmpty() == true && (twoPanes || mail == null)
     BackHandler(drawer.isClosed && selecting, viewModel::clearSelection)
     BackHandler(searching && (twoPanes || mail == null)) { search?.close() }
@@ -164,22 +193,23 @@ internal fun MailLayout(
                 val beside = if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
                 Box(Modifier.weight(1f).then(beside)) {
                     Panes(
-                        viewModel, mail, time, twoPanes, if (rail) ListWidthBesideRail else ListWidth, hinges, actions, detail,
+                        viewModel, mail, time, twoPanes, peek, if (rail) ListWidthBesideRail else ListWidth, hinges, actions, detail,
                         search.takeIf { searching }, search?.let { { it.open() } },
                         onListAtTop = { listAtTop.value = it },
                         composeOverList = onCompose != null && !rail,
                     ) {
                         if (rail) Spacer(Modifier.width(6.dp)) else MenuButton { scope.launch { drawer.open() } }
                     }
-                    if (onCompose != null && !rail && !searching && !selecting && (twoPanes || mail == null)) {
+                    if (onCompose != null && !rail) {
                         // On a fold the list reaches up to the hinge.
                         val pane = with(LocalDensity.current) { hinges.firstOrNull()?.left?.toDp() } ?: ListWidth
                         val place = if (twoPanes) {
                             Modifier.align(Alignment.BottomStart).width(pane)
                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
                         } else Modifier.align(Alignment.BottomEnd).safeDrawingPadding()
-                        Box(place.padding(16.dp), Alignment.BottomEnd) {
-                            ComposeButton({ listAtTop.value }, { onCompose(state?.menu?.chosen?.id) }, Modifier.testTag("compose-fab"))
+                        val wanted = !searching && !selecting && (twoPanes || mail == null)
+                        Box(place, Alignment.BottomEnd) {
+                            ButtonOverList(wanted, { listAtTop.value }) { onCompose(state?.menu?.chosen?.id) }
                         }
                     }
                     notice?.let { NoticeBar(it, viewModel, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)) }
@@ -195,6 +225,38 @@ internal fun MailLayout(
     }
 }
 
+private const val BUTTON_SMALL = .8f
+private const val BUTTON_MILLIS = 120
+
+/** The "compose" button, as long as it is [wanted]. */
+@Composable
+private fun ButtonOverList(wanted: Boolean, listAtTop: () -> Boolean, onClick: () -> Unit) {
+    val reduced = LocalReducedMotion.current
+    AnimatedVisibility(wanted, enter = buttonComes(reduced), exit = buttonLeaves(reduced)) {
+        // The space around it is inside, or its shadow would be cut off.
+        Box(Modifier.inert(!wanted, "compose-fab-leaving").padding(16.dp)) {
+            ComposeButton(listAtTop, onClick, Modifier.testTag("compose-fab"))
+        }
+    }
+}
+
+private fun buttonComes(reduced: Boolean) =
+    if (reduced) fadeIn(tween(FADE_MILLIS)) else fadeIn(PrudiiMotion.fast()) + scaleIn(PrudiiMotion.fast(), BUTTON_SMALL)
+
+private fun buttonLeaves(reduced: Boolean): ExitTransition {
+    if (reduced) return fadeOut(tween(FADE_MILLIS))
+    val way = tween<Float>(BUTTON_MILLIS, easing = PrudiiMotion.Accelerate)
+    return fadeOut(way) + scaleOut(way, BUTTON_SMALL)
+}
+
+/** The way a screen makes for the finger: to the right from the left edge. */
+private val BackEventCompat.awayFromEdge: Float
+    get() = when (swipeEdge) {
+        BackEventCompat.EDGE_LEFT -> 1f
+        BackEventCompat.EDGE_RIGHT -> -1f
+        else -> 0f
+    }
+
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 private fun Panes(
@@ -202,6 +264,7 @@ private fun Panes(
     mail: OpenMail?,
     time: MailTime?,
     twoPanes: Boolean,
+    peek: BackPeek,
     listWidth: Dp,
     hinges: List<Rect>,
     actions: (@Composable RowScope.(MailText) -> Unit)?,
@@ -214,63 +277,94 @@ private fun Panes(
 ) {
     // A list that makes way for a mail comes back at the same place.
     val places = rememberSaveableStateHolder()
-    // A closed mail is still seen while it slides away.
+    // A closed mail is still seen while it goes away.
     var last by remember { mutableStateOf(mail) }
     if (mail != null && last != mail) last = mail
-    ListDetailPaneScaffold(
-        // Set by hand: Material shows the second pane only from 840 dp on.
-        directive = PaneScaffoldDirective(
-            maxHorizontalPartitions = if (twoPanes) 2 else 1,
-            horizontalPartitionSpacerSize = 0.dp,
-            maxVerticalPartitions = 1,
-            verticalPartitionSpacerSize = 0.dp,
-            defaultPanePreferredWidth = listWidth,
-            excludedBounds = hinges,
-        ),
-        value = ThreePaneScaffoldValue(
-            primary = if (twoPanes || mail != null) PaneAdaptedValue.Expanded else PaneAdaptedValue.Hidden,
-            secondary = if (twoPanes || mail == null) PaneAdaptedValue.Expanded else PaneAdaptedValue.Hidden,
-            tertiary = PaneAdaptedValue.Hidden,
-        ),
-        listPane = {
-            AnimatedPane {
-                places.SaveableStateProvider("list") {
-                    val beside = if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)) else Modifier
-                    if (search != null) SearchScreen(search, viewModel::openMail, beside, openMail = if (twoPanes) mail?.id else null)
-                    else InboxScreen(
-                        viewModel,
-                        viewModel::openMail,
-                        if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)) else Modifier,
-                        openMail = if (twoPanes) mail?.id else null,
-                        onSearch = onSearch,
-                        onAtTop = onListAtTop,
-                        spaceBelow = if (composeOverList) 104.dp else 0.dp,
-                        navigation = navigation,
-                    )
-                }
-            }
-        },
-        detailPane = {
-            AnimatedPane {
-                Row {
-                    if (twoPanes) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    val shown = if (twoPanes) mail else last
-                    if (detail != null) {
-                        if (shown != null) {
-                            val inset = if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
-                            // One reader per mail: its loads and open parts belong to that mail.
-                            key(shown.id) { detail(shown.id, if (twoPanes) null else viewModel::closeMail, inset) }
+    val reader = rememberReader(viewModel, time, actions, detail)
+    MailOverList(
+        mail?.id,
+        beside = twoPanes,
+        peek,
+        list = {
+            ListDetailPaneScaffold(
+                // Set by hand: Material shows the second pane only from 840 dp on.
+                directive = PaneScaffoldDirective(
+                    maxHorizontalPartitions = if (twoPanes) 2 else 1,
+                    horizontalPartitionSpacerSize = 0.dp,
+                    maxVerticalPartitions = 1,
+                    verticalPartitionSpacerSize = 0.dp,
+                    defaultPanePreferredWidth = listWidth,
+                    excludedBounds = hinges,
+                ),
+                value = ThreePaneScaffoldValue(
+                    primary = if (twoPanes) PaneAdaptedValue.Expanded else PaneAdaptedValue.Hidden,
+                    secondary = PaneAdaptedValue.Expanded,
+                    tertiary = PaneAdaptedValue.Hidden,
+                ),
+                listPane = {
+                    AnimatedPane {
+                        places.SaveableStateProvider("list") {
+                            val beside = if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)) else Modifier
+                            if (search != null) SearchScreen(search, viewModel::openMail, beside, openMail = if (twoPanes) mail?.id else null)
+                            else InboxScreen(
+                                viewModel,
+                                viewModel::openMail,
+                                beside,
+                                openMail = if (twoPanes) mail?.id else null,
+                                onSearch = onSearch,
+                                onAtTop = onListAtTop,
+                                spaceBelow = if (composeOverList) 104.dp else 0.dp,
+                                navigation = navigation,
+                            )
                         }
-                    } else MailTextScreen(
-                        shown,
-                        time,
-                        if (twoPanes) null else viewModel::closeMail,
-                        if (twoPanes) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier,
-                        onStar = { viewModel.star(listOf(it.row), !it.row.starred) },
-                        actions = actions ?: { MessageActions(it, viewModel) },
-                    )
-                }
-            }
+                    }
+                },
+                detailPane = {
+                    AnimatedPane {
+                        // The reader is in one place at a time; a pane on its way out has none.
+                        if (twoPanes) Row {
+                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            reader(mail, true)
+                        }
+                    }
+                },
+            )
         },
+        mail = { reader(last, false) },
     )
+}
+
+/** The open mail, next to the list or alone. It moves between the two places without losing its own. */
+@Composable
+private fun rememberReader(
+    viewModel: InboxViewModel,
+    time: MailTime?,
+    actions: (@Composable RowScope.(MailText) -> Unit)?,
+    detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)?,
+): @Composable (OpenMail?, Boolean) -> Unit {
+    val now by rememberUpdatedState(time)
+    val ownActions by rememberUpdatedState(actions)
+    val ownDetail by rememberUpdatedState(detail)
+    // What is saved must not depend on the place either.
+    val saved = LocalSaveableStateRegistry.current
+    return remember(viewModel, saved) {
+        movableContentOf { shown: OpenMail?, beside: Boolean ->
+            CompositionLocalProvider(LocalSaveableStateRegistry provides saved) {
+                val inset = if (beside) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
+                val back = if (beside) null else viewModel::closeMail
+                val screen = ownDetail
+                if (screen != null) {
+                    // One reader per mail: its loads and open parts belong to that mail.
+                    if (shown != null) key(shown.id) { screen(shown.id, back, inset) }
+                } else MailTextScreen(
+                    shown,
+                    now,
+                    back,
+                    inset,
+                    onStar = { viewModel.star(listOf(it.row), !it.row.starred) },
+                    actions = ownActions ?: { MessageActions(it, viewModel) },
+                )
+            }
+        }
+    }
 }
