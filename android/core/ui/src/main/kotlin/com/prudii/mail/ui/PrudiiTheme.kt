@@ -4,17 +4,20 @@ import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // The one place to swap the font. The desktop's fonts may not be redistributed in this repository.
@@ -43,6 +46,14 @@ private val AppTypography = Typography().run {
         labelSmall = style(12.5f, 17f), // time, group headings
     )
 }
+
+// Rounder than Material's own set; extraSmall stays.
+private val AppShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
 
 @RequiresApi(Build.VERSION_CODES.S)
 private fun wallpaperScheme(context: Context, dark: Boolean) =
@@ -74,8 +85,11 @@ fun PrudiiTheme(darkMode: DarkMode = DarkMode.SYSTEM, palette: Palette = Palette
         dark -> DarkScheme
         else -> LightScheme
     }
-    CompositionLocalProvider(LocalMailColors provides if (dark) DarkMail else LightMail) {
-        MaterialTheme(scheme, typography = AppTypography) {
+    CompositionLocalProvider(
+        LocalMailColors provides if (dark) DarkMail else LightMail,
+        LocalReducedMotion provides rememberReducedMotion(),
+    ) {
+        MaterialTheme(scheme, shapes = AppShapes, typography = AppTypography) {
             // Pages that only paint a background have no Surface: their text would stay black in the dark theme.
             CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
         }

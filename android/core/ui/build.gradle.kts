@@ -32,4 +32,6 @@ dependencies {
     api(libs.compose.ui)
 
     testImplementation(libs.bundles.unit.test)
+    testImplementation(libs.compose.ui.test)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
