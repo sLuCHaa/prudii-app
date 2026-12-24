@@ -90,8 +90,11 @@ internal fun Message(
 @Composable
 internal fun SkeletonRow() {
     val color = MaterialTheme.colorScheme.outlineVariant
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(40.dp).background(color, CircleShape))
+    Row(
+        Modifier.fillMaxWidth().aroundRow().padding(start = 16.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
+        Arrangement.spacedBy(13.dp),
+    ) {
+        Box(Modifier.size(RowPicture).background(color, CircleShape))
         Column(Modifier.weight(1f).padding(vertical = 5.dp), Arrangement.spacedBy(9.dp)) {
             for (width in listOf(0.45f, 0.8f, 0.65f)) {
                 Box(Modifier.fillMaxWidth(width).height(11.dp).background(color, RoundedCornerShape(6.dp)))

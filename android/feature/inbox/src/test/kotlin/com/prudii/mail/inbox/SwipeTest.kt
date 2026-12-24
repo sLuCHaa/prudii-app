@@ -64,7 +64,7 @@ class SwipeTest : LayoutTest() {
         text("Nachricht archiviert").assertIsDisplayed()
         button(UNDO).tap()
         mail("Kursplan").assertIsDisplayed()
-        assertEquals(0.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
         text("Nachricht archiviert").assertDoesNotExist()
         assertEquals(emptyList<Any>(), ops(plan))
     }
@@ -175,7 +175,7 @@ class SwipeTest : LayoutTest() {
         swipe("Hallenzeiten", right = true)
         text("Dieses Konto hat keinen Archivordner.").assertIsDisplayed()
         button(UNDO).assertDoesNotExist()
-        assertEquals(0.dp, mail("Hallenzeiten").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Hallenzeiten").getUnclippedBoundsInRoot().left)
         assertEquals(emptyList<Any>(), ops(hall))
         swipe("Hallenzeiten", right = false)
         text("Dieses Konto hat keinen Papierkorb.").assertIsDisplayed()
@@ -197,7 +197,7 @@ class SwipeTest : LayoutTest() {
             up()
         }
         compose.waitForIdle()
-        assertEquals(0.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
         text("Archivieren").assertDoesNotExist()
         assertEquals(emptyList<Any>(), ops(plan))
     }
@@ -241,7 +241,7 @@ class SwipeTest : LayoutTest() {
         button("Abbrechen").tap()
         text(question).assertDoesNotExist()
         mail("Abfall").assertIsDisplayed()
-        assertEquals(0.dp, mail("Abfall").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Abfall").getUnclippedBoundsInRoot().left)
         speak("Abfall", "Endgültig löschen")
         button("Endgültig löschen").tap()
         mail("Abfall").assertDoesNotExist()
