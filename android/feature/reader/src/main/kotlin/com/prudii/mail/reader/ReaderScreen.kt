@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.mail.PartResult
+import com.prudii.mail.ui.PrudiiCard
 import com.prudii.mail.ui.PrudiiIcons
 import java.text.DateFormat
 import java.util.Date
@@ -222,7 +224,11 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
     var broken by rememberSaveable(mail.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Bar(actions, mail, onMoveSheet)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            // The shadow of the mail's card needs the space at the end.
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(mail.subject, Modifier.semantics { heading() }.testTag("subject"), style = MaterialTheme.typography.headlineSmall)
             Column {
                 Text(mail.fromName.ifBlank { mail.fromAddress }, style = MaterialTheme.typography.titleMedium)
@@ -234,18 +240,22 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
             if (offline) Text(stringResource(R.string.reader_offline), Modifier.testTag("offline"), color = MaterialTheme.colorScheme.error)
             TrackerLine(s.trackers, s.heldBack, s.canLoadImages, vm::loadImages, onDetails)
             when (val body = s.body) {
-                is Body.Plain -> PlainText(body.text)
+                is Body.Plain -> TextCard(body.text)
                 is Body.Html -> if (broken) {
                     Text(stringResource(R.string.reader_broken), Modifier.testTag("broken"), style = MaterialTheme.typography.bodySmall)
-                    PlainText(mail.text)
-                } else MailWeb(
-                    html = body.html,
-                    inline = { nr -> inlineBytes(vm, mail, body, nr) },
-                    remote = { url -> if (url in body.remote) vm.fetchRemote(url) else null },
-                    onLink = { href, text -> vm.link(href, text) },
-                    onBroken = { broken = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 4000.dp).testTag("web"),
-                )
+                    TextCard(mail.text)
+                } else PrudiiCard(Modifier.fillMaxWidth()) {
+                    MailWeb(
+                        html = body.html,
+                        inline = { nr -> inlineBytes(vm, mail, body, nr) },
+                        remote = { url -> if (url in body.remote) vm.fetchRemote(url) else null },
+                        onLink = { href, text -> vm.link(href, text) },
+                        onBroken = { broken = true },
+                        // The page is white in the dark theme too: its corners follow those of the card, 8 dp further in.
+                        modifier = Modifier.padding(8.dp).fillMaxWidth().heightIn(min = 200.dp, max = 4000.dp)
+                            .clip(MaterialTheme.shapes.small).testTag("web"),
+                    )
+                }
             }
             if (mail.attachments.isNotEmpty()) {
                 Text(stringResource(R.string.reader_attachments), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
@@ -258,6 +268,9 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
         if (!actions.readOnly) ReplyButtons(mail.replyAll, actions)
     }
 }
+
+@Composable
+private fun TextCard(text: String) = PrudiiCard(Modifier.fillMaxWidth()) { PlainText(text, Modifier.padding(20.dp)) }
 
 private fun inlineBytes(vm: ReaderViewModel, mail: ReaderMail, body: Body.Html, nr: String): java.io.InputStream? {
     val part = nr.toIntOrNull()?.let { body.inline.getOrNull(it) } ?: return null

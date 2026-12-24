@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prudii.mail.ui.PrudiiCard
 import com.prudii.mail.ui.PrudiiIcons
 
 /** The drafts that lie on this device, for all accounts, newest first. Tapping opens one. */
@@ -65,7 +65,9 @@ fun DraftsScreen(model: DraftsViewModel, onBack: () -> Unit, onOpen: (draftId: L
                     DraftsUi.Empty -> BoxEmpty(stringResource(R.string.drafts_empty), "drafts-empty")
                     is DraftsUi.Rows -> LazyColumn(
                         Modifier.widthIn(max = 720.dp).fillMaxWidth().testTag("drafts-list"),
-                        contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                        // The shadow of the last card needs the space below it.
+                        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(rows.orEmpty(), { it.id }) { row -> DraftCard(row, onOpen) { model.askDelete(row.id) } }
                     }
@@ -88,10 +90,10 @@ fun DraftsScreen(model: DraftsViewModel, onBack: () -> Unit, onOpen: (draftId: L
 @Composable
 private fun DraftCard(row: DraftRow, onOpen: (Long) -> Unit, onDelete: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = scheme.surfaceContainerLow) {
+    PrudiiCard(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { onOpen(row.id) }
+                Modifier.weight(1f).clip(MaterialTheme.shapes.large).clickable(role = Role.Button) { onOpen(row.id) }
                     .heightIn(min = 56.dp).padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
                 Arrangement.spacedBy(2.dp),
             ) {

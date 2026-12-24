@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,6 +55,7 @@ import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prudii.mail.data.db.OutboxReason
 import com.prudii.mail.data.db.OutboxState
+import com.prudii.mail.ui.PrudiiCard
 import com.prudii.mail.ui.PrudiiIcons
 import java.text.DateFormat
 import java.util.Date
@@ -144,7 +144,9 @@ fun OutboxScreen(
                     OutboxUi.Empty -> BoxEmpty(stringResource(R.string.outbox_empty), "outbox-empty")
                     is OutboxUi.Rows -> LazyColumn(
                         Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().testTag("outbox-list"),
-                        contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                        // The shadow of the last card needs the space below it.
+                        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(rows.orEmpty(), { it.id }) { row -> MailCard(row, model, onOpenAccount) }
                     }
@@ -178,7 +180,7 @@ private fun MailCard(row: OutboxRow, model: OutboxViewModel, onOpenAccount: (Str
     val scheme = MaterialTheme.colorScheme
     val problem = row.state == OutboxState.FAILED
     val doubt = row.state == OutboxState.UNCERTAIN && row.asks
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = scheme.surfaceContainerLow) {
+    PrudiiCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.Top) {
                 Icon(
