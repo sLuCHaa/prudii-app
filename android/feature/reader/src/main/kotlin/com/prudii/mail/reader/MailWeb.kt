@@ -2,6 +2,8 @@ package com.prudii.mail.reader
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.view.MotionEvent
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -15,22 +17,48 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
+import com.prudii.mail.rules.HtmlSanitizer
+import com.prudii.mail.rules.MailFit
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URLConnection
 import kotlinx.coroutines.runBlocking
 
-private const val CSP = "default-src 'none'; img-src https:; style-src 'unsafe-inline'"
+/** Below this nothing can be read any more; the rest is then reached with a finger. */
+private const val SMALLEST = 0.4f
 
-/** The page around a clean mail. Mails always have a light ground, so colours of the sender stay readable. */
-internal fun page(html: String): String =
+private const val CSP = "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'"
+
+// The basics follow the desktop (ThreadView.tsx).
+private const val BASE_CSS =
+    "*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0;background:transparent}" +
+        "html{-webkit-text-size-adjust:100%}" +
+        "body{padding:12px;color:#1a1a1a;font-family:sans-serif;font-size:15px;line-height:1.6;overflow-wrap:break-word}" +
+        "a{color:#2563eb}img{max-width:100%;height:auto}pre,code{white-space:pre-wrap;overflow-wrap:break-word;font-size:13px}" +
+        "table{max-width:100%;border-collapse:collapse}" +
+        "blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #d1d5db;color:#6b7280}"
+
+// After the mail, so it wins over the mail's own rules. A ground on the mail's body reaches the edge of the page.
+private const val END_CSS =
+    "body{background:transparent!important}body>.${HtmlSanitizer.BODY_CLASS}{margin:-12px!important;padding:12px!important;width:auto!important;max-width:none!important}" +
+        "img{max-width:100%!important}"
+
+/** The page around a clean mail. Its ground is clear, so the app's own shines through; [ground] is that one if it is dark. */
+internal fun page(html: String, ground: Color? = null, zoom: Float = 1f): String =
     "<!doctype html><html><head><meta charset=\"utf-8\">" +
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
         "<meta http-equiv=\"Content-Security-Policy\" content=\"$CSP\">" +
-        "<style>html{background:#fff;color:#18181b}body{margin:0;padding:12px;overflow-wrap:anywhere}img{max-width:100%;height:auto}" +
-        "table{max-width:100%}</style></head><body>$html</body></html>"
+        "<style>$BASE_CSS${ground?.let(::darkCss).orEmpty()}</style></head><body>$html<style>$END_CSS${if (zoom < 1f) "body{zoom:$zoom}" else ""}</style></body></html>"
+
+/** Only what the mail leaves open; its own colours were changed by [MailFit]. */
+private fun darkCss(ground: Color): String {
+    val hex = "%06x".format(java.util.Locale.ROOT, ground.toArgb() and 0xFFFFFF)
+    return "html{${MailFit.GROUND}:#$hex}body{color:#e5e5e5}hr{opacity:.4}blockquote{border-left-color:#52525b}"
+}
 
 /**
  * Answers every request of the page itself. Nothing else leaves the device: own pictures come from [inline],
@@ -94,15 +122,67 @@ internal fun lockDown(settings: WebSettings) = with(settings) {
     displayZoomControls = false
 }
 
+/** Two fingers belong to the page (zoom), not to the list around it. */
+private class PageView(context: Context) : WebView(context) {
+    private var html = ""
+    private var ground: Color? = null
+    private var loaded = false
+    private var fitted = false
+
+    fun show(html: String, ground: Color?) {
+        this.html = html
+        this.ground = ground
+        loaded = false
+        fitted = false
+        load(1f)
+    }
+
+    private fun load(zoom: Float) = loadDataWithBaseURL(INLINE_HOST, page(html, ground, zoom), "text/html", "utf-8", null)
+
+    fun onLoaded() {
+        loaded = true
+        invalidate()
+    }
+
+    /** The width of the page is only known some frames after it was loaded, and nothing reports it. */
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (loaded && !fitted) post(::fit)
+    }
+
+    /**
+     * A page that is still too wide (a table of many columns) is shown smaller as a whole, once. The WebView's own overview
+     * does not do that while the page decides the height of the view.
+     */
+    private fun fit() {
+        val wide = computeHorizontalScrollRange()
+        if (!loaded || fitted || width <= 0 || wide <= width + 1) return
+        fitted = true
+        load((width.toFloat() / wide).coerceAtLeast(SMALLEST))
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.pointerCount > 1) {
+            fitted = true // From here on the size is the user's.
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
+        return super.onTouchEvent(event)
+    }
+}
+
 internal fun newWeb(context: Context, policy: WebPolicy, onLink: (String) -> Unit, onBroken: () -> Unit): WebView? = try {
-    WebView(context).also { web ->
+    PageView(context).also { web ->
         lockDown(web.settings)
         try {
             CookieManager.getInstance().apply { setAcceptCookie(false); setAcceptThirdPartyCookies(web, false) }
         } catch (_: Exception) {
             // No cookie store: nothing to switch off.
         }
-        web.setBackgroundColor(0xFFFFFFFF.toInt())
+        web.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        web.isVerticalScrollBarEnabled = false
+        web.isHorizontalScrollBarEnabled = false
+        web.overScrollMode = android.view.View.OVER_SCROLL_NEVER
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 policy.intercept(request.url.toString(), request.isForMainFrame)
@@ -112,6 +192,8 @@ internal fun newWeb(context: Context, policy: WebPolicy, onLink: (String) -> Uni
                 if (request.hasGesture() || request.isRedirect.not()) onLink(request.url.toString())
                 return true
             }
+
+            override fun onPageFinished(view: WebView, url: String?) = (view as PageView).onLoaded()
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 onBroken()
@@ -124,8 +206,8 @@ internal fun newWeb(context: Context, policy: WebPolicy, onLink: (String) -> Uni
     null
 }
 
-internal fun loadMail(web: WebView, html: String) {
-    web.loadDataWithBaseURL(INLINE_HOST, page(html), "text/html", "utf-8", null)
+internal fun loadMail(web: WebView, html: String, ground: Color? = null) {
+    (web as PageView).show(html, ground)
 }
 
 /** The mail as a page. [onBroken] is called once if there is no WebView or it dies; the caller then shows the text. */
@@ -137,6 +219,8 @@ fun MailWeb(
     onLink: (href: String, text: String?) -> Unit,
     onBroken: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The dark ground behind the page; null in the light look. */
+    ground: Color? = null,
 ) {
     val inlineNow by rememberUpdatedState(inline)
     val remoteNow by rememberUpdatedState(remote)
@@ -153,9 +237,10 @@ fun MailWeb(
         modifier = modifier,
         onRelease = { view -> (view as? WebView)?.destroy() },
         update = { view ->
-            if (view is WebView && view.tag != html) {
-                view.tag = html
-                loadMail(view, html)
+            val shown = html to ground
+            if (view is WebView && view.tag != shown) {
+                view.tag = shown
+                loadMail(view, html, ground)
             }
         },
     )

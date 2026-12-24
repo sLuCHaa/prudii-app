@@ -71,12 +71,18 @@ object HtmlSanitizer {
     private val PIXEL_STYLE_H = Regex("height\\s*:\\s*[01](px)?\\b")
     private val HIDDEN_STYLE = Regex("display\\s*:\\s*none|visibility\\s*:\\s*hidden|opacity\\s*:\\s*0\\b")
 
+    private val PLAIN_COLOUR = Regex("#?\\w{3,20}")
+
+    /** The box that stands for the `<body>` of the mail. */
+    const val BODY_CLASS = "prudii-body"
+
     fun clean(html: String, allowRemoteImages: Boolean): String = scan(html, allowRemoteImages).html
 
     fun scan(html: String, allowRemoteImages: Boolean): CleanMail {
         val state = State(allowRemoteImages)
         val input = if (html.length > MAX_CHARS) html.substring(0, MAX_CHARS) else html
         val body = Jsoup.parseBodyFragment(input).also { it.outputSettings().prettyPrint(false) }.body()
+        keepBody(input, body)
 
         val comments = ArrayList<Node>()
         NodeTraversor.traverse(NodeVisitor { node, _ -> if (node is Comment || node is DocumentType || node is XmlDeclaration) comments += node }, body)
@@ -109,6 +115,21 @@ object HtmlSanitizer {
             }
         }
         return CleanMail(body.html(), state.trackers, state.heldBack, state.remoteImages)
+    }
+
+    /** The ground and text colour of the mail often stand on its `<body>`, which a fragment loses: a box of our own carries them. */
+    private fun keepBody(input: String, body: Element) {
+        if (!input.contains("<body", ignoreCase = true)) return
+        val from = Jsoup.parse(input).body()
+        val style = buildString {
+            from.attr("bgcolor").trim().takeIf { PLAIN_COLOUR.matches(it) }?.let { append("background-color:$it;") }
+            from.attr("text").trim().takeIf { PLAIN_COLOUR.matches(it) }?.let { append("color:$it;") }
+            append(from.attr("style").trim())
+        }
+        if (style.isEmpty()) return
+        val box = Element("div").addClass(BODY_CLASS).attr("style", style)
+        body.childNodes().toList().forEach { box.appendChild(it) }
+        body.appendChild(box)
     }
 
     private class State(val allowRemote: Boolean) {
