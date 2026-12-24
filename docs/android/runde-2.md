@@ -292,4 +292,19 @@ Parameter `hideStarred: Int` in `folderList`, `roleList`, `neighbour` und `Folde
 - **Entschieden:** Bild 44 dp wie im Plan (Vorschau: 42). Der Kartenschatten ist `Modifier.shadow`, nicht `dropShadow`: `dropShadow` legt ein Bitmap in Kartengröße an und bricht bei sehr langen Mails ab. Er wirkt darum etwas enger als in der Vorschau.
 - **Offen:** Die Einstellungen stehen noch nicht in Karten, weil die Etappen 4A und 4B dieselben Dateien ändern; danach dort `PrudiiCard` einsetzen. Der Hinweisbalken liegt weiter über dem Knopf; in der Vorschau rückt der Knopf nach oben (gehört zu 1B).
 - **Nicht am Gerät gesehen:** HTML-Mail in der Karte (weiße Seite, dunkles Aussehen, langes Scrollen), Kartenschatten, Hintergrundbild-Farben, TalkBack.
-- **Nächster Schritt:** 1B.1 auf demselben Branch.
+- **1B angehalten am 24.12.2026**, weil der Rechner neu aufgesetzt wird. Alles liegt nur in lokalen Commits, nichts ist gepusht.
+- **1B.1, Teil 1 (Bewegungen 5 und 8) ist gebaut und geprüft** (`08cd93cb` bis `ba1660fb`): `app/.../ScreenMotion.kt` (ein `AnimatedContent` über den gezeigten Ort), `core/ui/.../SharedMotion.kt` (Scopes als CompositionLocals, `Modifier.inert`), `core/ui/.../ThemeMotion.kt`. Der Material-Schalter behält seine eigene Bewegung.
+- **1B.1, Teil 2 (Bewegungen 2 und 3) ist gebaut, aber noch nicht geprüft** (`05084c4a`, Vergleich ab `ba1660fb`). Tests laut Teil-Agent grün (1139, 0 Fehler, 223 übersprungen); Lint lief ohne `:feature:compose`.
+  - Versuch: `AnimatedPane` trägt die Bewegung nicht (die Liste verschwindet, das Schließen springt). Auf dem Handy bleibt die Liste darum immer unter der Mail stehen und hat einen eigenen Übergang.
+  - Abweichungen: Die Mailanzeige hat kein Bild, das Bild blendet mit der Zeile aus. Der Absender wandert mit `sharedBounds` und Blende. Die Zurück-Geste zeigt nur bei der Mail eine Vorschau, nicht bei Einstellungen, Konten, Ausgang und Entwürfen.
+  - `ScreenMotionTest` löst einen hängenden Compose-Verteiler per Reflection; andere `:app`-Tests mit Mailzeilen brauchen das vielleicht auch.
+- **Bekannte Kleinigkeiten:** Beim Antworten ab 1000 dp teilen sich zwei Mailanzeigen kurz ein ViewModel (`ReaderScreen.kt:92`). Die Liste nimmt etwa 300 ms keine Tipps an, während ein Blatt darüber schließt. Abdunklung und 97 % springen für ein Bild, wenn ein zweiter Wechsel ein Blatt unterbricht (`ScreenMotion.kt:~207`). Ein Farbwechsel zeichnet etwa 15 Bilder lang alles neu.
+- **Es fehlt:** Review von `05084c4a`; 1B.2 (1, 4, 7, 9); 1B.3 (6); Review des ganzen Teils; 1B.4 am Gerät. Bisher lief nichts von 1B auf einem Gerät.
+- **Festlegungen für 1B.2 und 1B.3:**
+  - 4: Symbol wächst von 0,6 auf 0,9 bis zur Schwelle, dann 1,15. Haptik einmal je Überschreitung. Behält eine Aktion die Zeile, federt sie zurück. `animateItem` darf nicht bei Filter- oder Ordnerwechsel, nicht beim Nachladen und nicht gegen `KeepTheTop` laufen.
+  - 1: Merker als einfaches Feld im ViewModel; Start mit den ersten Mails, nicht mit den Platzhaltern.
+  - 7: Die gehende Liste zeigt weiter ihre eigenen Mails; jede Liste behält ihren Platz.
+  - 9: Haken und Stern hüpfen nur beim Setzen, nicht beim Scrollen. Die Auswahlleiste kommt 10 dp von oben.
+  - Hinweisbalken: Auf dem Handy rückt der Knopf mit 700/0,9 darüber; der Balken geht 40 dp nach unten in 150 ms `Accelerate`. `SendBar` in `MainActivity` gleich behandeln.
+  - 6: Die 28 dp folgen `drawer.currentOffset`, auch unter dem Finger, in RTL gespiegelt. Einträge starten nach 40 ms, spätestens nach etwa 300 ms. Die Markierung wandert 290 ms `Standard` in Schublade und Leiste; die Schublade schließt etwa 170 ms nach der Wahl.
+- **Nächster Schritt:** `05084c4a` prüfen, dann 1B.2 auf demselben Branch.
