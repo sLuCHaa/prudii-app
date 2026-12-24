@@ -83,7 +83,12 @@ class FakeComposeHost(draft: DraftEntity? = blankDraft(), accounts: List<SenderA
     var draftHtml: String? = null
     override suspend fun accountSignatureHtml(accountId: String, kind: DraftKind): String? = accountHtml[accountId]
     override suspend fun draftSignature(draftId: Long): String? = draftHtml
-    override suspend fun setDraftSignature(draftId: Long, html: String?) { draftHtml = html }
+    var failSignature = false
+    override suspend fun setDraftSignature(draftId: Long, html: String?): Boolean {
+        if (failSignature) return false
+        draftHtml = html
+        return true
+    }
 
     /** The account goes and takes its drafts with it. */
     fun removeAccount(id: String) {

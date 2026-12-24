@@ -132,6 +132,15 @@ class ComposeViewModelTest {
         assertEquals("", h.draftHtml)
     }
 
+    @Test fun failed_signature_removal_is_told() = runTest(dispatcher) {
+        val h = withHtml()
+        val m = model(h = h)
+        h.failSignature = true
+        m.removeSignature()
+        runCurrent()
+        assertEquals(ComposeNotice.SAVE_FAILED, m.editing().notice)
+    }
+
     @Test fun account_change_swaps_html_signature() = runTest(dispatcher) {
         val h = withHtml()
         val m = model(h = h)

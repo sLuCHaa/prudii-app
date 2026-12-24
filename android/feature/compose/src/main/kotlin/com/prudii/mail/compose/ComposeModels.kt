@@ -50,7 +50,7 @@ interface ComposeHost {
     suspend fun draftSignature(draftId: Long): String? = null
 
     /** Stores the draft's copy; null removes it, empty marks "left out for this mail". */
-    suspend fun setDraftSignature(draftId: Long, html: String?) {}
+    suspend fun setDraftSignature(draftId: Long, html: String?): Boolean = true
 }
 
 enum class ComposeField { FROM, TO, CC, BCC, SUBJECT, BODY }

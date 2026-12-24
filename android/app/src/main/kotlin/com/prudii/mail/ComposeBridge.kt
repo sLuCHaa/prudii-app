@@ -75,9 +75,8 @@ internal class ComposeBridge(private val context: Context, private val sync: App
 
     override suspend fun draftSignature(draftId: Long): String? = withContext(Dispatchers.IO) { sync.drafts.signatureHtml(draftId) }
 
-    override suspend fun setDraftSignature(draftId: Long, html: String?) {
+    override suspend fun setDraftSignature(draftId: Long, html: String?): Boolean =
         withContext(Dispatchers.IO) { sync.drafts.setSignatureHtml(draftId, html) }
-    }
 
     override suspend fun discard(draftId: Long): Boolean {
         return sync.drafts.discard(draftId)

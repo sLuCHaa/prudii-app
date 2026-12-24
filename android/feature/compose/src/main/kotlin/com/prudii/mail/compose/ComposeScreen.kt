@@ -428,7 +428,14 @@ private fun SignatureBlock(html: String, onRemove: () -> Unit, locked: Boolean) 
                     isLongClickable = false
                 }
             },
-            update = { view = it; it.loadDataWithBaseURL(null, page, "text/html", "utf-8", null) },
+            update = {
+                view = it
+                // Only a changed signature is loaded again: the screen is redrawn at every key press.
+                if (it.tag != page) {
+                    it.tag = page
+                    it.loadDataWithBaseURL(null, page, "text/html", "utf-8", null)
+                }
+            },
         )
         IconButton(onRemove, enabled = !locked, modifier = Modifier.testTag("signature_remove")) {
             Icon(painterResource(PrudiiIcons.Close), stringResource(R.string.compose_signature_remove))

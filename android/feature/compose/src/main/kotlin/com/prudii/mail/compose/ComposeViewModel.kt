@@ -153,13 +153,14 @@ class ComposeViewModel(
             signatureLock.withLock {
                 signatureRemoved = true
                 state.update { if (it is ComposeUi.Editing) it.copy(signatureHtml = null) else it }
-                try {
+                val stored = try {
                     host.setDraftSignature(draftId, "")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.SAVE_FAILED) else it }
+                    false
                 }
+                if (!stored) state.update { if (it is ComposeUi.Editing) it.copy(notice = ComposeNotice.SAVE_FAILED) else it }
             }
         }
     }
