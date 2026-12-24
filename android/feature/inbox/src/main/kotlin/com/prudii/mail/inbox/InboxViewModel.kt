@@ -213,7 +213,7 @@ class InboxViewModel(
     /** Opens the mail below ([older]) or above the open one in its folder. Nothing happens at the end of the list. */
     fun step(older: Boolean) {
         val id = openId.value ?: return
-        viewModelScope.launch { repository.neighbour(id, older)?.let(::openMail) }
+        viewModelScope.launch { val v = view.value; repository.neighbour(id, older, v.scope, v.filter)?.let(::openMail) }
     }
 
     fun archive(mailIds: Set<Long>): Deferred<Boolean> = move(mailIds, actions::archive) { targets ->

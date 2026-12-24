@@ -284,4 +284,6 @@ Parameter `hideStarred: Int` in `folderList`, `roleList`, `neighbour` und `Folde
 - **Etappe 2 gebaut (24.12.2026)**, lokal auf `sLuCHaa/android-runde2`, nicht gepusht: Commits `2bdb5e16` bis `e119339c` (Import, Speichern, Verfassen, Senden). `testDebugUnitTest lintDebug assembleDebug` grün.
 - **Nicht auf dem Gerät geprüft:** WebView-Vorschau und Signaturblock bei 400, 700 und 1280 dp, hell und dunkel.
 - **Randfunde:** Remote-Bilder erscheinen in der Verfassen-Vorschau nicht. Alte Entwürfe ohne `signature.html` bekommen die Kontosignatur beim Öffnen.
-- **Nächster Schritt:** Etappe 3. Etappe 1 wartet auf die Freigabe.
+- **Etappe 3 gebaut (24.12.2026)**, lokal, nicht gepusht: `41c42f76` (Schublade, Kopfzeile), `950f0eab` (neighbour, Index, Schema 6), dazu ein Commit für `step()` mit Bereich und Filter. `origin/main` (Mailanzeige) vorher eingemergt. `testDebugUnitTest lintDebug assembleDebug` grün.
+- **Randfunde 3:** Konten in der Schublade zeigen keine Ungelesenen-Zahl, nur unten bei „Alle“. `MailScope.Starred` hat noch kein eigenes neighbour (Ordner der Mail springt ein). 400/700/1280 dp nicht auf dem Gerät geprüft.
+- **Nächster Schritt:** Etappe 4A (Schublade aus 3 ist da, Schema jetzt 6). Etappe 1 wartet auf die Freigabe.
