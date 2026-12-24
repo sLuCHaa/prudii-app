@@ -55,6 +55,8 @@ data class HostState(
     val drafts: Int = 0,
     /** Mails in the outbox that failed or need an answer. */
     val outboxTrouble: Int = 0,
+    /** Starred mails are left out of the inboxes (and their unread counts); the setting decides. */
+    val hideStarred: Boolean = false,
 )
 
 /** Only one is shown at a time. */

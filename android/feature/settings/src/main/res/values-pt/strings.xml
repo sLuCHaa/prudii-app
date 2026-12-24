@@ -40,6 +40,8 @@
     <string name="display_palette_terracotta">Terracota Prudii</string>
     <string name="display_palette_system">Do papel de parede (a partir do Android 12)</string>
     <string name="display_green_note">O verde de seguro e os avisos ficam iguais em qualquer paleta.</string>
+    <string name="display_hide_starred">Ocultar e-mails com estrela na caixa de entrada</string>
+    <string name="display_hide_starred_text">Continuam em Com estrela e nas outras pastas. Nada muda no servidor.</string>
     <string name="swipe_right">Deslizar para a direita</string>
     <string name="swipe_left">Deslizar para a esquerda</string>
     <string name="swipe_archive">Arquivar</string>

@@ -49,6 +49,7 @@ data class Preferences(
     val swipeRight: SwipeAction = SwipeAction.ARCHIVE,
     val swipeLeft: SwipeAction = SwipeAction.DELETE,
     val stripTracking: Boolean = true,
+    val hideStarred: Boolean = false,
 )
 
 /** Bytes the app holds on the device. Only [attachments] can be removed without losing a mail. */
@@ -122,6 +123,8 @@ interface SettingsHost {
     fun setPalette(palette: Palette)
     fun setSwipe(right: Boolean, action: SwipeAction)
     fun setStripTracking(on: Boolean)
+
+    fun setHideStarred(on: Boolean)
     fun setRemoteImages(accountId: String, on: Boolean)
 
     /** Measures the storage; may take a moment. */

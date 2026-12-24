@@ -74,6 +74,8 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
     fun setPalette(palette: Palette) = host.setPalette(palette)
     fun setSwipe(right: Boolean, action: SwipeAction) = host.setSwipe(right, action)
     fun setStripTracking(on: Boolean) = host.setStripTracking(on)
+
+    fun setHideStarred(on: Boolean) = host.setHideStarred(on)
     fun setRemoteImages(accountId: String, on: Boolean) = host.setRemoteImages(accountId, on)
 
     fun fetchAll() = host.fetchAll()

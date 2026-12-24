@@ -40,6 +40,8 @@
     <string name="display_palette_terracotta">Prudii terracotta</string>
     <string name="display_palette_system">From the wallpaper (Android 12 and up)</string>
     <string name="display_green_note">Green for safe and warnings stay as they are in every palette.</string>
+    <string name="display_hide_starred">Hide starred mails in the inbox</string>
+    <string name="display_hide_starred_text">They stay in Starred and in other folders. Nothing changes on the server.</string>
     <string name="swipe_right">Swipe right</string>
     <string name="swipe_left">Swipe left</string>
     <string name="swipe_archive">Archive</string>

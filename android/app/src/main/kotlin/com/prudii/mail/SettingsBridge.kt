@@ -88,6 +88,7 @@ internal class SettingsBridge(
         Preferences(
             darkMode = sync.settings.darkMode, palette = sync.settings.palette, dynamicAvailable = dynamicPaletteAvailable(),
             swipeRight = sync.settings.swipeRight, swipeLeft = sync.settings.swipeLeft, stripTracking = sync.settings.stripTracking,
+            hideStarred = sync.settings.hideStarredInInbox,
         )
     }.distinctUntilChanged()
 
@@ -100,6 +101,8 @@ internal class SettingsBridge(
     }
 
     override fun setStripTracking(on: Boolean) { sync.settings.stripTracking = on }
+
+    override fun setHideStarred(on: Boolean) { sync.settings.hideStarredInInbox = on }
 
     override fun setRemoteImages(accountId: String, on: Boolean) {
         sync.settings.setRemoteImages(accountId, on)

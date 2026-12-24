@@ -29,6 +29,7 @@ class AppSettingsTest {
         assertEquals(SwipeAction.DELETE, settings.swipeLeft)
         assertTrue(settings.stripTracking)
         assertFalse(settings.remoteImages("a"))
+        assertFalse(settings.hideStarredInInbox)
     }
 
     @Test

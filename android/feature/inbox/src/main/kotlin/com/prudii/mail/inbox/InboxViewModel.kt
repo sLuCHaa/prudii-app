@@ -68,6 +68,9 @@ class InboxViewModel(
 ) : ViewModel() {
     private val day = MutableStateFlow(today())
 
+    /** Whether the inboxes leave out starred mails; follows the setting. */
+    private val hideStarred = MutableStateFlow(false)
+
     /** Ends with the list it caches. */
     private var listScope: CoroutineScope? = null
     private val view = MutableStateFlow(
@@ -81,7 +84,7 @@ class InboxViewModel(
 
     /** Null until the accounts are known. */
     val state: StateFlow<InboxState?> = combine(
-        combine(repository.accounts(), repository.folders(), ::Pair),
+        combine(repository.accounts(), hideStarred.flatMapLatest { repository.folders(it) }, ::Pair),
         repository.failedOps().map { it.size }.distinctUntilChanged(),
         host.states,
         view,
@@ -139,6 +142,13 @@ class InboxViewModel(
 
     init {
         fetchFolder(view.value.scope)
+        viewModelScope.launch {
+            host.states.map { it.hideStarred }.distinctUntilChanged().collect { hide ->
+                if (hide == hideStarred.value) return@collect
+                hideStarred.value = hide
+                view.update { it.copy(mails = list(it.scope, it.filter)) }
+            }
+        }
         viewModelScope.launch { followSelection() }
         // Without a time, only the end of the refusal tells that the next one is new.
         viewModelScope.launch {
@@ -213,7 +223,7 @@ class InboxViewModel(
     /** Opens the mail below ([older]) or above the open one in its folder. Nothing happens at the end of the list. */
     fun step(older: Boolean) {
         val id = openId.value ?: return
-        viewModelScope.launch { val v = view.value; repository.neighbour(id, older, v.scope, v.filter)?.let(::openMail) }
+        viewModelScope.launch { val v = view.value; repository.neighbour(id, older, v.scope, v.filter, hideStarred.value)?.let(::openMail) }
     }
 
     fun archive(mailIds: Set<Long>): Deferred<Boolean> = move(mailIds, actions::archive) { targets ->
@@ -407,7 +417,7 @@ class InboxViewModel(
         listScope?.cancel()
         val cache = (viewModelScope + Job(viewModelScope.coroutineContext.job)).also { listScope = it }
         // Placeholders keep the positions absolute: after a change, the list finds its place again.
-        return Pager(PagingConfig(PAGE, enablePlaceholders = true)) { repository.mails(scope, filter) }
+        return Pager(PagingConfig(PAGE, enablePlaceholders = true)) { repository.mails(scope, filter, hideStarred.value) }
             .flow.cachedIn(cache)
             .combine(day) { mails, _ -> grouped(mails, clock(), zone()) }
     }

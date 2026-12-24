@@ -43,6 +43,7 @@ private open class SettingsHostStub : SettingsHost {
     override fun setPalette(palette: Palette) {}
     override fun setSwipe(right: Boolean, action: SwipeAction) {}
     override fun setStripTracking(on: Boolean) {}
+    override fun setHideStarred(on: Boolean) {}
     override fun setRemoteImages(accountId: String, on: Boolean) {}
     override suspend fun storageUse() = StorageUse(0, 0, 0)
     override suspend fun clearAttachments() {}

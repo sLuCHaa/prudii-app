@@ -94,12 +94,12 @@ class MailStoreAccountPageTest {
         // The user marked it read; the server still says unread, then says read=false while the action waits.
         db.accountDao().insertOp(op("a", id, OpType.READ, true))
         store.putAccountPage(folder, listOf(remote("A", read = false)), 2)
-        assertTrue(db.mailDao().folderList(folder.id, 0).all().single().read)
+        assertTrue(db.mailDao().folderList(folder.id, 0, 0).all().single().read)
         // The server value differs from the waiting one in the other direction too.
         db.pendingOpDao().deleteForMail(id)
         db.accountDao().insertOp(op("a", id, OpType.READ, false))
         store.putAccountPage(folder, listOf(remote("A", read = true)), 3)
-        assertTrue(!db.mailDao().folderList(folder.id, 0).all().single().read)
+        assertTrue(!db.mailDao().folderList(folder.id, 0, 0).all().single().read)
     }
 
     @Test fun announcedMailsAreCountedOnce() = runBlocking {
@@ -163,7 +163,7 @@ class MailStoreAccountPageTest {
         assertEquals("new text", row.preview)
         assertEquals("new text", db.mailDao().bodyOf(id)!!.text)
         assertEquals("<p>x</p>", db.mailDao().bodyOf(id)!!.html)
-        assertTrue(db.mailDao().folderList(folder.id, 0).all().single().read)
+        assertTrue(db.mailDao().folderList(folder.id, 0, 0).all().single().read)
     }
 
     @Test fun linkAndPageTogether() = runBlocking {

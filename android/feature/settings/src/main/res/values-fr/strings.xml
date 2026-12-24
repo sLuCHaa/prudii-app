@@ -40,6 +40,8 @@
     <string name="display_palette_terracotta">Terre cuite Prudii</string>
     <string name="display_palette_system">Du fond d’écran (dès Android 12)</string>
     <string name="display_green_note">Le vert « sûr » et les avertissements restent identiques dans toutes les palettes.</string>
+    <string name="display_hide_starred">Masquer les mails suivis dans la boîte de réception</string>
+    <string name="display_hide_starred_text">Ils restent dans Suivis et dans les autres dossiers. Rien ne change sur le serveur.</string>
     <string name="swipe_right">Balayer vers la droite</string>
     <string name="swipe_left">Balayer vers la gauche</string>
     <string name="swipe_archive">Archiver</string>

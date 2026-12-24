@@ -40,6 +40,8 @@
     <string name="display_palette_terracotta">Prudii Terrakotta</string>
     <string name="display_palette_system">Vom Hintergrundbild (ab Android 12)</string>
     <string name="display_green_note">Grün für sicher und die Warnfarben bleiben in jeder Palette, wie sie sind.</string>
+    <string name="display_hide_starred">Markierte Mails im Posteingang ausblenden</string>
+    <string name="display_hide_starred_text">Sie bleiben unter „Markiert“ und in anderen Ordnern. Auf dem Server ändert sich nichts.</string>
     <string name="swipe_right">Nach rechts wischen</string>
     <string name="swipe_left">Nach links wischen</string>
     <string name="swipe_archive">Archivieren</string>

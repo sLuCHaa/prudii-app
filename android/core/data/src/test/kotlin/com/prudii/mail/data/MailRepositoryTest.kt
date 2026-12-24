@@ -177,6 +177,63 @@ class MailRepositoryTest {
         assertEquals(g3, repo.neighbour(g1, false, all, MailFilter.ALL))
     }
 
+    @Test fun starred_hidden_in_inbox_only() = runBlocking {
+        db.account("a"); db.account("b")
+        val ia = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        val ib = store.folder(db, "b", "INBOX", FolderRole.INBOX)
+        val archive = store.folder(db, "a", "Archive", FolderRole.ARCHIVE)
+        val (plain, marked) = store.putPage(ia, listOf(newMail(1, at = 100), newMail(2, at = 200, starred = true)))
+        val (otherMarked) = store.putPage(ib, listOf(newMail(3, at = 300, starred = true)))
+        val (archived) = store.putPage(archive, listOf(newMail(4, at = 400, starred = true)))
+        val all = MailScope.AllOf(FolderRole.INBOX)
+        suspend fun ids(scope: MailScope, hide: Boolean) = repo.mails(scope, MailFilter.ALL, hide).all().map { it.id }.toSet()
+        assertEquals(setOf(plain, marked, otherMarked), ids(all, false))
+        assertEquals(setOf(plain), ids(all, true))
+        assertEquals(setOf(plain), ids(MailScope.Folder(ia.id), true))
+        assertEquals(emptySet<Long>(), ids(MailScope.Folder(ib.id), true))
+        assertEquals("other folders are not touched", setOf(archived), ids(MailScope.Folder(archive.id), true))
+        // A star that waits to be sent counts at once, in both directions.
+        db.accountDao().insertOp(op("a", plain, OpType.STAR, true))
+        db.accountDao().insertOp(op("a", marked, OpType.STAR, false))
+        assertEquals(setOf(marked), ids(all, true))
+    }
+
+    @Test fun starred_filter_still_shows_them() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        val (_, marked) = store.putPage(inbox, listOf(newMail(1, at = 100), newMail(2, at = 200, starred = true)))
+        assertEquals(listOf(marked), repo.mails(MailScope.AllOf(FolderRole.INBOX), MailFilter.STARRED, true).all().map { it.id })
+        assertEquals(listOf(marked), repo.mails(MailScope.Folder(inbox.id), MailFilter.STARRED, true).all().map { it.id })
+        assertEquals(listOf(marked), repo.mails(MailScope.Starred(null), MailFilter.ALL, true).all().map { it.id })
+    }
+
+    @Test fun unread_count_skips_hidden() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        val archive = store.folder(db, "a", "Archive", FolderRole.ARCHIVE)
+        val (_, marked) = store.putPage(inbox, listOf(newMail(1, at = 100, read = false), newMail(2, at = 200, read = false, starred = true)))
+        store.putPage(archive, listOf(newMail(3, at = 300, read = false, starred = true)))
+        fun unread(hide: Boolean) = runBlocking { repo.folders(hide).first().associate { it.role to it.unread } }
+        assertEquals(mapOf(FolderRole.INBOX to 2, FolderRole.ARCHIVE to 1), unread(false))
+        assertEquals(mapOf(FolderRole.INBOX to 1, FolderRole.ARCHIVE to 1), unread(true))
+        db.accountDao().insertOp(op("a", marked, OpType.STAR, false))
+        assertEquals(2, unread(true)[FolderRole.INBOX])
+    }
+
+    @Test fun neighbour_works_when_open_mail_is_hidden() = runBlocking {
+        db.account("a")
+        val inbox = store.folder(db, "a", "INBOX", FolderRole.INBOX)
+        val (older, open, newer) = store.putPage(inbox, listOf(newMail(1, at = 100), newMail(2, at = 200, starred = true), newMail(3, at = 300)))
+        val all = MailScope.AllOf(FolderRole.INBOX)
+        for (scope in listOf(all, MailScope.Folder(inbox.id))) {
+            assertEquals(older, repo.neighbour(open, true, scope, MailFilter.ALL, true))
+            assertEquals(newer, repo.neighbour(open, false, scope, MailFilter.ALL, true))
+            // A hidden neighbour is skipped.
+            assertEquals(older, repo.neighbour(newer, true, scope, MailFilter.ALL, true))
+            assertEquals(open, repo.neighbour(newer, true, scope, MailFilter.ALL, false))
+        }
+    }
+
     @Test fun roleListUsesTheIndex() {
         val sql = com.prudii.mail.data.db.ROLE_LIST_SQL.replace(Regex(":\\w+"), "0")
         val plan = StringBuilder()

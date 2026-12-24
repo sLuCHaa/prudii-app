@@ -73,6 +73,11 @@ class AppSettings(context: Context) {
         get() = bool(STRIP_TRACKING, true)
         set(value) = prefs.edit().putBoolean(STRIP_TRACKING, value).apply()
 
+    /** Whether the inboxes leave starred mails to the starred list. Nothing changes on the server. */
+    var hideStarredInInbox: Boolean
+        get() = bool(HIDE_STARRED, false)
+        set(value) = prefs.edit().putBoolean(HIDE_STARRED, value).apply()
+
     /** Pictures from the internet, for each account; off until the user allows them. */
     fun remoteImages(accountId: String): Boolean = bool(imagesKey(accountId), false)
 
@@ -180,6 +185,7 @@ class AppSettings(context: Context) {
         const val SWIPE_RIGHT = "swipe_right"
         const val SWIPE_LEFT = "swipe_left"
         const val STRIP_TRACKING = "strip_tracking"
+        const val HIDE_STARRED = "hide_starred_in_inbox"
         const val RECENT = "recent_searches"
         const val LAST_SENDER = "last_sender"
         const val MAX_SEARCHES = 10

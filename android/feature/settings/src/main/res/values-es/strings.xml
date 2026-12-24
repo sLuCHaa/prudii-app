@@ -40,6 +40,8 @@
     <string name="display_palette_terracotta">Terracota de Prudii</string>
     <string name="display_palette_system">Del fondo de pantalla (desde Android 12)</string>
     <string name="display_green_note">El verde de seguro y los avisos no cambian en ninguna paleta.</string>
+    <string name="display_hide_starred">Ocultar los correos destacados en la bandeja de entrada</string>
+    <string name="display_hide_starred_text">Siguen en Destacados y en otras carpetas. En el servidor no cambia nada.</string>
     <string name="swipe_right">Deslizar a la derecha</string>
     <string name="swipe_left">Deslizar a la izquierda</string>
     <string name="swipe_archive">Archivar</string>

@@ -467,6 +467,30 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun starring_open_mail_keeps_it_open() = runTest(StandardTestDispatcher()) {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        host.change { it.copy(hideStarred = true) }
+        box.account("a", "Arbeit")
+        val inbox = box.folder("a")
+        val (newest, middle, oldest) = List(3) { box.mail(inbox, "Mail $it") }
+        val model = model()
+        backgroundScope.launch { model.openMail.collect {} }
+        model.openMail(middle)
+        advanceUntilIdle()
+        testActions(db).star(setOf(middle), true)
+        advanceUntilIdle()
+        assertEquals("still open", middle, model.openMail.value?.id)
+        assertTrue(model.openMail.value is OpenMail.Shown)
+        model.step(older = true)
+        advanceUntilIdle()
+        assertEquals(oldest, model.openMail.value?.id)
+        model.openMail(middle)
+        model.step(older = false)
+        advanceUntilIdle()
+        assertEquals(newest, model.openMail.value?.id)
+    }
+
+    @Test
     fun theDayRollsOverOnResume() = test {
         box.account("a", "Arbeit")
         val model = model()

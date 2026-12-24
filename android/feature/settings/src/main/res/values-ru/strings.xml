@@ -40,6 +40,8 @@
     <string name="display_palette_terracotta">Терракота Prudii</string>
     <string name="display_palette_system">Из обоев (с Android 12)</string>
     <string name="display_green_note">Зелёный цвет «безопасно» и предупреждения не меняются ни в одной палитре.</string>
+    <string name="display_hide_starred">Скрывать помеченные письма во входящих</string>
+    <string name="display_hide_starred_text">Они остаются в «Помеченных» и в других папках. На сервере ничего не меняется.</string>
     <string name="swipe_right">Смахнуть вправо</string>
     <string name="swipe_left">Смахнуть влево</string>
     <string name="swipe_archive">В архив</string>

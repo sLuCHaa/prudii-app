@@ -40,6 +40,8 @@
     <string name="display_palette_terracotta">Prudii 赤陶色</string>
     <string name="display_palette_system">来自壁纸（Android 12 及以上）</string>
     <string name="display_green_note">表示安全的绿色和警告色在任何配色下都保持不变。</string>
+    <string name="display_hide_starred">在收件箱中隐藏已加星标的邮件</string>
+    <string name="display_hide_starred_text">它们仍在“星标”和其他文件夹中。服务器上不会有任何改动。</string>
     <string name="swipe_right">向右滑动</string>
     <string name="swipe_left">向左滑动</string>
     <string name="swipe_archive">归档</string>

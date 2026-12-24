@@ -66,7 +66,7 @@ internal fun SwitchRow(title: String, text: String?, checked: Boolean, onChange:
 @Composable
 fun DisplayRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val prefs by model.preferences.collectAsStateWithLifecycle()
-    DisplayPage(prefs, onBack, model::setDarkMode, model::setPalette, modifier)
+    DisplayPage(prefs, onBack, model::setDarkMode, model::setPalette, model::setHideStarred, modifier)
 }
 
 /** Dark mode and palette. "From the wallpaper" is offered only where Android has it; safety colours never follow it. */
@@ -76,6 +76,7 @@ internal fun DisplayPage(
     onBack: () -> Unit,
     onDarkMode: (DarkMode) -> Unit,
     onPalette: (Palette) -> Unit,
+    onHideStarred: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     SettingsScaffold(stringResource(R.string.display_title), onBack, modifier) {
@@ -97,6 +98,7 @@ internal fun DisplayPage(
             stringResource(R.string.display_green_note), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        SwitchRow(stringResource(R.string.display_hide_starred), stringResource(R.string.display_hide_starred_text), prefs.hideStarred, onHideStarred)
     }
 }
 

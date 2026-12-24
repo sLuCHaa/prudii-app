@@ -23,15 +23,17 @@ private const val SELECT_ROW =
         "FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId "
 private const val FILTER =
     " AND (:filter = 0 OR (:filter = 1 AND " + READ_M + " = 0) OR (:filter = 2 AND " + STAR_M + " = 1) OR (:filter = 3 AND m.attachments <> '[]')) "
+/** The inbox leaves starred mails to the starred list; the "starred" filter still asks for exactly them. */
+private const val HIDE = " AND (:hideStarred = 0 OR f.role <> 'INBOX' OR :filter = 2 OR " + STAR_M + " = 0) "
 private const val ORDER = " ORDER BY m.receivedAt DESC, m.id DESC"
 
 /** Kept apart so the plan of the folder list can be checked. */
-internal const val FOLDER_LIST_SQL = SELECT_ROW + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + ORDER
+internal const val FOLDER_LIST_SQL = SELECT_ROW + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + HIDE + ORDER
 
 private const val ROLE_WHERE =
     "WHERE f.role = :role AND " + VISIBLE_M +
         " AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
-        "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND fx.role = :role AND " + VISIBLE_X + "))" + FILTER
+        "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND fx.role = :role AND " + VISIBLE_X + "))" + FILTER + HIDE
 /** Kept apart so the plan of the list of all folders of a kind can be checked. */
 internal const val ROLE_LIST_SQL = SELECT_ROW + ROLE_WHERE + ORDER
 
@@ -84,10 +86,10 @@ data class MailDetailRow(
 @Dao
 interface MailDao {
     @Query(FOLDER_LIST_SQL)
-    fun folderList(folderId: Long, filter: Int): PagingSource<Int, MailRow>
+    fun folderList(folderId: Long, filter: Int, hideStarred: Int): PagingSource<Int, MailRow>
 
     @Query(ROLE_LIST_SQL)
-    fun roleList(role: FolderRole, filter: Int): PagingSource<Int, MailRow>
+    fun roleList(role: FolderRole, filter: Int, hideStarred: Int): PagingSource<Int, MailRow>
 
     @Query(
         SELECT_ROW + "WHERE (:accountId IS NULL OR m.accountId = :accountId) AND " + STAR_M + " = 1 AND f.role NOT IN ('TRASH', 'SPAM') AND " + VISIBLE_M +
@@ -120,19 +122,19 @@ interface MailDao {
     fun thread(id: Long): Flow<List<MailRow>>
 
     /** The mail below [id] in the list of the folder with this id (older), or null at the end. [filter] is the ordinal of MailFilter. */
-    @Query(NEIGHBOUR_SELECT + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + OLDER + ORDER + " LIMIT 1")
-    suspend fun olderInFolder(id: Long, folderId: Long, filter: Int): Long?
+    @Query(NEIGHBOUR_SELECT + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + HIDE + OLDER + ORDER + " LIMIT 1")
+    suspend fun olderInFolder(id: Long, folderId: Long, filter: Int, hideStarred: Int): Long?
 
     /** The mail above [id] in the list of the folder with this id (newer), or null at the top. */
-    @Query(NEIGHBOUR_SELECT + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + NEWER + ORDER_ASC)
-    suspend fun newerInFolder(id: Long, folderId: Long, filter: Int): Long?
+    @Query(NEIGHBOUR_SELECT + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + HIDE + NEWER + ORDER_ASC)
+    suspend fun newerInFolder(id: Long, folderId: Long, filter: Int, hideStarred: Int): Long?
 
     /** As [olderInFolder], in the list of all folders of a role; Gmail copies count once. */
     @Query(NEIGHBOUR_SELECT + ROLE_WHERE + OLDER + ORDER + " LIMIT 1")
-    suspend fun olderInRole(id: Long, role: FolderRole, filter: Int): Long?
+    suspend fun olderInRole(id: Long, role: FolderRole, filter: Int, hideStarred: Int): Long?
 
     @Query(NEIGHBOUR_SELECT + ROLE_WHERE + NEWER + ORDER_ASC)
-    suspend fun newerInRole(id: Long, role: FolderRole, filter: Int): Long?
+    suspend fun newerInRole(id: Long, role: FolderRole, filter: Int, hideStarred: Int): Long?
 
     /** The mail below [id] in its folder's list (older), or null at the end. */
     @Query(

@@ -46,14 +46,16 @@ data class FailedOp(
     val mailExists: Boolean get() = sourceRole != null
 }
 
+private fun Boolean.toInt() = if (this) 1 else 0
+
 /** Below what every SQLite version takes in one query. */
 private const val IDS = 900
 
 /** Reading side, for the screens. Pending actions are already applied. */
 class MailRepository(private val db: AppDatabase) {
-    fun mails(scope: MailScope, filter: MailFilter): PagingSource<Int, MailRow> = when (scope) {
-        is MailScope.Folder -> db.mailDao().folderList(scope.id, filter.ordinal)
-        is MailScope.AllOf -> db.mailDao().roleList(scope.role, filter.ordinal)
+    fun mails(scope: MailScope, filter: MailFilter, hideStarred: Boolean = false): PagingSource<Int, MailRow> = when (scope) {
+        is MailScope.Folder -> db.mailDao().folderList(scope.id, filter.ordinal, hideStarred.toInt())
+        is MailScope.AllOf -> db.mailDao().roleList(scope.role, filter.ordinal, hideStarred.toInt())
         is MailScope.Starred -> db.mailDao().starredList(scope.accountId, filter.ordinal)
     }
     internal fun searchSource(input: String, filter: SearchFilter): PagingSource<Int, MailRow> {
@@ -65,7 +67,8 @@ class MailRepository(private val db: AppDatabase) {
         else if (needsLike(input)) likePatterns(input).let { dao.searchLike(it[0], it[1], it[2], filter.from, filter.accountId, filter.since, unread, files) }
         else dao.searchFts(match, filter.from, filter.accountId, filter.since, unread, files)
     }
-    fun folders(): Flow<List<FolderRow>> = db.folderDao().rows()
+    /** [hideStarred]: the unread count of an inbox leaves out the starred mails, as its list does. */
+    fun folders(hideStarred: Boolean = false): Flow<List<FolderRow>> = db.folderDao().rows(hideStarred.toInt())
     fun accounts(): Flow<List<AccountEntity>> = db.accountDao().accountsFlow()
     fun mail(id: Long): Flow<MailText?> = db.mailDao().detail(id).map { d ->
         d?.let {
@@ -82,12 +85,13 @@ class MailRepository(private val db: AppDatabase) {
     /** The mail next to [id] in the list of its folder: [older] below it, else above it. Null at the end. */
     suspend fun neighbour(id: Long, older: Boolean): Long? = if (older) db.mailDao().olderThan(id) else db.mailDao().newerThan(id)
     /** The mail next to [id] in the list [scope] shows with [filter], in the same order: [older] below it, else above it. Null at the end. */
-    suspend fun neighbour(id: Long, older: Boolean, scope: MailScope, filter: MailFilter): Long? {
+    suspend fun neighbour(id: Long, older: Boolean, scope: MailScope, filter: MailFilter, hideStarred: Boolean = false): Long? {
         val dao = db.mailDao()
         val f = filter.ordinal
+        val h = hideStarred.toInt()
         return when (scope) {
-            is MailScope.Folder -> if (older) dao.olderInFolder(id, scope.id, f) else dao.newerInFolder(id, scope.id, f)
-            is MailScope.AllOf -> if (older) dao.olderInRole(id, scope.role, f) else dao.newerInRole(id, scope.role, f)
+            is MailScope.Folder -> if (older) dao.olderInFolder(id, scope.id, f, h) else dao.newerInFolder(id, scope.id, f, h)
+            is MailScope.AllOf -> if (older) dao.olderInRole(id, scope.role, f, h) else dao.newerInRole(id, scope.role, f, h)
             // The starred list has no neighbour of its own yet: the folder of the mail stands in.
             is MailScope.Starred -> neighbour(id, older)
         }
