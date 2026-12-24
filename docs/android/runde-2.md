@@ -281,4 +281,7 @@ Parameter `hideStarred: Int` in `folderList`, `roleList`, `neighbour` und `Folde
 - **Ausgeschlossen:** Der gemeinsame Posteingang muss nicht neu gebaut werden. Eine Room-Migration für Signaturen ist nicht nötig. Auch der Desktop kann keine HTML-Datei als Signatur laden, es gibt dort also kein Vorbild.
 - **Offen, vor dem Bauen prüfen:** `AnimatedVisibilityScope` in `AnimatedPane` (1B.1); freie Schema-Version (3.2); Zeilennummern mit `~` sind ungefähr.
 - **Vorschau geprüft** in Chrome am Rechner und bei 390 px Breite: alle neun Bewegungen laufen durch, keine Fehler. Auf einem echten Handy nicht getestet.
-- **Nächster Schritt:** Etappe 2 auf `sLuCHaa/android-runde2` beginnen. Etappe 1 wartet auf die Freigabe.
+- **Etappe 2 gebaut (24.12.2026)**, lokal auf `sLuCHaa/android-runde2`, nicht gepusht: Commits `2bdb5e16` bis `e119339c` (Import, Speichern, Verfassen, Senden). `testDebugUnitTest lintDebug assembleDebug` grün.
+- **Nicht auf dem Gerät geprüft:** WebView-Vorschau und Signaturblock bei 400, 700 und 1280 dp, hell und dunkel.
+- **Randfunde:** Remote-Bilder erscheinen in der Verfassen-Vorschau nicht. Alte Entwürfe ohne `signature.html` bekommen die Kontosignatur beim Öffnen.
+- **Nächster Schritt:** Etappe 3. Etappe 1 wartet auf die Freigabe.
