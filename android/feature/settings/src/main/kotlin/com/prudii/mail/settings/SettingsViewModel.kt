@@ -18,7 +18,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Accent
+import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.Density
+import com.prudii.mail.ui.MailTextSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -72,7 +75,11 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
     }
 
     fun setDarkMode(mode: DarkMode) = host.setDarkMode(mode)
-    fun setPalette(palette: Palette) = host.setPalette(palette)
+    fun setAccent(accent: Accent) = host.setAccent(accent)
+    fun setDensity(density: Density) = host.setDensity(density)
+    fun setClock(clock: ClockMode) = host.setClock(clock)
+    fun setMailTextSize(size: MailTextSize) = host.setMailTextSize(size)
+    fun openLanguageSettings() = host.openLanguageSettings()
     fun setSwipe(right: Boolean, action: SwipeAction) = host.setSwipe(right, action)
     fun setStripTracking(on: Boolean) = host.setStripTracking(on)
 

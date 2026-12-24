@@ -67,7 +67,7 @@ import androidx.compose.ui.res.stringResource
 import com.prudii.mail.inbox.SearchViewModel
 import com.prudii.mail.proto.diagnosticsFooter
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Appearance
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -183,8 +183,9 @@ class MainActivity : ComponentActivity() {
             val settings = sync.settings
             val changes by settings.changes.collectAsState()
             val darkMode = remember(changes) { settings.darkMode }
-            val palette = remember(changes) { settings.palette }
-            PrudiiTheme(darkMode, palette) {
+            val accent = remember(changes) { settings.accent }
+            val appearance = remember(changes) { Appearance(settings.density, settings.clock, settings.mailTextSize) }
+            PrudiiTheme(darkMode, accent, appearance) {
                 Box(Modifier.fillMaxSize()) {
                     Screens()
                     SendBar(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(12.dp))

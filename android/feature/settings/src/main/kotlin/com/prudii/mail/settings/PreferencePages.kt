@@ -1,7 +1,13 @@
 package com.prudii.mail.settings
 
 import android.text.format.Formatter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import com.prudii.mail.ui.colors
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,11 +34,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Accent
+import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.Density
+import com.prudii.mail.ui.MailTextSize
 
 /** One choice out of several, each row at least 48 dp high; the group is one unit for TalkBack. */
 @Composable
-internal fun <T> ChoiceGroup(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> ChoiceGroup(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    leading: (@Composable (T) -> Unit)? = null,
+) {
     SectionTitle(title)
     Column(Modifier.selectableGroup()) {
         for ((value, label) in options) {
@@ -42,6 +57,7 @@ internal fun <T> ChoiceGroup(title: String, options: List<Pair<T, String>>, sele
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected == value, onClick = null)
+                leading?.invoke(value)
                 Text(label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
             }
         }
@@ -68,16 +84,25 @@ internal fun SwitchRow(title: String, text: String?, checked: Boolean, onChange:
 @Composable
 fun DisplayRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val prefs by model.preferences.collectAsStateWithLifecycle()
-    DisplayPage(prefs, onBack, model::setDarkMode, model::setPalette, modifier)
+    DisplayPage(
+        prefs, onBack, model::setDarkMode, model::setAccent, model::setDensity, model::setClock,
+        model::openLanguageSettings, modifier,
+    )
 }
 
-/** Dark mode and palette. "From the wallpaper" is offered only where Android has it; safety colours never follow it. */
+/**
+ * Dark mode, accent colour, row height, time format and language. "From the wallpaper" is offered only where Android
+ * has it; safety colours never follow the accent.
+ */
 @Composable
 internal fun DisplayPage(
     prefs: Preferences,
     onBack: () -> Unit,
     onDarkMode: (DarkMode) -> Unit,
-    onPalette: (Palette) -> Unit,
+    onAccent: (Accent) -> Unit,
+    onDensity: (Density) -> Unit = {},
+    onClock: (ClockMode) -> Unit = {},
+    onLanguage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     SettingsScaffold(stringResource(R.string.display_title), onBack, modifier) {
@@ -90,16 +115,59 @@ internal fun DisplayPage(
             ),
             prefs.darkMode, onDarkMode,
         )
-        val palettes = buildList {
-            add(Palette.TERRACOTTA to stringResource(R.string.display_palette_terracotta))
-            if (prefs.dynamicAvailable) add(Palette.SYSTEM to stringResource(R.string.display_palette_system))
-        }
-        ChoiceGroup(stringResource(R.string.display_palette), palettes, prefs.palette, onPalette)
+        val accents = Accent.entries.filter { it != Accent.SYSTEM || prefs.dynamicAvailable }
+        ChoiceGroup(
+            stringResource(R.string.display_palette),
+            accents.map { it to stringResource(accentName(it)) },
+            prefs.accent, onAccent,
+            leading = { accent -> AccentDot(accent) },
+        )
         Text(
             stringResource(R.string.display_green_note), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        ChoiceGroup(
+            stringResource(R.string.display_density),
+            listOf(
+                Density.COMPACT to stringResource(R.string.display_density_compact),
+                Density.MEDIUM to stringResource(R.string.display_density_medium),
+                Density.SPACIOUS to stringResource(R.string.display_density_spacious),
+            ),
+            prefs.density, onDensity,
+        )
+        ChoiceGroup(
+            stringResource(R.string.display_clock),
+            listOf(
+                ClockMode.SYSTEM to stringResource(R.string.display_clock_system),
+                ClockMode.H12 to stringResource(R.string.display_clock_12),
+                ClockMode.H24 to stringResource(R.string.display_clock_24),
+            ),
+            prefs.clock, onClock,
+        )
+        if (prefs.languageAvailable) {
+            PageRow(stringResource(R.string.display_language), stringResource(R.string.display_language_text)) { onLanguage() }
+        }
     }
+}
+
+private fun accentName(accent: Accent): Int = when (accent) {
+    Accent.TERRACOTTA -> R.string.display_palette_terracotta
+    Accent.BLUE -> R.string.display_accent_blue
+    Accent.PURPLE -> R.string.display_accent_purple
+    Accent.GREEN -> R.string.display_accent_green
+    Accent.TEAL -> R.string.display_accent_teal
+    Accent.ORANGE -> R.string.display_accent_orange
+    Accent.PINK -> R.string.display_accent_pink
+    Accent.RED -> R.string.display_accent_red
+    Accent.AMBER -> R.string.display_accent_amber
+    Accent.SYSTEM -> R.string.display_palette_system
+}
+
+/** The colour of the accent as the theme shows it; the wallpaper has none of its own. */
+@Composable
+private fun AccentDot(accent: Accent) {
+    val color = accent.colors(isSystemInDarkTheme())?.primary ?: MaterialTheme.colorScheme.outline
+    Box(Modifier.padding(start = 12.dp).size(20.dp).background(color, CircleShape))
 }
 
 // ---- Swiping
@@ -123,8 +191,8 @@ private fun SwipeContent(prefs: Preferences, onSwipe: (right: Boolean, SwipeActi
         SwipeAction.MARK_READ to stringResource(R.string.swipe_read),
         SwipeAction.NOTHING to stringResource(R.string.swipe_nothing),
     )
-    ChoiceGroup(stringResource(R.string.swipe_right), options, prefs.swipeRight) { onSwipe(true, it) }
-    ChoiceGroup(stringResource(R.string.swipe_left), options, prefs.swipeLeft) { onSwipe(false, it) }
+    ChoiceGroup(stringResource(R.string.swipe_right), options, prefs.swipeRight, onSelect = { onSwipe(true, it) })
+    ChoiceGroup(stringResource(R.string.swipe_left), options, prefs.swipeLeft, onSelect = { onSwipe(false, it) })
 }
 
 // ---- Inbox
@@ -181,7 +249,7 @@ fun PrivacyRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifie
     val state by model.state.collectAsStateWithLifecycle()
     PrivacyPage(
         prefs, state?.accounts.orEmpty(), onBack, model::setRemoteImages, model::setStripTracking, modifier,
-        stringResource(R.string.page_reading),
+        stringResource(R.string.page_reading), model::setMailTextSize,
     )
 }
 
@@ -195,8 +263,18 @@ internal fun PrivacyPage(
     onStrip: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     title: String = stringResource(R.string.privacy_title),
+    onTextSize: (MailTextSize) -> Unit = {},
 ) {
     SettingsScaffold(title, onBack, modifier) {
+        ChoiceGroup(
+            stringResource(R.string.reading_text_size),
+            MailTextSize.entries.map { it to stringResource(R.string.reading_text_size_percent, it.percent) },
+            prefs.mailTextSize, onTextSize,
+        )
+        Text(
+            stringResource(R.string.reading_text_size_text), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(stringResource(R.string.privacy_trackers), style = MaterialTheme.typography.bodyMedium)
         SectionTitle(stringResource(R.string.privacy_images_title))
         Text(

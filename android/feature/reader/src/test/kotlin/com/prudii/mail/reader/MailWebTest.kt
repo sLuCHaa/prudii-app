@@ -19,6 +19,17 @@ class MailWebTest {
         { url -> asked += url; remote },
     )
 
+    @Test fun text_zoom_combines_with_system() {
+        assertEquals(100, textZoomPercent(100, 1f))
+        assertEquals(150, textZoomPercent(100, 1.5f))
+        assertEquals(195, textZoomPercent(130, 1.5f))
+        assertEquals(400, textZoomPercent(150, 4f))
+        // The WebView takes the number as it is.
+        val web = WebView(ApplicationProvider.getApplicationContext())
+        web.settings.textZoom = textZoomPercent(130, 1.5f)
+        assertEquals(195, web.settings.textZoom)
+    }
+
     @Test fun noRequestsWhenBlocked() {
         val p = policy()
         for (url in listOf("https://pics.example.test/a.png", "http://pics.example.test/a.png", "ftp://example.test/a", "file:///etc/hosts", "content://x/y", "data:text/html,hi")) {

@@ -15,11 +15,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import com.prudii.mail.ui.LocalAppearance
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URLConnection
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 
 private const val CSP = "default-src 'none'; img-src https:; style-src 'unsafe-inline'"
@@ -94,6 +97,13 @@ internal fun lockDown(settings: WebSettings) = with(settings) {
     displayZoomControls = false
 }
 
+/** The size the user chose in the settings, times the font size of the system, as the WebView counts: 100 is normal. */
+internal fun textZoomPercent(sizePercent: Int, fontScale: Float): Int =
+    (sizePercent * fontScale).roundToInt().coerceIn(MIN_ZOOM, MAX_ZOOM)
+
+private const val MIN_ZOOM = 50
+private const val MAX_ZOOM = 400
+
 internal fun newWeb(context: Context, policy: WebPolicy, onLink: (String) -> Unit, onBroken: () -> Unit): WebView? = try {
     WebView(context).also { web ->
         lockDown(web.settings)
@@ -146,6 +156,7 @@ fun MailWeb(
     var told = remember { booleanArrayOf(false) }
     val tell = { if (!told[0]) { told[0] = true; broken() } }
     var failed = remember { booleanArrayOf(false) }
+    val zoom = textZoomPercent(LocalAppearance.current.mailTextSize.percent, LocalConfiguration.current.fontScale)
     AndroidView(
         factory = { context ->
             newWeb(context, policy, { link(it, null) }, tell) ?: run { failed[0] = true; android.view.View(context) }
@@ -153,6 +164,7 @@ fun MailWeb(
         modifier = modifier,
         onRelease = { view -> (view as? WebView)?.destroy() },
         update = { view ->
+            if (view is WebView && view.settings.textZoom != zoom) view.settings.textZoom = zoom
             if (view is WebView && view.tag != html) {
                 view.tag = html
                 loadMail(view, html)

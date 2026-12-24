@@ -171,4 +171,25 @@
     <string name="page_notifications">Notifications et réception</string>
     <string name="page_reading">Lecture</string>
     <string name="page_storage">Stockage et import</string>
+    <string name="display_accent_blue">Bleu</string>
+    <string name="display_accent_purple">Violet</string>
+    <string name="display_accent_green">Vert</string>
+    <string name="display_accent_teal">Turquoise</string>
+    <string name="display_accent_orange">Orange</string>
+    <string name="display_accent_pink">Rose</string>
+    <string name="display_accent_red">Rouge</string>
+    <string name="display_accent_amber">Ambre</string>
+    <string name="display_density">Hauteur des lignes</string>
+    <string name="display_density_compact">Compacte</string>
+    <string name="display_density_medium">Moyenne</string>
+    <string name="display_density_spacious">Aérée</string>
+    <string name="display_clock">Format de l\'heure</string>
+    <string name="display_clock_system">Comme l\'appareil</string>
+    <string name="display_clock_12">12 heures</string>
+    <string name="display_clock_24">24 heures</string>
+    <string name="display_language">Langue</string>
+    <string name="display_language_text">Ouvre les réglages de langue d\'Android pour cette app. Par défaut : la langue du système.</string>
+    <string name="reading_text_size">Taille du texte des mails</string>
+    <string name="reading_text_size_text">Suit aussi la taille de police du système.</string>
+    <string name="reading_text_size_percent">%1$d %%</string>
 </resources>

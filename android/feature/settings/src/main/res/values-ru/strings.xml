@@ -176,4 +176,25 @@
     <string name="page_notifications">Уведомления и получение почты</string>
     <string name="page_reading">Чтение</string>
     <string name="page_storage">Память и перенос</string>
+    <string name="display_accent_blue">Синий</string>
+    <string name="display_accent_purple">Фиолетовый</string>
+    <string name="display_accent_green">Зелёный</string>
+    <string name="display_accent_teal">Бирюзовый</string>
+    <string name="display_accent_orange">Оранжевый</string>
+    <string name="display_accent_pink">Розовый</string>
+    <string name="display_accent_red">Красный</string>
+    <string name="display_accent_amber">Янтарный</string>
+    <string name="display_density">Высота строк</string>
+    <string name="display_density_compact">Компактная</string>
+    <string name="display_density_medium">Средняя</string>
+    <string name="display_density_spacious">Просторная</string>
+    <string name="display_clock">Формат времени</string>
+    <string name="display_clock_system">Как на устройстве</string>
+    <string name="display_clock_12">12 часов</string>
+    <string name="display_clock_24">24 часа</string>
+    <string name="display_language">Язык</string>
+    <string name="display_language_text">Открывает языковые настройки Android для этого приложения. По умолчанию — язык системы.</string>
+    <string name="reading_text_size">Размер текста письма</string>
+    <string name="reading_text_size_text">Также учитывает размер шрифта системы.</string>
+    <string name="reading_text_size_percent">%1$d %%</string>
 </resources>

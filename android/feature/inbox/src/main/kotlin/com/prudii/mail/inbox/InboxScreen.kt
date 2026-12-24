@@ -52,6 +52,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.prudii.mail.ui.LocalAppearance
 import com.prudii.mail.ui.LocalMailColors
 import kotlinx.coroutines.delay
 
@@ -97,7 +98,8 @@ fun InboxScreen(
 @Composable
 internal fun rememberMailTime(state: InboxState): MailTime {
     val context = LocalContext.current
-    return remember(context, state.today, state.zone) { MailTime(context, state.today, state.zone) }
+    val clock = LocalAppearance.current.clock
+    return remember(context, state.today, state.zone, clock) { MailTime(context, state.today, state.zone, clock) }
 }
 
 @Composable

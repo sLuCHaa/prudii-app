@@ -34,6 +34,8 @@ import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderEntity
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.ui.Appearance
+import com.prudii.mail.ui.ClockMode
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -75,11 +77,11 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
 
     private fun seed(block: suspend TestMailbox.() -> Unit) = runBlocking { box.block() }
 
-    private fun show(setContent: (@Composable () -> Unit) -> Unit = compose::setContent) {
+    private fun show(appearance: Appearance = Appearance(), setContent: (@Composable () -> Unit) -> Unit = compose::setContent) {
         model = InboxViewModel(MailRepository(db), testActions(db), host, SavedStateHandle(), { now }, { ZONE })
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                PrudiiTheme { InboxScreen(model, navigation = {}, onOpen = { opened += it }) }
+                PrudiiTheme(appearance = appearance) { InboxScreen(model, navigation = {}, onOpen = { opened += it }) }
             }
         }
         compose.waitForIdle()
@@ -118,6 +120,40 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
         for (group in listOf("Heute", "Gestern", "Letzte Woche", "Älter")) inList(group)
         label("Jetzt abrufen").performClick()
         assertEquals(listOf("fetchAll"), host.calls)
+    }
+
+    @Test
+    fun row_grows_with_large_font_in_compact() {
+        seed { mail(arbeit(), "Vertragsentwurf", at("2027-01-15T14:28")) }
+        show(Appearance(density = com.prudii.mail.ui.Density.COMPACT))
+        val height = compose.onNode(hasContentDescription("Vertragsentwurf", substring = true)).fetchSemanticsNode().size.height
+        with(compose.density) {
+            // Never lower than the density says; with large text the content makes it taller than even the widest density.
+            assertTrue(height >= 74.dp.toPx())
+            if (fontScale > 1f) assertTrue(height > 94.dp.toPx())
+        }
+    }
+
+    @Test
+    fun density_sets_the_lowest_row() {
+        seed { mail(arbeit(), "Vertragsentwurf", at("2027-01-15T14:28")) }
+        show(Appearance(density = com.prudii.mail.ui.Density.SPACIOUS))
+        val height = compose.onNode(hasContentDescription("Vertragsentwurf", substring = true)).fetchSemanticsNode().size.height
+        with(compose.density) { assertTrue(height >= 94.dp.toPx()) }
+    }
+
+    @Test
+    fun clock_mode_sets_12_or_24_hours() {
+        seed { mail(arbeit(), "Vertragsentwurf", at("2027-01-15T14:28")) }
+        show(Appearance(clock = ClockMode.H12))
+        compose.onNode(hasContentDescription("2:28", substring = true)).assertExists()
+    }
+
+    @Test
+    fun clock_mode_24_hours() {
+        seed { mail(arbeit(), "Vertragsentwurf", at("2027-01-15T14:28")) }
+        show(Appearance(clock = ClockMode.H24))
+        compose.onNode(hasContentDescription("14:28", substring = true)).assertExists()
     }
 
     @Test
@@ -456,7 +492,7 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
         }
         host.change { it.copy(online = false) }
         val restoration = StateRestorationTester(compose)
-        show(restoration::setContent)
+        show(setContent = restoration::setContent)
         val place = hasContentDescription("Mail 60,", substring = true)
         list().performScrollToIndex(60)
         compose.waitForIdle()

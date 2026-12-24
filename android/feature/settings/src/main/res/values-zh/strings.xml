@@ -161,4 +161,25 @@
     <string name="page_notifications">通知与收取</string>
     <string name="page_reading">阅读</string>
     <string name="page_storage">存储与导入</string>
+    <string name="display_accent_blue">蓝色</string>
+    <string name="display_accent_purple">紫色</string>
+    <string name="display_accent_green">绿色</string>
+    <string name="display_accent_teal">青色</string>
+    <string name="display_accent_orange">橙色</string>
+    <string name="display_accent_pink">粉色</string>
+    <string name="display_accent_red">红色</string>
+    <string name="display_accent_amber">琥珀色</string>
+    <string name="display_density">行高</string>
+    <string name="display_density_compact">紧凑</string>
+    <string name="display_density_medium">适中</string>
+    <string name="display_density_spacious">宽松</string>
+    <string name="display_clock">时间格式</string>
+    <string name="display_clock_system">跟随设备</string>
+    <string name="display_clock_12">12 小时</string>
+    <string name="display_clock_24">24 小时</string>
+    <string name="display_language">语言</string>
+    <string name="display_language_text">打开 Android 中此应用的语言设置。默认：系统语言。</string>
+    <string name="reading_text_size">邮件文字大小</string>
+    <string name="reading_text_size_text">同时跟随系统字体大小。</string>
+    <string name="reading_text_size_percent">%1$d %%</string>
 </resources>

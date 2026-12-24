@@ -22,7 +22,7 @@ import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.LocalMailColors
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Accent
 import com.prudii.mail.ui.PrudiiTheme
 import com.prudii.mail.ui.dynamicPaletteAvailable
 import org.junit.Assert.assertEquals
@@ -56,7 +56,7 @@ private class PagesHost : SettingsHost {
     override val syncAccounts = kotlinx.coroutines.flow.flowOf(emptyList<SyncAccount>())
     override val preferences = kotlinx.coroutines.flow.flowOf(Preferences())
     override fun setDarkMode(mode: DarkMode) {}
-    override fun setPalette(palette: Palette) {}
+    override fun setAccent(accent: Accent) {}
     override fun setSwipe(right: Boolean, action: SwipeAction) {}
     override fun setStripTracking(on: Boolean) {}
     override fun setHideStarred(on: Boolean) {}
@@ -87,11 +87,53 @@ class SettingsPagesTest {
     }
 
     @Test
+    fun densityClockAndAccentAreChosen() {
+        var density: com.prudii.mail.ui.Density? = null
+        var clock: com.prudii.mail.ui.ClockMode? = null
+        var accent: Accent? = null
+        rule.setContent {
+            PrudiiTheme { DisplayPage(Preferences(), {}, {}, { accent = it }, { density = it }, { clock = it }) }
+        }
+        rule.onNodeWithText("Compact").performScrollTo().performClick()
+        rule.onNodeWithText("24 hours").performScrollTo().performClick()
+        rule.onNodeWithText("Teal").performScrollTo().performClick()
+        assertEquals(com.prudii.mail.ui.Density.COMPACT, density)
+        assertEquals(com.prudii.mail.ui.ClockMode.H24, clock)
+        assertEquals(Accent.TEAL, accent)
+    }
+
+    @Test
+    fun mailTextSizeIsChosen() {
+        var size: com.prudii.mail.ui.MailTextSize? = null
+        rule.setContent {
+            PrudiiTheme { PrivacyPage(Preferences(), emptyList(), {}, { _, _ -> }, {}, onTextSize = { size = it }) }
+        }
+        rule.onNodeWithText("130 %").performScrollTo().performClick()
+        assertEquals(com.prudii.mail.ui.MailTextSize.P130, size)
+    }
+
+    @Test
+    fun languageRowOnlyWhereAndroidHasIt() {
+        rule.setContent { PrudiiTheme { DisplayPage(Preferences(languageAvailable = false), {}, {}, {}) } }
+        rule.onNodeWithText("Opens the language settings", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun languageRowOpensAndroid() {
+        var opened = 0
+        rule.setContent {
+            PrudiiTheme { DisplayPage(Preferences(languageAvailable = true), {}, {}, {}, onLanguage = { opened++ }) }
+        }
+        rule.onNodeWithText("Opens the language settings", substring = true).performScrollTo().performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
     fun dynamicOffered() {
-        var chosen: Palette? = null
+        var chosen: Accent? = null
         rule.setContent { PrudiiTheme { DisplayPage(Preferences(dynamicAvailable = true), {}, {}, { chosen = it }) } }
         rule.onNodeWithText("From the wallpaper", substring = true).performClick()
-        assertEquals(Palette.SYSTEM, chosen)
+        assertEquals(Accent.SYSTEM, chosen)
     }
 
     @Test
@@ -110,10 +152,10 @@ class SettingsPagesTest {
     fun greenStaysGreen() {
         var seen = emptyList<Color>()
         @Composable fun probe() { seen = seen + LocalMailColors.current.signal }
-        var palette by androidx.compose.runtime.mutableStateOf(Palette.TERRACOTTA)
-        rule.setContent { PrudiiTheme(DarkMode.LIGHT, palette) { probe() } }
+        var accent by androidx.compose.runtime.mutableStateOf(Accent.TERRACOTTA)
+        rule.setContent { PrudiiTheme(DarkMode.LIGHT, accent) { probe() } }
         rule.waitForIdle()
-        palette = Palette.SYSTEM
+        accent = Accent.SYSTEM
         rule.waitForIdle()
         assertEquals(seen.first(), seen.last())
     }

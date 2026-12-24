@@ -5,7 +5,10 @@ import android.content.SharedPreferences
 import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Accent
+import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.Density
+import com.prudii.mail.ui.MailTextSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,9 +60,25 @@ class AppSettings(context: Context) {
         get() = enumOf(DARK_MODE, DarkMode.SYSTEM)
         set(value) = prefs.edit().putString(DARK_MODE, value.name).apply()
 
-    var palette: Palette
-        get() = enumOf(PALETTE, Palette.TERRACOTTA)
-        set(value) = prefs.edit().putString(PALETTE, value.name).apply()
+    /** The accent colour. The old key "palette" held TERRACOTTA or SYSTEM, which are still valid names. */
+    var accent: Accent
+        get() = enumOf(ACCENT, enumOf(PALETTE, Accent.TERRACOTTA))
+        set(value) = prefs.edit().putString(ACCENT, value.name).apply()
+
+    /** Height of the mail rows. */
+    var density: Density
+        get() = enumOf(DENSITY, Density.MEDIUM)
+        set(value) = prefs.edit().putString(DENSITY, value.name).apply()
+
+    /** 12 or 24 hours, or as the device. */
+    var clock: ClockMode
+        get() = enumOf(CLOCK, ClockMode.SYSTEM)
+        set(value) = prefs.edit().putString(CLOCK, value.name).apply()
+
+    /** Size of the text of a mail. */
+    var mailTextSize: MailTextSize
+        get() = enumOf(MAIL_TEXT_SIZE, MailTextSize.P100)
+        set(value) = prefs.edit().putString(MAIL_TEXT_SIZE, value.name).apply()
 
     var swipeRight: SwipeAction
         get() = enumOf(SWIPE_RIGHT, SwipeAction.ARCHIVE)
@@ -203,6 +222,10 @@ class AppSettings(context: Context) {
         const val LOCK_DETAILS = "lock_screen_details"
         const val DARK_MODE = "dark_mode"
         const val PALETTE = "palette"
+        const val ACCENT = "accent_color"
+        const val DENSITY = "density"
+        const val CLOCK = "clock"
+        const val MAIL_TEXT_SIZE = "mail_text_size"
         const val SWIPE_RIGHT = "swipe_right"
         const val SWIPE_LEFT = "swipe_left"
         const val STRIP_TRACKING = "strip_tracking"

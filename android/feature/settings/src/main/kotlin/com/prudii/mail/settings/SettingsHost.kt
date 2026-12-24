@@ -5,7 +5,10 @@ import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Accent
+import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.Density
+import com.prudii.mail.ui.MailTextSize
 import com.prudii.mail.data.backup.ImportPreview
 import com.prudii.mail.data.backup.ImportProgress
 import com.prudii.mail.data.backup.ImportResult
@@ -42,11 +45,18 @@ data class SyncAccount(
     val wifiOnly: Boolean,
 )
 
-/** Look, swipe and links. [dynamicAvailable]: the palette from the wallpaper exists (Android 12 and up). */
+/**
+ * Look, swipe and links. [dynamicAvailable]: the colours from the wallpaper exist (Android 12 and up).
+ * [languageAvailable]: Android has a language setting for each app (Android 13 and up).
+ */
 data class Preferences(
     val darkMode: DarkMode = DarkMode.SYSTEM,
-    val palette: Palette = Palette.TERRACOTTA,
+    val accent: Accent = Accent.TERRACOTTA,
     val dynamicAvailable: Boolean = false,
+    val density: Density = Density.MEDIUM,
+    val clock: ClockMode = ClockMode.SYSTEM,
+    val mailTextSize: MailTextSize = MailTextSize.P100,
+    val languageAvailable: Boolean = false,
     val swipeRight: SwipeAction = SwipeAction.ARCHIVE,
     val swipeLeft: SwipeAction = SwipeAction.DELETE,
     val stripTracking: Boolean = true,
@@ -125,7 +135,13 @@ interface SettingsHost {
     val preferences: Flow<Preferences>
 
     fun setDarkMode(mode: DarkMode)
-    fun setPalette(palette: Palette)
+    fun setAccent(accent: Accent)
+    fun setDensity(density: Density) = Unit
+    fun setClock(clock: ClockMode) = Unit
+    fun setMailTextSize(size: MailTextSize) = Unit
+
+    /** Opens the language setting of Android for this app. */
+    fun openLanguageSettings() = Unit
     fun setSwipe(right: Boolean, action: SwipeAction)
     fun setStripTracking(on: Boolean)
 

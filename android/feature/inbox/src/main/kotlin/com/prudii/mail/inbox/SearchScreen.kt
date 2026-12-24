@@ -75,7 +75,8 @@ fun SearchScreen(
     val filtered by viewModel.filtered.collectAsStateWithLifecycle()
     val hits = viewModel.results.collectAsLazyPagingItems()
     val context = LocalContext.current
-    val time = remember(context) { zone().let { MailTime(context, LocalDate.now(it), it) } }
+    val clock = com.prudii.mail.ui.LocalAppearance.current.clock
+    val time = remember(context, clock) { zone().let { MailTime(context, LocalDate.now(it), it, clock) } }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (input.isEmpty()) runCatching { focus.requestFocus() } }
 

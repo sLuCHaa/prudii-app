@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Accent
+import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.Density
+import com.prudii.mail.ui.MailTextSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,7 +27,7 @@ class AppSettingsTest {
         prefs.edit().clear().commit()
         val settings = AppSettings(context)
         assertEquals(DarkMode.SYSTEM, settings.darkMode)
-        assertEquals(Palette.TERRACOTTA, settings.palette)
+        assertEquals(Accent.TERRACOTTA, settings.accent)
         assertEquals(SwipeAction.ARCHIVE, settings.swipeRight)
         assertEquals(SwipeAction.DELETE, settings.swipeLeft)
         assertTrue(settings.stripTracking)
@@ -47,9 +50,35 @@ class AppSettingsTest {
             .putBoolean("swipe_left", true).commit()
         val settings = AppSettings(context)
         assertEquals(DarkMode.SYSTEM, settings.darkMode)
-        assertEquals(Palette.TERRACOTTA, settings.palette)
+        assertEquals(Accent.TERRACOTTA, settings.accent)
         assertEquals(SwipeAction.ARCHIVE, settings.swipeRight)
         assertEquals(SwipeAction.DELETE, settings.swipeLeft)
+    }
+
+    @Test
+    fun unknown_values_use_default() {
+        prefs.edit().clear()
+            .putString("accent_color", "NEON").putString("density", "TINY").putString("clock", "H99")
+            .putBoolean("mail_text_size", true).commit()
+        val settings = AppSettings(context)
+        assertEquals(Accent.TERRACOTTA, settings.accent)
+        assertEquals(Density.MEDIUM, settings.density)
+        assertEquals(ClockMode.SYSTEM, settings.clock)
+        assertEquals(MailTextSize.P100, settings.mailTextSize)
+        settings.accent = Accent.TEAL
+        settings.density = Density.COMPACT
+        settings.clock = ClockMode.H24
+        settings.mailTextSize = MailTextSize.P130
+        val again = AppSettings(context)
+        assertEquals(listOf(Accent.TEAL, Density.COMPACT, ClockMode.H24, MailTextSize.P130), listOf(again.accent, again.density, again.clock, again.mailTextSize))
+    }
+
+    @Test
+    fun the_old_palette_key_still_counts() {
+        prefs.edit().clear().putString("palette", "SYSTEM").commit()
+        assertEquals(Accent.SYSTEM, AppSettings(context).accent)
+        prefs.edit().putString("accent_color", "BLUE").commit()
+        assertEquals(Accent.BLUE, AppSettings(context).accent)
     }
 
     @Test
