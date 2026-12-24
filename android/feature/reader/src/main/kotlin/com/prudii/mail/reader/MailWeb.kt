@@ -44,6 +44,14 @@ class WebPolicy(
     var requests = 0
         private set
 
+    /**
+     * The WebView asks for its own page too: [loadMail] hands it over as a data: address. That one must go through
+     * (null = the WebView takes it itself); answering it with an error leaves the mail blank on newer WebViews.
+     * Only the main frame gets this; a data: address inside the mail is still refused.
+     */
+    fun intercept(url: String, mainFrame: Boolean): WebResourceResponse? =
+        if (mainFrame && url.startsWith("data:", ignoreCase = true)) null else answer(url)
+
     fun answer(url: String): WebResourceResponse {
         requests++
         if (url.startsWith(INLINE_HOST)) {
@@ -96,8 +104,8 @@ internal fun newWeb(context: Context, policy: WebPolicy, onLink: (String) -> Uni
         }
         web.setBackgroundColor(0xFFFFFFFF.toInt())
         web.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                policy.answer(request.url.toString())
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                policy.intercept(request.url.toString(), request.isForMainFrame)
 
             // The link is the user's to open; the page never goes to it.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -114,6 +122,10 @@ internal fun newWeb(context: Context, policy: WebPolicy, onLink: (String) -> Uni
 } catch (_: Throwable) {
     // No WebView on the device (or it is being updated).
     null
+}
+
+internal fun loadMail(web: WebView, html: String) {
+    web.loadDataWithBaseURL(INLINE_HOST, page(html), "text/html", "utf-8", null)
 }
 
 /** The mail as a page. [onBroken] is called once if there is no WebView or it dies; the caller then shows the text. */
@@ -143,7 +155,7 @@ fun MailWeb(
         update = { view ->
             if (view is WebView && view.tag != html) {
                 view.tag = html
-                view.loadDataWithBaseURL(INLINE_HOST, page(html), "text/html", "utf-8", null)
+                loadMail(view, html)
             }
         },
     )
