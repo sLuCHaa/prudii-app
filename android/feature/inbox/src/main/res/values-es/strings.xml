@@ -151,6 +151,11 @@
         <item quantity="many">%1$d de %2$d cuentas al día · %3$s</item>
         <item quantity="other">%1$d de %2$d cuentas al día · %3$s</item>
     </plurals>
+    <plurals name="sync_all">
+        <item quantity="one">%1$d cuenta, %2$s</item>
+        <item quantity="many">%1$d cuentas, %2$s</item>
+        <item quantity="other">%1$d cuentas, %2$s</item>
+    </plurals>
     <plurals name="actions_failed">
         <item quantity="one">%1$d acción no ha funcionado</item>
         <item quantity="many">%1$d acciones no han funcionado</item>
@@ -201,4 +206,5 @@
         <item quantity="many">%1$d correos de la bandeja de salida te necesitan</item>
         <item quantity="other">%1$d correos de la bandeja de salida te necesitan</item>
     </plurals>
+    <string name="open_settings">Ajustes</string>
 </resources>

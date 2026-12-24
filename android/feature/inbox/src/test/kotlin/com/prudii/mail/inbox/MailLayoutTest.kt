@@ -4,6 +4,8 @@ import androidx.compose.material3.adaptive.HingeInfo
 import androidx.compose.material3.adaptive.Posture
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -77,10 +79,10 @@ class MailLayoutTest : LayoutTest() {
         label("Menü").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
         openMenu()
         label("Menü").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse))
-        text("Alle Posteingänge").assertIsDisplayed()
+        compose.onAllNodes(hasText("Alle Posteingänge")).assertCountEquals(2)
         text("Dienstags um 19 Uhr").assertIsDisplayed()
         openMenu()
-        text("Alle Posteingänge").assertDoesNotExist()
+        compose.onAllNodes(hasText("Alle Posteingänge")).assertCountEquals(1)
         label("Konten und Abruf").tap()
         assertEquals(listOf("openAccounts"), host.calls)
     }
@@ -195,7 +197,7 @@ class MailLayoutTest : LayoutTest() {
         back()
         title("Gesendet").assertIsDisplayed()
         back()
-        title("Posteingang").assertIsDisplayed()
+        title("Alle Posteingänge").assertIsDisplayed()
         compose.activityRule.scenario.onActivity { assertEquals(false, it.onBackPressedDispatcher.hasEnabledCallbacks()) }
     }
 

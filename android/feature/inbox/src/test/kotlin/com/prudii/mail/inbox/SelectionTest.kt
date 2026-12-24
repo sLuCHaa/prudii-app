@@ -41,7 +41,7 @@ class SelectionTest : LayoutTest() {
         show()
         choose("Eins", "Zwei", "Drei")
         title("3 ausgewählt").assertIsDisplayed()
-        title("Posteingang").assertDoesNotExist()
+        title("Alle Posteingänge").assertDoesNotExist()
         button("Ungelesen").assertIsDisplayed()
         mail("Eins").assertIsSelected()
         mail("Fremd").assertIsNotSelected()
@@ -50,7 +50,7 @@ class SelectionTest : LayoutTest() {
         title("2 ausgewählt").assertIsDisplayed()
         mail("Eins").tap()
         mail("Drei").tap()
-        title("Posteingang").assertIsDisplayed()
+        title("Alle Posteingänge").assertIsDisplayed()
     }
 
     @Test
@@ -64,7 +64,7 @@ class SelectionTest : LayoutTest() {
         }
         button("Als gelesen markieren").tap()
         assertEquals(listOf(OpType.READ to true), ops("Eins"))
-        title("Posteingang").assertIsDisplayed()
+        title("Alle Posteingänge").assertIsDisplayed()
         choose("Eins", "Drei")
         more("Mit Stern markieren")
         assertEquals(listOf(OpType.STAR to true), ops("Drei"))
@@ -78,10 +78,10 @@ class SelectionTest : LayoutTest() {
         assertEquals(listOf(OpType.STAR to false), ops("Drei"))
         choose("Eins")
         more("Auswahl aufheben")
-        title("Posteingang").assertIsDisplayed()
+        title("Alle Posteingänge").assertIsDisplayed()
         choose("Eins")
         label("Auswahl aufheben").tap()
-        title("Posteingang").assertIsDisplayed()
+        title("Alle Posteingänge").assertIsDisplayed()
     }
 
     @Test
@@ -91,7 +91,7 @@ class SelectionTest : LayoutTest() {
         choose("Eins", "Zwei", "Drei")
         label("Archivieren").tap()
         text("3 Nachrichten archiviert").assertIsDisplayed()
-        title("Posteingang").assertIsDisplayed()
+        title("Alle Posteingänge").assertIsDisplayed()
         mail("Eins").assertDoesNotExist()
         seed { arrived(ids.getValue("Eins")) }
         button("Rückgängig").tap()
@@ -146,7 +146,7 @@ class SelectionTest : LayoutTest() {
         back()
         title("Papierkorb").assertIsDisplayed()
         back()
-        title("Posteingang").assertIsDisplayed()
+        title("Alle Posteingänge").assertIsDisplayed()
     }
 
     @Test
@@ -169,7 +169,7 @@ class SelectionTest : LayoutTest() {
         show()
         choose("Eins")
         button("Ungelesen").tap()
-        title("Posteingang").assertIsDisplayed()
+        title("Alle Posteingänge").assertIsDisplayed()
         choose("Eins")
         model.open(MailScope.AllOf(FolderRole.TRASH))
         compose.waitForIdle()

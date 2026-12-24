@@ -217,6 +217,15 @@ class MigrationTest {
         db.close()
     }
 
+    @Test fun migrate5To6() {
+        val name = context.getDatabasePath("migrate6.db").path
+        helper.createDatabase(name, 5).apply { seedVersion1(this); close() }
+        val db = helper.runMigrationsAndValidate(name, 6, true, MIGRATION_5_6)
+        db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_mails_receivedAt_id'").use { c -> assertEquals(1, c.count) }
+        db.query("SELECT COUNT(*), SUM(receivedAt) FROM mails").use { c -> c.moveToFirst(); assertEquals(3, c.getInt(0)); assertEquals(600, c.getInt(1)) }
+        db.close()
+    }
+
     @Test fun openDatabaseMigrates() = runBlocking {
         helper.createDatabase(context.getDatabasePath("prudii.db").path, 1).apply { seedVersion1(this); close() }
         val db = openDatabase(context)

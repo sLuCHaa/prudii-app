@@ -120,4 +120,5 @@
         <item quantity="one">%1$d Entwurf</item>
         <item quantity="other">%1$d Entwürfe</item>
     </plurals>
+    <string name="compose_signature_remove">Signatur weglassen</string>
 </resources>

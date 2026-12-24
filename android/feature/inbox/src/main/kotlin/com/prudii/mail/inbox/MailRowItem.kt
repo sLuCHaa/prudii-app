@@ -37,6 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.ui.Avatar
+import androidx.compose.foundation.layout.heightIn
+import com.prudii.mail.ui.LocalAppearance
 import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.PrudiiIcons
 
@@ -68,7 +70,8 @@ internal fun MailRowItem(
     val faint = if (selected) scheme.onSurface else LocalMailColors.current.textFaint
     val quiet = if (selected) scheme.onSurface else scheme.onSurfaceVariant
     Box(
-        Modifier.fillMaxWidth()
+        // At least as high as the density says; large text makes the row taller, never cut off.
+        Modifier.fillMaxWidth().heightIn(min = LocalAppearance.current.density.rowDp.dp)
             .background(if (selected) scheme.primaryContainer else Color.Transparent)
             .combinedClickable(onLongClickLabel = stringResource(R.string.select), onLongClick = onLongClick, onClick = onClick)
             .semantics {
@@ -76,6 +79,7 @@ internal fun MailRowItem(
                 if (selected || chosen != null) this.selected = selected
                 if (actions.isNotEmpty()) customActions = actions
             },
+        contentAlignment = Alignment.CenterStart,
     ) {
         if (!row.read) {
             Box(

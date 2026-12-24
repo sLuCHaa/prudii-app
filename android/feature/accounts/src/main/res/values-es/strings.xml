@@ -282,10 +282,24 @@
     <string name="signature_title">Firma</string>
     <string name="signature_row_text">En correos nuevos y respuestas</string>
     <string name="signature_bar">Firma: %1$s</string>
-    <string name="signature_placement">La firma va debajo de tu texto y encima de la cita. Solo texto sin formato.</string>
+    <string name="signature_placement">La firma va debajo de tu texto y encima de la cita. Escribe texto sin formato o carga una firma HTML.</string>
     <string name="signature_count">%1$d / %2$d</string>
     <string name="signature_on_new">Añadir la firma a los correos nuevos</string>
     <string name="signature_on_reply">Añadir la firma a las respuestas y reenvíos</string>
     <string name="signature_name">Nombre al enviar</string>
     <string name="signature_name_hint">Vacío: el destinatario solo ve la dirección.</string>
+    <string name="signature_placement_html">La firma HTML se añade como un bloque terminado debajo de tu texto y encima de la cita. Puedes omitirla en un solo correo.</string>
+    <string name="signature_load_file">Cargar archivo HTML</string>
+    <string name="signature_paste_html">Pegar HTML</string>
+    <string name="signature_take_from">Tomar de otra cuenta</string>
+    <string name="signature_remove">Quitar</string>
+    <string name="signature_cancel">Cancelar</string>
+    <string name="signature_file_empty">Este archivo no contiene ninguna firma.</string>
+    <string name="signature_file_too_large">El archivo es demasiado grande. El límite es 1 MB.</string>
+    <string name="signature_file_unreadable">No se pudo leer el archivo.</string>
+    <plurals name="signature_images_missing">
+        <item quantity="one">Falta %d imagen porque estaba junto al archivo. Guarda la firma con las imágenes incrustadas en el PC.</item>
+        <item quantity="other">Faltan %d imágenes porque estaban junto al archivo. Guarda la firma con las imágenes incrustadas en el PC.</item>
+    </plurals>
+    <string name="color_automatic">Automático</string>
 </resources>

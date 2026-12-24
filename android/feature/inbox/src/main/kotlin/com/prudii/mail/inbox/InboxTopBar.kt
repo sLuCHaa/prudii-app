@@ -64,7 +64,7 @@ internal fun InboxTopBar(
         navigation()
         Column(Modifier.weight(1f).padding(start = 4.dp, top = 6.dp, bottom = 6.dp)) {
             Text(
-                state.role.word() ?: state.title,
+                if (state.allInboxes) stringResource(R.string.all_inboxes) else state.role.word() ?: state.title,
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 2,
@@ -101,6 +101,7 @@ private fun InboxState.status(time: MailTime): String {
         syncing.isNotEmpty() -> stringResource(R.string.sync_running)
         at == null -> if (accounts > 0) stringResource(R.string.empty_unfetched) else where
         upToDate < accounts -> pluralStringResource(R.plurals.sync_partly, accounts, upToDate, accounts, at)
+        allInboxes -> pluralStringResource(R.plurals.sync_all, accounts, accounts, syncedAt?.let(time::ago).orEmpty())
         else -> stringResource(R.string.sync_done, where, at)
     }
 }

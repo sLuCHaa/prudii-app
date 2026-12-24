@@ -149,6 +149,9 @@
     <plurals name="sync_partly">
         <item quantity="other">%2$d 个账户中 %1$d 个已更新 · %3$s</item>
     </plurals>
+    <plurals name="sync_all">
+        <item quantity="other">%1$d 个账户，%2$s</item>
+    </plurals>
     <plurals name="actions_failed">
         <item quantity="other">%1$d 项操作未成功</item>
     </plurals>
@@ -181,4 +184,5 @@
     <plurals name="outbox_trouble">
         <item quantity="other">发件箱中有 %1$d 封邮件需要处理</item>
     </plurals>
+    <string name="open_settings">设置</string>
 </resources>

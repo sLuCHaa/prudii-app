@@ -2,9 +2,18 @@ package com.prudii.mail
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Accent
+import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.COMPOSE_SIZES
+import com.prudii.mail.ui.ComposeFont
+import com.prudii.mail.ui.DEFAULT_COMPOSE_SIZE
+import com.prudii.mail.ui.DEFAULT_UNDO_SECONDS
+import com.prudii.mail.ui.UNDO_SECONDS
+import com.prudii.mail.ui.Density
+import com.prudii.mail.ui.MailTextSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,10 +38,11 @@ const val SIGNATURE_MAX = 2000
 const val SENDER_NAME_MAX = 100
 
 /** The signature that goes into a draft of this kind; empty if there is none or the switch is off. */
-fun SenderSettings.signatureFor(kind: com.prudii.mail.data.db.DraftKind): String {
-    val on = if (kind == com.prudii.mail.data.db.DraftKind.NEW) onNew else onReply
-    return if (on) signature.trim() else ""
-}
+fun SenderSettings.signatureFor(kind: com.prudii.mail.data.db.DraftKind): String = if (signatureOn(kind)) signature.trim() else ""
+
+/** Whether the switch for new mails (or for replies and forwards) is on; it counts for text and HTML signatures alike. */
+fun SenderSettings.signatureOn(kind: com.prudii.mail.data.db.DraftKind): Boolean =
+    if (kind == com.prudii.mail.data.db.DraftKind.NEW) onNew else onReply
 
 /** File "app-settings". Unknown values fall back to the default. */
 class AppSettings(context: Context) {
@@ -55,9 +65,53 @@ class AppSettings(context: Context) {
         get() = enumOf(DARK_MODE, DarkMode.SYSTEM)
         set(value) = prefs.edit().putString(DARK_MODE, value.name).apply()
 
-    var palette: Palette
-        get() = enumOf(PALETTE, Palette.TERRACOTTA)
-        set(value) = prefs.edit().putString(PALETTE, value.name).apply()
+    /** The accent colour. The old key "palette" held TERRACOTTA or SYSTEM, which are still valid names. */
+    var accent: Accent
+        get() = enumOf(ACCENT, enumOf(PALETTE, Accent.TERRACOTTA))
+        set(value) = prefs.edit().putString(ACCENT, value.name).apply()
+
+    /** Height of the mail rows. */
+    var density: Density
+        get() = enumOf(DENSITY, Density.MEDIUM)
+        set(value) = prefs.edit().putString(DENSITY, value.name).apply()
+
+    /** 12 or 24 hours, or as the device. */
+    var clock: ClockMode
+        get() = enumOf(CLOCK, ClockMode.SYSTEM)
+        set(value) = prefs.edit().putString(CLOCK, value.name).apply()
+
+    /** Size of the text of a mail. */
+    var mailTextSize: MailTextSize
+        get() = enumOf(MAIL_TEXT_SIZE, MailTextSize.P100)
+        set(value) = prefs.edit().putString(MAIL_TEXT_SIZE, value.name).apply()
+
+    /** Seconds a sent mail waits so that it can be taken back; 0: it goes out at once. Not used for moving and deleting. */
+    var undoSendSeconds: Int
+        get() = try {
+            prefs.getInt(UNDO_SEND, DEFAULT_UNDO_SECONDS).takeIf { it in UNDO_SECONDS } ?: DEFAULT_UNDO_SECONDS
+        } catch (_: ClassCastException) {
+            DEFAULT_UNDO_SECONDS
+        }
+        set(value) = prefs.edit().putInt(UNDO_SEND, if (value in UNDO_SECONDS) value else DEFAULT_UNDO_SECONDS).apply()
+
+    /** Font of mails that are written. */
+    var composeFont: ComposeFont
+        get() = enumOf(COMPOSE_FONT, ComposeFont.PRUDII)
+        set(value) = prefs.edit().putString(COMPOSE_FONT, value.name).apply()
+
+    /** Size of the font of mails that are written, in pt. */
+    var composeSizePt: Int
+        get() = try {
+            prefs.getInt(COMPOSE_SIZE, DEFAULT_COMPOSE_SIZE).takeIf { it in COMPOSE_SIZES } ?: DEFAULT_COMPOSE_SIZE
+        } catch (_: ClassCastException) {
+            DEFAULT_COMPOSE_SIZE
+        }
+        set(value) = prefs.edit().putInt(COMPOSE_SIZE, if (value in COMPOSE_SIZES) value else DEFAULT_COMPOSE_SIZE).apply()
+
+    /** One switch above all accounts; the choice of each account is not touched by it. */
+    var allNotificationsOff: Boolean
+        get() = bool(ALL_NOTIFY_OFF, false)
+        set(value) = prefs.edit().putBoolean(ALL_NOTIFY_OFF, value).apply()
 
     var swipeRight: SwipeAction
         get() = enumOf(SWIPE_RIGHT, SwipeAction.ARCHIVE)
@@ -71,6 +125,31 @@ class AppSettings(context: Context) {
     var stripTracking: Boolean
         get() = bool(STRIP_TRACKING, true)
         set(value) = prefs.edit().putBoolean(STRIP_TRACKING, value).apply()
+
+    /** Whether the inboxes leave starred mails to the starred list. Nothing changes on the server. */
+    var hideStarredInInbox: Boolean
+        get() = bool(HIDE_STARRED, false)
+        set(value) = prefs.edit().putBoolean(HIDE_STARRED, value).apply()
+
+    /** Whether every folder shows its unread mails, not only the inbox. */
+    var countAllFolders: Boolean
+        get() = bool(COUNT_ALL, false)
+        set(value) = prefs.edit().putBoolean(COUNT_ALL, value).apply()
+
+    /** Whether spam and trash show how many mails lie in them. */
+    var countCleanup: Boolean
+        get() = bool(COUNT_CLEANUP, true)
+        set(value) = prefs.edit().putBoolean(COUNT_CLEANUP, value).apply()
+
+    /** Whether the starred mails show how many there are. */
+    var countStarred: Boolean
+        get() = bool(COUNT_STARRED, false)
+        set(value) = prefs.edit().putBoolean(COUNT_STARRED, value).apply()
+
+    /** The order of the mail lists. */
+    var mailSort: MailSort
+        get() = enumOf(MAIL_SORT, MailSort.DATE_DESC)
+        set(value) = prefs.edit().putString(MAIL_SORT, value.name).apply()
 
     /** Pictures from the internet, for each account; off until the user allows them. */
     fun remoteImages(accountId: String): Boolean = bool(imagesKey(accountId), false)
@@ -176,9 +255,22 @@ class AppSettings(context: Context) {
         const val LOCK_DETAILS = "lock_screen_details"
         const val DARK_MODE = "dark_mode"
         const val PALETTE = "palette"
+        const val ACCENT = "accent_color"
+        const val DENSITY = "density"
+        const val CLOCK = "clock"
+        const val MAIL_TEXT_SIZE = "mail_text_size"
+        const val UNDO_SEND = "undo_send_delay"
+        const val COMPOSE_FONT = "compose_font"
+        const val COMPOSE_SIZE = "compose_size_pt"
+        const val ALL_NOTIFY_OFF = "all_notifications_off"
         const val SWIPE_RIGHT = "swipe_right"
         const val SWIPE_LEFT = "swipe_left"
         const val STRIP_TRACKING = "strip_tracking"
+        const val HIDE_STARRED = "hide_starred_in_inbox"
+        const val COUNT_ALL = "count_all_folders"
+        const val COUNT_CLEANUP = "count_cleanup_folders"
+        const val COUNT_STARRED = "count_starred"
+        const val MAIL_SORT = "mail_sort"
         const val RECENT = "recent_searches"
         const val LAST_SENDER = "last_sender"
         const val MAX_SEARCHES = 10

@@ -29,7 +29,7 @@ import com.prudii.mail.data.backup.Note
 import com.prudii.mail.data.backup.ServerLine
 import com.prudii.mail.data.backup.Skipped
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Accent
 import com.prudii.mail.ui.PrudiiTheme
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -104,9 +104,10 @@ private class FakeHost(override val importer: ImportHost?) : SettingsHost {
     override val syncAccounts: Flow<List<SyncAccount>> = flowOf(emptyList())
     override val preferences: Flow<Preferences> = flowOf(Preferences())
     override fun setDarkMode(mode: DarkMode) {}
-    override fun setPalette(palette: Palette) {}
+    override fun setAccent(accent: Accent) {}
     override fun setSwipe(right: Boolean, action: SwipeAction) {}
     override fun setStripTracking(on: Boolean) {}
+    override fun setHideStarred(on: Boolean) {}
     override fun setRemoteImages(accountId: String, on: Boolean) {}
     override suspend fun storageUse() = StorageUse(0, 0, 0)
     override suspend fun clearAttachments() {}

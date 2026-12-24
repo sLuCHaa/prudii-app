@@ -109,7 +109,7 @@ internal fun MailLayout(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     if (rail) LaunchedEffect(Unit) { drawer.snapTo(DrawerValue.Closed) }
-    val inRail = MenuActions(viewModel::choose, viewModel::open, viewModel::openAccounts, viewModel::openOutbox, viewModel::openDrafts)
+    val inRail = MenuActions(viewModel::choose, viewModel::open, viewModel::openAccounts, viewModel::openOutbox, viewModel::openDrafts, viewModel::openSettings)
     val inDrawer = MenuActions(
         viewModel::choose,
         open = {
@@ -118,6 +118,7 @@ internal fun MailLayout(
         },
         openOutbox = { scope.launch { drawer.snapTo(DrawerValue.Closed); viewModel.openOutbox() } },
         openDrafts = { scope.launch { drawer.snapTo(DrawerValue.Closed); viewModel.openDrafts() } },
+        openSettings = { scope.launch { drawer.snapTo(DrawerValue.Closed); viewModel.openSettings() } },
         openAccounts = {
             // Closed before the screen goes, or it would be open when the user comes back.
             scope.launch {

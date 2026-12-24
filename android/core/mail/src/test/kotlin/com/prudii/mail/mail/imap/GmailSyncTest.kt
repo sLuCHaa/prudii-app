@@ -63,7 +63,7 @@ class GmailSyncTest {
     private fun syncFolder(path: String) = runBlocking { syncer.syncFolder("a", folderId(path)) }
     private fun row(path: String, uid: Long) = runBlocking { db.mailDao().byRemote(folderId(path), uid.toString())!! }
     private fun examined() = server.commands.filter { " EXAMINE " in it }
-    private fun unread(role: FolderRole) = runBlocking { db.folderDao().rows().first().first { it.role == role }.unread }
+    private fun unread(role: FolderRole) = runBlocking { db.folderDao().rows(0).first().first { it.role == role }.unread }
 
     @Test fun twoLabelsCountOnce() {
         begin()

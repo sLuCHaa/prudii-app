@@ -285,10 +285,24 @@
     <string name="signature_title">Signature</string>
     <string name="signature_row_text">Sur les nouveaux mails et les réponses</string>
     <string name="signature_bar">Signature : %1$s</string>
-    <string name="signature_placement">La signature se place sous votre texte et avant la citation. Texte brut uniquement.</string>
+    <string name="signature_placement">La signature se place sous votre texte et avant la citation. Saisissez du texte brut ou chargez une signature HTML.</string>
     <string name="signature_count">%1$d / %2$d</string>
     <string name="signature_on_new">Ajouter la signature aux nouveaux mails</string>
     <string name="signature_on_reply">Ajouter la signature aux réponses et transferts</string>
     <string name="signature_name">Nom à l’envoi</string>
     <string name="signature_name_hint">Vide : le destinataire ne voit que l’adresse.</string>
+    <string name="signature_placement_html">La signature HTML est ajoutée comme un bloc terminé sous votre texte et avant la citation. Vous pouvez l’omettre pour un seul message.</string>
+    <string name="signature_load_file">Charger un fichier HTML</string>
+    <string name="signature_paste_html">Coller du HTML</string>
+    <string name="signature_take_from">Reprendre depuis un autre compte</string>
+    <string name="signature_remove">Supprimer</string>
+    <string name="signature_cancel">Annuler</string>
+    <string name="signature_file_empty">Ce fichier ne contient aucune signature.</string>
+    <string name="signature_file_too_large">Le fichier est trop volumineux. La limite est de 1 Mo.</string>
+    <string name="signature_file_unreadable">Le fichier n’a pas pu être lu.</string>
+    <plurals name="signature_images_missing">
+        <item quantity="one">%d image manque, car elle se trouvait à côté du fichier. Enregistrez la signature avec les images intégrées sur le PC.</item>
+        <item quantity="other">%d images manquent, car elles se trouvaient à côté du fichier. Enregistrez la signature avec les images intégrées sur le PC.</item>
+    </plurals>
+    <string name="color_automatic">Automatique</string>
 </resources>

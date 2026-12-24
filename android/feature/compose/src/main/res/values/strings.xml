@@ -120,4 +120,5 @@
         <item quantity="one">%1$d draft</item>
         <item quantity="other">%1$d drafts</item>
     </plurals>
+    <string name="compose_signature_remove">Leave out signature</string>
 </resources>

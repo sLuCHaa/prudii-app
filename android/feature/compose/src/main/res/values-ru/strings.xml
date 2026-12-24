@@ -124,4 +124,5 @@
         <item quantity="many">%1$d черновиков</item>
         <item quantity="other">%1$d черновика</item>
     </plurals>
+    <string name="compose_signature_remove">Убрать подпись</string>
 </resources>

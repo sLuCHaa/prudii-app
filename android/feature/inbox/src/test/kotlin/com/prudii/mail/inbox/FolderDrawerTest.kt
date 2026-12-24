@@ -17,6 +17,8 @@ import org.robolectric.annotation.Config
 
 @Config(qualifiers = PHONE)
 class FolderDrawerTest : LayoutTest() {
+    private lateinit var ids: Map<String, com.prudii.mail.data.db.FolderEntity>
+
     private fun assertOrder(vararg labels: String) {
         val tops = labels.map { label(it).assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted().distinct(), tops)
@@ -43,16 +45,27 @@ class FolderDrawerTest : LayoutTest() {
 
     @Test
     fun anAccountChangesTheFoldersAndTheDrawerStays() {
-        seed { twoAccounts() }
+        seed { ids = twoAccounts() }
         show()
         openMenu()
         label("Arbeit").tap()
         label("Arbeit").assertIsDisplayed().assertIsSelected()
-        assertOrder("Posteingang", "Gesendet", "Entwürfe", "Archiv", "Spam", "Papierkorb", "Markiert", "Messe 2027")
-        label("Alle Posteingänge").assertDoesNotExist()
-        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.state.value!!.scope)
+        assertOrder("Alle Posteingänge", "Markiert", "Posteingang", "Gesendet", "Entwürfe", "Archiv", "Spam", "Papierkorb", "Messe 2027")
+        assertEquals(MailScope.Folder(ids.getValue("b").id), model.state.value!!.scope)
         label("Alle Konten").tap()
+        label("Alle Gesendet").assertIsDisplayed()
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.state.value!!.scope)
+    }
+
+    @Test
+    fun starred_and_all_inboxes_first() {
+        seed { twoAccounts() }
+        show()
+        openMenu()
+        label("Arbeit").tap()
+        assertOrder("Alle Posteingänge", "Markiert", "Posteingang", "Gesendet")
         label("Alle Posteingänge").assertIsDisplayed()
+        label("Posteingang").assertIsSelected()
     }
 
     @Test
@@ -77,9 +90,23 @@ class FolderDrawerTest : LayoutTest() {
     }
 
     @Test
+    fun settings_entry_opens_settings() {
+        seed { twoAccounts() }
+        show()
+        openMenu()
+        button("Einstellungen").assertHeightIsAtLeast(48.dp).tap()
+        assertEquals(listOf("openSettings"), host.calls)
+        // The accounts keep their own entry.
+        openMenu()
+        button("Konten und Abruf").tap()
+        assertEquals(listOf("openSettings", "openAccounts"), host.calls)
+    }
+
+    @Test
     fun aFolderIsFetchedAndTheDrawerCloses() {
         lateinit var own: MailScope.Folder
-        seed { own = MailScope.Folder(twoAccounts().getValue("b-own").id) }
+        var inbox = 0L
+        seed { twoAccounts().also { own = MailScope.Folder(it.getValue("b-own").id); inbox = it.getValue("b").id } }
         show()
         openMenu()
         label("Arbeit").tap()
@@ -87,7 +114,7 @@ class FolderDrawerTest : LayoutTest() {
         label("Messe 2027").assertIsNotDisplayed()
         title("Messe 2027").assertIsDisplayed()
         assertEquals(own, model.state.value!!.scope)
-        assertEquals(listOf("openFolder ${own.id}"), host.calls)
+        assertEquals(listOf("openFolder $inbox", "openFolder ${own.id}"), host.calls)
         text("Dieser Ordner ist leer").assertIsDisplayed()
     }
 

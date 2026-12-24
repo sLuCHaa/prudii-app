@@ -17,7 +17,7 @@ import org.json.JSONObject
         AccountEntity::class, FolderEntity::class, MailEntity::class, MailBodyEntity::class, MailFts::class, PendingOpEntity::class, Pop3MailEntity::class,
         DraftEntity::class, DraftFileEntity::class, OutboxEntity::class, OutboxCleanupEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -166,8 +166,15 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
     }
 }
 
+/** Schema 6: an index over the time a mail came and its id, for the list of all inboxes and the neighbours in it. Adds only. */
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_mails_receivedAt_id` ON `mails` (`receivedAt`, `id`)")
+    }
+}
+
 /** Never falls back to a fresh database: a missing migration must fail loudly. */
 fun openDatabase(context: Context): AppDatabase =
     Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "prudii.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
         .build()

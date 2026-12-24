@@ -28,6 +28,18 @@ class ManifestTest {
     }
 
     @Test
+    fun appLanguagesAreTheTranslatedOnes() {
+        val locales = mutableListOf<String>()
+        val parser = ApplicationProvider.getApplicationContext<Context>().resources.getXml(R.xml.locales_config)
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == XmlPullParser.START_TAG && parser.name == "locale") {
+                locales += parser.getAttributeValue("http://schemas.android.com/apk/res/android", "name")
+            }
+        }
+        assertEquals(listOf("en", "de", "es", "fr", "pt", "ru", "zh"), locales)
+    }
+
+    @Test
     fun olderAndroidsLeaveEverythingOutToo() {
         val excluded = mutableSetOf<String>()
         val parser = ApplicationProvider.getApplicationContext<Context>().resources

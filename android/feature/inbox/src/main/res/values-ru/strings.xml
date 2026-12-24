@@ -152,6 +152,12 @@
         <item quantity="many">Обновлено: %1$d из %2$d аккаунтов · %3$s</item>
         <item quantity="other">Обновлено: %1$d из %2$d аккаунта · %3$s</item>
     </plurals>
+    <plurals name="sync_all">
+        <item quantity="one">%1$d аккаунт, %2$s</item>
+        <item quantity="few">%1$d аккаунта, %2$s</item>
+        <item quantity="many">%1$d аккаунтов, %2$s</item>
+        <item quantity="other">%1$d аккаунта, %2$s</item>
+    </plurals>
     <plurals name="actions_failed">
         <item quantity="one">%1$d действие не удалось</item>
         <item quantity="few">%1$d действия не удалось</item>
@@ -211,4 +217,5 @@
         <item quantity="many">%1$d писем в исходящих требуют внимания</item>
         <item quantity="other">%1$d письма в исходящих требуют внимания</item>
     </plurals>
+    <string name="open_settings">Настройки</string>
 </resources>

@@ -2,6 +2,8 @@ package com.prudii.mail.account
 
 import com.prudii.mail.mail.imap.decodeHtmlEntities
 import com.prudii.mail.SIGNATURE_MAX
+import com.prudii.mail.rules.SignatureResult
+import com.prudii.mail.rules.importSignature
 import com.prudii.mail.SenderSettings
 import com.prudii.mail.SENDER_NAME_MAX
 import com.prudii.mail.data.AccountKind
@@ -29,6 +31,8 @@ class MappedAccount(
     val pop3Source: Boolean,
     val alreadyHere: Boolean,
     val smtpDropped: Boolean,
+    /** The cleaned HTML signature of the account; null: none. When it is set, [sender] has no text signature. */
+    val signatureHtml: String? = null,
 ) {
     override fun toString() = "MappedAccount(redacted)"
 }
@@ -60,7 +64,7 @@ fun mapAccounts(accounts: JSONArray, existing: List<MailAccount>, signatures: JS
         val duplicate = !seen.add(key(mapped.account.address, mapped.account.server.host))
         taken += mapped.account.id
         result += if (duplicate) MappedAccount(
-            mapped.backupId, mapped.account, mapped.sender, mapped.pop3Source, true, mapped.smtpDropped,
+            mapped.backupId, mapped.account, mapped.sender, mapped.pop3Source, true, mapped.smtpDropped, mapped.signatureHtml,
         ) else mapped
     }
     return result
@@ -108,19 +112,29 @@ fun mapAccount(json: JSONObject, takenIds: Set<String>, signatures: Map<String, 
         mode = mode,
     )
     val name = json.optString("display_name").filterNot { it == '\n' || it == '\r' }.take(SENDER_NAME_MAX).trim()
+    val html = signatureHtmlOf(json, signatures)
     return MappedAccount(
         backupId = backupId,
         account = account,
         sender = SenderSettings(
             name = name,
-            signature = signatureOf(json, signatures),
+            signature = if (html != null) "" else signatureOf(json, signatures),
             onNew = json.optBoolean("signature_on_compose", true),
             onReply = json.optBoolean("signature_on_reply", true),
         ),
         pop3Source = pop3,
         alreadyHere = false,
         smtpDropped = hasSmtp && smtpSecurity == null,
+        signatureHtml = html,
     )
+}
+
+/** The HTML signature, cleaned; null if the backup has none or nothing of it is left. */
+private fun signatureHtmlOf(json: JSONObject, signatures: Map<String, JSONObject>): String? {
+    val entry = json.optString("signature_id").takeIf { it.isNotEmpty() && it != "null" }?.let(signatures::get)
+    val raw = if (entry != null) entry.optString("html") else json.optString("signature_html")
+    if (raw.isBlank() || raw == "null") return null
+    return (importSignature(raw.toByteArray(Charsets.UTF_8)) as? SignatureResult.Ok)?.import?.html
 }
 
 /** The signature as plain text. Old backups carry it in the account itself. */

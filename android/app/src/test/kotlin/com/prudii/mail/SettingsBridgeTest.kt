@@ -87,4 +87,33 @@ class SettingsBridgeTest : ProtoTestBase() {
         host.setSwipe(right = true, com.prudii.mail.data.SwipeAction.NOTHING)
         assertEquals(com.prudii.mail.data.SwipeAction.NOTHING, host.preferences.first().swipeRight)
     }
+
+    @Test
+    fun global_switch_keeps_account_choices() = runBlocking {
+        fetched("a")
+        fetched("b")
+        val host = bridge
+        host.setNotify("b", false)
+        host.setAllNotificationsOff(true)
+        assertTrue(host.preferences.first().allNotificationsOff)
+        assertEquals(mapOf("a" to true, "b" to false), host.accounts.first().associate { it.id to it.notify })
+        assertTrue(tags.none { it == "mails:a" || it == "mails:b" })
+        host.setAllNotificationsOff(false)
+        assertFalse(host.preferences.first().allNotificationsOff)
+        assertEquals(mapOf("a" to true, "b" to false), host.accounts.first().associate { it.id to it.notify })
+    }
+
+    @Test
+    fun account_color_is_saved_and_kept_after_sync() = runBlocking {
+        fetched("a")
+        val chosen = com.prudii.mail.data.db.ACCOUNT_COLORS.last()
+        sync.setLook("a", "", chosen)
+        pass(20)
+        assertEquals(chosen, bridge.accounts.first().single().color)
+        // Another fetch rebuilds the mirror of the account; the colour stays.
+        app.imap.answer = { FolderState(1, 6, 5) }
+        sync.fetch("a")
+        pass(20)
+        assertEquals(chosen, bridge.accounts.first().single().color)
+    }
 }

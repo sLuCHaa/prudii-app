@@ -5,7 +5,10 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.RawQuery
+import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
+import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.MailRow
 import kotlinx.coroutines.flow.Flow
 
@@ -13,7 +16,7 @@ import kotlinx.coroutines.flow.Flow
 internal const val READ_M = "COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = m.id AND o.type = 'READ'), m.read)"
 internal const val STAR_M = "COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = m.id AND o.type = 'STAR'), m.starred)"
 internal const val VISIBLE_M = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.mailId = m.id AND h.type IN ('MOVE', 'DELETE'))"
-private const val STAR_X = "COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = x.id AND o.type = 'STAR'), x.starred)"
+internal const val STAR_X ="COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = x.id AND o.type = 'STAR'), x.starred)"
 internal const val VISIBLE_X = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.mailId = x.id AND h.type IN ('MOVE', 'DELETE'))"
 
 private const val SELECT_ROW =
@@ -23,10 +26,31 @@ private const val SELECT_ROW =
         "FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId "
 private const val FILTER =
     " AND (:filter = 0 OR (:filter = 1 AND " + READ_M + " = 0) OR (:filter = 2 AND " + STAR_M + " = 1) OR (:filter = 3 AND m.attachments <> '[]')) "
+/** The inbox leaves starred mails to the starred list; the "starred" filter still asks for exactly them. */
+private const val HIDE = " AND (:hideStarred = 0 OR f.role <> 'INBOX' OR :filter = 2 OR " + STAR_M + " = 0) "
 private const val ORDER = " ORDER BY m.receivedAt DESC, m.id DESC"
 
+/** Starred, not in trash or spam, not hidden; a Gmail mail counts once, in the copy with the lowest id. */
+internal const val STARRED_ONCE =
+    STAR_M + " = 1 AND f.role NOT IN ('TRASH', 'SPAM') AND " + VISIBLE_M +
+        " AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
+        "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND " + STAR_X + " = 1 AND fx.role NOT IN ('TRASH', 'SPAM') AND " + VISIBLE_X + "))"
+
 /** Kept apart so the plan of the folder list can be checked. */
-internal const val FOLDER_LIST_SQL = SELECT_ROW + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + ORDER
+internal const val FOLDER_LIST_SQL = SELECT_ROW + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + HIDE + ORDER
+
+private const val ROLE_WHERE =
+    "WHERE f.role = :role AND " + VISIBLE_M +
+        " AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
+        "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND fx.role = :role AND " + VISIBLE_X + "))" + FILTER + HIDE
+/** Kept apart so the plan of the list of all folders of a kind can be checked. */
+internal const val ROLE_LIST_SQL = SELECT_ROW + ROLE_WHERE + ORDER
+
+private const val AT = "(SELECT receivedAt FROM mails WHERE id = :id)"
+private const val OLDER = " AND (m.receivedAt < " + AT + " OR (m.receivedAt = " + AT + " AND m.id < :id))"
+private const val NEWER = " AND (m.receivedAt > " + AT + " OR (m.receivedAt = " + AT + " AND m.id > :id))"
+private const val ORDER_ASC = " ORDER BY m.receivedAt ASC, m.id ASC LIMIT 1"
+private const val NEIGHBOUR_SELECT = "SELECT m.id FROM mails m JOIN accounts a ON a.id = m.accountId JOIN folders f ON f.id = m.folderId "
 
 /** Where the search looks: not spam or trash, unless asked for; Gmail copies count once; the filters of the search. */
 private const val SEARCH_WHERE =
@@ -71,23 +95,20 @@ data class MailDetailRow(
 @Dao
 interface MailDao {
     @Query(FOLDER_LIST_SQL)
-    fun folderList(folderId: Long, filter: Int): PagingSource<Int, MailRow>
+    fun folderList(folderId: Long, filter: Int, hideStarred: Int): PagingSource<Int, MailRow>
 
-    @Query(
-        SELECT_ROW + "WHERE f.role = :role AND " + VISIBLE_M +
-            " AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
-            "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND fx.role = :role AND " + VISIBLE_X + "))" +
-            FILTER + ORDER,
-    )
-    fun roleList(role: FolderRole, filter: Int): PagingSource<Int, MailRow>
+    @Query(ROLE_LIST_SQL)
+    fun roleList(role: FolderRole, filter: Int, hideStarred: Int): PagingSource<Int, MailRow>
 
-    @Query(
-        SELECT_ROW + "WHERE (:accountId IS NULL OR m.accountId = :accountId) AND " + STAR_M + " = 1 AND f.role NOT IN ('TRASH', 'SPAM') AND " + VISIBLE_M +
-            " AND (m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
-            "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND x.id < m.id AND " + STAR_X + " = 1 AND fx.role NOT IN ('TRASH', 'SPAM') AND " + VISIBLE_X + "))" +
-            FILTER + ORDER,
-    )
+    @Query(SELECT_ROW + "WHERE (:accountId IS NULL OR m.accountId = :accountId) AND " + STARRED_ONCE + FILTER + ORDER)
     fun starredList(accountId: String?, filter: Int): PagingSource<Int, MailRow>
+
+    /** A list in another order than newest first, built by [MailSortSql]; it follows the same tables as the fixed ones. */
+    @RawQuery(observedEntities = [MailEntity::class, FolderEntity::class, AccountEntity::class, PendingOpEntity::class])
+    fun sortedList(query: SupportSQLiteQuery): PagingSource<Int, MailRow>
+
+    @RawQuery
+    suspend fun sortedNeighbour(query: SupportSQLiteQuery): Long?
 
     @Query(SEARCH_FTS_SQL)
     fun searchFts(match: String, from: FolderRole?, accountId: String?, since: Long?, unread: Int, files: Int): PagingSource<Int, MailRow>
@@ -110,6 +131,21 @@ interface MailDao {
             "AND x.id < m.id AND fx.role <> 'TRASH' AND " + VISIBLE_X + "))) ORDER BY m.receivedAt ASC, m.id ASC",
     )
     fun thread(id: Long): Flow<List<MailRow>>
+
+    /** The mail below [id] in the list of the folder with this id (older), or null at the end. [filter] is the ordinal of MailFilter. */
+    @Query(NEIGHBOUR_SELECT + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + HIDE + OLDER + ORDER + " LIMIT 1")
+    suspend fun olderInFolder(id: Long, folderId: Long, filter: Int, hideStarred: Int): Long?
+
+    /** The mail above [id] in the list of the folder with this id (newer), or null at the top. */
+    @Query(NEIGHBOUR_SELECT + "WHERE m.folderId = :folderId AND " + VISIBLE_M + FILTER + HIDE + NEWER + ORDER_ASC)
+    suspend fun newerInFolder(id: Long, folderId: Long, filter: Int, hideStarred: Int): Long?
+
+    /** As [olderInFolder], in the list of all folders of a role; Gmail copies count once. */
+    @Query(NEIGHBOUR_SELECT + ROLE_WHERE + OLDER + ORDER + " LIMIT 1")
+    suspend fun olderInRole(id: Long, role: FolderRole, filter: Int, hideStarred: Int): Long?
+
+    @Query(NEIGHBOUR_SELECT + ROLE_WHERE + NEWER + ORDER_ASC)
+    suspend fun newerInRole(id: Long, role: FolderRole, filter: Int, hideStarred: Int): Long?
 
     /** The mail below [id] in its folder's list (older), or null at the end. */
     @Query(
@@ -308,4 +344,50 @@ data class SenderCount(val address: String, val mails: Int) {
 
 data class SentRow(val recipients: String, val sender: String) {
     override fun toString() = "SentRow(redacted)"
+}
+
+/**
+ * The lists and neighbours for the sorts other than newest first, as SQL text. Only numbers, role names and a quoted account id
+ * go into the text; the list of newest first keeps its fixed queries, which the index serves.
+ */
+internal object MailSortSql {
+    /** Takes off up to four of "Re:", "Fwd:", "AW:" and "WG:" in any case, one after the other. */
+    private fun strip(e: String) =
+        "ltrim(substr($e, CASE WHEN lower(substr($e, 1, 3)) IN ('re:', 'aw:', 'wg:') THEN 4 WHEN lower(substr($e, 1, 4)) = 'fwd:' THEN 5 ELSE 1 END))"
+
+    private val SUBJECT_KEY = "lower(" + (1..4).fold("m.subject") { e, _ -> strip(e) } + ")"
+    private const val SENDER_KEY = "lower(COALESCE(NULLIF(trim(m.fromName), ''), m.fromAddress))"
+
+    private fun key(sort: MailSort) = when (sort) {
+        MailSort.DATE_DESC, MailSort.DATE_ASC -> "m.receivedAt"
+        MailSort.SENDER_ASC, MailSort.SENDER_DESC -> SENDER_KEY
+        MailSort.SUBJECT_ASC, MailSort.SUBJECT_DESC -> SUBJECT_KEY
+    }
+
+    private fun descending(sort: MailSort) = sort == MailSort.DATE_DESC || sort == MailSort.SENDER_DESC || sort == MailSort.SUBJECT_DESC
+
+    private fun quoted(text: String?) = if (text == null) "NULL" else "'" + text.replace("'", "''") + "'"
+
+    private fun where(scope: MailScope, filter: Int, hideStarred: Int): String = when (scope) {
+        is MailScope.Folder -> "WHERE m.folderId = ${scope.id} AND " + VISIBLE_M + FILTER + HIDE
+        is MailScope.AllOf -> ROLE_WHERE.replace(":role", quoted(scope.role.name))
+        is MailScope.Starred -> "WHERE (:accountId IS NULL OR m.accountId = :accountId) AND " + STARRED_ONCE + FILTER
+    }.replace(":accountId", quoted((scope as? MailScope.Starred)?.accountId))
+        .replace(":filter", filter.toString()).replace(":hideStarred", hideStarred.toString())
+
+    fun list(scope: MailScope, filter: Int, hideStarred: Int, sort: MailSort): SupportSQLiteQuery {
+        val dir = if (descending(sort)) "DESC" else "ASC"
+        return SimpleSQLiteQuery(SELECT_ROW + where(scope, filter, hideStarred) + " ORDER BY ${key(sort)} $dir, m.id $dir")
+    }
+
+    /** The mail below [id] in the list [list] builds ([older]), else the one above it. */
+    fun neighbour(id: Long, older: Boolean, scope: MailScope, filter: Int, hideStarred: Int, sort: MailSort): SupportSQLiteQuery {
+        val key = key(sort)
+        val smaller = descending(sort) == older
+        val op = if (smaller) "<" else ">"
+        val dir = if (smaller) "DESC" else "ASC"
+        val here = "(SELECT $key FROM mails m WHERE m.id = $id)"
+        val after = " AND ($key $op $here OR ($key = $here AND m.id $op $id))"
+        return SimpleSQLiteQuery(NEIGHBOUR_SELECT + where(scope, filter, hideStarred) + after + " ORDER BY $key $dir, m.id $dir LIMIT 1")
+    }
 }

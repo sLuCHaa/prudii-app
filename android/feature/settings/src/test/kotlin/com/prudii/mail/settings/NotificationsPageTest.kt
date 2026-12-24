@@ -3,6 +3,7 @@ package com.prudii.mail.settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -56,6 +57,21 @@ class NotificationsPageTest {
         rule.onNodeWithText("Konto a").performClick()
         rule.onNodeWithText("Konto b").performScrollTo().performClick()
         assertEquals(listOf("a" to false, "b" to true), notified)
+    }
+
+    @Test
+    fun accountSwitchesAreDisabledWhileAllAreOff() {
+        rule.setContent {
+            PrudiiTheme {
+                NotificationsPage(
+                    state(account("a")), { }, { id, on -> notified += id to on }, { }, { }, { }, allOff = true,
+                )
+            }
+        }
+        rule.onNodeWithText("Konto a").assertIsNotEnabled()
+        rule.onNodeWithText("Konto a").performClick()
+        assertEquals(emptyList<Pair<String, Boolean>>(), notified)
+        rule.onNodeWithText("The choice of each account is kept.", substring = true).assertIsDisplayed()
     }
 
     @Test

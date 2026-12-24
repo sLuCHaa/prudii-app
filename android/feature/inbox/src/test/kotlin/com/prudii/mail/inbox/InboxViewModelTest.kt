@@ -467,6 +467,30 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun starring_open_mail_keeps_it_open() = runTest(StandardTestDispatcher()) {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        host.change { it.copy(hideStarred = true) }
+        box.account("a", "Arbeit")
+        val inbox = box.folder("a")
+        val (newest, middle, oldest) = List(3) { box.mail(inbox, "Mail $it") }
+        val model = model()
+        backgroundScope.launch { model.openMail.collect {} }
+        model.openMail(middle)
+        advanceUntilIdle()
+        testActions(db).star(setOf(middle), true)
+        advanceUntilIdle()
+        assertEquals("still open", middle, model.openMail.value?.id)
+        assertTrue(model.openMail.value is OpenMail.Shown)
+        model.step(older = true)
+        advanceUntilIdle()
+        assertEquals(oldest, model.openMail.value?.id)
+        model.openMail(middle)
+        model.step(older = false)
+        advanceUntilIdle()
+        assertEquals(newest, model.openMail.value?.id)
+    }
+
+    @Test
     fun theDayRollsOverOnResume() = test {
         box.account("a", "Arbeit")
         val model = model()
@@ -523,6 +547,34 @@ class InboxViewModelTest {
         testActions(db).trash(setOf(id))
         box.remove(id)
         assertEquals(OpenMail.Gone(id), model.openMail.value)
+    }
+
+    @Test
+    fun choose_opens_inbox_of_account() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        box.folder("a")
+        val inbox = box.folder("b")
+        val model = model()
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.now.scope)
+        model.choose("b")
+        assertEquals(MailScope.Folder(inbox.id), model.now.scope)
+        assertEquals("b", model.now.menu.chosen?.id)
+        model.choose(null)
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.now.scope)
+        assertNull(model.now.menu.chosen)
+    }
+
+    @Test
+    fun choose_account_without_inbox_keeps_list() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        box.folder("a")
+        box.folder("b", role = FolderRole.SENT, path = "Sent")
+        val model = model()
+        model.choose("b")
+        assertEquals(MailScope.AllOf(FolderRole.INBOX), model.now.scope)
+        assertEquals("b", model.now.menu.chosen?.id)
     }
 
     @Test

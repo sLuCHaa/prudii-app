@@ -6,6 +6,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.MailSort
+import com.prudii.mail.inbox.Counts
 import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
@@ -29,7 +31,8 @@ internal class InboxBridge(
 ) : InboxHost {
     /** Worked out once for all who watch, and only while somebody does. */
     override val states: Flow<HostState> = combine(sync.states, online, sync.settings.changes, sync.boxes.counts()) { state, up, _, counts ->
-        hostState(state, up, SwipeSides(sync.settings.swipeRight, sync.settings.swipeLeft), counts)
+        hostState(state, up, SwipeSides(sync.settings.swipeRight, sync.settings.swipeLeft), counts, sync.settings.hideStarredInInbox,
+            Counts(sync.settings.countAllFolders, sync.settings.countCleanup, sync.settings.countStarred), sync.settings.mailSort)
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
@@ -39,12 +42,13 @@ internal class InboxBridge(
     override fun openAccounts() = targets.openAccounts()
     override fun openOutbox() = targets.openOutbox()
     override fun openDrafts() = targets.openDrafts()
+    override fun openSettings() = targets.openSettings()
     override suspend fun openFolder(folderId: Long) = sync.mail.openFolder(folderId)
     override suspend fun openAll(role: FolderRole) = sync.mail.openAll(role)
     override suspend fun loadOlder(scope: MailScope): OlderResult = sync.mail.loadOlder(scope)
 }
 
-internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = SwipeSides(), counts: BoxCounts = BoxCounts()) = HostState(
+internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = SwipeSides(), counts: BoxCounts = BoxCounts(), hideStarred: Boolean = false, shown: Counts = Counts(), sort: MailSort = MailSort.DATE_DESC) = HostState(
     online = online,
     fetching = state.accounts.filter { it.fetching }.ids(),
     needsLogin = state.accounts.filter { it.needsLogin }.associate { it.account.id to it.loginSince },
@@ -57,6 +61,9 @@ internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = Swi
     outbox = counts.outbox,
     drafts = counts.drafts,
     outboxTrouble = counts.trouble,
+    hideStarred = hideStarred,
+    counts = shown,
+    sort = sort,
 )
 
 private fun List<AccountState>.ids() = mapTo(mutableSetOf()) { it.account.id }

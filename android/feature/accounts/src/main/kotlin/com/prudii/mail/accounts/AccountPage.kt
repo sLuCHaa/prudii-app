@@ -145,7 +145,7 @@ private fun AccountPage(
             placeholder = { Text(account.address) },
             singleLine = true,
         )
-        ColorPicker(account.color, onPick = model::setColor)
+        ColorPicker(account.color, onPick = model::setColor, onAuto = model::setColorAuto)
         if (onNotifications != null) {
             NavRow(stringResource(R.string.account_notifications), null, onNotifications)
         }

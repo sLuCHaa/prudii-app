@@ -189,6 +189,94 @@ class OutboxBridgeTest : ProtoTestBase() {
     }
 
     @Test
+    fun undo_delay_is_used() {
+        addAccount("a", MINE)
+        sync.settings.undoSendSeconds = 15
+        val id = queue("a")
+
+        // Longer than the old five seconds, shorter than the chosen fifteen.
+        app.now += 10_000
+        run()
+        assertTrue(app.server.delivered.isEmpty())
+        assertTrue(runBlocking { sync.outbox.undo(id) })
+
+        sync.settings.undoSendSeconds = 3
+        queue("a")
+        app.now += 4_000
+        run()
+        assertEquals(1, app.server.delivered.size)
+    }
+
+    @Test
+    fun zero_delay_sends_at_once() {
+        addAccount("a", MINE)
+        sync.settings.undoSendSeconds = 0
+        queue("a")
+        run()
+        assertEquals(1, app.server.delivered.size)
+    }
+
+    @Test
+    fun undo_bar_wait_is_the_wait_queue_used() {
+        addAccount("a", MINE)
+        sync.settings.undoSendSeconds = 15
+        val first = draft("a")
+        runBlocking { sync.outbox.queue(first) }
+        // A later change of the setting does not change what the bar of this mail shows.
+        sync.settings.undoSendSeconds = 3
+        assertEquals(15_000L, sync.outbox.takeDelay(first))
+        assertNull(sync.outbox.takeDelay(first))
+    }
+
+    @Test
+    fun zero_wait_gives_no_undo_bar() {
+        addAccount("a", MINE)
+        sync.settings.undoSendSeconds = 0
+        val id = draft("a")
+        runBlocking { sync.outbox.queue(id) }
+        // MainActivity shows the bar only for a wait above 0.
+        assertEquals(0L, sync.outbox.takeDelay(id))
+    }
+
+    @Test
+    fun font_is_fixed_when_queued() {
+        addAccount("a", MINE)
+        sync.settings.composeFont = com.prudii.mail.ui.ComposeFont.GEORGIA
+        sync.settings.composeSizePt = 14
+        queue("a")
+        // Changed while the mail waits.
+        sync.settings.composeFont = com.prudii.mail.ui.ComposeFont.COURIER
+        sync.settings.composeSizePt = 10
+        app.now += UNDO_MILLIS + 1_000
+        run()
+        val sent = app.server.texts.single()
+        assertTrue(sent, sent.contains("font-size:14pt"))
+        assertTrue(sent, sent.contains("Georgia"))
+        assertFalse(sent, sent.contains("Courier"))
+    }
+
+    @Test
+    fun font_makes_html_with_text_part() {
+        addAccount("a", MINE)
+        // The default font and size: a plain mail, no HTML.
+        queue("a")
+        app.now += UNDO_MILLIS + 1_000
+        run()
+        assertFalse(app.server.texts.single().contains("text/html"))
+
+        sync.settings.composeFont = com.prudii.mail.ui.ComposeFont.GEORGIA
+        sync.settings.composeSizePt = 14
+        queue("a")
+        app.now += UNDO_MILLIS + 1_000
+        run()
+        val sent = app.server.texts.last()
+        assertTrue(sent, sent.contains("text/html"))
+        assertTrue(sent, sent.contains("text/plain"))
+        assertTrue(sent, sent.contains("font-size:14pt"))
+        assertTrue(sent, sent.contains("Georgia"))
+    }
+
+    @Test
     fun gonePartsGiveATypedAnswer() {
         addAccount("a", MINE)
         val id = draft("a")
@@ -207,5 +295,94 @@ class OutboxBridgeTest : ProtoTestBase() {
         app.now += UNDO_MILLIS + 1_000
         run()
         assertEquals(1, app.server.delivered.size)
+    }
+
+    // ---- HTML signature ----
+
+    private val tinyPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
+    private var accountAdded = false
+
+    private fun draftWith(quoteText: String?, quoteHtml: String?, signature: String?): Long = runBlocking {
+        if (!accountAdded) { addAccount("a", MINE); accountAdded = true }
+        val id = sync.drafts.create(
+            DraftEntity(
+                accountId = "a", kind = DraftKind.NEW, originalId = null, inReplyTo = null, references = emptyList(),
+                to = listOf(Recipient("to@example.test")), cc = emptyList(), bcc = emptyList(),
+                subject = "Betreff", text = "Hallo", quoteText = quoteText, quoteHtml = quoteHtml, createdAt = 0, updatedAt = 0,
+            ),
+        )
+        if (signature != null) assertTrue(sync.drafts.setSignatureHtml(id, signature))
+        id
+    }
+
+    /** Queues the draft, lets it go out and gives the mail as the server got it; quoted-printable soft breaks and "=3D" undone. */
+    private fun sent(draftId: Long): String {
+        assertTrue(runBlocking { sync.outbox.queue(draftId) } is QueueMail.Queued)
+        app.now += UNDO_MILLIS + 1_000
+        run()
+        return app.server.sources.last().replace("=\r\n", "").replace("=3D", "=")
+    }
+
+    @Test
+    fun html_signature_without_quote_sends_html_and_text() {
+        val raw = sent(draftWith(null, null, "<p><b>Sig-Zeile</b></p>"))
+        assertTrue(raw.contains("multipart/alternative"))
+        val text = raw.substringAfter("text/plain").substringBefore("text/html")
+        assertTrue(text.contains("Hallo"))
+        assertTrue(text.contains("Sig-Zeile"))
+        assertFalse(text.contains("<b>"))
+        val html = raw.substringAfter("text/html")
+        assertTrue(html.contains("Hallo"))
+        assertTrue(html.contains("<b>Sig-Zeile</b>"))
+    }
+
+    @Test
+    fun signature_stands_above_quote() {
+        val raw = sent(draftWith("Zitat-Text", "<blockquote>Zitat-Html</blockquote>", "<p>Sig-Zeile</p>"))
+        val text = raw.substringAfter("text/plain").substringBefore("text/html")
+        assertTrue(text.indexOf("Hallo") < text.indexOf("Sig-Zeile"))
+        assertTrue(text.indexOf("Sig-Zeile") < text.indexOf("Zitat-Text"))
+        val html = raw.substringAfter("text/html")
+        assertTrue(html.indexOf("Hallo") < html.indexOf("Sig-Zeile"))
+        assertTrue(html.indexOf("Sig-Zeile") < html.indexOf("Zitat-Html"))
+    }
+
+    @Test
+    fun text_quote_goes_into_html_below_signature() {
+        val raw = sent(draftWith("Zitat-Text <x>", null, "<p>Sig-Zeile</p>"))
+        val html = raw.substringAfter("text/html")
+        assertTrue(html.contains("Zitat-Text &lt;x&gt;"))
+        assertTrue(html.indexOf("Sig-Zeile") < html.indexOf("Zitat-Text"))
+    }
+
+    @Test
+    fun data_image_jpg_is_jpeg() {
+        val raw = sent(draftWith(null, null, "<p>Sig</p><img src=\"data:image/jpg;base64,$tinyPng\">"))
+        assertTrue(raw.contains("Content-Type: image/jpeg"))
+        assertFalse(raw.contains("data:image"))
+    }
+
+    @Test
+    fun data_image_becomes_cid_part_once() {
+        val img = "<img src=\"data:image/png;base64,$tinyPng\">"
+        val raw = sent(draftWith(null, null, "<p>Sig-Zeile</p>$img<p>und nochmal</p>$img"))
+        val bytes = java.util.Base64.getDecoder().decode(tinyPng)
+        val hex = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).take(8).joinToString("") { "%02x".format(it) }
+        val cid = "$hex@prudii"
+        assertEquals(1, Regex("Content-ID: <" + Regex.escape(cid) + ">").findAll(raw).count())
+        assertEquals(2, Regex("cid:" + Regex.escape(cid)).findAll(raw).count())
+        assertFalse(raw.contains("data:image"))
+        assertTrue(raw.contains("multipart/related"))
+    }
+
+    @Test
+    fun text_only_mail_stays_text_only() {
+        val plain = sent(draftWith(null, null, null))
+        assertFalse(plain.contains("text/html"))
+        assertFalse(plain.contains("multipart"))
+        // "Left out for this mail" is the same as none.
+        val left = sent(draftWith(null, null, ""))
+        assertFalse(left.contains("text/html"))
     }
 }

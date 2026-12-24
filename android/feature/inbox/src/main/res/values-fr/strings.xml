@@ -151,6 +151,11 @@
         <item quantity="many">À jour : %1$d sur %2$d comptes · %3$s</item>
         <item quantity="other">À jour : %1$d sur %2$d comptes · %3$s</item>
     </plurals>
+    <plurals name="sync_all">
+        <item quantity="one">%1$d compte, %2$s</item>
+        <item quantity="many">%1$d comptes, %2$s</item>
+        <item quantity="other">%1$d comptes, %2$s</item>
+    </plurals>
     <plurals name="actions_failed">
         <item quantity="one">%1$d action n’a pas abouti</item>
         <item quantity="many">%1$d actions n’ont pas abouti</item>
@@ -201,4 +206,5 @@
         <item quantity="many">%1$d messages de la boîte d’envoi ont besoin de vous</item>
         <item quantity="other">%1$d messages de la boîte d’envoi ont besoin de vous</item>
     </plurals>
+    <string name="open_settings">Paramètres</string>
 </resources>

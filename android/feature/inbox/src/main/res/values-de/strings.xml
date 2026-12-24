@@ -150,6 +150,10 @@
         <item quantity="one">%1$d von %2$d Konto aktuell · %3$s</item>
         <item quantity="other">%1$d von %2$d Konten aktuell · %3$s</item>
     </plurals>
+    <plurals name="sync_all">
+        <item quantity="one">%1$d Konto, %2$s</item>
+        <item quantity="other">%1$d Konten, %2$s</item>
+    </plurals>
     <plurals name="actions_failed">
         <item quantity="one">%1$d Aktion hat nicht geklappt</item>
         <item quantity="other">%1$d Aktionen haben nicht geklappt</item>
@@ -191,4 +195,5 @@
         <item quantity="one">%1$d Mail im Postausgang braucht dich</item>
         <item quantity="other">%1$d Mails im Postausgang brauchen dich</item>
     </plurals>
+    <string name="open_settings">Einstellungen</string>
 </resources>

@@ -27,12 +27,15 @@ internal interface AccountTargets {
     /** The pages of the outbox and of the drafts on this device. */
     fun openOutbox()
     fun openDrafts()
+
+    /** The list of the settings pages. */
+    fun openSettings()
 }
 
 /** The bar at the bottom after sending. [at] is when it appeared. Nothing here holds an address or a subject. */
 internal sealed class SendNotice(val at: Long) {
     /** "Sending …" with "Undo" for the draft [draftId]. */
-    class Sending(val draftId: Long, at: Long) : SendNotice(at)
+    class Sending(val draftId: Long, at: Long, val millis: Long = com.prudii.mail.sync.UNDO_MILLIS) : SendNotice(at)
     class TooLate(at: Long) : SendNotice(at)
     class Offline(at: Long) : SendNotice(at)
 }
@@ -45,6 +48,7 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     private val accounts = MutableStateFlow(false)
     private val setup = MutableStateFlow(false)
     private val signAgain = MutableStateFlow<String?>(null)
+    private val signature = MutableStateFlow<String?>(null)
     private val top = MutableStateFlow<Screen>(Screen.Inbox)
 
     // Every notice waits its turn: the newest is shown, the one before comes back when it goes, so no "Undo" is lost.
@@ -106,6 +110,9 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     /** The account the account screen opens at "Sign in again"; null: the list. */
     val signAgainOf: StateFlow<String?> = signAgain.asStateFlow()
 
+    /** The account whose signature page the account screen opens at; null: not asked for. */
+    val signatureOf: StateFlow<String?> = signature.asStateFlow()
+
     /** Every way in gets its own account screen state, so that an old page does not come back. */
     val accountsSession: Int get() = saved[ACCOUNTS_SESSION] ?: 0
 
@@ -118,7 +125,8 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
         top.value = screen
         accounts.value = screen is Screen.Accounts
         setup.value = screen is Screen.Setup
-        signAgain.value = (screen as? Screen.Accounts)?.id
+        signAgain.value = (screen as? Screen.Accounts)?.takeIf { !it.signature }?.id
+        signature.value = (screen as? Screen.Accounts)?.takeIf { it.signature }?.id
     }
 
     override fun openAccounts() = showAccounts(null)
@@ -132,6 +140,13 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
         saved[ACCOUNTS_SESSION] = accountsSession + 1
         navigation.popWhile { it is Screen.Accounts || it is Screen.Setup }
         navigation.push(Screen.Accounts(signAgain))
+        update()
+    }
+
+    /** The signature page of an account, from the settings; back leads to the settings. */
+    fun openAccountSignature(accountId: String) {
+        saved[ACCOUNTS_SESSION] = accountsSession + 1
+        navigation.push(Screen.Accounts(accountId, signature = true))
         update()
     }
 
@@ -168,6 +183,8 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
         if (navigation.top != Screen.Outbox) navigation.push(Screen.Outbox)
         update()
     }
+
+    override fun openSettings() = openSettings(null)
 
     override fun openDrafts() {
         if (navigation.top != Screen.Drafts) navigation.push(Screen.Drafts)

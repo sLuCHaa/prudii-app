@@ -191,6 +191,14 @@ class FakeAccountsHost : AccountsHost {
         senderSaves += id to sender
     }
 
+    val signatureHtmls = mutableMapOf<String, String>()
+
+    override suspend fun signatureHtml(id: String): String? = signatureHtmls[id]
+
+    override suspend fun setSignatureHtml(id: String, html: String?) {
+        if (html == null) signatureHtmls.remove(id) else signatureHtmls[id] = html
+    }
+
     override fun fetch(id: String) {
         fetches += id
     }

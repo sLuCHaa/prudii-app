@@ -4,14 +4,19 @@ import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import com.prudii.mail.data.db.ACCOUNT_COLORS
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.settings.Preferences
 import com.prudii.mail.settings.StorageUse
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Accent
+import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.Density
+import com.prudii.mail.ui.MailTextSize
 import com.prudii.mail.ui.dynamicPaletteAvailable
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -86,20 +91,67 @@ internal class SettingsBridge(
 
     override val preferences: Flow<Preferences> = sync.settings.changes.map {
         Preferences(
-            darkMode = sync.settings.darkMode, palette = sync.settings.palette, dynamicAvailable = dynamicPaletteAvailable(),
+            darkMode = sync.settings.darkMode, accent = sync.settings.accent, dynamicAvailable = dynamicPaletteAvailable(),
+            density = sync.settings.density, clock = sync.settings.clock, mailTextSize = sync.settings.mailTextSize,
+            languageAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
             swipeRight = sync.settings.swipeRight, swipeLeft = sync.settings.swipeLeft, stripTracking = sync.settings.stripTracking,
+            hideStarred = sync.settings.hideStarredInInbox, countAllFolders = sync.settings.countAllFolders,
+            countCleanup = sync.settings.countCleanup, countStarred = sync.settings.countStarred, mailSort = sync.settings.mailSort,
+            undoSendSeconds = sync.settings.undoSendSeconds, composeFont = sync.settings.composeFont,
+            composeSizePt = sync.settings.composeSizePt, allNotificationsOff = sync.settings.allNotificationsOff,
         )
     }.distinctUntilChanged()
 
     override fun setDarkMode(mode: DarkMode) { sync.settings.darkMode = mode }
 
-    override fun setPalette(palette: Palette) { sync.settings.palette = palette }
+    override fun setAccent(accent: Accent) { sync.settings.accent = accent }
+
+    override fun setDensity(density: Density) { sync.settings.density = density }
+
+    override fun setClock(clock: ClockMode) { sync.settings.clock = clock }
+
+    override fun setMailTextSize(size: MailTextSize) { sync.settings.mailTextSize = size }
+
+    // The per-app language page exists from Android 13; the row is not offered before.
+    override fun openLanguageSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val intent = Intent(Settings.ACTION_APP_LOCALE_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            // No such page on this device: the row does nothing.
+        }
+    }
+
+    override fun setUndoSendSeconds(seconds: Int) { sync.settings.undoSendSeconds = seconds }
+
+    override fun setComposeFont(font: com.prudii.mail.ui.ComposeFont) { sync.settings.composeFont = font }
+
+    override fun setComposeSizePt(sizePt: Int) { sync.settings.composeSizePt = sizePt }
+
+    /** The account choices stay as they are; the running notes of all accounts go when the switch is turned on. */
+    override fun setAllNotificationsOff(off: Boolean) {
+        sync.settings.allNotificationsOff = off
+        if (off) sync.currentState().accounts.forEach { sync.notifier.cancelAccount(it.account.id) }
+        changes.update { it + 1 }
+    }
 
     override fun setSwipe(right: Boolean, action: SwipeAction) {
         if (right) sync.settings.swipeRight = action else sync.settings.swipeLeft = action
     }
 
     override fun setStripTracking(on: Boolean) { sync.settings.stripTracking = on }
+
+    override fun setHideStarred(on: Boolean) { sync.settings.hideStarredInInbox = on }
+
+    override fun setCountAllFolders(on: Boolean) { sync.settings.countAllFolders = on }
+
+    override fun setCountCleanup(on: Boolean) { sync.settings.countCleanup = on }
+
+    override fun setCountStarred(on: Boolean) { sync.settings.countStarred = on }
+
+    override fun setMailSort(sort: MailSort) { sync.settings.mailSort = sort }
 
     override fun setRemoteImages(accountId: String, on: Boolean) {
         sync.settings.setRemoteImages(accountId, on)

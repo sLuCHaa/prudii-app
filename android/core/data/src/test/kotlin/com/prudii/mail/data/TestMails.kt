@@ -9,8 +9,8 @@ import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.PendingOpEntity
 import com.prudii.mail.data.db.AccountEntity
 
-fun newMail(uid: Long, at: Long = uid, messageId: String? = "m$uid", gmailId: String? = null, read: Boolean = false, starred: Boolean = false) = NewMail(
-    remoteId = uid.toString(), messageId = messageId, gmailId = gmailId, subject = "subject $uid", fromName = "from", fromAddress = "from@example.test",
+fun newMail(uid: Long, at: Long = uid, messageId: String? = "m$uid", gmailId: String? = null, read: Boolean = false, starred: Boolean = false, subject: String = "subject $uid", fromName: String = "from") = NewMail(
+    remoteId = uid.toString(), messageId = messageId, gmailId = gmailId, subject = subject, fromName = fromName, fromAddress = "from@example.test",
     recipients = "to@example.test", receivedAt = at, flags = MailFlags(read, starred), attachments = emptyList(), text = "text $uid", html = null,
 )
 

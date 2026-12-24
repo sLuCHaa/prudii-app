@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.input.key.Key
@@ -438,5 +439,15 @@ class ComposeScreenTest {
         draw()
         compose.onNodeWithTag("field-BODY").assertTextContains("Danke dir")
         assertEquals(TextRange(5), model.ui.value.let { (it as ComposeUi.Editing).form.body.selection })
+    }
+
+    @Test fun signature_block_can_be_removed() {
+        host.accountHtml["a"] = "<p>Sig A</p>"
+        show()
+        compose.onNodeWithTag("signature_block").assertExists()
+        compose.onNodeWithTag("signature_remove").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("signature_block").assertDoesNotExist()
+        assertEquals("", host.draftHtml)
     }
 }

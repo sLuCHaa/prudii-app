@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,11 +47,21 @@ import com.prudii.mail.ui.PrudiiIcons
 @Composable
 fun NotificationsRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by model.state.collectAsStateWithLifecycle()
+    val sync by model.sync.collectAsStateWithLifecycle()
     val shown = state ?: return
+    val prefs by model.preferences.collectAsStateWithLifecycle()
     NotificationsPage(
         shown, onBack,
+        allOff = prefs.allNotificationsOff, onAllOff = model::setAllNotificationsOff,
         onNotify = model::setNotify, onLockScreen = model::setLockScreenDetails,
         onOpenChannel = model::openChannel, onAllow = model::askForNotifications, modifier = modifier,
+        title = stringResource(R.string.page_notifications),
+        extra = {
+            sync?.let {
+                SectionTitle(stringResource(R.string.sync_title))
+                SyncContent(it, System.currentTimeMillis(), model::fetchAll)
+            }
+        },
     )
 }
 
@@ -63,11 +74,15 @@ internal fun NotificationsPage(
     onOpenChannel: (String) -> Unit,
     onAllow: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.notif_title),
+    allOff: Boolean? = null,
+    onAllOff: (Boolean) -> Unit = {},
+    extra: @Composable ColumnScope.() -> Unit = {},
 ) {
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack, Modifier.size(48.dp)) { Icon(painterResource(PrudiiIcons.Back), stringResource(R.string.settings_back)) }
-            Text(stringResource(R.string.notif_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
@@ -82,8 +97,12 @@ internal fun NotificationsPage(
                     }
                 }
             }
+            // The one switch above all accounts; null: this page is shown without it.
+            if (allOff != null) {
+                SwitchRow(stringResource(R.string.notif_all_off), stringResource(R.string.notif_all_off_text), allOff, onAllOff)
+            }
             for (account in state.accounts) {
-                AccountSwitch(account, onNotify, onOpenChannel)
+                AccountSwitch(account, onNotify, onOpenChannel, enabled = allOff != true)
             }
             Text(
                 stringResource(R.string.notif_lock_title), Modifier.padding(top = 12.dp).semantics { heading() },
@@ -93,16 +112,17 @@ internal fun NotificationsPage(
                 LockChoice(R.string.notif_lock_hidden, selected = !state.lockScreenDetails) { onLockScreen(false) }
                 LockChoice(R.string.notif_lock_shown, selected = state.lockScreenDetails) { onLockScreen(true) }
             }
+            extra()
         }
     }
 }
 
 @Composable
-private fun AccountSwitch(account: SettingsAccount, onNotify: (String, Boolean) -> Unit, onOpenChannel: (String) -> Unit) {
+private fun AccountSwitch(account: SettingsAccount, onNotify: (String, Boolean) -> Unit, onOpenChannel: (String) -> Unit, enabled: Boolean) {
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                .toggleable(account.notify, role = Role.Switch, onValueChange = { onNotify(account.id, it) })
+                .toggleable(account.notify, enabled = enabled, role = Role.Switch, onValueChange = { onNotify(account.id, it) })
                 .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -111,7 +131,7 @@ private fun AccountSwitch(account: SettingsAccount, onNotify: (String, Boolean) 
                 Text(account.title, style = MaterialTheme.typography.titleMedium)
                 Text(account.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(account.notify, onCheckedChange = null)
+            Switch(account.notify, onCheckedChange = null, enabled = enabled)
         }
         if (account.channelBlocked) {
             Text(stringResource(R.string.notif_blocked), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

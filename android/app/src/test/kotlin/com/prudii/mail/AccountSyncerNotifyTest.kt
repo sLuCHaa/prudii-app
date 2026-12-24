@@ -94,6 +94,20 @@ class AccountSyncerNotifyTest : ProtoTestBase() {
     }
 
     @Test
+    fun global_switch_on_announces_nothing() {
+        app.imap.answer = { FolderState(1, 2, 1) }
+        addAccount("a")
+        sync.settings.allNotificationsOff = true
+        pass(20)
+        app.imap.answer = { FolderState(1, 4, 3) }
+        sync.fetch("a")
+        assertTrue(noteTags.isEmpty())
+        assertTrue(summaryTags.isEmpty())
+        assertTrue(unannounced("a").isEmpty())
+        assertTrue(sync.settings.notify("a"))
+    }
+
+    @Test
     fun accountDeletedTakesEverythingWithIt() {
         fetched("a", 1, 4)
         assertTrue(noteTags.isNotEmpty())

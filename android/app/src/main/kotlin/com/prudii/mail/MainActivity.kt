@@ -46,7 +46,6 @@ import com.prudii.mail.reader.ReaderViewModel
 import kotlinx.coroutines.flow.first
 import com.prudii.mail.inbox.MailLayout
 import com.prudii.mail.inbox.MessageBar
-import com.prudii.mail.sync.UNDO_MILLIS
 import com.prudii.mail.ui.PrudiiIcons
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -67,7 +66,7 @@ import androidx.compose.ui.res.stringResource
 import com.prudii.mail.inbox.SearchViewModel
 import com.prudii.mail.proto.diagnosticsFooter
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Appearance
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -146,7 +145,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 AccountsViewModel(
-                    AccountsBridge(sync, onlineStates(applicationContext)), createSavedStateHandle(), screens.signAgainOf.value,
+                    AccountsBridge(sync, onlineStates(applicationContext)), createSavedStateHandle(), screens.signAgainOf.value, screens.signatureOf.value,
                 )
             }
         }
@@ -183,8 +182,9 @@ class MainActivity : ComponentActivity() {
             val settings = sync.settings
             val changes by settings.changes.collectAsState()
             val darkMode = remember(changes) { settings.darkMode }
-            val palette = remember(changes) { settings.palette }
-            PrudiiTheme(darkMode, palette) {
+            val accent = remember(changes) { settings.accent }
+            val appearance = remember(changes) { Appearance(settings.density, settings.clock, settings.mailTextSize) }
+            PrudiiTheme(darkMode, accent, appearance) {
                 Box(Modifier.fillMaxSize()) {
                     Screens()
                     SendBar(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(12.dp))
@@ -333,7 +333,9 @@ class MainActivity : ComponentActivity() {
                         }
                         if (told != null) Toast.makeText(this@MainActivity, told, Toast.LENGTH_SHORT).show()
                         screens.closeCompose()
-                        if (why == ComposeClosed.SENT) screens.showSendNotice(SendNotice.Sending(screen.draftId, System.currentTimeMillis()))
+                        val wait = sync.outbox.takeDelay(screen.draftId) ?: 0L
+                        // Waiting time 0: the mail goes out at once, there is nothing to take back.
+                        if (why == ComposeClosed.SENT && wait > 0) screens.showSendNotice(SendNotice.Sending(screen.draftId, System.currentTimeMillis(), wait))
                     },
                     onOpenAccount = screens::signInAgain,
                     modifier = modifier,
@@ -359,7 +361,7 @@ class MainActivity : ComponentActivity() {
         } else if (shown is Screen.Settings) {
             val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
             BackHandler { screens.back() }
-            SettingsRoute(model, (shown as Screen.Settings).page, onOpen = screens::openSettings, onBack = { screens.back() })
+            SettingsRoute(model, (shown as Screen.Settings).page, onOpen = screens::openSettings, onBack = { screens.back() }, onOpenSignature = screens::openAccountSignature)
         } else if (setupOpen) {
             val setup =ViewModelProvider(this, setupFactory)["setup${screens.setupSession}", SetupViewModel::class.java]
             // Without an account there is nothing behind the setup: leaving ends the app.
@@ -397,7 +399,7 @@ class MainActivity : ComponentActivity() {
     private fun SendBar(modifier: Modifier) {
         val notice by screens.sendNotices.collectAsStateWithLifecycle()
         val shown = notice ?: return
-        val millis = if (shown is SendNotice.Sending) UNDO_MILLIS else 8_000L
+        val millis = if (shown is SendNotice.Sending) shown.millis else 8_000L
         MessageBar(
             text = stringResource(
                 when (shown) {
@@ -413,7 +415,7 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    /** The five seconds are over. A mail that cannot go out now is said to wait. */
+    /** The waiting time is over. A mail that cannot go out now is said to wait. */
     private fun endSendNotice(notice: SendNotice) {
         screens.hideSendNotice(notice)
         if (notice !is SendNotice.Sending) return

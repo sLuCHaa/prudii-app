@@ -14,6 +14,7 @@ import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
@@ -68,6 +69,12 @@ class InboxViewModel(
 ) : ViewModel() {
     private val day = MutableStateFlow(today())
 
+    /** Whether the inboxes leave out starred mails; follows the setting. */
+    private val hideStarred = MutableStateFlow(false)
+
+    /** The order of the lists; follows the setting. */
+    private val sort = MutableStateFlow(MailSort.DATE_DESC)
+
     /** Ends with the list it caches. */
     private var listScope: CoroutineScope? = null
     private val view = MutableStateFlow(
@@ -81,7 +88,7 @@ class InboxViewModel(
 
     /** Null until the accounts are known. */
     val state: StateFlow<InboxState?> = combine(
-        combine(repository.accounts(), repository.folders(), ::Pair),
+        combine(repository.accounts(), hideStarred.flatMapLatest { repository.folders(it) }, ::Pair),
         repository.failedOps().map { it.size }.distinctUntilChanged(),
         host.states,
         view,
@@ -139,6 +146,20 @@ class InboxViewModel(
 
     init {
         fetchFolder(view.value.scope)
+        viewModelScope.launch {
+            host.states.map { it.hideStarred }.distinctUntilChanged().collect { hide ->
+                if (hide == hideStarred.value) return@collect
+                hideStarred.value = hide
+                view.update { it.copy(mails = list(it.scope, it.filter)) }
+            }
+        }
+        viewModelScope.launch {
+            host.states.map { it.sort }.distinctUntilChanged().collect { order ->
+                if (order == sort.value) return@collect
+                sort.value = order
+                view.update { it.copy(mails = list(it.scope, it.filter)) }
+            }
+        }
         viewModelScope.launch { followSelection() }
         // Without a time, only the end of the refusal tells that the next one is new.
         viewModelScope.launch {
@@ -159,17 +180,22 @@ class InboxViewModel(
         fetchFolder(scope)
     }
 
-    /** Shows the folders of an account in the menu, or those of all accounts. The list stays. */
+    /**
+     * Shows the folders of an account in the menu, or those of all accounts, and opens the inbox of the account, or all inboxes.
+     * An account without an inbox leaves the list as it is.
+     */
     fun choose(accountId: String?) {
         saved[ACCOUNT] = accountId
         view.update { it.copy(account = accountId) }
+        if (accountId == null) return open(Inbox)
+        viewModelScope.launch {
+            val inbox = repository.folders().first().find { it.accountId == accountId && it.role == FolderRole.INBOX }
+            if (inbox != null && view.value.account == accountId) open(MailScope.Folder(inbox.id))
+        }
     }
 
     /** The list the app starts with. */
-    fun openInbox() {
-        choose(null)
-        open(Inbox)
-    }
+    fun openInbox() = choose(null)
 
     /** Marks the mail as read, once: the user may take that back while it stays open. */
     fun openMail(id: Long) {
@@ -208,7 +234,7 @@ class InboxViewModel(
     /** Opens the mail below ([older]) or above the open one in its folder. Nothing happens at the end of the list. */
     fun step(older: Boolean) {
         val id = openId.value ?: return
-        viewModelScope.launch { repository.neighbour(id, older)?.let(::openMail) }
+        viewModelScope.launch { val v = view.value; repository.neighbour(id, older, v.scope, v.filter, hideStarred.value, sort.value)?.let(::openMail) }
     }
 
     fun archive(mailIds: Set<Long>): Deferred<Boolean> = move(mailIds, actions::archive) { targets ->
@@ -282,6 +308,7 @@ class InboxViewModel(
     fun openAccounts() = host.openAccounts()
     fun openOutbox() = host.openOutbox()
     fun openDrafts() = host.openDrafts()
+    fun openSettings() = host.openSettings()
     fun signInAgain(accountId: String) = host.signInAgain(accountId)
     fun fixPause() = host.fixPause()
 
@@ -402,9 +429,9 @@ class InboxViewModel(
         listScope?.cancel()
         val cache = (viewModelScope + Job(viewModelScope.coroutineContext.job)).also { listScope = it }
         // Placeholders keep the positions absolute: after a change, the list finds its place again.
-        return Pager(PagingConfig(PAGE, enablePlaceholders = true)) { repository.mails(scope, filter) }
+        return Pager(PagingConfig(PAGE, enablePlaceholders = true)) { repository.mails(scope, filter, hideStarred.value, sort.value) }
             .flow.cachedIn(cache)
-            .combine(day) { mails, _ -> grouped(mails, clock(), zone()) }
+            .combine(day) { mails, _ -> grouped(mails, clock(), zone(), sort.value) }
     }
 
     private fun restoredScope(): MailScope = saved.get<String>(SCOPE)?.let(::savedScope) ?: Inbox
@@ -412,8 +439,6 @@ class InboxViewModel(
 
 private fun List<MailRow>.ids() = mapTo(mutableSetOf()) { it.id }
 
-private fun grouped(mails: PagingData<MailRow>, now: Long, zone: ZoneId): PagingData<InboxItem> =
+private fun grouped(mails: PagingData<MailRow>, now: Long, zone: ZoneId, sort: MailSort): PagingData<InboxItem> =
     mails.map { InboxItem.Mail(it, dateGroup(it.receivedAt, now, zone)) }
-        .insertSeparators { before, after ->
-            if (after == null || before?.group == after.group) null else InboxItem.Header(after.group)
-        }
+        .insertSeparators { before, after -> separator(before, after, sort) }

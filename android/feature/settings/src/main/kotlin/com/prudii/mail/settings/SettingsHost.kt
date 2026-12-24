@@ -1,10 +1,17 @@
 package com.prudii.mail.settings
 
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.ui.DarkMode
-import com.prudii.mail.ui.Palette
+import com.prudii.mail.ui.Accent
+import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.ComposeFont
+import com.prudii.mail.ui.DEFAULT_COMPOSE_SIZE
+import com.prudii.mail.ui.DEFAULT_UNDO_SECONDS
+import com.prudii.mail.ui.Density
+import com.prudii.mail.ui.MailTextSize
 import com.prudii.mail.data.backup.ImportPreview
 import com.prudii.mail.data.backup.ImportProgress
 import com.prudii.mail.data.backup.ImportResult
@@ -41,14 +48,31 @@ data class SyncAccount(
     val wifiOnly: Boolean,
 )
 
-/** Look, swipe and links. [dynamicAvailable]: the palette from the wallpaper exists (Android 12 and up). */
+/**
+ * Look, swipe and links. [dynamicAvailable]: the colours from the wallpaper exist (Android 12 and up).
+ * [languageAvailable]: Android has a language setting for each app (Android 13 and up).
+ */
 data class Preferences(
     val darkMode: DarkMode = DarkMode.SYSTEM,
-    val palette: Palette = Palette.TERRACOTTA,
+    val accent: Accent = Accent.TERRACOTTA,
     val dynamicAvailable: Boolean = false,
+    val density: Density = Density.MEDIUM,
+    val clock: ClockMode = ClockMode.SYSTEM,
+    val mailTextSize: MailTextSize = MailTextSize.P100,
+    val languageAvailable: Boolean = false,
     val swipeRight: SwipeAction = SwipeAction.ARCHIVE,
     val swipeLeft: SwipeAction = SwipeAction.DELETE,
     val stripTracking: Boolean = true,
+    val hideStarred: Boolean = false,
+    val countAllFolders: Boolean = false,
+    val countCleanup: Boolean = true,
+    val countStarred: Boolean = false,
+    val mailSort: MailSort = MailSort.DATE_DESC,
+    val undoSendSeconds: Int = DEFAULT_UNDO_SECONDS,
+    val composeFont: ComposeFont = ComposeFont.PRUDII,
+    val composeSizePt: Int = DEFAULT_COMPOSE_SIZE,
+    /** One switch above all accounts; their own choices are kept. */
+    val allNotificationsOff: Boolean = false,
 )
 
 /** Bytes the app holds on the device. Only [attachments] can be removed without losing a mail. */
@@ -119,9 +143,25 @@ interface SettingsHost {
     val preferences: Flow<Preferences>
 
     fun setDarkMode(mode: DarkMode)
-    fun setPalette(palette: Palette)
+    fun setAccent(accent: Accent)
+    fun setDensity(density: Density) = Unit
+    fun setClock(clock: ClockMode) = Unit
+    fun setMailTextSize(size: MailTextSize) = Unit
+
+    /** Opens the language setting of Android for this app. */
+    fun openLanguageSettings() = Unit
+    fun setUndoSendSeconds(seconds: Int) = Unit
+    fun setComposeFont(font: ComposeFont) = Unit
+    fun setComposeSizePt(sizePt: Int) = Unit
+    fun setAllNotificationsOff(off: Boolean) = Unit
     fun setSwipe(right: Boolean, action: SwipeAction)
     fun setStripTracking(on: Boolean)
+
+    fun setHideStarred(on: Boolean)
+    fun setCountAllFolders(on: Boolean) = Unit
+    fun setCountCleanup(on: Boolean) = Unit
+    fun setCountStarred(on: Boolean) = Unit
+    fun setMailSort(sort: MailSort) = Unit
     fun setRemoteImages(accountId: String, on: Boolean)
 
     /** Measures the storage; may take a moment. */

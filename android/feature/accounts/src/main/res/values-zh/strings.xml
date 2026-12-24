@@ -269,10 +269,23 @@
     <string name="signature_title">签名</string>
     <string name="signature_row_text">用于新邮件和回复</string>
     <string name="signature_bar">签名：%1$s</string>
-    <string name="signature_placement">签名位于你的正文下方、引用上方。仅限纯文本。</string>
+    <string name="signature_placement">签名位于你的正文下方、引用上方。可输入纯文本，或加载 HTML 签名。</string>
     <string name="signature_count">%1$d / %2$d</string>
     <string name="signature_on_new">在新邮件中添加签名</string>
     <string name="signature_on_reply">在回复和转发中添加签名</string>
     <string name="signature_name">发送时的名称</string>
     <string name="signature_name_hint">留空：收件人只看到地址。</string>
+    <string name="signature_placement_html">HTML 签名会作为完整的块添加在正文下方、引用上方。单封邮件可以不加。</string>
+    <string name="signature_load_file">加载 HTML 文件</string>
+    <string name="signature_paste_html">粘贴 HTML</string>
+    <string name="signature_take_from">从其他账户沿用</string>
+    <string name="signature_remove">移除</string>
+    <string name="signature_cancel">取消</string>
+    <string name="signature_file_empty">此文件中没有签名。</string>
+    <string name="signature_file_too_large">文件太大，上限为 1 MB。</string>
+    <string name="signature_file_unreadable">无法读取该文件。</string>
+    <plurals name="signature_images_missing">
+        <item quantity="other">缺少 %d 张图片，因为它们在文件旁边。请在电脑上保存带有嵌入图片的签名。</item>
+    </plurals>
+    <string name="color_automatic">自动</string>
 </resources>

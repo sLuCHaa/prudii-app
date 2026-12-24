@@ -54,11 +54,14 @@ interface FolderDao {
 
     @Query(
         "SELECT f.id AS id, f.accountId AS accountId, f.name AS name, f.role AS role, " +
-            "(SELECT COUNT(*) FROM mails m WHERE m.folderId = f.id AND " + VISIBLE_M + " AND " + READ_M + " = 0 AND " + COUNTED_ONCE + ") AS unread, " +
+            "(SELECT COUNT(*) FROM mails m WHERE m.folderId = f.id AND " + VISIBLE_M + " AND " + READ_M + " = 0 AND " + COUNTED_ONCE +
+                " AND (:hideStarred = 0 OR f.role <> 'INBOX' OR " + STAR_M + " = 0)) AS unread, " +
             "f.syncedAt AS syncedAt, (f.syncedUpTo IS NULL) AS loading, " +
             "(f.serverMessages IS NOT NULL AND f.serverMessages <= " +
-            "(SELECT COUNT(*) FROM mails s WHERE s.folderId = f.id AND s.remoteId IS NOT NULL)) AS complete " +
+            "(SELECT COUNT(*) FROM mails s WHERE s.folderId = f.id AND s.remoteId IS NOT NULL)) AS complete, " +
+            "(SELECT COUNT(*) FROM mails m WHERE m.folderId = f.id AND " + VISIBLE_M + " AND " + COUNTED_ONCE + ") AS total, " +
+            "(SELECT COUNT(*) FROM mails m WHERE m.folderId = f.id AND " + STARRED_ONCE + ") AS starred " +
             "FROM folders f WHERE f.selectable = 1 ORDER BY f.accountId, f.id",
     )
-    fun rows(): Flow<List<FolderRow>>
+    fun rows(hideStarred: Int): Flow<List<FolderRow>>
 }

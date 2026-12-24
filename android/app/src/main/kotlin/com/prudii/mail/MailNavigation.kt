@@ -9,7 +9,8 @@ sealed interface Screen {
     data object Inbox : Screen
     data object Search : Screen
     data class Settings(val page: String?) : Screen
-    data class Accounts(val id: String?) : Screen
+    /** [id] with [signature]: the signature page of that account; without: "Sign in again" of it. */
+    data class Accounts(val id: String?, val signature: Boolean = false) : Screen
     data object Setup : Screen
     data class Compose(val draftId: Long) : Screen
     data object Outbox : Screen
@@ -62,7 +63,7 @@ class MailNavigation(private val saved: SavedStateHandle, first: Screen = Screen
         Screen.Search -> "search"
         Screen.Setup -> "setup"
         is Screen.Settings -> "settings:" + screen.page.orEmpty()
-        is Screen.Accounts -> "accounts:" + screen.id.orEmpty()
+        is Screen.Accounts -> (if (screen.signature) "accountsig:" else "accounts:") + screen.id.orEmpty()
         is Screen.Compose -> "compose:" + screen.draftId
         Screen.Outbox -> "outbox"
         Screen.Drafts -> "drafts"
@@ -76,6 +77,7 @@ class MailNavigation(private val saved: SavedStateHandle, first: Screen = Screen
         text == "drafts" -> Screen.Drafts
         text.startsWith("compose:") -> text.removePrefix("compose:").toLongOrNull()?.let { Screen.Compose(it) }
         text.startsWith("settings:") -> Screen.Settings(text.removePrefix("settings:").ifEmpty { null })
+        text.startsWith("accountsig:") -> Screen.Accounts(text.removePrefix("accountsig:").ifEmpty { null }, signature = true)
         text.startsWith("accounts:") -> Screen.Accounts(text.removePrefix("accounts:").ifEmpty { null })
         else -> null
     }

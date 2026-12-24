@@ -42,6 +42,15 @@ interface ComposeHost {
 
     /** Loads a file again that could not be taken from the original. */
     suspend fun retryDraftFile(fileId: Long) {}
+
+    /** The HTML signature that goes into a draft of this kind from this account (the switches count); null: none. */
+    suspend fun accountSignatureHtml(accountId: String, kind: DraftKind): String? = null
+
+    /** The draft's own copy of the HTML signature; null: no copy yet, empty: left out for this mail. */
+    suspend fun draftSignature(draftId: Long): String? = null
+
+    /** Stores the draft's copy; null removes it, empty marks "left out for this mail". */
+    suspend fun setDraftSignature(draftId: Long, html: String?): Boolean = true
 }
 
 enum class ComposeField { FROM, TO, CC, BCC, SUBJECT, BODY }
@@ -93,6 +102,8 @@ sealed interface ComposeUi {
         val kind: DraftKind = DraftKind.NEW,
         /** The mail this one answers or forwards; the tablet shows it beside the draft. */
         val originalId: Long? = null,
+        /** The HTML signature shown as a block below the text; null: none, or left out for this mail. */
+        val signatureHtml: String? = null,
     ) : ComposeUi {
         override fun toString() = "Editing(redacted)"
     }

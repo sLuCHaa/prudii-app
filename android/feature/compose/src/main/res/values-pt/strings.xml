@@ -122,4 +122,5 @@
         <item quantity="many">%1$d rascunhos</item>
         <item quantity="other">%1$d rascunhos</item>
     </plurals>
+    <string name="compose_signature_remove">Omitir a assinatura</string>
 </resources>
