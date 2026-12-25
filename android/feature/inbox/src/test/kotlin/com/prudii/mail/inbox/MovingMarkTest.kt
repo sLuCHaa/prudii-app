@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.ui.PrudiiTheme
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -74,6 +75,18 @@ class MovingMarkTest {
     }
 
     private fun choose(entry: Int) = compose.runOnUiThread { chosen = entry }
+
+    /**
+     * A test that stops with the clock held in the middle of the move leaves the rest of the process in a state where
+     * paged lists of later tests never load. So the move is run to its end (290 ms, a little more here) and the clock is released.
+     */
+    @After
+    fun finishTheMove() {
+        compose.mainClock.autoAdvance = false
+        frames(30)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
 
     @Test
     fun the_mark_moves_to_the_next_entry_and_does_not_go_out() {
