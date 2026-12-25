@@ -27,6 +27,14 @@ enum class SignatureProblem { EMPTY, TOO_LARGE, UNREADABLE }
 
 enum class AccountsPage { LIST, ACCOUNT, FETCH, POP3_RULE, SIGN_AGAIN, SERVERS, SIGNATURE }
 
+/** The page of an account that the screen opens at. */
+enum class AccountEntry(internal val page: AccountsPage) {
+    SIGN_IN(AccountsPage.SIGN_AGAIN),
+    SIGNATURE(AccountsPage.SIGNATURE),
+    ACCOUNT(AccountsPage.ACCOUNT),
+    FETCH(AccountsPage.FETCH),
+}
+
 /** The question before an account is removed. */
 data class RemoveAsk(val id: String, val title: String, val kind: AccountKind, val waiting: Int, val unsent: Int = 0) {
     override fun toString() = "RemoveAsk(redacted)"
@@ -48,6 +56,8 @@ data class AccountsState(
     val removeAsk: RemoveAsk? = null,
     /** The last account is gone: the route goes to the welcome page. */
     val noAccounts: Boolean = false,
+    /** The account this screen was opened for is not there (any more): the screen closes. */
+    val gone: Boolean = false,
     /** Typed on the sign-in-again and servers pages. Only in memory; never saved. */
     val password: String = "",
     val busy: Boolean = false,
@@ -118,25 +128,20 @@ internal fun ServersForm.changesMailbox(account: AccountUi): Boolean =
 
 private const val PAGE = "page"
 private const val ID = "id"
-private const val DIRECT = "direct"
-private const val DIRECT_SIGNATURE = "directSignature"
+private const val AT_START = "atStart"
 const val NAME_MAX = 60
 
 class AccountsViewModel(
     private val host: AccountsHost,
     private val saved: SavedStateHandle,
-    /** Opens "Sign in again" of this account at the start, as the notification does; "back" then leaves the screen. */
-    signAgainFor: String? = null,
-    /** Opens the signature page of this account at the start, as the settings do; "back" then leaves the screen. */
-    signatureFor: String? = null,
+    /** The account this screen is for: it opens at [entry] and has no list, "back" on that page leaves. Null: the list. */
+    private val only: String? = null,
+    private val entry: AccountEntry = AccountEntry.SIGN_IN,
 ) : ViewModel() {
     private val list = MutableStateFlow<List<AccountUi>?>(null)
 
     /** Null until the list is read. */
     val accounts: StateFlow<List<AccountUi>?> = list.asStateFlow()
-
-    private val _device = MutableStateFlow<DeviceUi?>(null)
-    val device: StateFlow<DeviceUi?> = _device.asStateFlow()
 
     private val _state = MutableStateFlow(AccountsState())
     val state: StateFlow<AccountsState> = _state.asStateFlow()
@@ -154,15 +159,13 @@ class AccountsViewModel(
         val id = saved.get<String>(ID)
         if (page != null && id != null) {
             _state.value = AccountsState(page = page, id = id)
-        } else if (signAgainFor != null) {
-            set(AccountsState(AccountsPage.SIGN_AGAIN, signAgainFor))
-            saved[DIRECT] = true
-        } else if (signatureFor != null) {
-            set(AccountsState(AccountsPage.SIGNATURE, signatureFor))
-            saved[DIRECT_SIGNATURE] = true
+        } else if (only != null) {
+            set(AccountsState(entry.page, only))
+            saved[AT_START] = true
         }
+        // The page would come in empty and be composed on its way otherwise.
+        host.accountsNow()?.let(::onAccounts)
         viewModelScope.launch { host.accounts.collect(::onAccounts) }
-        viewModelScope.launch { host.device.collect { _device.value = it } }
     }
 
     private fun onAccounts(accounts: List<AccountUi>) {
@@ -171,8 +174,8 @@ class AccountsViewModel(
         val open = now.id?.let { id -> accounts.find { it.id == id } }
         _current.value = open
         if (now.id != null && open == null) {
-            // The open account is gone: back to the list.
-            set(AccountsState(noAccounts = now.noAccounts))
+            // The open account is gone: back to the list, if there is one.
+            leaveAccount(now.noAccounts)
         } else if (open != null && now.name.isEmpty() && now.page == AccountsPage.ACCOUNT) {
             _state.update { it.copy(name = nameOf(open)) }
         } else if (open != null && now.page == AccountsPage.SIGNATURE && now.sender == null) {
@@ -188,12 +191,28 @@ class AccountsViewModel(
 
     private fun set(state: AccountsState) {
         // Any later move is no longer "straight in".
-        if (state.page != AccountsPage.SIGN_AGAIN) saved[DIRECT] = false
-        if (state.page != AccountsPage.SIGNATURE) saved[DIRECT_SIGNATURE] = false
+        if (state.page != entry.page) saved[AT_START] = false
         _state.value = state
         saved[PAGE] = state.page.name
         saved[ID] = state.id
     }
+
+    private fun leaveAccount(noAccounts: Boolean) = set(AccountsState(noAccounts = noAccounts, gone = only != null && !noAccounts))
+
+    /** Whether "back" leaves the screen from [page]. */
+    fun leavesFrom(page: AccountsPage): Boolean =
+        page == AccountsPage.LIST ||
+            only != null && (page == AccountsPage.ACCOUNT || page == entry.page && saved.get<Boolean>(AT_START) == true)
+
+    /** Back to the page "back" leaves from. */
+    fun toStart() {
+        while (back()) Unit
+    }
+
+    /** The name field of the account page always shows the saved name. */
+    private fun AccountsState.withName() = copy(name = current.value?.let(::nameOf) ?: name)
+
+    private fun toAccount() = change { it.cleared(AccountsPage.ACCOUNT).withName() }
 
     private fun change(update: (AccountsState) -> AccountsState) = set(update(_state.value))
 
@@ -324,24 +343,33 @@ class AccountsViewModel(
 
     /** One step back; false: nothing is left to go back to, the screen closes. */
     fun back(): Boolean {
-        when (_state.value.page) {
-            AccountsPage.LIST -> return false
-            AccountsPage.ACCOUNT -> set(AccountsState())
-            AccountsPage.SIGNATURE -> {
-                // Came straight to this page from the settings: the way back is there.
-                if (saved.get<Boolean>(DIRECT_SIGNATURE) == true) return false
-                change { it.copy(page = AccountsPage.ACCOUNT) }
-            }
-            AccountsPage.FETCH, AccountsPage.POP3_RULE -> change { it.copy(page = AccountsPage.ACCOUNT) }
-            AccountsPage.SIGN_AGAIN, AccountsPage.SERVERS -> {
-                job?.cancel()
-                job = null
-                // Came straight to this page: the way back is where the user was.
-                if (_state.value.page == AccountsPage.SIGN_AGAIN && saved.get<Boolean>(DIRECT) == true) return false
-                change { it.cleared(AccountsPage.ACCOUNT) }
-            }
+        val page = _state.value.page
+        val secret = page == AccountsPage.SIGN_AGAIN || page == AccountsPage.SERVERS
+        if (secret) {
+            job?.cancel()
+            job = null
+        }
+        // Came straight to this page: the way back is where the user was.
+        if (leavesFrom(page)) {
+            // The screen closes, but the page may stay in memory: nothing typed stays with it.
+            if (secret) _state.update { it.copy(password = "", busy = false, consent = null) }
+            return false
+        }
+        when {
+            page == AccountsPage.ACCOUNT -> set(AccountsState())
+            secret -> toAccount()
+            else -> change { it.copy(page = AccountsPage.ACCOUNT).withName() }
         }
         return true
+    }
+
+    /** Another page takes the place of this screen: a sign-in that runs stops, and the password that was typed goes. */
+    fun leave() {
+        val page = _state.value.page
+        if (page != AccountsPage.SIGN_AGAIN && page != AccountsPage.SERVERS) return
+        job?.cancel()
+        job = null
+        _state.update { it.copy(password = "", busy = false, consent = null) }
     }
 
     fun setName(text: String) {
@@ -369,6 +397,14 @@ class AccountsViewModel(
         val id = _state.value.id ?: return
         host.setWifiOnly(id, on)
     }
+
+    fun setNotify(on: Boolean) {
+        val id = _state.value.id ?: return
+        host.setNotify(id, on)
+    }
+
+    /** Android may have changed what the account can announce. */
+    fun refreshDevice() = host.refreshDevice()
 
     fun fetchNow() {
         val id = _state.value.id ?: return
@@ -419,7 +455,7 @@ class AccountsViewModel(
         val ask = _state.value.removeAsk ?: return
         val last = list.value.orEmpty().none { it.id != ask.id }
         host.remove(ask.id)
-        set(AccountsState(noAccounts = last))
+        leaveAccount(last)
         _current.value = null
     }
 
@@ -551,7 +587,7 @@ class AccountsViewModel(
 
     private fun finishAgain(result: SetupResult) {
         if (result == SetupResult.Done) {
-            change { it.cleared(AccountsPage.ACCOUNT) }
+            toAccount()
         } else {
             _state.update {
                 it.copy(busy = false, problem = SetupProblem.Failed(result), errors = result.fieldMarks(), moveWaiting = null)
@@ -640,13 +676,6 @@ class AccountsViewModel(
     } catch (_: Exception) {
         0
     }
-
-    fun setKeepAlive(on: Boolean) = host.setKeepAlive(on)
-
-    fun samsungDone() = host.samsungStepDone()
-
-    /** After the user came back from a settings page. */
-    fun refreshDevice() = host.refreshDevice()
 
     fun welcomeShown() = _state.update { it.copy(noAccounts = false) }
 }

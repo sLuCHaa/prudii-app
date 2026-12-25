@@ -19,9 +19,9 @@ import androidx.compose.ui.platform.LocalContext
 /** The springs and curves of the app, in one place so that screens move alike. */
 object PrudiiMotion {
     /** [threshold]: how near the end counts as there. Places and sizes in pixels need one, or the spring ends far too late. */
-    fun <T> room(threshold: T? = null) = spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = threshold) // large surfaces
-    fun <T> fast(threshold: T? = null) = spring(dampingRatio = 0.9f, stiffness = 700f, visibilityThreshold = threshold) // back, small parts
-    fun <T> bounce(threshold: T? = null) = spring(dampingRatio = 0.6f, stiffness = 600f, visibilityThreshold = threshold) // confirmation
+    fun <T> room(threshold: T? = null) = spring(dampingRatio = 0.9f, stiffness = 850f, visibilityThreshold = threshold) // large surfaces
+    fun <T> fast(threshold: T? = null) = spring(dampingRatio = 0.9f, stiffness = 1600f, visibilityThreshold = threshold) // back, small parts
+    fun <T> bounce(threshold: T? = null) = spring(dampingRatio = 0.6f, stiffness = 1350f, visibilityThreshold = threshold) // confirmation
 
     val Standard = CubicBezierEasing(.4f, 0f, .2f, 1f)
     val Decelerate = CubicBezierEasing(.05f, .7f, .1f, 1f)

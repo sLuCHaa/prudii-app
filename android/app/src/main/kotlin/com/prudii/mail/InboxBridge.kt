@@ -8,9 +8,11 @@ import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.MailSort
 import com.prudii.mail.inbox.Counts
+import com.prudii.mail.data.SidebarOrder
 import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.data.withShown
 import com.prudii.mail.inbox.HostState
 import com.prudii.mail.inbox.InboxHost
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +34,8 @@ internal class InboxBridge(
     /** Worked out once for all who watch, and only while somebody does. */
     override val states: Flow<HostState> = combine(sync.states, online, sync.settings.changes, sync.boxes.counts()) { state, up, _, counts ->
         hostState(state, up, SwipeSides(sync.settings.swipeRight, sync.settings.swipeLeft), counts, sync.settings.hideStarredInInbox,
-            Counts(sync.settings.countAllFolders, sync.settings.countCleanup, sync.settings.countStarred), sync.settings.mailSort)
+            Counts(sync.settings.countAllFolders, sync.settings.countCleanup, sync.settings.countStarred), sync.settings.mailSort,
+            sync.settings.sidebarOrder(state.accounts.map { it.account.id }), sync.accountsReordered)
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
@@ -43,17 +46,34 @@ internal class InboxBridge(
     override fun openOutbox() = targets.openOutbox()
     override fun openDrafts() = targets.openDrafts()
     override fun openSettings() = targets.openSettings()
+
+    override fun setFolderOrder(shown: List<FolderRole>) {
+        sync.settings.folderOrder = sync.settings.folderOrder.withShown(shown)
+    }
+
+    override fun setOwnFolders(accountId: String, shown: List<String>) {
+        sync.settings.arrangeOwnFolders(accountId, shown)
+    }
+
+    override fun setAccountOrder(ids: List<String>) = sync.reorderAccounts(ids)
+
+    override fun resetOrder() {
+        sync.settings.resetFolderOrder()
+        sync.resetAccountOrder()
+    }
+
     override suspend fun openFolder(folderId: Long) = sync.mail.openFolder(folderId)
     override suspend fun openAll(role: FolderRole) = sync.mail.openAll(role)
     override suspend fun loadOlder(scope: MailScope): OlderResult = sync.mail.loadOlder(scope)
 }
 
-internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = SwipeSides(), counts: BoxCounts = BoxCounts(), hideStarred: Boolean = false, shown: Counts = Counts(), sort: MailSort = MailSort.DATE_DESC) = HostState(
+internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = SwipeSides(), counts: BoxCounts = BoxCounts(), hideStarred: Boolean = false, shown: Counts = Counts(), sort: MailSort = MailSort.DATE_DESC, order: SidebarOrder = SidebarOrder(), accountsArranged: Boolean = false) = HostState(
     online = online,
     fetching = state.accounts.filter { it.fetching }.ids(),
     needsLogin = state.accounts.filter { it.needsLogin }.associate { it.account.id to it.loginSince },
     pause = state.pause,
     failing = state.accounts.filter { it.outcome.isTrouble }.ids(),
+    runs = state.accounts.associate { it.account.id to it.run },
     known = state.accounts.ids(),
     localOnly = state.accounts.filter { it.account.server.kind == AccountKind.POP3 }.ids(),
     serverDelete = state.accounts.filter { it.account.server.kind == AccountKind.POP3 && it.account.server.pop3Rule.withLocal }.ids(),
@@ -64,6 +84,8 @@ internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = Swi
     hideStarred = hideStarred,
     counts = shown,
     sort = sort,
+    order = order,
+    accountsArranged = accountsArranged,
 )
 
 private fun List<AccountState>.ids() = mapTo(mutableSetOf()) { it.account.id }

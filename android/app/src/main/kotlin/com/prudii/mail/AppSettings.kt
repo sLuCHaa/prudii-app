@@ -2,7 +2,14 @@ package com.prudii.mail
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.prudii.mail.data.DEFAULT_FOLDER_ORDER
 import com.prudii.mail.data.MailSort
+import com.prudii.mail.data.SidebarOrder
+import com.prudii.mail.data.readFolderOrder
+import com.prudii.mail.data.withShown
+import com.prudii.mail.data.db.FolderRole
+import org.json.JSONArray
+import org.json.JSONException
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Accent
@@ -151,6 +158,51 @@ class AppSettings(context: Context) {
         get() = enumOf(MAIL_SORT, MailSort.DATE_DESC)
         set(value) = prefs.edit().putString(MAIL_SORT, value.name).apply()
 
+    /** The order of the fixed folders in the sidebar, for all accounts. A damaged or missing value is the default order. */
+    var folderOrder: List<FolderRole>
+        get() = try {
+            val saved = prefs.getString(FOLDER_ORDER, null)
+            if (saved == null) DEFAULT_FOLDER_ORDER else readFolderOrder(saved.split(','))
+        } catch (_: ClassCastException) {
+            DEFAULT_FOLDER_ORDER
+        }
+        set(value) = prefs.edit().putString(FOLDER_ORDER, readFolderOrder(value.map { it.name }).joinToString(",") { it.name }).apply()
+
+    /** The paths of the own folders of an account, in the order the user gave them; empty if there is none. */
+    fun ownFolders(accountId: String): List<String> =
+        try {
+            val json = JSONArray(prefs.getString(ownKey(accountId), null) ?: "[]")
+            (0 until json.length()).mapNotNull { json.optString(it, "").takeIf { path -> path.isNotEmpty() } }.distinct()
+        } catch (_: ClassCastException) {
+            emptyList()
+        } catch (_: JSONException) {
+            emptyList()
+        }
+
+    fun setOwnFolders(accountId: String, paths: List<String>) {
+        val edit = prefs.edit()
+        val clean = paths.filter { it.isNotEmpty() }.distinct()
+        if (clean.isEmpty()) edit.remove(ownKey(accountId)) else edit.putString(ownKey(accountId), JSONArray(clean).toString())
+        edit.apply()
+    }
+
+    /** The order the user gave to the folders that are shown; a folder that is not there just now keeps its place. */
+    fun arrangeOwnFolders(accountId: String, shown: List<String>) {
+        val saved = ownFolders(accountId)
+        setOwnFolders(accountId, (saved + shown.filterNot { it in saved }).withShown(shown))
+    }
+
+    /** The whole sidebar order as it is saved; [accountIds] are the accounts whose own folders are wanted. */
+    fun sidebarOrder(accountIds: Collection<String>): SidebarOrder =
+        SidebarOrder(folderOrder, accountIds.associateWith { ownFolders(it) }.filterValues { it.isNotEmpty() })
+
+    /** Back to the default order of the folders, fixed and own. The order of the accounts is the store's. */
+    fun resetFolderOrder() {
+        val edit = prefs.edit().remove(FOLDER_ORDER)
+        prefs.all.keys.filter { it.startsWith(OWN_FOLDERS) }.forEach { edit.remove(it) }
+        edit.apply()
+    }
+
     /** Pictures from the internet, for each account; off until the user allows them. */
     fun remoteImages(accountId: String): Boolean = bool(imagesKey(accountId), false)
 
@@ -222,7 +274,7 @@ class AppSettings(context: Context) {
 
     /** The account is gone: so are its settings. */
     fun forget(accountId: String) {
-        prefs.edit().remove(notifyKey(accountId)).remove(imagesKey(accountId)).remove(toldKey(accountId))
+        prefs.edit().remove(notifyKey(accountId)).remove(imagesKey(accountId)).remove(toldKey(accountId)).remove(ownKey(accountId))
             .remove(NAME + accountId).remove(SIGNATURE + accountId).remove(SIGNATURE_NEW + accountId).remove(SIGNATURE_REPLY + accountId)
             .apply()
         if (lastSender == accountId) lastSender = null
@@ -248,6 +300,8 @@ class AppSettings(context: Context) {
 
     private fun notifyKey(accountId: String) = "notify:$accountId"
 
+    private fun ownKey(accountId: String) = OWN_FOLDERS + accountId
+
     private fun toldKey(accountId: String) = "outbox_told:$accountId"
 
     private companion object {
@@ -271,6 +325,8 @@ class AppSettings(context: Context) {
         const val COUNT_CLEANUP = "count_cleanup_folders"
         const val COUNT_STARRED = "count_starred"
         const val MAIL_SORT = "mail_sort"
+        const val FOLDER_ORDER = "folder_order"
+        const val OWN_FOLDERS = "own_folders:"
         const val RECENT = "recent_searches"
         const val LAST_SENDER = "last_sender"
         const val MAX_SEARCHES = 10

@@ -109,7 +109,7 @@ internal fun rememberTouchExploration(): Boolean {
 internal fun Modifier.pressed(source: InteractionSource): Modifier {
     if (LocalReducedMotion.current) return this
     val down by source.collectIsPressedAsState()
-    val size = animateFloatAsState(if (down) .97f else 1f, tween(120, easing = PrudiiMotion.Standard), label = "pressed")
+    val size = animateFloatAsState(if (down) .97f else 1f, tween(80, easing = PrudiiMotion.Standard), label = "pressed")
     return graphicsLayer {
         scaleX = size.value
         scaleY = size.value

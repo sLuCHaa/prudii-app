@@ -33,18 +33,6 @@ import org.robolectric.RuntimeEnvironment
 
 private val SIZES = listOf("de-w400dp-h800dp-port", "de-w700dp-h1000dp-port", "de-w1280dp-h800dp-land")
 
-internal class NoSettings : DeviceSettings {
-    var battery = 0
-    var notifications = 0
-    var sleep = 0
-
-    override fun askForBattery() = true.also { battery++ }
-
-    override fun openSleepSettings() = true.also { sleep++ }
-
-    override fun openNotificationSettings() = true.also { notifications++ }
-}
-
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class AccountsPageTest {
@@ -52,10 +40,8 @@ class AccountsPageTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val host = FakeAccountsHost()
-    private val settings = NoSettings()
     private lateinit var model: AccountsViewModel
     private var welcome = 0
-    private var added = 0
     private var closed = 0
 
     @Before
@@ -82,7 +68,7 @@ class AccountsPageTest {
             it.setContent {
                 PrudiiTheme {
                     AccountsRoute(
-                        shown, settings, onAdd = { added++ }, onClose = { closed++ }, onWelcome = { welcome++ },
+                        shown, onClose = { closed++ }, onWelcome = { welcome++ },
                     )
                 }
             }
@@ -99,22 +85,6 @@ class AccountsPageTest {
     private fun text(text: String) = compose.onNodeWithText(text)
     private fun part(text: String) = compose.onNode(hasText(text, substring = true))
     private fun button(text: String) = compose.onNode(hasText(text) and hasClickAction())
-
-    @Test
-    fun list() {
-        for ((size, scale) in listOf(SIZES[0] to 1f, SIZES[1] to 1f, SIZES[2] to 1f, SIZES[0] to 2f)) {
-            model = AccountsViewModel(host, SavedStateHandle())
-            draw(size, scale)
-            text("Privat").assertExists()
-            text("Verein").assertExists()
-            button("Konto hinzufügen").performScrollTo().assertIsDisplayed()
-            part("Dieses Gerät").assertExists()
-            part("Benachrichtigungen").assertExists()
-            part("Akku").assertExists()
-        }
-        button("Konto hinzufügen").performClick()
-        assertEquals(1, added)
-    }
 
     @Test
     fun rowsPerKind() {
@@ -219,22 +189,8 @@ class AccountsPageTest {
         open("imap")
         host.list.value = host.list.value.filterNot { it.id == "imap" }
         compose.waitForIdle()
-        button("Konto hinzufügen").performScrollTo().assertIsDisplayed()
+        // There is no list to fall back to: the page is empty.
+        assertEquals(0, compose.onAllNodes(hasText("Konto entfernen")).fetchSemanticsNodes().size)
     }
 
-    @Test
-    fun deviceSection() {
-        host.deviceState.value = host.deviceState.value.copy(
-            notificationsAllowed = false, unrestricted = false, samsung = true, samsungDone = false,
-        )
-        model = AccountsViewModel(host, SavedStateHandle())
-        draw()
-        button("Benachrichtigungen").performScrollTo().performClick()
-        assertEquals(1, settings.notifications)
-        button("Akku").performScrollTo().performClick()
-        assertEquals(1, settings.battery)
-        part("Dauer-Anzeige").performScrollTo()
-        button("Erledigt").performScrollTo().performClick()
-        assertEquals(1, host.samsungDoneCalls)
-    }
 }

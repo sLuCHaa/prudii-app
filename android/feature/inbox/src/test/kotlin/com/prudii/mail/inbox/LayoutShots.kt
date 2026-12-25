@@ -3,17 +3,26 @@ package com.prudii.mail.inbox
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.adaptive.Posture
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.ui.PrudiiTheme
+import com.prudii.mail.ui.SyncEnd
+import com.prudii.mail.ui.SyncRun
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -95,6 +104,30 @@ class LayoutShots(private val size: String, private val mode: String) {
         }
     }
 
+    /** The fetch from the start to the end: the line under the title and the rows of the accounts. */
+    @Test fun fetching() = mailbox().let {
+        shot("abruf-0-ruhe") {
+            if (compose.onAllNodesWithContentDescription("Menü").fetchSemanticsNodes().isNotEmpty()) menu()
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            fun save(step: String, millis: Long, runs: Map<String, SyncRun>) {
+                host.change { it.copy(runs = runs, fetching = runs.filterValues(SyncRun::running).keys, failing = runs.filterValues { it.last == SyncEnd.TROUBLE }.keys) }
+                repeat(5) { compose.waitForIdle(); Thread.sleep(20) }
+                compose.mainClock.advanceTimeBy(millis)
+                compose.saveShot("task-12", "abruf-$step-${size.filter { it.isDigit() || it == 'h' }}-$mode")
+            }
+            val on = SyncRun(running = true, asked = true)
+            save("1-laeuft", 700, mapOf("a" to on, "b" to on, "c" to on))
+            save("2-laeuft", 400, mapOf("a" to on, "b" to on, "c" to on))
+            val new = SyncRun(ended = 1, arrived = 3, last = SyncEnd.OK)
+            save("3-fuellt", 110, mapOf("a" to new, "b" to on, "c" to on))
+            save("4-eins-fertig", 220, mapOf("a" to new, "b" to on, "c" to on))
+            save("5-fertig-fehler", 320, mapOf("a" to new, "b" to SyncRun(ended = 1, last = SyncEnd.OK), "c" to SyncRun(ended = 1, last = SyncEnd.TROUBLE)))
+            compose.mainClock.advanceTimeBy(3_000)
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun nothingOpen() = mailbox().let { shot("liste") }
 
     @Test fun mail() = mailbox().let { shot("mail") { model.openMail(letter) } }
@@ -121,6 +154,36 @@ class LayoutShots(private val size: String, private val mode: String) {
     }
 
     @Test fun menuOfTheOnlyAccount() = mailbox("a").let { shot("ordner-ein-konto") { menu() } }
+
+    /** From the first touch to the end of arranging, one picture after the other. */
+    private fun arranging(name: String, fontScale: Float = 1f, entry: String = "Alle Archiv", rows: Float = -1.6f) = shot("$name-fertig", fontScale) {
+        fun save(step: String) = compose.saveShot("task-12", "$name-$step-${size.filter { it.isDigit() || it == 'h' }}-$mode")
+        menu()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        val held = if (entry == "Konto") compose.onNode(hasText("Verein") and hasClickAction()) else compose.onNodeWithContentDescription(entry)
+        val height = held.fetchSemanticsNode().size.height
+        held.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(500)
+        save("1-gehoben")
+        compose.mainClock.advanceTimeBy(600)
+        compose.onRoot().performTouchInput { repeat(10) { moveBy(Offset(0f, height * rows / 10)) } }
+        compose.mainClock.advanceTimeBy(96)
+        save("2-gezogen")
+        compose.mainClock.advanceTimeBy(800)
+        save("3-nachbarn")
+        compose.onRoot().performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        save("4-abgelegt")
+        compose.onNodeWithText("Fertig").performClick()
+    }
+
+    @Test fun menuArranged() = mailbox().let { arranging("anordnen") }
+
+    @Test fun menuArrangedLarge() = mailbox().let { arranging("anordnen-schrift200", 2f) }
+
+    @Test fun menuArrangedAccounts() = mailbox().let { arranging("anordnen-konten", entry = "Konto") }
 
     @Test fun menuWithStates() {
         mailbox()

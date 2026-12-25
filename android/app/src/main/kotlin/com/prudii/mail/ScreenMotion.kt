@@ -143,11 +143,23 @@ internal fun ScreenChange(place: Place, sentKey: () -> String?, content: @Compos
     }
 }
 
-private const val PAGE_MILLIS = 300
-private const val SENT_MILLIS = 250
+private const val PAGE_IN_MILLIS = 95
+private const val PAGE_OUT_MILLIS = 60
+private const val SENT_MILLIS = 165
 private val PageWay = 30.dp
 private val SheetWay = 18.dp
 private val SentWay = 110.dp
+
+/**
+ * A page comes from [way] px aside and the one before leaves to the other side. A spring, so that it answers at once and turns
+ * around without a jump when the user goes back halfway. The old page is gone long before the new one stands: the two never
+ * lie over each other for more than a moment.
+ */
+internal fun pageMove(way: Int): Pair<EnterTransition, ExitTransition> {
+    val move = PrudiiMotion.fast(IntOffset.VisibilityThreshold)
+    return slideInHorizontally(move) { way } + fadeIn(tween(PAGE_IN_MILLIS, easing = PrudiiMotion.Out)) to
+        slideOutHorizontally(move) { -way } + fadeOut(tween(PAGE_OUT_MILLIS, easing = PrudiiMotion.Out))
+}
 
 private fun crossFade() = ContentTransform(fadeIn(tween(FADE_MILLIS)), fadeOut(tween(FADE_MILLIS)), sizeTransform = null)
 
@@ -155,12 +167,7 @@ private fun AnimatedContentTransitionScope<Place>.screenChange(change: Change, d
     fun px(way: Dp) = with(density) { way.roundToPx() }
     val rise = px(SheetWay)
     val (enter, exit) = when (change) {
-        Change.PAGE -> {
-            val way = px(PageWay) * (if (targetState.depth >= initialState.depth) 1 else -1) * (if (rtl) -1 else 1)
-            val move = tween<IntOffset>(PAGE_MILLIS, easing = PrudiiMotion.Standard)
-            val fade = tween<Float>(PAGE_MILLIS, easing = PrudiiMotion.Standard)
-            slideInHorizontally(move) { way } + fadeIn(fade) to slideOutHorizontally(move) { -way } + fadeOut(fade)
-        }
+        Change.PAGE -> pageMove(px(PageWay) * (if (targetState.depth >= initialState.depth) 1 else -1) * (if (rtl) -1 else 1))
         Change.OPEN -> {
             val sheet = if (targetState.fromButton) EnterTransition.None
             else slideInVertically(PrudiiMotion.room(IntOffset.VisibilityThreshold)) { rise } + fadeIn(PrudiiMotion.room())
@@ -221,7 +228,7 @@ private fun GrowingSheet(shared: SharedTransitionScope, screen: AnimatedVisibili
         label = "sheet solid",
     ) { if (it == EnterExitState.Visible) 1f else 0f }
     val colour = screen.transition.animateColor(
-        { if (open() && targetState == EnterExitState.Visible) tween(140, easing = LinearEasing) else snap() },
+        { if (open() && targetState == EnterExitState.Visible) tween(95, easing = LinearEasing) else snap() },
         label = "sheet ground",
     ) { if (it == EnterExitState.PreEnter) accent else ground }
     with(shared) {

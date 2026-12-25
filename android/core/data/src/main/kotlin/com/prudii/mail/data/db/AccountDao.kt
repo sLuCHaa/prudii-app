@@ -8,10 +8,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AccountDao {
-    @Query("SELECT * FROM accounts ORDER BY position")
+    @Query("SELECT * FROM accounts ORDER BY position, id")
     suspend fun accounts(): List<AccountEntity>
 
-    @Query("SELECT * FROM accounts ORDER BY position")
+    @Query("SELECT * FROM accounts ORDER BY position, id")
     fun accountsFlow(): Flow<List<AccountEntity>>
 
     @Insert suspend fun insertAccount(account: AccountEntity)

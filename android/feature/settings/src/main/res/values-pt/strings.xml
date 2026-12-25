@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notif_title">Notificações</string>
     <string name="settings_back">Voltar</string>
     <string name="notif_blocked">O Android desativou as notificações desta conta. Este botão não muda nada até as ativar lá.</string>
     <string name="notif_open_channel">Abrir no Android</string>
@@ -11,15 +10,10 @@
     <string name="notif_lock_shown">Mostrar remetente e assunto</string>
     <string name="settings_title">Configurações</string>
     <string name="sync_title">Sincronização</string>
-    <string name="settings_sync_text">Avisos de novos e-mails, último e próximo recebimento, só com Wi-Fi</string>
     <string name="display_title">Aparência</string>
-    <string name="settings_display_text">Modo escuro e cores</string>
     <string name="swipe_title">Deslizar</string>
-    <string name="settings_swipe_text">Deslizar, e-mails com estrela, contadores e ordem</string>
     <string name="privacy_title">Privacidade</string>
-    <string name="settings_privacy_text">Imagens da internet e links</string>
     <string name="storage_title">Armazenamento</string>
-    <string name="settings_storage_text">O que o Prudii guarda neste aparelho e a importação do PC</string>
     <string name="sync_fetch_all">Buscar agora</string>
     <string name="sync_fetching">Buscando agora</string>
     <string name="sync_needs_login">Precisa de novo login</string>
@@ -59,6 +53,7 @@
     <string name="storage_clear">Remover anexos carregados</string>
     <string name="storage_clear_text">Só os arquivos dos anexos carregados são removidos. E-mails e fontes ficam; os anexos são carregados de novo ao abrir.</string>
     <string name="storage_measuring">Medindo …</string>
+    <string name="storage_on_device">neste dispositivo</string>
     <string name="settings_import_text">Contas de uma cópia de segurança do Prudii no PC</string>
     <string name="import_title">Importar do PC</string>
     <string name="import_intro">Escolha o ficheiro de cópia que fez no Prudii no PC. As contas e, se quiser, o correio POP3 são importados. O correio das contas IMAP volta a vir do servidor.</string>
@@ -125,11 +120,11 @@
         <item quantity="many">%d contas não puderam ser importadas</item>
         <item quantity="other">%d contas não puderam ser importadas</item>
     </plurals>
-    <string name="settings_updates_text">Procurar versões novas e instalá-las</string>
     <string name="update_title">Atualizações</string>
     <string name="update_daily_title">Procurar atualizações</string>
     <string name="update_daily_text">Uma vez por dia, só com conexão. Nada é instalado sem o seu toque. Só se consulta o número da versão; nenhum dado sobre você é enviado.</string>
     <string name="update_version">Versão instalada: %1$s</string>
+    <string name="update_installed">Versão instalada</string>
     <string name="update_check_now">Procurar agora</string>
     <string name="update_checking">Procurando…</string>
     <string name="update_up_to_date">Nenhuma versão mais nova encontrada.</string>
@@ -165,8 +160,6 @@
     <string name="signatures_title">Assinaturas</string>
     <string name="settings_signatures_text">Uma para cada conta</string>
     <string name="signatures_empty">Ainda não há nenhuma conta. Adicione uma primeiro.</string>
-    <string name="writing_title">Escrita</string>
-    <string name="settings_writing_text">Nome do remetente e assinatura</string>
     <string name="writing_text">O nome e a assinatura são definidos para cada conta.</string>
     <string name="page_notifications">Notificações e recebimento</string>
     <string name="page_reading">Leitura</string>
@@ -200,4 +193,64 @@
     <string name="writing_size_pt">%1$d pt</string>
     <string name="notif_all_off">Desativar todas as notificações</string>
     <string name="notif_all_off_text">Nenhuma conta avisa de novos e-mails. A escolha de cada conta é mantida.</string>
+    <string name="page_writing">Escrita e assinaturas</string>
+    <string name="home_mail">E-mail</string>
+    <string name="home_app">Aplicativo</string>
+    <string name="home_add">Adicionar</string>
+    <string name="home_sign_in">Iniciar sessão</string>
+    <string name="sum_inbox">Direita: %1$s, esquerda: %2$s</string>
+    <string name="sum_text">Texto %1$d %%</string>
+    <string name="sum_writing">%1$s, %2$d pt, %3$d s para desfazer</string>
+    <string name="sum_writing_now">%1$s, %2$d pt, envio imediato</string>
+    <string name="sum_look">%1$s, %2$s</string>
+    <string name="sum_wallpaper">Do papel de parede</string>
+    <string name="sum_denied">Não permitidas</string>
+    <string name="sum_all_off">Todas desativadas</string>
+    <string name="sum_storage">%1$s neste aparelho</string>
+    <plurals name="sum_reading">
+        <item quantity="one">Texto %1$d %%, imagens em %2$d de %3$d conta</item>
+        <item quantity="other">Texto %1$d %%, imagens em %2$d de %3$d contas</item>
+    </plurals>
+    <plurals name="sum_notify">
+        <item quantity="one">%1$d de %2$d conta avisa sobre novos e-mails</item>
+        <item quantity="other">%1$d de %2$d contas avisam sobre novos e-mails</item>
+    </plurals>
+    <string name="sample_name">Ana Exemplo</string>
+    <string name="sample_subject">Almoço de quinta-feira</string>
+    <string name="sample_preview">Vamos nos encontrar no portão do jardim?</string>
+    <string name="swipe_demo">Demonstração de deslizar</string>
+    <string name="swipe_demo_hint">Deslize a linha em qualquer direção para experimentar.</string>
+    <string name="inbox_starred_title">E-mails com estrela</string>
+    <string name="sample_read_hello">Olá, Ana,</string>
+    <string name="sample_read_body">O compromisso de quinta-feira está marcado. Nos encontramos às %1$s no portão do jardim.</string>
+    <string name="sample_write">Olá Tom, na quarta-feira levo as partituras.</string>
+    <string name="sig_none">Sem assinatura</string>
+    <string name="sig_html">Assinatura HTML</string>
+    <string name="display_list">Lista</string>
+    <string name="display_color">Cor</string>
+    <string name="writing_after_send">Depois de enviar</string>
+    <string name="writing_undo_hint">Um e-mail enviado pode ser recuperado durante %1$d segundos.</string>
+    <string name="writing_undo_off">Nenhuma</string>
+    <string name="writing_signatures">Nome e assinatura</string>
+    <string name="sidebar_title">Barra lateral</string>
+    <string name="sidebar_summary">Ordem de pastas e contas</string>
+    <string name="sidebar_summary_own">A sua própria ordem</string>
+    <string name="sidebar_hint">Arraste uma entrada pela alça até o lugar. Na barra lateral também dá diretamente: mantenha uma entrada pressionada.</string>
+    <string name="sidebar_folders">Pastas</string>
+    <string name="sidebar_folders_hint">Vale para todas as contas. A caixa de entrada e os com estrela ficam sempre no topo.</string>
+    <string name="sidebar_accounts_hint">Também ordena os círculos na barra lateral e aqui nas configurações.</string>
+    <string name="sidebar_own_folders">Pastas próprias: %1$s</string>
+    <string name="sidebar_only_some">Só em contas que a têm</string>
+    <string name="sidebar_reset">Redefinir</string>
+    <string name="sidebar_move">Mover %1$s</string>
+    <string name="sidebar_move_up">Mover para cima</string>
+    <string name="sidebar_move_down">Mover para baixo</string>
+    <string name="sidebar_place">Posição %1$d de %2$d</string>
+    <string name="sidebar_folder_sent">Enviado</string>
+    <string name="sidebar_folder_drafts">Rascunhos</string>
+    <string name="sidebar_folder_archive">Arquivo</string>
+    <string name="sidebar_folder_spam">Spam</string>
+    <string name="sidebar_folder_trash">Lixeira</string>
+    <string name="sidebar_folder_important">Importantes</string>
+    <string name="sidebar_folder_all">Todos os e-mails</string>
 </resources>

@@ -109,6 +109,10 @@ class MailNotifier(context: Context, private val settings: AppSettings) {
             emptyMap()
         }
 
+    /** Whether the user switched the channel of the account off in Android. */
+    fun channelBlocked(accountId: String): Boolean =
+        manager.getNotificationChannel(channel(accountId))?.importance == NotificationManager.IMPORTANCE_NONE
+
     /** Notes and summary of an account whose notifications were switched off. */
     fun cancelAccount(accountId: String) {
         try {

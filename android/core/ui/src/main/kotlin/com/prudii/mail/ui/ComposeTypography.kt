@@ -1,5 +1,7 @@
 package com.prudii.mail.ui
 
+import androidx.compose.ui.text.font.FontFamily
+
 /** The fonts of outgoing mail, as on the desktop (src/lib/outgoingHtml.ts); the stack is what goes into the mail. */
 enum class ComposeFont(val label: String, val stack: String) {
     PRUDII("Prudii", "Bahnschrift, 'Avenir Next', Avenir, 'Segoe UI', sans-serif"),
@@ -24,3 +26,15 @@ const val OUTGOING_LINE_HEIGHT = "1.5"
 
 /** True if the mail has to carry its own font: only then it goes out as HTML for this reason. */
 fun composeStyled(font: ComposeFont, sizePt: Int) = font != ComposeFont.PRUDII || sizePt != DEFAULT_COMPOSE_SIZE
+
+/**
+ * The family a font is shown in on the device: the closest Android has. Null for the font of the app, which the theme sets.
+ * Only a sample uses it; the mail itself carries [ComposeFont.stack].
+ */
+val ComposeFont.family: FontFamily?
+    get() = when (this) {
+        ComposeFont.PRUDII -> null
+        ComposeFont.ARIAL, ComposeFont.VERDANA, ComposeFont.TREBUCHET -> FontFamily.SansSerif
+        ComposeFont.GEORGIA, ComposeFont.TIMES -> FontFamily.Serif
+        ComposeFont.COURIER -> FontFamily.Monospace
+    }

@@ -152,7 +152,7 @@ fun Modifier.mailPicture(id: Long): Modifier = then(LocalMailMotion.current?.pic
 @Composable
 fun Modifier.mailSender(id: Long): Modifier = then(LocalMailMotion.current?.sender(id) ?: Modifier).testTag(MAIL_SENDER)
 
-private const val PAGE_MILLIS = 160
+private const val PAGE_MILLIS = 110
 private const val PAGE_LIMIT_MILLIS = 800L
 
 /** Not 0: a WebView that is not drawn at all might never say that it is ready. */

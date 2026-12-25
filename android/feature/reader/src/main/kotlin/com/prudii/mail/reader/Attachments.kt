@@ -243,7 +243,7 @@ private fun PartMenu(part: AttachmentInfo, open: Boolean, onClose: () -> Unit, o
 private fun Ring(part: AttachmentInfo, state: PartState.Loading, color: Color, track: Color, modifier: Modifier = Modifier) {
     if (part.bytes <= 0) CircularProgressIndicator(modifier, color, 3.dp, track)
     else {
-        val done = animateFloatAsState((state.bytes / part.bytes.toFloat()).coerceIn(0f, 1f), tween(120, easing = LinearEasing), label = "ring")
+        val done = animateFloatAsState((state.bytes / part.bytes.toFloat()).coerceIn(0f, 1f), tween(80, easing = LinearEasing), label = "ring")
         CircularProgressIndicator({ done.value }, modifier, color, 3.dp, track, gapSize = 0.dp)
     }
 }
@@ -266,9 +266,9 @@ private fun Modifier.jerk(state: PartState?): Modifier {
             ran && state is PartState.Done && state.result !is PartResult.Ready -> {
                 ran = false
                 side.animateTo(0f, keyframes {
-                    durationMillis = 240
-                    -6f at 80 using PrudiiMotion.Out
-                    5f at 160 using PrudiiMotion.Out
+                    durationMillis = 160
+                    -6f at 53 using PrudiiMotion.Out
+                    5f at 107 using PrudiiMotion.Out
                 })
             }
             else -> ran = false
@@ -292,7 +292,7 @@ private fun PictureTile(
         withContext(PictureReader) { readPicture(file, size.width to size.height) }?.let { gallery.small[index] = it.asImageBitmap() }
     }
     val picture = gallery.small[index]
-    val seen = animateFloatAsState(if (picture != null) 1f else 0f, tween(if (reduced) FADE_MILLIS else 160, easing = PrudiiMotion.Out), label = "tile")
+    val seen = animateFloatAsState(if (picture != null) 1f else 0f, tween(if (reduced) FADE_MILLIS else 110, easing = PrudiiMotion.Out), label = "tile")
     val line = sizeLine(part, state)
     val failure = failureText(state)
     val ground = MaterialTheme.colorScheme.surfaceContainerLow
@@ -413,8 +413,8 @@ private fun Sign(part: AttachmentInfo, state: PartState?) {
             tickSize.snapTo(.6f)
             tickSize.animateTo(1f, PrudiiMotion.bounce())
         }
-        delay(350)
-        tick.animateTo(0f, tween(if (reduced) FADE_MILLIS else 200, easing = LinearEasing))
+        delay(235)
+        tick.animateTo(0f, tween(if (reduced) FADE_MILLIS else 130, easing = LinearEasing))
     }
     Box(Modifier.size(52.dp), Alignment.Center) {
         val shape = RoundedCornerShape(12.dp)

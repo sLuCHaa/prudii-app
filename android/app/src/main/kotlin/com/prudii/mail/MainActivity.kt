@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -29,9 +30,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.prudii.mail.accounts.AccountsRoute
+import com.prudii.mail.accounts.AccountEntry
 import com.prudii.mail.accounts.AccountsViewModel
+import com.prudii.mail.accounts.DeviceCards
 import com.prudii.mail.accounts.SetupRoute
-import com.prudii.mail.settings.SettingsEntry
+import com.prudii.mail.settings.HomeActions
+import com.prudii.mail.settings.SettingsHomeRoute
 import com.prudii.mail.settings.SettingsPages
 import com.prudii.mail.settings.SettingsRoute
 import com.prudii.mail.settings.SettingsViewModel
@@ -74,6 +78,7 @@ import com.prudii.mail.proto.diagnosticsFooter
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Appearance
 import com.prudii.mail.ui.PrudiiTheme
+import com.prudii.mail.ui.WIDE_DP
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -147,15 +152,18 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    private val accountsFactory by lazy {
-        viewModelFactory {
+    private fun accountsModel(screen: Screen.Accounts, key: String): AccountsViewModel {
+        val factory = viewModelFactory {
             initializer {
-                AccountsViewModel(
-                    AccountsBridge(sync, onlineStates(applicationContext)), createSavedStateHandle(), screens.signAgainOf.value, screens.signatureOf.value,
-                )
+                AccountsViewModel(AccountsBridge(sync, onlineStates(applicationContext)), createSavedStateHandle(), screen.id, screen.entry)
             }
         }
+        return ViewModelProvider(this, factory)[key, AccountsViewModel::class.java]
     }
+    private val deviceHost by lazy { AccountsBridge(sync, onlineStates(applicationContext)) }
+    private val deviceSettings by lazy { AppDeviceSettings(this) }
+    private val diagnostics by lazy { diagnosticsFooter { shareLog() } }
+    private fun settingsModel() = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
     private val boxFactory by lazy {
         viewModelFactory {
             initializer { com.prudii.mail.compose.OutboxViewModel(sync.boxes) }
@@ -301,7 +309,7 @@ class MainActivity : ComponentActivity() {
     /** The notification names an account: "Sign in again" of it. An unknown id leads to the list of accounts. */
     private fun showAccountsIfAsked(intent: Intent?) {
         val id = intent?.getStringExtra(EXTRA_OPEN_ACCOUNT)
-        if (id != null) screens.signInAgain(id) else if (intent?.hasExtra(EXTRA_OPEN_ACCOUNT) == true) screens.openAccounts()
+        if (id != null && sync.currentState().accounts.any { it.account.id == id }) screens.signInAgain(id) else if (intent?.hasExtra(EXTRA_OPEN_ACCOUNT) == true) screens.openAccounts()
     }
 
     @Composable
@@ -312,24 +320,112 @@ class MainActivity : ComponentActivity() {
         BackHandler(enabled = stack.size > 1 && stack.last() == Screen.Inbox) { screens.back() }
         // The key of the writing screen whose mail was sent last: that one flies off.
         var sentKey by remember { mutableStateOf<String?>(null) }
-        ScreenChange(remember(stack) { placeOf(stack) }, { sentKey }) { place ->
+        val wide = LocalConfiguration.current.screenWidthDp >= WIDE_DP
+        // A page of the settings that lies below another one keeps its place; once it is closed, that is forgotten.
+        val open = remember { arrayOf(emptySet<String>()) }
+        LaunchedEffect(stack) {
+            val now = stack.filterIsInstance<Screen.Settings>().map(::settingsKey).toSet()
+            (open[0] - now).forEach(places::removeState)
+            open[0] = now
+        }
+        ScreenChange(remember(stack, wide) { placeOf(stack, wide) }, { sentKey }) { place ->
             Shown(place, places, sendBar, onSent = { sentKey = place.key })
         }
     }
 
-    /** The top of the [stack]. Every page of the settings, every setup and every opened draft is a place of its own. */
-    private fun placeOf(stack: List<Screen>): Place {
+    /**
+     * The top of the [stack]. Every page of the settings, every setup and every opened draft is a place of its own. On a [wide]
+     * screen all pages of the settings on top are one place, which stays the same while they change.
+     */
+    private fun placeOf(stack: List<Screen>, wide: Boolean): Place {
+        val run = if (wide) runStart(stack) else null
+        if (run != null) return Place(Screen.Settings(null), run + 1, SETTINGS_PANES)
         val screen = stack.last()
         val key = when (screen) {
             is Screen.Compose -> screens.composeKey(screen.draftId)
-            is Screen.Settings -> "settings:" + screen.page.orEmpty()
-            is Screen.Accounts -> "accounts${screens.accountsSession}"
+            is Screen.Settings, is Screen.Accounts -> settingsKey(screen)
             Screen.Setup -> "setup${screens.setupSession}"
             Screen.Outbox -> "outbox"
             Screen.Drafts -> "drafts"
             Screen.Inbox, Screen.Search -> "inbox"
         }
         return Place(screen, stack.size, key, fromButton = screen is Screen.Compose && screen.draftId == screens.composeFromButton)
+    }
+
+    private fun settingsKey(screen: Screen) = when (screen) {
+        is Screen.Accounts -> screens.accountsKey(screen)
+        else -> "settings:" + (screen as Screen.Settings).page.orEmpty()
+    }
+
+    /** Runs [move], then ends what the pages did that it took away: a typed password, a backup that was read. */
+    private fun leavePages(move: () -> Unit) {
+        fun open() = screens.navigation.stack.value.map { it to if (it is Screen.Accounts) screens.accountsKey(it) else null }
+        val before = open()
+        move()
+        val now = open().toSet()
+        for ((screen, key) in before.filter { it !in now }) {
+            if (key != null && screen is Screen.Accounts) accountsModel(screen, key).leave()
+            if (screen == Screen.Settings(SettingsPages.IMPORT)) settingsModel().leaveImport()
+        }
+    }
+
+    /** What was chosen in the overview opens; the account that is open already goes back to its first page. */
+    private fun choose(screen: Screen) = leavePages {
+        if (!screens.openFromHome(screen) && screen is Screen.Accounts) accountsModel(screen, screens.accountsKey(screen)).toStart()
+    }
+
+    private val homeActions by lazy {
+        HomeActions(
+            onOpen = { choose(Screen.Settings(it)) },
+            onOpenAccount = { choose(Screen.Accounts(it, AccountEntry.ACCOUNT)) },
+            onSignIn = { choose(Screen.Accounts(it, AccountEntry.SIGN_IN)) },
+            onAdd = screens::openSetup,
+            onBack = { leavePages(screens::closeSettings) },
+        )
+    }
+
+    /** The overview with the page beside it. On its way out it keeps the pages it had. */
+    @Composable
+    private fun Panes() {
+        val stack by screens.navigation.stack.collectAsStateWithLifecycle()
+        val held = remember { arrayOf(emptyList<Screen>()) }
+        runStart(stack)?.let { held[0] = stack.drop(it) }
+        val run = held[0]
+        if (run.isEmpty()) return
+        BackHandler { screens.backBesideHome() }
+        SettingsPanes(
+            run, ::settingsKey,
+            overview = { SettingsHomeRoute(settingsModel(), homeActions, beside = true, selected = it) },
+        ) { screen, key, arrow -> SettingsScreen(screen, key, screens::backBesideHome, arrow, beside = true) }
+    }
+
+    /** One page of the settings or of the accounts. [beside]: it stands beside the overview. */
+    @Composable
+    private fun SettingsScreen(screen: Screen, key: String, onBack: () -> Unit, arrow: Boolean = true, beside: Boolean = false) {
+        if (screen is Screen.Settings) {
+            val model = settingsModel()
+            SettingsRoute(
+                model, screen.page, onOpen = screens::openSettings, onBack = onBack, onOpenSignature = screens::openAccountSignature,
+                onOpenFetch = screens::openAccountFetch, arrow = arrow,
+                device = { DeviceCards(deviceHost, deviceSettings) }, diagnosticsFooter = diagnostics,
+            ) {
+                // Beside the overview a page this build does not have is the inbox page.
+                if (beside) SettingsRoute(model, SettingsPages.INBOX, screens::openSettings, onBack, arrow = arrow) {}
+                else SettingsHomeRoute(model, remember { homeActions.withBack(onBack) })
+            }
+        } else if (screen is Screen.Accounts) {
+            AccountsRoute(
+                accountsModel(screen, key),
+                onClose = onBack,
+                onWelcome = {
+                    screens.accountGone(screen)
+                    screens.openSetup()
+                },
+                onNotifications = { screens.openSettings(SettingsPages.NOTIFICATIONS) },
+                onGone = { screens.accountGone(screen) },
+                arrow = arrow,
+            )
+        }
     }
 
     /** The screen of [place]. It may be on its way out: only [place] says what to show, never the top of the stack. */
@@ -388,37 +484,18 @@ class MainActivity : ComponentActivity() {
         } else if (screen is Screen.Drafts) {
             val model = ViewModelProvider(this, boxFactory)["drafts", com.prudii.mail.compose.DraftsViewModel::class.java]
             com.prudii.mail.compose.DraftsScreen(model, onBack = screens::closeBox, onOpen = screens::openDraft)
-        } else if (screen is Screen.Settings) {
-            val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
+        } else if (place.key == SETTINGS_PANES) {
+            Panes()
+        } else if (screen is Screen.Settings || screen is Screen.Accounts) {
             BackHandler { screens.back() }
-            SettingsRoute(model, screen.page, onOpen = screens::openSettings, onBack = { screens.back() }, onOpenSignature = screens::openAccountSignature)
+            val page = @Composable { SettingsScreen(screen, place.key, onBack = { screens.back() }) }
+            if (screen is Screen.Settings) places.SaveableStateProvider(place.key, page) else page()
         } else if (screen is Screen.Setup) {
             val setup = ViewModelProvider(this, setupFactory)[place.key, SetupViewModel::class.java]
             // Without an account there is nothing behind the setup: leaving ends the app.
             val close = { if (sync.currentState().accounts.isEmpty()) finish() else screens.closeSetup() }
             BackHandler(onBack = close)
             SetupRoute(setup, onClose = close, settings = remember { AppDeviceSettings(this@MainActivity) })
-        } else if (screen is Screen.Accounts) {
-            val model = ViewModelProvider(this, accountsFactory)[place.key, AccountsViewModel::class.java]
-            AccountsRoute(
-                model,
-                settings = remember { AppDeviceSettings(this@MainActivity) },
-                onAdd = screens::openSetup,
-                onClose = screens::closeAccounts,
-                onWelcome = {
-                    screens.closeAccounts()
-                    screens.openSetup()
-                },
-                footer = remember {
-                    val diagnostics = diagnosticsFooter { shareLog() }
-                    val content: @Composable () -> Unit = {
-                        SettingsEntry({ screens.openSettings(null) })
-                        diagnostics?.invoke()
-                    }
-                    content
-                },
-                onNotifications = { screens.openSettings(SettingsPages.NOTIFICATIONS) },
-            )
         } else {
             // The list is at the same place when the user comes back.
             places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }, search = search, onCompose = ::startMail, barBelow = sendBar) }
@@ -517,3 +594,6 @@ class MainActivity : ComponentActivity() {
 
 /** From this width in landscape the mail stays beside its answer. */
 private const val TWO_PANES_DP = 1000
+
+/** The key of the place that holds the overview of the settings and the page beside it. */
+private const val SETTINGS_PANES = "settings-panes"

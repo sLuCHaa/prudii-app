@@ -12,6 +12,7 @@ import com.prudii.mail.data.ProviderPresets
 import com.prudii.mail.data.SmtpSettings
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.SyncMode
+import com.prudii.mail.data.withShown
 import com.prudii.mail.mail.pop3.Pop3Keep
 import com.prudii.mail.mail.pop3.Pop3Rule
 import java.io.IOException
@@ -77,6 +78,9 @@ class MailAccountStore(context: Context) : AccountStore {
     private var listReadable = true
     private var pendingReadable = true
     private val state = MutableStateFlow(read())
+
+    /** IDs in the order of adding; set at the first reordering, null before. Kept up to date with the list. */
+    private var addedOrder: List<String>? = readAdded()
     private val pending = MutableStateFlow(readPending())
 
     val accounts: StateFlow<List<MailAccount>> = state.asStateFlow()
@@ -146,6 +150,44 @@ class MailAccountStore(context: Context) : AccountStore {
         }
     }
 
+    /**
+     * The accounts in the order of [ids]. IDs that are not in [ids] keep their place, unknown and double ones are skipped.
+     * An unreadable list is left alone. Throws [IOException] if it cannot be written.
+     */
+    @Synchronized
+    fun reorder(ids: List<String>) {
+        if (!listReadable) return
+        val current = state.value
+        val known = current.map { it.id }.toSet()
+        val shown = ids.filter { it in known }.distinct()
+        val ordered = current.withShown(shown.map { id -> current.first { it.id == id } })
+        if (ordered == current) return
+        val base = addedOrder ?: current.map { it.id }
+        if (!write(ordered, added = base)) throw IOException("accounts not written")
+        addedOrder = base
+        state.value = ordered
+    }
+
+    /** The accounts in the order they were added. Throws [IOException] if it cannot be written. */
+    @Synchronized
+    fun resetOrder() {
+        val added = addedOrder ?: return
+        if (!listReadable) return
+        val current = state.value
+        val ordered = current.sortedBy { account -> added.indexOf(account.id).let { if (it < 0) Int.MAX_VALUE else it } }
+        if (ordered == current) return
+        if (!write(ordered)) throw IOException("accounts not written")
+        state.value = ordered
+    }
+
+    /** True if the order differs from the order of adding. */
+    val ordered: Boolean
+        get() {
+            val added = addedOrder ?: return false
+            val ids = state.value.map { it.id }
+            return ids != added.filter { it in ids } + ids.filter { it !in added }
+        }
+
     /** Throws [IOException] if it cannot be written. */
     fun remove(id: String) = edit { accounts -> accounts.filterNot { it.id == id } }
 
@@ -201,13 +243,30 @@ class MailAccountStore(context: Context) : AccountStore {
 
     // commit, not apply: a run must be on disk before the process may end.
     @SuppressLint("ApplySharedPref", "UseKtx")
-    private fun write(accounts: List<MailAccount>, open: Map<String, String?> = pending.value): Boolean {
+    private fun write(accounts: List<MailAccount>, open: Map<String, String?> = pending.value, added: List<String>? = addedOrder): Boolean {
         val json = JSONArray(accounts.map { it.toJson() })
         val begun = JSONArray(open.map { (id, login) -> JSONObject().put("id", id).put("loginId", login) })
         val editor = prefs.edit().putString("accounts", json.toString())
         // Damaged markers stay as they are until a change of the markers has to replace them.
         if (pendingReadable || open != pending.value) editor.putString("unfinished", begun.toString())
-        return editor.commit()
+        // New accounts come last in the order of adding, deleted ones leave it.
+        val kept = added?.let { list ->
+            val ids = accounts.map { it.id }
+            list.filter { it in ids } + ids.filter { it !in list }
+        }
+        if (kept != null && accounts.isNotEmpty()) editor.putString("addedOrder", JSONArray(kept).toString())
+        val done = editor.commit()
+        if (done && kept != null && accounts.isNotEmpty()) addedOrder = kept
+        return done
+    }
+
+    private fun readAdded(): List<String>? = try {
+        prefs.getString("addedOrder", null)?.let { text ->
+            val json = JSONArray(text)
+            (0 until json.length()).map { json.getString(it) }
+        }
+    } catch (_: Exception) {
+        null
     }
 
     private fun readPending(): Map<String, String?> = try {

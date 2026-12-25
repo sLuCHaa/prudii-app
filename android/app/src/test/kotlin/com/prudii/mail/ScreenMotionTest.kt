@@ -437,7 +437,7 @@ class ScreenMotionTest : ProtoTestBase() {
             screens.openAccounts()
             screens.closeCompose(id)
         }
-        assertEquals(listOf(Screen.Inbox, Screen.Accounts(null)), screens.navigation.stack.value)
+        assertEquals(listOf(Screen.Inbox, Screen.Settings(null)), screens.navigation.stack.value)
     }
 
     @Test
@@ -450,7 +450,7 @@ class ScreenMotionTest : ProtoTestBase() {
             screens.openDraft(id)
             screens.closeCompose(id)
         }
-        assertEquals(listOf(Screen.Inbox, Screen.Compose(id), Screen.Accounts(null)), screens.navigation.stack.value)
+        assertEquals(listOf(Screen.Inbox, Screen.Compose(id), Screen.Settings(null)), screens.navigation.stack.value)
     }
 
     /** A password page that takes the place of another one: the one that leaves must not open the window to screenshots. */

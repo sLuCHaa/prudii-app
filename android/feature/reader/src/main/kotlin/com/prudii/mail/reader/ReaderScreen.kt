@@ -369,7 +369,7 @@ private fun Shown(
                     if (mail.attachments.isNotEmpty()) AttachmentsChip(mail.attachments, {
                         scope.launch {
                             val goal = attachmentsAt - with(density) { 12.dp.roundToPx() }
-                            if (reduced) scroll.scrollTo(goal) else scroll.animateScrollTo(goal, tween(320, easing = PrudiiMotion.Out))
+                            if (reduced) scroll.scrollTo(goal) else scroll.animateScrollTo(goal, tween(215, easing = PrudiiMotion.Out))
                         }
                     })
                 }
@@ -423,7 +423,7 @@ internal fun WidthToggle(wide: Boolean, whole: Boolean, onToggle: () -> Unit) {
     if (!wide) return
     // With reduced motion it fades within 120 ms and its width jumps.
     val reduced = LocalReducedMotion.current
-    val comes = if (reduced) FADE_MILLIS else 160
+    val comes = if (reduced) FADE_MILLIS else 110
     AnimatedVisibility(remember { MutableTransitionState(false).apply { targetState = true } }, enter = fadeIn(tween(comes))) {
         AssistChip(
             onClick = onToggle,
@@ -433,7 +433,7 @@ internal fun WidthToggle(wide: Boolean, whole: Boolean, onToggle: () -> Unit) {
                     whole, label = "widthToggle",
                     transitionSpec = {
                         if (reduced) (fadeIn(tween(FADE_MILLIS)) togetherWith fadeOut(tween(FADE_MILLIS))).using(null)
-                        else fadeIn(tween(160, delayMillis = 80)) togetherWith fadeOut(tween(80))
+                        else fadeIn(tween(110, delayMillis = 55)) togetherWith fadeOut(tween(55))
                     },
                 ) { showing ->
                     Text(stringResource(if (showing) R.string.reader_normal_width else R.string.reader_whole_width))

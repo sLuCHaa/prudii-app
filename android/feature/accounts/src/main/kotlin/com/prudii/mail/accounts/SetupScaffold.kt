@@ -36,13 +36,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.ui.PrudiiIcons
-
-/** From this width on, the manual setup has access on the left and servers on the right. */
-internal const val WIDE_DP = 840
+import com.prudii.mail.ui.WIDE_DP
 
 internal val COLUMN_MAX: Dp = 560.dp
 private val WIDE_MAX: Dp = 1080.dp
 
+/** Wide enough for two columns: the manual setup has access on the left and servers on the right. */
 @Composable
 internal fun isWide(): Boolean = LocalConfiguration.current.screenWidthDp >= WIDE_DP
 

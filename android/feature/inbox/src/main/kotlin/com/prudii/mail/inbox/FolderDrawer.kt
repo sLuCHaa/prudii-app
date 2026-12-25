@@ -1,6 +1,11 @@
 package com.prudii.mail.inbox
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,8 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -26,10 +32,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -45,12 +55,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import com.prudii.mail.data.DEFAULT_FOLDER_ORDER
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.ReorderState
+import com.prudii.mail.ui.SyncChip
+import com.prudii.mail.ui.SyncLine
+import com.prudii.mail.ui.SyncTrouble
+import com.prudii.mail.ui.WholeWords
 import com.prudii.mail.ui.initials
+import com.prudii.mail.ui.rememberReorder
+import com.prudii.mail.ui.rememberSyncLine
+import com.prudii.mail.ui.syncTrace
 
 private const val APP_NAME = "Prudii Mail"
+
+/** The foot of the menu while it is arranged. */
+private const val FOOT_PALE = .35f
 
 /** Of an entry of the menu, and of the mark behind the chosen one. */
 internal val EntryShape = RoundedCornerShape(12.dp)
@@ -62,9 +85,31 @@ internal class MenuActions(
     val openOutbox: () -> Unit = {},
     val openDrafts: () -> Unit = {},
     val openSettings: () -> Unit = {},
+    /** The folders shown, in their new order; the others keep their places. */
+    val orderFolders: (List<FolderRole>) -> Unit = {},
+    val orderOwnFolders: (accountId: String, paths: List<String>) -> Unit = { _, _ -> },
+    val orderAccounts: (List<String>) -> Unit = {},
+    val resetOrder: () -> Unit = {},
 )
 
-/** Accounts on top, their folders below. Fills the drawer and the unfolded rail; [navigation] is the start of the title line. [entries]: they come in with the drawer. */
+/** What all entries of the menu share. */
+private class Lines(
+    val scope: MailScope?,
+    val actions: MenuActions,
+    val mark: MovingMark,
+    val entries: EntriesMotion?,
+    val arranging: Arranging,
+    /** The handles come and go with it. */
+    val turn: Transition<Boolean>,
+    /** 1 while the menu is used as usual, 0 while it is arranged. */
+    val usual: State<Float>,
+) {
+    /** What a touch looks like. Nothing while arranging: a ripple begun by holding would stay in the lifted entry. */
+    @Composable
+    fun touch(): Indication? = LocalIndication.current.takeUnless { arranging.on }
+}
+
+/** Accounts on top, their folders below. Fills the drawer and the unfolded rail; [navigation] is the start of the title line. [entries]: they come in with the drawer. Holding an entry starts [arranging]. */
 @Composable
 internal fun FolderList(
     menu: FolderMenu,
@@ -73,23 +118,43 @@ internal fun FolderList(
     actions: MenuActions,
     modifier: Modifier = Modifier,
     entries: EntriesMotion? = null,
+    arranging: Arranging = remember { Arranging() },
     navigation: (@Composable () -> Unit)? = null,
 ) = Column(modifier) {
+    val turn = updateTransition(arranging.on, "arranging")
+    val usual = turn.usualPart()
     val mark = rememberMovingMark(scope)
+    val sync = rememberSyncLine(menu.accounts.associate { it.id to it.run })
+    val lines = Lines(scope, actions, mark, entries, arranging, turn, usual)
+    val list = rememberLazyListState()
+    // The circles on top follow the account under the finger.
+    val accounts = rememberReorder(menu.accounts, MenuAccount::id, list) { actions.orderAccounts(it.map(MenuAccount::id)) }
+    // Later than all others, so it is asked first.
+    if (arranging.on) BackHandler { arranging.on = false }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = if (navigation == null) 20.dp else 6.dp),
         Arrangement.spacedBy(4.dp),
         Alignment.CenterVertically,
     ) {
         navigation?.invoke()
-        Text(APP_NAME, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        ArrangeTitle(APP_NAME, arranging, sync)
     }
-    LazyColumn(Modifier.weight(1f).markGround(mark, MaterialTheme.colorScheme.primaryContainer, EntryShape)) {
+    LazyColumn(Modifier.weight(1f).markGround(mark, MaterialTheme.colorScheme.primaryContainer, EntryShape, alpha = usual), list) {
         // Counted from top to bottom, also what is no folder, so that all come in one after the other.
         var next = 0
         fun folders(folders: List<MenuFolder>) {
-            folders(folders, next, scope, actions, mark, entries)
+            val first = next
             next += folders.size
+            itemsIndexed(folders, { _, folder -> "folder-${folder.scope.saved()}" }, { _, _ -> "folder" }) { index, folder ->
+                FolderLine(folder, first + index, lines, null, Modifier.padding(horizontal = 8.dp))
+            }
+        }
+        // One item for all: the places of its entries must not depend on what the list has scrolled.
+        fun sortable(key: String, folders: List<MenuFolder>, onOrder: (List<MenuFolder>) -> Unit) {
+            if (folders.isEmpty()) return
+            val first = next
+            next += folders.size
+            item("$key-${menu.chosen?.id}", key) { SortableFolders(folders, first, lines, list, onOrder) }
         }
         fun entry(key: String, type: String, content: @Composable (Modifier) -> Unit) {
             val index = next++
@@ -101,22 +166,27 @@ internal fun FolderList(
                 comes.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                 Arrangement.spacedBy(2.dp),
             ) {
-                AccountTile(null, menu.chosen == null, 46.dp) { actions.choose(null) }
-                for (account in menu.accounts) AccountTile(account, menu.chosen == account, 46.dp) { actions.choose(account.id) }
+                AccountTile(null, menu.chosen == null, 46.dp, !arranging.on) { actions.choose(null) }
+                val order = accounts.items.map(MenuAccount::id)
+                for (account in accounts.items) key(account.id) {
+                    AccountTile(account, menu.chosen == account, 46.dp, !arranging.on, Modifier.glidesToPlace(order)) { actions.choose(account.id) }
+                }
             }
         }
-        menu.chosen?.let { account -> entry("chosen", "chosen") { AccountLine(account, time, it.padding(horizontal = 20.dp)) } }
-        val (own, usual) = menu.folders.partition { it.role == FolderRole.CUSTOM }
-        folders(usual)
+        menu.chosen?.let { account -> entry("chosen", "chosen") { AccountLine(account, time, sync, it.padding(horizontal = 20.dp)) } }
+        val (own, known) = menu.folders.partition { it.role == FolderRole.CUSTOM }
+        val (fixed, onTop) = known.partition { it.role in DEFAULT_FOLDER_ORDER }
+        folders(onTop)
+        sortable("fixed", fixed) { shown -> actions.orderFolders(shown.map(MenuFolder::role)) }
         if (menu.outbox > 0) entry("outbox", "folder") {
-            BoxLine(PrudiiIcons.Sent, stringResource(R.string.outbox_item, menu.outbox), it, actions.openOutbox)
+            BoxLine(PrudiiIcons.Sent, stringResource(R.string.outbox_item, menu.outbox), it, !arranging.on, actions.openOutbox)
         }
         if (menu.drafts > 0) entry("drafts", "folder") {
-            BoxLine(PrudiiIcons.Drafts, stringResource(R.string.drafts_item, menu.drafts), it, actions.openDrafts)
+            BoxLine(PrudiiIcons.Drafts, stringResource(R.string.drafts_item, menu.drafts), it, !arranging.on, actions.openDrafts)
         }
         if (own.isNotEmpty()) {
             entry("folders", "section") { Section(stringResource(R.string.section_folders), it) }
-            folders(own)
+            sortable("own", own) { shown -> menu.chosen?.let { actions.orderOwnFolders(it.id, shown.map(MenuFolder::path)) } }
         }
         if (menu.inboxOnly) entry("inbox-only", "hint") {
             Text(
@@ -129,55 +199,59 @@ internal fun FolderList(
         if (menu.chosen == null && menu.accounts.isNotEmpty()) {
             entry("section", "section") { Section(stringResource(R.string.section_accounts), it) }
             val first = next
-            itemsIndexed(menu.accounts, { _, account -> "account-${account.id}" }, { _, _ -> "account" }) { index, account ->
-                AccountLine(
-                    account, time,
-                    Modifier.comesInWith(entries, first + index).padding(horizontal = 8.dp).clip(EntryShape).clickable { actions.choose(account.id) }
-                        .padding(horizontal = 12.dp),
-                    summary = true,
-                )
+            item("account-list", "account-list") {
+                Column(Modifier.padding(horizontal = 8.dp)) {
+                    accounts.items.forEachIndexed { index, account ->
+                        key(account.id) { AccountEntry(account, time, first + index, lines, sync, accounts.takeIf { it.items.size > 1 }) }
+                    }
+                }
             }
         }
     }
+    // Outside of the list, so that it is seen without scrolling.
+    ResetOrder(arranging.on && menu.arranged, actions.resetOrder)
     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
-        FooterEntry(PrudiiIcons.Mail, stringResource(R.string.open_accounts), actions.openAccounts, Modifier.weight(1f))
-        FooterEntry(PrudiiIcons.Settings, stringResource(R.string.open_settings), actions.openSettings, Modifier.weight(1f))
+    Row(
+        Modifier.graphicsLayer { alpha = lerp(FOOT_PALE, 1f, usual.value) }.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth(),
+        Arrangement.spacedBy(4.dp),
+    ) {
+        FooterEntry(PrudiiIcons.Mail, stringResource(R.string.open_accounts), !arranging.on, actions.openAccounts, Modifier.weight(1f))
+        FooterEntry(PrudiiIcons.Settings, stringResource(R.string.open_settings), !arranging.on, actions.openSettings, Modifier.weight(1f))
     }
 }
 
 /** An entry at the foot of the drawer: icon above, text below, at least 48 dp high. */
 @Composable
-private fun FooterEntry(@DrawableRes icon: Int, text: String, onClick: () -> Unit, modifier: Modifier) {
+private fun FooterEntry(@DrawableRes icon: Int, text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick)
+        modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 6.dp),
         Arrangement.Center,
         Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+        val style = MaterialTheme.typography.labelMedium
+        Text(text, style = style, textAlign = TextAlign.Center, autoSize = WholeWords(style.fontSize))
     }
 }
 
-private fun LazyListScope.folders(
-    folders: List<MenuFolder>,
-    first: Int,
-    scope: MailScope?,
-    actions: MenuActions,
-    mark: MovingMark,
-    entries: EntriesMotion?,
-) = itemsIndexed(folders, { _, folder -> "folder-${folder.scope.saved()}" }, { _, _ -> "folder" }) { index, folder ->
-    FolderLine(folder, folder.scope == scope, mark, entries, first + index) { actions.open(folder.scope) }
+@Composable
+private fun SortableFolders(folders: List<MenuFolder>, first: Int, lines: Lines, list: LazyListState, onOrder: (List<MenuFolder>) -> Unit) {
+    val order = rememberReorder(folders, MenuFolder::scope, list, onOrder)
+    Column(Modifier.padding(horizontal = 8.dp)) {
+        order.items.forEachIndexed { index, folder ->
+            key(folder.scope) { FolderLine(folder, first + index, lines, order.takeIf { it.items.size > 1 }) }
+        }
+    }
 }
 
 /** A page of its own, not a folder: the outbox and the drafts of this device, for all accounts. */
 @Composable
-private fun BoxLine(@DrawableRes icon: Int, title: String, modifier: Modifier, onClick: () -> Unit) {
+private fun BoxLine(@DrawableRes icon: Int, title: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(EntryShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = title }
             .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
         Arrangement.spacedBy(14.dp),
@@ -202,11 +276,18 @@ private fun Section(title: String, modifier: Modifier) = Column(modifier.padding
 
 /** The coloured circle of an account with its name; null means all accounts. */
 @Composable
-internal fun AccountTile(account: MenuAccount?, selected: Boolean, size: Dp, onClick: () -> Unit) {
+internal fun AccountTile(
+    account: MenuAccount?,
+    selected: Boolean,
+    size: Dp,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     val spoken = account?.name ?: stringResource(R.string.all_accounts)
     Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).selectable(selected, role = Role.Tab, onClick = onClick)
+        modifier.clip(RoundedCornerShape(12.dp)).selectable(selected, enabled, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = spoken }
             .widthIn(min = 64.dp, max = 80.dp).padding(vertical = 4.dp),
         Arrangement.spacedBy(4.dp),
@@ -240,33 +321,72 @@ internal fun AccountTile(account: MenuAccount?, selected: Boolean, size: Dp, onC
     }
 }
 
-/** Name and state of an account. [summary]: one of several, with its colour and its unread mails. */
+/** The account whose folders are shown. */
 @Composable
-private fun AccountLine(account: MenuAccount, time: MailTime?, modifier: Modifier = Modifier, summary: Boolean = false) {
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
-        Arrangement.spacedBy(14.dp),
-        Alignment.CenterVertically,
-    ) {
-        if (summary) Box(Modifier.size(12.dp).background(Color(account.color), CircleShape))
-        Column(Modifier.weight(1f)) {
-            Text(account.name, fontWeight = if (summary) null else FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-            Text(
-                account.statusText(time),
-                color = if (account.status == AccountStatus.LOGIN) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        if (summary && account.unread > 0) {
+private fun AccountLine(account: MenuAccount, time: MailTime?, sync: SyncLine, modifier: Modifier = Modifier) = Row(
+    modifier.fillMaxWidth().syncTrace(sync, account.id, Color(account.color), 0.dp, 0.dp).heightIn(min = 52.dp).padding(vertical = 6.dp)
+        .semantics(mergeDescendants = true) {},
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    AccountText(account, time, FontWeight.Bold, null, Modifier.weight(1f))
+    SyncMark(account, sync)
+}
+
+/** How the last fetch ended: trouble stays until the next one, "+3" or the tick goes by itself. */
+@Composable
+private fun SyncMark(account: MenuAccount, sync: SyncLine) {
+    val place = Modifier.padding(start = 10.dp)
+    if (account.failing && !account.run.running) SyncTrouble(stringResource(R.string.account_failing), place)
+    else SyncChip(sync, account.id, Color(account.color), place)
+}
+
+/** One of several accounts, with its colour and its unread mails. [order]: the group it can be arranged in. */
+@Composable
+private fun AccountEntry(account: MenuAccount, time: MailTime?, index: Int, lines: Lines, sync: SyncLine, order: ReorderState<MenuAccount>?) = Row(
+    Modifier.fillMaxWidth().arrangeItem(order, account.id).comesInWith(lines.entries, index)
+        .arrangeOnHold(order, account.id, lines.arranging).clip(EntryShape)
+        .clickable(null, lines.touch(), !lines.arranging.on) { lines.actions.choose(account.id) }
+        // Starts under the name.
+        .syncTrace(sync, account.id, Color(account.color), 38.dp, 16.dp)
+        .heightIn(min = 52.dp).padding(start = 12.dp, end = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Box(Modifier.size(12.dp).background(Color(account.color), CircleShape))
+    AccountText(account, time, null, lines.turn, Modifier.weight(1f).padding(start = 14.dp, top = 6.dp, bottom = 6.dp))
+    SyncMark(account, sync)
+    ArrangeEnd(order, account.id, account.name, lines.arranging, lines.turn, lines.usual) {
+        if (account.unread > 0) {
             val spoken = pluralStringResource(R.plurals.unread_count, account.unread, account.unread)
             Text(
                 "${account.unread}",
-                Modifier.semantics { contentDescription = spoken },
+                Modifier.padding(start = 14.dp, end = 8.dp).semantics { contentDescription = spoken },
                 fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.labelMedium,
             )
         }
     }
+}
+
+@Composable
+private fun AccountText(account: MenuAccount, time: MailTime?, weight: FontWeight?, turn: Transition<Boolean>?, modifier: Modifier = Modifier) = Column(modifier) {
+    val name = rememberTextLines(turn)
+    val status = rememberTextLines(turn)
+    Text(
+        account.name,
+        fontWeight = weight,
+        maxLines = name.atMost(),
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = name::see,
+        style = MaterialTheme.typography.titleSmall,
+    )
+    Text(
+        account.statusText(time),
+        maxLines = status.atMost(),
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = status::see,
+        color = if (account.status == AccountStatus.LOGIN) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable
@@ -277,31 +397,40 @@ private fun MenuAccount.statusText(time: MailTime?) = when (status) {
     else stringResource(R.string.account_synced, time.moment(syncedAt))
 }
 
+/** [order]: the group it can be arranged in. */
 @Composable
-private fun FolderLine(folder: MenuFolder, selected: Boolean, mark: MovingMark, entries: EntriesMotion?, index: Int, onClick: () -> Unit) {
+private fun FolderLine(folder: MenuFolder, index: Int, lines: Lines, order: ReorderState<MenuFolder>?, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant
-    val spoken = folder.spoken()
+    val selected = folder.scope == lines.scope
+    // While arranging nothing is marked, only places count.
+    val marked = selected && !lines.arranging.on
+    val color = if (marked) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+    val title = folder.title()
+    val spoken = if (lines.arranging.on) title else folder.spoken()
+    val height = rememberTextLines(lines.turn)
     Row(
         // The mark is measured where the entry ends up, and shifts itself.
-        Modifier.padding(horizontal = 8.dp).fillMaxWidth().markPlace(mark, selected, entries, index).comesInWith(entries, index).clip(EntryShape)
-            .selectable(selected, onClick = onClick)
+        modifier.fillMaxWidth().markPlace(lines.mark, selected, lines.entries, index).arrangeItem(order, folder.scope)
+            .comesInWith(lines.entries, index).arrangeOnHold(order, folder.scope, lines.arranging).clip(EntryShape)
+            .selectable(selected, null, lines.touch(), !lines.arranging.on) { lines.actions.open(folder.scope) }
             .semantics { contentDescription = spoken }
-            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
-        Arrangement.spacedBy(14.dp),
-        Alignment.CenterVertically,
+            .heightIn(min = 48.dp).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(folder.icon), null, tint = color)
         Text(
-            folder.title(),
-            Modifier.weight(1f),
-            color = if (selected) color else scheme.onSurface,
-            fontWeight = if (selected) FontWeight.Bold else null,
-            maxLines = 3,
+            title,
+            Modifier.weight(1f).padding(start = 14.dp, top = 6.dp, bottom = 6.dp),
+            color = if (marked) color else scheme.onSurface,
+            fontWeight = if (marked) FontWeight.Bold else null,
+            maxLines = height.atMost(3),
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = height::see,
             style = MaterialTheme.typography.titleSmall,
         )
-        if (folder.unread > 0) UnreadPill(folder, selected)
+        ArrangeEnd(order, folder.scope, title, lines.arranging, lines.turn, lines.usual) {
+            if (folder.unread > 0) UnreadPill(folder, selected, Modifier.padding(start = 14.dp, end = 8.dp))
+        }
     }
 }
 

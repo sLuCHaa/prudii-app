@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
@@ -27,7 +28,7 @@ import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.PrudiiMotion
 
 /** How long the mark takes from one entry to the next. */
-internal const val MARK_MILLIS = 290
+internal const val MARK_MILLIS = 195
 
 /** The coloured ground of the chosen entry of a menu. It lies behind all entries and moves to the one chosen next. */
 internal class MovingMark {
@@ -59,8 +60,8 @@ internal fun rememberMovingMark(chosen: Any?): MovingMark {
     return mark
 }
 
-/** Draws the mark behind the entries inside. [height]: of the mark, where the entries are higher than they look. */
-internal fun Modifier.markGround(mark: MovingMark, color: Color, shape: Shape, height: Dp? = null): Modifier = this
+/** Draws the mark behind the entries inside. [height]: of the mark, where the entries are higher than they look. [alpha]: how much of it is seen. */
+internal fun Modifier.markGround(mark: MovingMark, color: Color, shape: Shape, height: Dp? = null, alpha: State<Float>? = null): Modifier = this
     .onGloballyPositioned { mark.ground = it }
     .drawBehind {
         val ground = mark.ground?.takeIf { it.isAttached }
@@ -76,7 +77,7 @@ internal fun Modifier.markGround(mark: MovingMark, color: Color, shape: Shape, h
         val come = place.entries?.part(place.index) ?: 1f
         clipRect {
             translate(now.left + entryShift(come, layoutDirection), now.top) {
-                drawOutline(shape.createOutline(now.size, layoutDirection, this), color, alpha = come)
+                drawOutline(shape.createOutline(now.size, layoutDirection, this), color, alpha = come * (alpha?.value ?: 1f))
             }
         }
     }

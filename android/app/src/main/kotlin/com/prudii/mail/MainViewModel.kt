@@ -4,6 +4,8 @@ import kotlinx.coroutines.sync.withLock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.prudii.mail.accounts.AccountEntry
+import com.prudii.mail.settings.SettingsPages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +51,6 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     private val accounts = MutableStateFlow(false)
     private val setup = MutableStateFlow(false)
     private val signAgain = MutableStateFlow<String?>(null)
-    private val signature = MutableStateFlow<String?>(null)
     private val top = MutableStateFlow<Screen>(Screen.Inbox)
 
     // Every notice waits its turn: the newest is shown, the one before comes back when it goes, so no "Undo" is lost.
@@ -115,11 +116,18 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     /** The account the account screen opens at "Sign in again"; null: the list. */
     val signAgainOf: StateFlow<String?> = signAgain.asStateFlow()
 
-    /** The account whose signature page the account screen opens at; null: not asked for. */
-    val signatureOf: StateFlow<String?> = signature.asStateFlow()
-
     /** Every way in gets its own account screen state, so that an old page does not come back. */
     val accountsSession: Int get() = saved[ACCOUNTS_SESSION] ?: 0
+
+    /** The key of the state holder of [screen]. Screens below each other keep their own. */
+    fun accountsKey(screen: Screen.Accounts) = "accounts${saved[sessionOf(screen)] ?: accountsSession}"
+
+    private fun sessionOf(screen: Screen.Accounts) = ACCOUNTS_SESSION + ":" + navigation.encode(screen)
+
+    private fun newSession(screen: Screen.Accounts) {
+        saved[ACCOUNTS_SESSION] = accountsSession + 1
+        saved[sessionOf(screen)] = accountsSession
+    }
 
     init {
         update()
@@ -130,28 +138,66 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
         top.value = screen
         accounts.value = screen is Screen.Accounts
         setup.value = screen is Screen.Setup
-        signAgain.value = (screen as? Screen.Accounts)?.takeIf { !it.signature }?.id
-        signature.value = (screen as? Screen.Accounts)?.takeIf { it.signature }?.id
+        signAgain.value = (screen as? Screen.Accounts)?.takeIf { it.entry == AccountEntry.SIGN_IN }?.id
     }
 
-    override fun openAccounts() = showAccounts(null)
+    /** "Accounts and fetching": the overview of the settings, where the accounts stand. */
+    override fun openAccounts() = openSettings(null)
 
     override fun signInAgain(accountId: String) = showAccounts(accountId)
 
-    // The list of the account screen has the area "This device" below the accounts.
-    override fun fixPause() = showAccounts(null)
+    // The page "Notifications and fetching" has the area "This device".
+    override fun fixPause() = openSettings(SettingsPages.NOTIFICATIONS)
 
-    private fun showAccounts(signAgain: String?) {
-        saved[ACCOUNTS_SESSION] = accountsSession + 1
-        navigation.popWhile { it is Screen.Accounts || it is Screen.Setup }
-        navigation.push(Screen.Accounts(signAgain))
+    private fun showAccounts(signAgain: String) {
+        val screen = Screen.Accounts(signAgain)
+        newSession(screen)
+        // One "Sign in again" takes the place of another; an account the user has open stays below.
+        navigation.popWhile { it is Screen.Accounts && it.entry == AccountEntry.SIGN_IN || it is Screen.Setup }
+        navigation.push(screen)
         update()
     }
 
     /** The signature page of an account, from the settings; back leads to the settings. */
     fun openAccountSignature(accountId: String) {
-        saved[ACCOUNTS_SESSION] = accountsSession + 1
-        navigation.push(Screen.Accounts(accountId, signature = true))
+        val screen = Screen.Accounts(accountId, AccountEntry.SIGNATURE)
+        newSession(screen)
+        navigation.push(screen)
+        update()
+    }
+
+    /** The fetch choice of an account, from the settings; back leads to the settings. */
+    fun openAccountFetch(accountId: String) {
+        val screen = Screen.Accounts(accountId, AccountEntry.FETCH)
+        newSession(screen)
+        navigation.push(screen)
+        update()
+    }
+
+    /** [screen] was chosen in the overview: it takes the place of what is open above that. False: it is shown already. */
+    fun openFromHome(screen: Screen): Boolean {
+        if (navigation.top == screen) return false
+        if (screen is Screen.Accounts) newSession(screen)
+        navigation.change { chosenFromHome(it, screen) }
+        update()
+        return true
+    }
+
+    /** One page back beside the overview; from the first one to what lies below the settings. */
+    fun backBesideHome() {
+        navigation.change { stack -> runStart(stack)?.let { stack.take(it) + backInRun(stack.drop(it)) } ?: stack }
+        update()
+    }
+
+    /** Leaves the settings with all their pages. */
+    fun closeSettings() {
+        navigation.change { stack -> runStart(stack)?.let(stack::take) ?: stack }
+        update()
+    }
+
+    /** The account of [screen] is not there any more. */
+    fun accountGone(screen: Screen.Accounts) {
+        navigation.remove(screen)
         update()
     }
 
@@ -171,9 +217,12 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
         update()
     }
 
-    /** Opens a page of the settings above what is shown; back leads there. */
+    /** Opens a page of the settings above what is shown; back leads there. The overview is there once: it comes back. */
     fun openSettings(page: String?) {
-        navigation.push(Screen.Settings(page))
+        val screen = Screen.Settings(page)
+        val run = runStart(navigation.stack.value)
+        val at = navigation.stack.value.indexOfLast { it.isOverview }
+        if (screen.isOverview && run != null && at >= run) navigation.change { it.take(at + 1) } else navigation.push(screen)
         update()
     }
 

@@ -64,7 +64,9 @@ import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.LocalMailMotion
 import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.MailRowMotion
+import com.prudii.mail.ui.SyncEdge
 import com.prudii.mail.ui.inert
+import com.prudii.mail.ui.rememberSyncLine
 import kotlinx.coroutines.delay
 
 private const val SKELETONS = 6
@@ -100,15 +102,16 @@ fun InboxScreen(
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val state = current ?: return@Surface
         val time = rememberMailTime(state)
+        val line = rememberSyncLine(state.runs)
         val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
         BoxWithConstraints(Modifier.windowInsetsPadding(sides)) {
             // On a low screen or with large text, a fixed banner would leave no room for the list.
             val fixedBanner = maxHeight / LocalDensity.current.fontScale >= 480.dp
             Column {
                 TitleOrSelection(state) { shown, selecting ->
-                    if (selecting) SelectionBar(shown, viewModel) else InboxTopBar(shown, time, viewModel::fetchAll, navigation, onSearch)
+                    if (selecting) SelectionBar(shown, viewModel) else InboxTopBar(shown, time, line, viewModel::fetchAll, navigation, onSearch)
                 }
-                SyncEdge(state.colors.filterKeys { it in state.syncing }.values.map { Color(it) })
+                SyncEdge(line, state.colors.mapValues { Color(it.value) })
                 if (fixedBanner) state.banner?.let { InboxBanner(it, viewModel, time) }
                 if (state.hasAccounts) FilterChips(state.filter, viewModel::setFilter)
                 ListOfEach(state) { shown, key, here ->

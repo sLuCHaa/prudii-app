@@ -279,6 +279,9 @@ class TestPrudiiApp : PrudiiApp() {
         it.folder("inbox", "Inbox", wellKnown = "inbox")
     }
     var now = START
+
+    /** The threads that asked the clock of [AppSync]: [AppSync.core] asks it for every state of the device. */
+    val clockThreads: java.util.Queue<Thread> = java.util.concurrent.ConcurrentLinkedQueue()
     val server = FakeMailServer()
 
     /** Set before the first use of [sync]: how long deleting an account waits for a running send. */
@@ -299,7 +302,7 @@ class TestPrudiiApp : PrudiiApp() {
 
     public override fun createSync() =
         AppSync(
-            this, imap, pop3, { now }, Executor { it.run() }.asCoroutineDispatcher(),
+            this, imap, pop3, { clockThreads.add(Thread.currentThread()); now }, Executor { it.run() }.asCoroutineDispatcher(),
             google, microsoft, graph, testDatabase(this),
             senders = { server.sender(it) }, sentBoxes = { server.box(it) }, sendWaitMillis = sendWaitMillis,
         )

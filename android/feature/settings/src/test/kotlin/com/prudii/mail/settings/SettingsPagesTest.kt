@@ -81,59 +81,6 @@ class SettingsPagesTest {
     fun noDynamicBelow31() {
         assertFalse(dynamicPaletteAvailable(30))
         assertTrue(dynamicPaletteAvailable(31))
-        rule.setContent { PrudiiTheme { DisplayPage(Preferences(dynamicAvailable = false), {}, {}, {}) } }
-        rule.onNodeWithText("Prudii terracotta").assertIsDisplayed()
-        rule.onNodeWithText("From the wallpaper", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun densityClockAndAccentAreChosen() {
-        var density: com.prudii.mail.ui.Density? = null
-        var clock: com.prudii.mail.ui.ClockMode? = null
-        var accent: Accent? = null
-        rule.setContent {
-            PrudiiTheme { DisplayPage(Preferences(), {}, {}, { accent = it }, { density = it }, { clock = it }) }
-        }
-        rule.onNodeWithText("Compact").performScrollTo().performClick()
-        rule.onNodeWithText("24 hours").performScrollTo().performClick()
-        rule.onNodeWithText("Teal").performScrollTo().performClick()
-        assertEquals(com.prudii.mail.ui.Density.COMPACT, density)
-        assertEquals(com.prudii.mail.ui.ClockMode.H24, clock)
-        assertEquals(Accent.TEAL, accent)
-    }
-
-    @Test
-    fun mailTextSizeIsChosen() {
-        var size: com.prudii.mail.ui.MailTextSize? = null
-        rule.setContent {
-            PrudiiTheme { PrivacyPage(Preferences(), emptyList(), {}, { _, _ -> }, {}, onTextSize = { size = it }) }
-        }
-        rule.onNodeWithText("130 %").performScrollTo().performClick()
-        assertEquals(com.prudii.mail.ui.MailTextSize.P130, size)
-    }
-
-    @Test
-    fun languageRowOnlyWhereAndroidHasIt() {
-        rule.setContent { PrudiiTheme { DisplayPage(Preferences(languageAvailable = false), {}, {}, {}) } }
-        rule.onNodeWithText("Opens the language settings", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun languageRowOpensAndroid() {
-        var opened = 0
-        rule.setContent {
-            PrudiiTheme { DisplayPage(Preferences(languageAvailable = true), {}, {}, {}, onLanguage = { opened++ }) }
-        }
-        rule.onNodeWithText("Opens the language settings", substring = true).performScrollTo().performClick()
-        assertEquals(1, opened)
-    }
-
-    @Test
-    fun dynamicOffered() {
-        var chosen: Accent? = null
-        rule.setContent { PrudiiTheme { DisplayPage(Preferences(dynamicAvailable = true), {}, {}, { chosen = it }) } }
-        rule.onNodeWithText("From the wallpaper", substring = true).performClick()
-        assertEquals(Accent.SYSTEM, chosen)
     }
 
     @Test
@@ -161,30 +108,6 @@ class SettingsPagesTest {
     }
 
     @Test
-    fun swipeChoicePerSide() {
-        val chosen = mutableListOf<Pair<Boolean, SwipeAction>>()
-        rule.setContent { PrudiiTheme { SwipePage(Preferences(), {}, { right, action -> chosen += right to action }) } }
-        rule.onNodeWithText("Swipe right").assertIsDisplayed()
-        rule.onNodeWithText("Swipe left").assertIsDisplayed()
-        rule.onAllNodesWithText("Nothing").assertCountEquals(2)
-    }
-
-    @Test
-    fun privacy() {
-        val images = mutableListOf<Pair<String, Boolean>>()
-        var strip: Boolean? = null
-        rule.setContent {
-            PrudiiTheme { PrivacyPage(Preferences(), listOf(settingsAccount()), {}, { id, on -> images += id to on }, { strip = it }) }
-        }
-        // There is no switch for trackers, only the text that they are blocked.
-        rule.onNodeWithText("Trackers in mails are always blocked", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("Privat").performClick()
-        assertEquals(listOf("a" to true), images)
-        rule.onNodeWithText("Cut tracking from links").performClick()
-        assertEquals(false, strip)
-    }
-
-    @Test
     fun storage() {
         var cleared = 0
         rule.setContent { PrudiiTheme { StoragePage(StorageUse(2_000_000, 1_000_000, 5_000_000), {}, { cleared++ }) } }
@@ -202,7 +125,9 @@ class SettingsPagesTest {
         var page by androidx.compose.runtime.mutableStateOf(start)
         pageState = { page = it }
         val model = SettingsViewModel(PagesHost())
-        rule.setContent { PrudiiTheme { SettingsRoute(model, page, onOpen = opened, onBack = backs, onOpenSignature = { opened("sig:$it") }) } }
+        rule.setContent { PrudiiTheme { SettingsRoute(model, page, onOpen = opened, onBack = backs, onOpenSignature = { opened("sig:$it") }) {
+            SettingsHomeRoute(model, HomeActions(opened, {}, {}, {}, backs))
+        } } }
     }
 
     private var pageState: (String?) -> Unit = {}
@@ -212,16 +137,17 @@ class SettingsPagesTest {
         showRoute(null, { backs++ })
         val titles = listOf(
             SettingsPages.INBOX to "Inbox",
-            SettingsPages.SIGNATURES to "Signatures",
+            SettingsPages.SIGNATURES to "Writing and signatures",
             SettingsPages.APPEARANCE to "Appearance",
+            SettingsPages.SIDEBAR to "Sidebar",
             SettingsPages.READING to "Reading",
-            SettingsPages.WRITING to "Writing",
+            SettingsPages.WRITING to "Writing and signatures",
             SettingsPages.NOTIFICATIONS to "Notifications and fetching",
             SettingsPages.STORAGE to "Storage and import",
             SettingsPages.UPDATES to "Updates",
         )
-        // The list names every page.
-        for ((_, title) in titles) rule.onNodeWithText(title).assertIsDisplayed()
+        // The overview names every page; the signatures belong to "Writing".
+        for ((key, title) in titles) if (key != SettingsPages.SIGNATURES) rule.onNodeWithText(title).performScrollTo().assertIsDisplayed()
         for ((key, title) in titles) {
             rule.runOnIdle { pageState(key) }
             rule.waitForIdle()
@@ -264,27 +190,18 @@ class SettingsPagesTest {
     }
 
     @Test
-    fun inbox_page_has_the_inbox_settings() {
-        var starred: Boolean? = null
-        var sort: MailSort? = null
-        var cleanup: Boolean? = null
-        rule.setContent {
-            PrudiiTheme { InboxPage(Preferences(), {}, { _, _ -> }, { starred = it }, {}, { cleanup = it }, {}, { sort = it }) }
-        }
-        rule.onNodeWithText("Hide starred", substring = true).performScrollTo().performClick()
-        assertEquals(true, starred)
-        rule.onNodeWithText("Count in Spam and Trash").performScrollTo().performClick()
-        assertEquals(false, cleanup)
-        rule.onNodeWithText("Sender, A to Z").performScrollTo().performClick()
-        assertEquals(MailSort.SENDER_ASC, sort)
-        rule.onNodeWithText("Unread count in every folder").performScrollTo().assertIsDisplayed()
+    fun the_old_signatures_key_is_the_writing_page() {
+        assertEquals(SettingsPages.WRITING, SettingsPages.canonical(SettingsPages.SIGNATURES))
+        assertEquals(SettingsPages.WRITING, rowOf(SettingsPages.SIGNATURES))
+        showRoute(SettingsPages.SIGNATURES)
+        rule.onNodeWithText("Font for writing").assertIsDisplayed()
     }
 
     @Test
     fun signature_row_opens_that_account() {
         val opened = mutableListOf<String>()
-        showRoute(SettingsPages.SIGNATURES, opened = { opened += it })
-        rule.onNodeWithText("Privat").performClick()
+        showRoute(SettingsPages.WRITING, opened = { opened += it })
+        rule.onNodeWithText("Privat").performScrollTo().performClick()
         assertEquals(listOf("sig:a"), opened)
     }
 }

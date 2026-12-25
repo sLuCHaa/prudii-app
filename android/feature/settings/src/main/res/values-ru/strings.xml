@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notif_title">Уведомления</string>
     <string name="settings_back">Назад</string>
     <string name="notif_blocked">Android отключил уведомления для этой учётной записи. Этот переключатель ничего не изменит, пока вы не включите их там.</string>
     <string name="notif_open_channel">Открыть в Android</string>
@@ -11,15 +10,10 @@
     <string name="notif_lock_shown">Показывать отправителя и тему</string>
     <string name="settings_title">Настройки</string>
     <string name="sync_title">Синхронизация</string>
-    <string name="settings_sync_text">Уведомления о новой почте, последняя и следующая проверка, только по Wi-Fi</string>
     <string name="display_title">Оформление</string>
-    <string name="settings_display_text">Тёмная тема и цвета</string>
     <string name="swipe_title">Смахивание</string>
-    <string name="settings_swipe_text">Смахивание, письма с пометкой, счётчики и порядок</string>
     <string name="privacy_title">Конфиденциальность</string>
-    <string name="settings_privacy_text">Изображения из интернета и ссылки</string>
     <string name="storage_title">Память</string>
-    <string name="settings_storage_text">Что Prudii хранит на этом устройстве, и перенос с ПК</string>
     <string name="sync_fetch_all">Загрузить сейчас</string>
     <string name="sync_fetching">Идёт загрузка</string>
     <string name="sync_needs_login">Нужен новый вход</string>
@@ -59,6 +53,7 @@
     <string name="storage_clear">Удалить загруженные вложения</string>
     <string name="storage_clear_text">Удаляются только файлы загруженных вложений. Письма и исходники остаются; вложения загрузятся снова при открытии.</string>
     <string name="storage_measuring">Измерение …</string>
+    <string name="storage_on_device">на этом устройстве</string>
     <string name="settings_import_text">Учётные записи из резервной копии Prudii на ПК</string>
     <string name="import_title">Перенести с ПК</string>
     <string name="import_intro">Выберите файл копии, который вы создали в Prudii на ПК. Переносятся учётные записи и, по желанию, почта POP3. Почта IMAP-аккаунтов снова придёт с сервера.</string>
@@ -130,11 +125,11 @@
         <item quantity="many">Не удалось перенести %d учётных записей</item>
         <item quantity="other">Не удалось перенести %d учётной записи</item>
     </plurals>
-    <string name="settings_updates_text">Искать новые версии и устанавливать их</string>
     <string name="update_title">Обновления</string>
     <string name="update_daily_title">Проверять обновления</string>
     <string name="update_daily_text">Раз в день и только при наличии соединения. Без вашего нажатия ничего не устанавливается. Запрашивается только номер версии; данные о вас не отправляются.</string>
     <string name="update_version">Установленная версия: %1$s</string>
+    <string name="update_installed">Установленная версия</string>
     <string name="update_check_now">Проверить сейчас</string>
     <string name="update_checking">Проверка…</string>
     <string name="update_up_to_date">Более новой версии не найдено.</string>
@@ -170,8 +165,6 @@
     <string name="signatures_title">Подписи</string>
     <string name="settings_signatures_text">Своя для каждого аккаунта</string>
     <string name="signatures_empty">Аккаунтов пока нет. Сначала добавьте аккаунт.</string>
-    <string name="writing_title">Написание</string>
-    <string name="settings_writing_text">Имя отправителя и подпись</string>
     <string name="writing_text">Имя и подпись задаются для каждого аккаунта отдельно.</string>
     <string name="page_notifications">Уведомления и получение почты</string>
     <string name="page_reading">Чтение</string>
@@ -205,4 +198,68 @@
     <string name="writing_size_pt">%1$d пт</string>
     <string name="notif_all_off">Отключить все уведомления</string>
     <string name="notif_all_off_text">Ни один аккаунт не сообщает о новых письмах. Выбор для каждого аккаунта сохраняется.</string>
+    <string name="page_writing">Написание и подписи</string>
+    <string name="home_mail">Почта</string>
+    <string name="home_app">Приложение</string>
+    <string name="home_add">Добавить</string>
+    <string name="home_sign_in">Войти</string>
+    <string name="sum_inbox">Вправо: %1$s, влево: %2$s</string>
+    <string name="sum_text">Текст %1$d %%</string>
+    <string name="sum_writing">%1$s, %2$d пт, %3$d с на отмену</string>
+    <string name="sum_writing_now">%1$s, %2$d пт, отправка сразу</string>
+    <string name="sum_look">%1$s, %2$s</string>
+    <string name="sum_wallpaper">С обоев</string>
+    <string name="sum_denied">Не разрешены</string>
+    <string name="sum_all_off">Все выключены</string>
+    <string name="sum_storage">%1$s на этом устройстве</string>
+    <plurals name="sum_reading">
+        <item quantity="one">Текст %1$d %%, картинки: %2$d из %3$d учётной записи</item>
+        <item quantity="few">Текст %1$d %%, картинки: %2$d из %3$d учётных записей</item>
+        <item quantity="many">Текст %1$d %%, картинки: %2$d из %3$d учётных записей</item>
+        <item quantity="other">Текст %1$d %%, картинки: %2$d из %3$d учётной записи</item>
+    </plurals>
+    <plurals name="sum_notify">
+        <item quantity="one">О новых письмах сообщают %1$d из %2$d учётной записи</item>
+        <item quantity="few">О новых письмах сообщают %1$d из %2$d учётных записей</item>
+        <item quantity="many">О новых письмах сообщают %1$d из %2$d учётных записей</item>
+        <item quantity="other">О новых письмах сообщают %1$d из %2$d учётной записи</item>
+    </plurals>
+    <string name="sample_name">Анна Пример</string>
+    <string name="sample_subject">Обед в четверг</string>
+    <string name="sample_preview">Встретимся у садовой калитки?</string>
+    <string name="swipe_demo">Демонстрация смахивания</string>
+    <string name="swipe_demo_hint">Смахните строку в любую сторону, чтобы попробовать.</string>
+    <string name="inbox_starred_title">Помеченные письма</string>
+    <string name="sample_read_hello">Здравствуйте, Анна!</string>
+    <string name="sample_read_body">Встреча в четверг в силе. Увидимся в %1$s у садовой калитки.</string>
+    <string name="sample_write">Привет, Том, в среду я принесу ноты.</string>
+    <string name="sig_none">Без подписи</string>
+    <string name="sig_html">HTML-подпись</string>
+    <string name="display_list">Список</string>
+    <string name="display_color">Цвет</string>
+    <string name="writing_after_send">После отправки</string>
+    <string name="writing_undo_hint">Отправленное письмо можно вернуть в течение %1$d с.</string>
+    <string name="writing_undo_off">Нет</string>
+    <string name="writing_signatures">Имя и подпись</string>
+    <string name="sidebar_title">Боковая панель</string>
+    <string name="sidebar_summary">Порядок папок и аккаунтов</string>
+    <string name="sidebar_summary_own">Ваш порядок</string>
+    <string name="sidebar_hint">Перетащите элемент за маркер на нужное место. В боковой панели это можно сделать и напрямую: удерживайте элемент.</string>
+    <string name="sidebar_folders">Папки</string>
+    <string name="sidebar_folders_hint">Действует для всех аккаунтов. «Входящие» и помеченные всегда остаются вверху.</string>
+    <string name="sidebar_accounts_hint">Меняет и порядок кружков в боковой панели и в настройках.</string>
+    <string name="sidebar_own_folders">Свои папки: %1$s</string>
+    <string name="sidebar_only_some">Только в аккаунтах, где она есть</string>
+    <string name="sidebar_reset">Сбросить</string>
+    <string name="sidebar_move">Переместить %1$s</string>
+    <string name="sidebar_move_up">Переместить вверх</string>
+    <string name="sidebar_move_down">Переместить вниз</string>
+    <string name="sidebar_place">Место %1$d из %2$d</string>
+    <string name="sidebar_folder_sent">Отправлено</string>
+    <string name="sidebar_folder_drafts">Черновики</string>
+    <string name="sidebar_folder_archive">Архив</string>
+    <string name="sidebar_folder_spam">Спам</string>
+    <string name="sidebar_folder_trash">Корзина</string>
+    <string name="sidebar_folder_important">Важные</string>
+    <string name="sidebar_folder_all">Вся почта</string>
 </resources>

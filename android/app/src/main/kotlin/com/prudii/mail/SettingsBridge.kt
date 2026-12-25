@@ -1,12 +1,17 @@
 package com.prudii.mail
 
-import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import com.prudii.mail.data.DEFAULT_FOLDER_ORDER
 import com.prudii.mail.data.db.ACCOUNT_COLORS
+import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.data.orderedBy
+import com.prudii.mail.settings.SidebarAccount
+import com.prudii.mail.settings.SidebarFolder
+import com.prudii.mail.settings.SidebarUi
 import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SwipeAction
@@ -27,14 +32,19 @@ import com.prudii.mail.settings.SyncStatus
 import com.prudii.mail.sync.currentMinutes
 import com.prudii.mail.sync.plannedRunAt
 import com.prudii.mail.settings.SettingsHost
+import com.prudii.mail.settings.SettingsNow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
-/** Connects the settings pages with [AppSync] and the system; it only passes things on. */
+/**
+ * Connects the settings pages with [AppSync] and the system; it only passes things on. What is watched is worked out off the main
+ * thread: every state reads the settings and asks the system, also while a page is on its way in.
+ */
 internal class SettingsBridge(
     private val context: Context,
     private val sync: AppSync,
@@ -46,29 +56,56 @@ internal class SettingsBridge(
     /** The settings are a file and Android's channels cannot be watched: every change here counts up. */
     private val changes = MutableStateFlow(0)
 
-    override val accounts: Flow<List<SettingsAccount>> = combine(sync.states, changes) { state, _ ->
-        val manager = context.getSystemService(NotificationManager::class.java)
-        state.accounts.map {
-            val account = it.account
-            SettingsAccount(
-                id = account.id, title = account.title, address = account.address,
-                color = account.color ?: ACCOUNT_COLORS.first(), kind = account.server.kind,
-                notify = sync.settings.notify(account.id),
-                channelBlocked = manager.getNotificationChannel("mail:${account.id}")?.importance == NotificationManager.IMPORTANCE_NONE,
-                remoteImages = sync.settings.remoteImages(account.id), wifiOnly = account.wifiOnly,
-            )
-        }
-    }.distinctUntilChanged()
+    override val accounts: Flow<List<SettingsAccount>> = combine(sync.states, changes, sync.settings.changes) { state, _, _ -> accountsIn(state) }
+        .distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    private fun accountsIn(state: AppState) = state.accounts.map {
+        val account = it.account
+        SettingsAccount(
+            id = account.id, title = account.title, address = account.address,
+            color = account.color ?: ACCOUNT_COLORS.first(), kind = account.server.kind,
+            notify = sync.settings.notify(account.id),
+            channelBlocked = sync.notifier.channelBlocked(account.id),
+            remoteImages = sync.settings.remoteImages(account.id), wifiOnly = account.wifiOnly,
+        )
+    }
+
+    override fun now(): SettingsNow = sync.currentState().let {
+        SettingsNow(accountsIn(it), it.notificationsAllowed, sync.settings.lockScreenDetails, syncIn(it), preferencesNow())
+    }
+
+    private val signatureReads = MutableStateFlow(0)
+
+    /** Plain text beats nothing, HTML beats both, as when writing: the HTML file is the one that goes out. Reads on the IO thread. */
+    override val signatures: Flow<Map<String, com.prudii.mail.settings.SignatureHint>> =
+        combine(sync.states, sync.settings.changes, signatureReads) { state, _, _ -> state.accounts.map { it.account.id } }
+            .map { ids ->
+                withContext(Dispatchers.IO) {
+                    ids.associateWith { id ->
+                        val plain = sync.settings.sender(id).signature
+                        when {
+                            sync.signatures.html(id) != null -> com.prudii.mail.settings.SignatureHint.Html
+                            plain.isNotBlank() -> com.prudii.mail.settings.SignatureHint.Text(signatureStart(plain))
+                            else -> com.prudii.mail.settings.SignatureHint.None
+                        }
+                    }
+                }
+            }.distinctUntilChanged()
+
+    override fun refreshSignatures() = signatureReads.update { it + 1 }
 
     override val notificationsAllowed: Flow<Boolean> = combine(sync.states, changes) { state, _ -> state.notificationsAllowed }
-        .distinctUntilChanged()
+        .distinctUntilChanged().flowOn(Dispatchers.Default)
 
     override val lockScreenDetails: Flow<Boolean> = changes.map { sync.settings.lockScreenDetails }.distinctUntilChanged()
 
-    override val syncAccounts: Flow<List<SyncAccount>> = combine(sync.states, changes) { state, _ ->
+    override val syncAccounts: Flow<List<SyncAccount>> = combine(sync.states, changes) { state, _ -> syncIn(state) }
+        .distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    private fun syncIn(state: AppState): List<SyncAccount> {
         val device = sync.core.deviceState()
         val waiting = sync.waitingForWifi()
-        state.accounts.map {
+        return state.accounts.map {
             val account = it.account
             val schedule = account.schedule()
             val paced = currentMinutes(schedule, device.unrestricted) != null
@@ -85,11 +122,43 @@ internal class SettingsBridge(
                 id = account.id, title = account.title, color = account.color ?: ACCOUNT_COLORS.first(), mode = account.mode,
                 status = status, lastRunAt = account.lastRunAt,
                 nextRunAt = if (paced) plannedRunAt(schedule, device) else null, wifiOnly = account.wifiOnly,
+                run = it.run,
             )
         }
-    }.distinctUntilChanged()
+    }
 
-    override val preferences: Flow<Preferences> = sync.settings.changes.map {
+    /** The order as the sidebar shows it: the accounts of the list, their own folders of the database, the saved places. */
+    override val sidebar: Flow<SidebarUi> =
+        combine(sync.states, sync.mail.repository.folders(), sync.settings.changes) { state, rows, _ ->
+            val order = sync.settings.sidebarOrder(state.accounts.map { it.account.id })
+            var moved = order.folders != DEFAULT_FOLDER_ORDER || sync.accountsReordered
+            val accounts = state.accounts.map {
+                val account = it.account
+                val own = rows.filter { row -> row.accountId == account.id && row.role == FolderRole.CUSTOM }.sortedBy { row -> row.id }
+                val shown = own.orderedBy(order.own[account.id].orEmpty()) { row -> row.path }
+                if (shown != own) moved = true
+                SidebarAccount(
+                    account.id, account.title, account.color ?: ACCOUNT_COLORS.first(),
+                    shown.map { row -> SidebarFolder(row.path, row.name) },
+                )
+            }
+            SidebarUi(order.folders, accounts, moved)
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    override fun setFolderOrder(order: List<FolderRole>) { sync.settings.folderOrder = order }
+
+    override fun setAccountOrder(ids: List<String>) = sync.reorderAccounts(ids)
+
+    override fun setOwnFolders(accountId: String, paths: List<String>) = sync.settings.arrangeOwnFolders(accountId, paths)
+
+    override fun resetSidebar() {
+        sync.settings.resetFolderOrder()
+        sync.resetAccountOrder()
+    }
+
+    override val preferences: Flow<Preferences> = sync.settings.changes.map { preferencesNow() }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    private fun preferencesNow() =
         Preferences(
             darkMode = sync.settings.darkMode, accent = sync.settings.accent, dynamicAvailable = dynamicPaletteAvailable(),
             density = sync.settings.density, clock = sync.settings.clock, mailTextSize = sync.settings.mailTextSize,
@@ -100,7 +169,6 @@ internal class SettingsBridge(
             undoSendSeconds = sync.settings.undoSendSeconds, composeFont = sync.settings.composeFont,
             composeSizePt = sync.settings.composeSizePt, allNotificationsOff = sync.settings.allNotificationsOff,
         )
-    }.distinctUntilChanged()
 
     override fun setDarkMode(mode: DarkMode) { sync.settings.darkMode = mode }
 
@@ -174,9 +242,7 @@ internal class SettingsBridge(
     override fun fetchAll() = sync.currentState().accounts.forEach { sync.fetch(it.account.id) }
 
     override fun setNotify(accountId: String, on: Boolean) {
-        sync.settings.setNotify(accountId, on)
-        // What is on screen goes at once; the next fetch does not announce anything for this account.
-        if (!on) sync.notifier.cancelAccount(accountId)
+        sync.setNotify(accountId, on)
         changes.update { it + 1 }
     }
 
@@ -207,3 +273,9 @@ internal class SettingsBridge(
         changes.update { it + 1 }
     }
 }
+
+/** The beginning of a plain signature for a line of the settings: the lines joined, not longer than a line can hold. */
+internal fun signatureStart(text: String): String =
+    text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ").take(SIGNATURE_START)
+
+private const val SIGNATURE_START = 100

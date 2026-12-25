@@ -65,7 +65,7 @@ class SignaturePageTest {
 
     /** Straight to the page, as the settings open it. */
     private fun drawFromSettings() {
-        model = AccountsViewModel(host, SavedStateHandle(), signatureFor = "imap")
+        model = AccountsViewModel(host, SavedStateHandle(), only = "imap", entry = AccountEntry.SIGNATURE)
         show(PAGE_SIZES.first())
     }
 
@@ -77,7 +77,7 @@ class SignaturePageTest {
         compose.activityRule.scenario.onActivity {
             it.setContent {
                 PrudiiTheme(darkMode = if (dark) DarkMode.DARK else DarkMode.LIGHT) {
-                    AccountsRoute(shown, NoSettings(), onAdd = {}, onClose = { closed++ }, onWelcome = {})
+                    AccountsRoute(shown, onClose = { closed++ }, onWelcome = {})
                 }
             }
         }
@@ -202,7 +202,7 @@ class SignaturePageTest {
     @Test
     fun anotherAccountEndsTheWayStraightIn() {
         // On a wide screen the list stands next to the page opened from the settings.
-        model = AccountsViewModel(host, SavedStateHandle(), signatureFor = "imap")
+        model = AccountsViewModel(host, SavedStateHandle(), only = "imap", entry = AccountEntry.SIGNATURE)
         model.open("imap")
         model.openSignature()
         assertTrue(model.back())

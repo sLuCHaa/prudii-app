@@ -200,4 +200,58 @@ class AccountsViewModelTest {
         assertEquals(listOf("a"), host.fetches)
         assertEquals(listOf("a" to SyncMode.EVERY_30), host.modes)
     }
+
+    @Test
+    fun everyEntryLeavesFromItsPageAlsoAfterARestart() {
+        for (entry in AccountEntry.entries) {
+            val saved = SavedStateHandle()
+            AccountsViewModel(host, saved, "a", entry)
+            val m = AccountsViewModel(host, saved, "a", entry)
+            assertEquals(entry.page, m.state.value.page)
+            assertEquals("$entry", false, m.back())
+        }
+    }
+
+    @Test
+    fun anAccountOpenedAloneHasNoList() {
+        val m = AccountsViewModel(host, SavedStateHandle(), "a", AccountEntry.ACCOUNT)
+        m.openFetch()
+        m.toStart()
+        assertEquals(AccountsPage.ACCOUNT, m.state.value.page)
+        assertEquals(false, m.back())
+        host.list.value = host.list.value.filterNot { it.id == "a" }
+        assertEquals(true, m.state.value.gone)
+        assertEquals(true, AccountsViewModel(host, SavedStateHandle(), "unknown").state.value.gone)
+    }
+
+    @Test
+    fun theNameStaysWhenTheColourChangesAfterARestoreOrSigningInAgain() {
+        // Restored on a sub page: the name field is empty until the account page shows again.
+        val saved = SavedStateHandle()
+        model(saved).apply { open("a"); openSignature() }
+        val restored = model(saved)
+        assertEquals(AccountsPage.SIGNATURE, restored.state.value.page)
+        assertTrue(restored.back())
+        assertEquals("Privat", restored.state.value.name)
+        restored.setColor(ACCOUNT_COLORS[2])
+        assertEquals("Privat", host.looks.last().second)
+        // Signed in again: the same.
+        val m = model()
+        m.open("a")
+        m.openSignAgain()
+        m.back()
+        m.setColor(ACCOUNT_COLORS[4])
+        assertEquals("Privat", host.looks.last().second)
+        assertEquals("Privat", host.list.value.first().title)
+    }
+
+    @Test
+    fun aTypedPasswordIsGoneWhenTheSignInAgainPageLeavesTheScreen() {
+        val m = AccountsViewModel(host, SavedStateHandle(), "a", AccountEntry.SIGN_IN)
+        assertEquals(AccountsPage.SIGN_AGAIN, m.state.value.page)
+        m.setPassword("x".repeat(6))
+        assertEquals(false, m.back())
+        assertEquals("", m.state.value.password)
+        assertNull(m.state.value.consent)
+    }
 }

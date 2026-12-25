@@ -419,7 +419,7 @@ class ReaderScreenTest {
         compose.mainClock.autoAdvance = false
         val place = box("replyBar").top
         compose.onNodeWithTag("mailScroll").performTouchInput { swipe(center + Offset(0f, 200f), center - Offset(0f, 200f), 100) }
-        compose.mainClock.advanceTimeBy(64)
+        compose.mainClock.advanceTimeBy(16)
         assertEquals("it does not move while it fades", place, box("replyBar").top)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()

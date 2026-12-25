@@ -15,6 +15,7 @@
     <string name="fetch_now">Jetzt abrufen</string>
     <string name="sync_done">%1$s · %2$s synchronisiert</string>
     <string name="sync_running">Synchronisiere…</string>
+    <string name="account_failing">Letzter Abruf fehlgeschlagen</string>
     <string name="sync_first">%1$s wird geladen …</string>
     <string name="sync_offline">Offline · Stand %1$s</string>
     <string name="sync_offline_never">Offline</string>
@@ -146,6 +147,10 @@
     <string name="late_open_partly_local">%1$d von %2$d zurückgeholt. Beim Rest war es zu spät.</string>
     <string name="failed_refused_local">Das ging nicht.</string>
     <string name="failed_not_found_local">Die Mail oder der Zielordner wurde nicht gefunden.</string>
+    <plurals name="sync_new">
+        <item quantity="one">%d neue Mail</item>
+        <item quantity="other">%d neue Mails</item>
+    </plurals>
     <plurals name="sync_partly">
         <item quantity="one">%1$d von %2$d Konto aktuell · %3$s</item>
         <item quantity="other">%1$d von %2$d Konten aktuell · %3$s</item>
@@ -196,4 +201,11 @@
         <item quantity="other">%1$d Mails im Postausgang brauchen dich</item>
     </plurals>
     <string name="open_settings">Einstellungen</string>
+    <string name="arrange">Anordnen</string>
+    <string name="arrange_done">Fertig</string>
+    <string name="arrange_reset">Zurücksetzen</string>
+    <string name="arrange_move">%1$s verschieben</string>
+    <string name="arrange_up">Nach oben</string>
+    <string name="arrange_down">Nach unten</string>
+    <string name="arrange_place">Platz %1$d von %2$d</string>
 </resources>

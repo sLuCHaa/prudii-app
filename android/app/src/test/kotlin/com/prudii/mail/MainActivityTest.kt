@@ -24,7 +24,10 @@ import org.junit.Assert.assertTrue
 import org.w3c.dom.Element
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.ViewModelProvider
 
 /** The first screen decides between the setup and the mail list. */
 class MainActivityTest : ProtoTestBase() {
@@ -101,6 +104,38 @@ class MainActivityTest : ProtoTestBase() {
         assertEquals(true to "a", again.accountsOpen.value to again.signAgainOf.value)
     }
 
+    /** The stack is the same in both widths: a turn loses neither the page nor the way back. */
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun anOpenPageStaysWhenTheWidthChanges() {
+        addAccount("a")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.waitForIdle()
+            fun width(qualifiers: String) {
+                RuntimeEnvironment.setQualifiers(qualifiers)
+                scenario.recreate()
+                compose.waitForIdle()
+            }
+            scenario.onActivity {
+                val screens = ViewModelProvider(it)[MainViewModel::class.java]
+                screens.openSettings()
+                screens.openFromHome(Screen.Settings("storage"))
+                screens.openSettings("import")
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag(OVERVIEW_PANE).assertDoesNotExist()
+            width("w1280dp-h800dp")
+            compose.onNodeWithTag(OVERVIEW_PANE).assertIsDisplayed()
+            compose.onNodeWithText("Choose backup file").assertIsDisplayed()
+            width("w400dp-h800dp")
+            compose.onNodeWithTag(OVERVIEW_PANE).assertDoesNotExist()
+            compose.onNodeWithText("Choose backup file").assertIsDisplayed()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            compose.onNodeWithText("Storage and import").assertIsDisplayed()
+        }
+    }
+
     @Test
     fun diagnosticsOnlyInDebug() {
         assertNull(diagnosticsFooter(false) { true })
@@ -115,7 +150,10 @@ class MainActivityTest : ProtoTestBase() {
         // FileProvider compares paths with a slash and so refuses every file on Windows.
         assumeTrue(File.separatorChar == '/')
         addAccount("a")
-        ActivityScenario.launch<MainActivity>(notification("gone")).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.waitForIdle()
+            // The log button sits on the notifications page of the settings.
+            scenario.onActivity { ViewModelProvider(it)[MainViewModel::class.java].openSettings("notifications") }
             compose.waitForIdle()
             compose.onNodeWithText("Protokoll teilen").performScrollTo().performClick()
             compose.waitForIdle()

@@ -139,6 +139,13 @@ class FakeAccountsHost : AccountsHost {
         list.value = list.value.map { if (it.id == id) it.copy(wifiOnly = on) else it }
     }
 
+    val notifies = mutableListOf<Pair<String, Boolean>>()
+
+    override fun setNotify(id: String, on: Boolean) {
+        notifies += id to on
+        list.value = list.value.map { if (it.id == id) it.copy(notify = if (on) NotifyUi.ON else NotifyUi.OFF) else it }
+    }
+
     override fun setMode(id: String, mode: SyncMode) {
         modes += id to mode
         list.value = list.value.map { if (it.id == id) it.copy(mode = mode) else it }

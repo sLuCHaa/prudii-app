@@ -6,6 +6,7 @@ import com.prudii.mail.accounts.AccountDraft
 import com.prudii.mail.accounts.AccountUi
 import com.prudii.mail.accounts.AccountsHost
 import com.prudii.mail.accounts.DeviceUi
+import com.prudii.mail.accounts.NotifyUi
 import com.prudii.mail.accounts.SenderDraft
 import com.prudii.mail.accounts.ServerDraft
 import com.prudii.mail.accounts.SetupResult
@@ -19,9 +20,11 @@ import com.prudii.mail.sync.SamsungBattery
 import com.prudii.mail.sync.currentMinutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 /** Connects the account screens with [AppSync]; it only passes things on. */
@@ -29,22 +32,40 @@ internal class AccountsBridge(
     private val sync: AppSync,
     online: Flow<Boolean>,
 ) : AccountsHost {
-    override val accounts: Flow<List<AccountUi>> = sync.states.map { state ->
+    /** Android's channels cannot be watched: counts up when the user may have come back from them. */
+    private val returns = MutableStateFlow(0)
+
+    override val accounts: Flow<List<AccountUi>> = combine(sync.states, sync.settings.changes, returns) { state, _, _ -> accountsIn(state) }
+        .flowOn(Dispatchers.Default)
+
+    override fun accountsNow() = accountsIn(sync.currentState())
+
+    private fun accountsIn(state: AppState): List<AccountUi> {
         val unrestricted = sync.core.deviceState().unrestricted
-        state.accounts.map { accountUi(it, unrestricted) }
+        return state.accounts.map { accountUi(it, unrestricted, notifyUi(it.account.id, state.notificationsAllowed)) }
     }
 
-    override val device: Flow<DeviceUi> = combine(sync.states, online) { state, online ->
-        DeviceUi(
-            online = online,
-            notificationsAllowed = state.notificationsAllowed,
-            unrestricted = sync.core.deviceState().unrestricted,
-            samsung = SamsungBattery.isSamsung(),
-            samsungDone = !state.samsungStep,
-            keepAlive = state.keepAlive,
-            pause = state.pause,
-        )
-    }.distinctUntilChanged()
+    private fun notifyUi(id: String, allowed: Boolean) = when {
+        !allowed || sync.notifier.channelBlocked(id) -> NotifyUi.BLOCKED
+        sync.settings.allNotificationsOff -> NotifyUi.ALL_OFF
+        sync.settings.notify(id) -> NotifyUi.ON
+        else -> NotifyUi.OFF
+    }
+
+    override val device: Flow<DeviceUi> = combine(sync.states, online) { state, online -> deviceIn(state, online) }
+        .distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    override fun deviceNow() = deviceIn(sync.currentState(), online = true)
+
+    private fun deviceIn(state: AppState, online: Boolean) = DeviceUi(
+        online = online,
+        notificationsAllowed = state.notificationsAllowed,
+        unrestricted = sync.core.deviceState().unrestricted,
+        samsung = SamsungBattery.isSamsung(),
+        samsungDone = !state.samsungStep,
+        keepAlive = state.keepAlive,
+        pause = state.pause,
+    )
 
     override fun googleAvailable() = sync.googleAvailable()
 
@@ -96,7 +117,12 @@ internal class AccountsBridge(
 
     override fun samsungStepDone() = sync.samsungStepDone()
 
-    override fun refreshDevice() = sync.refresh()
+    override fun setNotify(id: String, on: Boolean) = sync.setNotify(id, on)
+
+    override fun refreshDevice() {
+        sync.refresh()
+        returns.update { it + 1 }
+    }
 
     override fun setLook(id: String, displayName: String, color: Int) = sync.setLook(id, displayName, color)
 
@@ -123,7 +149,7 @@ internal class AccountsBridge(
     override suspend fun askForImap(id: String, activity: Activity): Boolean = sync.askForImap(id, activity)
 }
 
-private fun accountUi(state: AccountState, unrestricted: Boolean): AccountUi {
+private fun accountUi(state: AccountState, unrestricted: Boolean, notify: NotifyUi): AccountUi {
     val account = state.account
     val server = account.server
     return AccountUi(
@@ -134,5 +160,6 @@ private fun accountUi(state: AccountState, unrestricted: Boolean): AccountUi {
         pop3Rule = server.pop3Rule, appPassword = server.appPassword, mode = account.mode,
         minutesNow = currentMinutes(account.schedule(), unrestricted), slower = state.slower, needsLogin = state.needsLogin, loginSince = state.loginSince,
         fetching = state.fetching, failing = state.outcome.isTrouble, wifiOnly = account.wifiOnly,
+        lastRunAt = account.lastRunAt, notify = notify,
     )
 }

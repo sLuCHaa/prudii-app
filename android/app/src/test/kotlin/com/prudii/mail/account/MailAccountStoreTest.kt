@@ -321,4 +321,68 @@ class MailAccountStoreTest : ProtoTestBase() {
             }
         }
     }
+
+    private fun ids(of: MailAccountStore = store) = of.accounts.value.map { it.id }
+
+    @Test
+    fun reorder_survives_a_restart() {
+        store.putServer("a", IMAP)
+        store.putServer("b", IMAP)
+        store.putServer("c", IMAP)
+        assertFalse(store.ordered)
+        store.reorder(listOf("c", "a", "b"))
+        assertEquals(listOf("c", "a", "b"), ids())
+        assertTrue(store.ordered)
+        val again = MailAccountStore(context)
+        assertEquals(listOf("c", "a", "b"), ids(again))
+        assertTrue(again.ordered)
+    }
+
+    @Test
+    fun reorder_with_a_deleted_id_changes_nothing_else() {
+        store.putServer("a", IMAP)
+        store.putServer("b", IMAP)
+        store.putServer("c", IMAP)
+        store.reorder(listOf("gone", "c", "c", "a"))
+        // Only the two that were named swap places; b keeps its own.
+        assertEquals(listOf("c", "b", "a"), ids())
+        store.reorder(listOf("gone"))
+        assertEquals(listOf("c", "b", "a"), ids())
+    }
+
+    @Test
+    fun a_new_account_comes_last() {
+        store.putServer("a", IMAP)
+        store.putServer("b", IMAP)
+        store.reorder(listOf("b", "a"))
+        store.putServer("c", IMAP)
+        assertEquals(listOf("b", "a", "c"), ids())
+        store.remove("b")
+        store.putServer("d", IMAP)
+        assertEquals(listOf("a", "c", "d"), ids())
+        assertEquals(listOf("a", "c", "d"), ids(MailAccountStore(context)))
+    }
+
+    @Test
+    fun reset_gives_the_order_of_adding() {
+        store.putServer("a", IMAP)
+        store.putServer("b", IMAP)
+        store.putServer("c", IMAP)
+        store.reorder(listOf("c", "b", "a"))
+        store.putServer("d", IMAP)
+        store.remove("b")
+        store.resetOrder()
+        assertEquals(listOf("a", "c", "d"), ids())
+        assertFalse(store.ordered)
+        assertEquals(listOf("a", "c", "d"), ids(MailAccountStore(context)))
+    }
+
+    @Test
+    fun an_unreadable_list_is_never_overwritten() {
+        prefs.edit().putString("accounts", "{kaputt").commit()
+        val damaged = MailAccountStore(context)
+        damaged.reorder(listOf("a", "b"))
+        damaged.resetOrder()
+        assertEquals("{kaputt", prefs.getString("accounts", null))
+    }
 }

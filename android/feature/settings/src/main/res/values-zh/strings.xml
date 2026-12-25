@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notif_title">通知</string>
     <string name="settings_back">返回</string>
     <string name="notif_blocked">Android 已关闭此账户的通知。在那里重新打开之前，此开关不起作用。</string>
     <string name="notif_open_channel">在 Android 中打开</string>
@@ -11,15 +10,10 @@
     <string name="notif_lock_shown">显示发件人和主题</string>
     <string name="settings_title">设置</string>
     <string name="sync_title">同步</string>
-    <string name="settings_sync_text">新邮件提醒、上次和下次收取、仅限 Wi-Fi</string>
     <string name="display_title">外观</string>
-    <string name="settings_display_text">深色模式和颜色</string>
     <string name="swipe_title">滑动</string>
-    <string name="settings_swipe_text">滑动、星标邮件、计数与排序</string>
     <string name="privacy_title">隐私</string>
-    <string name="settings_privacy_text">来自互联网的图片和链接</string>
     <string name="storage_title">存储</string>
-    <string name="settings_storage_text">Prudii 在本设备上保存的内容，以及从电脑导入</string>
     <string name="sync_fetch_all">立即收信</string>
     <string name="sync_fetching">正在收信</string>
     <string name="sync_needs_login">需要重新登录</string>
@@ -59,6 +53,7 @@
     <string name="storage_clear">移除已加载的附件</string>
     <string name="storage_clear_text">只会删除已加载的附件文件。邮件和源文件保留；打开时附件会重新加载。</string>
     <string name="storage_measuring">正在测量 …</string>
+    <string name="storage_on_device">在此设备上</string>
     <string name="settings_import_text">来自电脑版 Prudii 备份的账户</string>
     <string name="import_title">从电脑导入</string>
     <string name="import_intro">请选择您在电脑版 Prudii 中创建的备份文件。账户会被导入，也可以一并导入 POP3 邮件。IMAP 账户的邮件会重新从服务器获取。</string>
@@ -115,11 +110,11 @@
     <plurals name="import_done_failed">
         <item quantity="other">%d 个账户无法导入</item>
     </plurals>
-    <string name="settings_updates_text">检查新版本并安装</string>
     <string name="update_title">更新</string>
     <string name="update_daily_title">检查更新</string>
     <string name="update_daily_text">每天一次，仅在有网络时。未经你点击不会安装任何内容。只查询版本号，不会发送任何关于你的数据。</string>
     <string name="update_version">已安装版本：%1$s</string>
+    <string name="update_installed">已安装的版本</string>
     <string name="update_check_now">立即检查</string>
     <string name="update_checking">正在检查…</string>
     <string name="update_up_to_date">未发现更新的版本。</string>
@@ -155,8 +150,6 @@
     <string name="signatures_title">签名</string>
     <string name="settings_signatures_text">每个账户各一个</string>
     <string name="signatures_empty">还没有账户。请先添加一个。</string>
-    <string name="writing_title">写邮件</string>
-    <string name="settings_writing_text">发件人名称和签名</string>
     <string name="writing_text">名称和签名按账户分别设置。</string>
     <string name="page_notifications">通知与收取</string>
     <string name="page_reading">阅读</string>
@@ -190,4 +183,62 @@
     <string name="writing_size_pt">%1$d 磅</string>
     <string name="notif_all_off">关闭所有通知</string>
     <string name="notif_all_off_text">没有账户会提示新邮件。各账户的选择会保留。</string>
+    <string name="page_writing">写邮件与签名</string>
+    <string name="home_mail">邮件</string>
+    <string name="home_app">应用</string>
+    <string name="home_add">添加</string>
+    <string name="home_sign_in">登录</string>
+    <string name="sum_inbox">向右：%1$s，向左：%2$s</string>
+    <string name="sum_text">文字 %1$d %%</string>
+    <string name="sum_writing">%1$s，%2$d 磅，%3$d 秒内可撤回</string>
+    <string name="sum_writing_now">%1$s，%2$d 磅，立即发送</string>
+    <string name="sum_look">%1$s，%2$s</string>
+    <string name="sum_wallpaper">来自壁纸</string>
+    <string name="sum_denied">未允许</string>
+    <string name="sum_all_off">全部关闭</string>
+    <string name="sum_storage">此设备上 %1$s</string>
+    <plurals name="sum_reading">
+        <item quantity="other">文字 %1$d %%，%3$d 个账户中 %2$d 个显示图片</item>
+    </plurals>
+    <plurals name="sum_notify">
+        <item quantity="other">%2$d 个账户中 %1$d 个提醒新邮件</item>
+    </plurals>
+    <string name="sample_name">安娜 示例</string>
+    <string name="sample_subject">周四的午餐</string>
+    <string name="sample_preview">我们在花园门口见面好吗？</string>
+    <string name="swipe_demo">滑动演示</string>
+    <string name="swipe_demo_hint">向任意方向滑动这一行即可试用。</string>
+    <string name="inbox_starred_title">星标邮件</string>
+    <string name="sample_read_hello">你好，安娜：</string>
+    <string name="sample_read_body">周四的约定没有变。我们 %1$s 在花园门口见面。</string>
+    <string name="sample_write">你好 Tom，周三我会把乐谱带过来。</string>
+    <string name="sig_none">无签名</string>
+    <string name="sig_html">HTML 签名</string>
+    <string name="display_list">列表</string>
+    <string name="display_color">颜色</string>
+    <string name="writing_after_send">发送之后</string>
+    <string name="writing_undo_hint">已发送的邮件可在 %1$d 秒内撤回。</string>
+    <string name="writing_undo_off">无</string>
+    <string name="writing_signatures">名称和签名</string>
+    <string name="sidebar_title">侧边栏</string>
+    <string name="sidebar_summary">文件夹和账户的顺序</string>
+    <string name="sidebar_summary_own">你自定义的顺序</string>
+    <string name="sidebar_hint">按住手柄将条目拖到目标位置。在侧边栏中也可以直接操作：长按条目。</string>
+    <string name="sidebar_folders">文件夹</string>
+    <string name="sidebar_folders_hint">适用于所有账户。收件箱和星标邮件始终排在最前。</string>
+    <string name="sidebar_accounts_hint">侧边栏和设置中的账户圆圈也会按此顺序排列。</string>
+    <string name="sidebar_own_folders">自定义文件夹：%1$s</string>
+    <string name="sidebar_only_some">仅限拥有此文件夹的账户</string>
+    <string name="sidebar_reset">重置</string>
+    <string name="sidebar_move">移动%1$s</string>
+    <string name="sidebar_move_up">上移</string>
+    <string name="sidebar_move_down">下移</string>
+    <string name="sidebar_place">第 %1$d 项，共 %2$d 项</string>
+    <string name="sidebar_folder_sent">已发送</string>
+    <string name="sidebar_folder_drafts">草稿箱</string>
+    <string name="sidebar_folder_archive">存档</string>
+    <string name="sidebar_folder_spam">垃圾邮件</string>
+    <string name="sidebar_folder_trash">垃圾箱</string>
+    <string name="sidebar_folder_important">重要</string>
+    <string name="sidebar_folder_all">所有邮件</string>
 </resources>

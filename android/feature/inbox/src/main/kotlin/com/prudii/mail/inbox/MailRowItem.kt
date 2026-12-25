@@ -68,7 +68,7 @@ internal val RowGap = 1.dp
 /** Test tag of the mark on the picture of a selected mail. */
 internal const val ROW_CHECK = "row-check"
 
-private const val GROUND_MILLIS = 200
+private const val GROUND_MILLIS = 130
 
 /** The space around the rounded ground of a row; the ground behind a swiped row keeps the same. */
 internal fun Modifier.aroundRow() = padding(RowSide, RowGap)

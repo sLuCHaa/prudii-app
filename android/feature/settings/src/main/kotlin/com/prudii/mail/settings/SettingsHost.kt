@@ -1,21 +1,24 @@
 package com.prudii.mail.settings
 
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.DEFAULT_FOLDER_ORDER
 import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.data.SyncMode
-import com.prudii.mail.ui.DarkMode
+import com.prudii.mail.data.backup.ImportPreview
+import com.prudii.mail.data.backup.ImportProgress
+import com.prudii.mail.data.backup.ImportResult
+import com.prudii.mail.data.backup.ImportSelection
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.ui.Accent
 import com.prudii.mail.ui.ClockMode
 import com.prudii.mail.ui.ComposeFont
 import com.prudii.mail.ui.DEFAULT_COMPOSE_SIZE
 import com.prudii.mail.ui.DEFAULT_UNDO_SECONDS
+import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Density
 import com.prudii.mail.ui.MailTextSize
-import com.prudii.mail.data.backup.ImportPreview
-import com.prudii.mail.data.backup.ImportProgress
-import com.prudii.mail.data.backup.ImportResult
-import com.prudii.mail.data.backup.ImportSelection
+import com.prudii.mail.ui.SyncRun
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +49,8 @@ data class SyncAccount(
     /** Null if there is no planned time: by hand, instantly, or the account waits for Wi-Fi. */
     val nextRunAt: Long?,
     val wifiOnly: Boolean,
+    /** What its fetches have told. */
+    val run: SyncRun = SyncRun(),
 )
 
 /**
@@ -128,6 +133,38 @@ interface UpdateHost {
     fun settle()
 }
 
+/** What an account has as signature, for the line on the writing page. The text is the user's own and is never logged. */
+sealed interface SignatureHint {
+    data object None : SignatureHint
+    data object Html : SignatureHint
+
+    /** [first]: the beginning of the plain signature, lines joined. */
+    data class Text(val first: String) : SignatureHint {
+        override fun toString() = "SignatureHint.Text(redacted)"
+    }
+}
+
+data class SidebarFolder(val path: String, val name: String)
+
+/** [folders]: its own ones, in the order of the sidebar. */
+data class SidebarAccount(val id: String, val title: String, val color: Int, val folders: List<SidebarFolder> = emptyList())
+
+/** The order of the sidebar. [changed]: something stands elsewhere than without the user's doing. */
+data class SidebarUi(
+    val folders: List<FolderRole> = DEFAULT_FOLDER_ORDER,
+    val accounts: List<SidebarAccount> = emptyList(),
+    val changed: Boolean = false,
+)
+
+/** What the first page shows from its first frame on, before the flows of [SettingsHost] have said anything. */
+class SettingsNow(
+    val accounts: List<SettingsAccount>,
+    val notificationsAllowed: Boolean,
+    val lockScreenDetails: Boolean,
+    val sync: List<SyncAccount>,
+    val preferences: Preferences,
+)
+
 /** What the settings pages need from the app. Extended in tasks 17 to 19. */
 interface SettingsHost {
     /** Null: this build cannot take over a backup, and the page is not offered. */
@@ -136,11 +173,32 @@ interface SettingsHost {
     /** Null: this build does not update itself, and the page is not offered. */
     val updater: UpdateHost? get() = null
 
+    /** How things are now; null: wait for the flows. */
+    fun now(): SettingsNow? = null
+
     val accounts: Flow<List<SettingsAccount>>
     val notificationsAllowed: Flow<Boolean>
     val lockScreenDetails: Flow<Boolean>
     val syncAccounts: Flow<List<SyncAccount>>
     val preferences: Flow<Preferences>
+
+    /** The signature of each account by ID; an account that is not in it has none. */
+    val signatures: Flow<Map<String, SignatureHint>> get() = kotlinx.coroutines.flow.flowOf(emptyMap())
+
+    /** Reads the signatures again: the user may have changed one on its page. */
+    fun refreshSignatures() = Unit
+
+    val sidebar: Flow<SidebarUi> get() = kotlinx.coroutines.flow.flowOf(SidebarUi())
+
+    /** The fixed folders, for all accounts. */
+    fun setFolderOrder(order: List<FolderRole>) = Unit
+    fun setAccountOrder(ids: List<String>) = Unit
+
+    /** The own folders of one account, by path. */
+    fun setOwnFolders(accountId: String, paths: List<String>) = Unit
+
+    /** Folders and accounts back to the order without the user's doing. */
+    fun resetSidebar() = Unit
 
     fun setDarkMode(mode: DarkMode)
     fun setAccent(accent: Accent)

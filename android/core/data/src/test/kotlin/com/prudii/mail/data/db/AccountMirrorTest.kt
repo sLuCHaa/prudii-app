@@ -1,5 +1,6 @@
 package com.prudii.mail.data.db
 
+import kotlinx.coroutines.flow.first
 import android.database.sqlite.SQLiteException
 import org.robolectric.RobolectricTestRunner
 import com.prudii.mail.data.AccountKind
@@ -98,5 +99,23 @@ class AccountMirrorTest {
         dao.insertMail(mail("a", folderId, null))
         dao.insertMail(mail("a", folderId, null))
         assertEquals(3, dao.mailCount("a"))
+    }
+
+    @Test fun positions_follow_the_settings() = runBlocking {
+        val mirror = AccountMirror(db)
+        mirror.update(listOf(AccountInfo("a", AccountKind.IMAP, "A", position = 0), AccountInfo("b", AccountKind.IMAP, "B", position = 1)))
+        assertEquals(listOf("a", "b"), db.accountDao().accounts().map { it.id })
+        mirror.update(listOf(AccountInfo("a", AccountKind.IMAP, "A", position = 1), AccountInfo("b", AccountKind.IMAP, "B", position = 0)))
+        assertEquals(listOf("b", "a"), db.accountDao().accounts().map { it.id })
+        assertEquals(listOf("b", "a"), db.accountDao().accountsFlow().first().map { it.id })
+    }
+
+    @Test fun ensure_of_one_account_keeps_the_order() = runBlocking {
+        val settings = listOf("c", "a", "b").mapIndexed { index, id -> AccountInfo(id, AccountKind.IMAP, id, position = index) }
+        val mirror = AccountMirror(db)
+        mirror.update(settings)
+        // The gate hands over one account with its place in the whole list.
+        mirror.update(settings.filter { it.id == "b" })
+        assertEquals(listOf("c", "a", "b"), db.accountDao().accounts().map { it.id })
     }
 }

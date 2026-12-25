@@ -89,6 +89,7 @@
     <string name="problem_other_title">Error en la configuración</string>
     <string name="problem_other">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="pop3_days_error">Introduce un número de 1 a 365.</string>
+    <string name="pop3_days_help">De 1 a 365</string>
     <string name="pop3_warning">Atención: los correos borrados del servidor también desaparecen en todos los demás dispositivos: móvil, tableta, PC y webmail. Lo que allí aún no se haya descargado les faltará para siempre. La única copia estará entonces en este dispositivo. Haz copias de seguridad con regularidad.</string>
     <string name="pop3_rule_title">Correos en el servidor</string>
     <string name="pop3_keep">Dejar en el servidor</string>
@@ -212,7 +213,6 @@
         <item quantity="one">Sugerencia para esta cuenta: %d minuto.</item>
         <item quantity="other">Sugerencia para esta cuenta: %d minutos.</item>
     </plurals>
-    <string name="accounts_title">Cuentas</string>
     <string name="device_title">Este dispositivo</string>
     <string name="device_notifications">Notificaciones</string>
     <string name="device_battery">Batería</string>
@@ -221,7 +221,6 @@
     <string name="device_keep_alive_text">Mantiene Prudii activo. Queda una notificación silenciosa.</string>
     <string name="device_ok">Configurado</string>
     <string name="device_missing">Aún sin configurar</string>
-    <string name="account_pick">Elige una cuenta.</string>
     <string name="account_fetch">Descarga</string>
     <string name="account_fetch_now">Descargar ahora</string>
     <string name="account_servers">Ajustes del servidor</string>
@@ -279,6 +278,13 @@
         <item quantity="other">%d acciones aún no han llegado al servidor y se perderán.</item>
     </plurals>
     <string name="account_notifications">Notificaciones</string>
+    <string name="account_fetch_last">Última descarga: %1$s</string>
+    <string name="account_fetch_never">Aún sin descargar</string>
+    <string name="account_notify_all_off">Todas las notificaciones están desactivadas</string>
+    <string name="account_notify_blocked">Desactivadas en Android</string>
+    <string name="account_section_look">Nombre y color</string>
+    <string name="account_section_mail">Correo</string>
+    <string name="account_section_server">Servidor</string>
     <string name="signature_title">Firma</string>
     <string name="signature_row_text">En correos nuevos y respuestas</string>
     <string name="signature_bar">Firma: %1$s</string>
@@ -289,6 +295,8 @@
     <string name="signature_name">Nombre al enviar</string>
     <string name="signature_name_hint">Vacío: el destinatario solo ve la dirección.</string>
     <string name="signature_placement_html">La firma HTML se añade como un bloque terminado debajo de tu texto y encima de la cita. Puedes omitirla en un solo correo.</string>
+    <string name="signature_section_insert">Insertar</string>
+    <string name="signature_section_sender">Remitente</string>
     <string name="signature_load_file">Cargar archivo HTML</string>
     <string name="signature_paste_html">Pegar HTML</string>
     <string name="signature_take_from">Tomar de otra cuenta</string>

@@ -43,14 +43,14 @@ fun fetchOptions(kind: AccountKind): List<FetchOption> =
 /** What fits the account best: push where the server has it, 5 minutes where it has not. */
 fun suggestedMode(kind: AccountKind): SyncMode = if (kind == AccountKind.POP3) SyncMode.EVERY_5 else SyncMode.INSTANT
 
-private val INTERVALS = listOf(
+internal val INTERVALS = listOf(
     SyncMode.EVERY_5 to 5,
     SyncMode.EVERY_15 to 15,
     SyncMode.EVERY_30 to 30,
     SyncMode.EVERY_60 to 60,
 )
 
-private fun SyncMode.option() = when (this) {
+internal fun SyncMode.option() = when (this) {
     SyncMode.INSTANT -> FetchOption.INSTANT
     SyncMode.MANUAL -> FetchOption.MANUAL
     else -> FetchOption.INTERVAL

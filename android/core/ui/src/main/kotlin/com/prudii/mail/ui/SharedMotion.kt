@@ -43,10 +43,10 @@ val ScreenBounds = BoundsTransform { from, to ->
 
 /** The button and the sheet change places under these fades, on the way out and on the way back. */
 fun <T> buttonGoes() = tween<T>(90, easing = LinearEasing)
-fun <T> buttonReturns() = tween<T>(116, delayMillis = 110, easing = LinearEasing)
+fun <T> buttonReturns() = tween<T>(78, delayMillis = 74, easing = LinearEasing)
 
 /** How long a cross-fade takes where nothing may move. */
-const val FADE_MILLIS = 120
+const val FADE_MILLIS = 80
 
 private const val BEHIND = .97f
 private const val VEIL = .12f

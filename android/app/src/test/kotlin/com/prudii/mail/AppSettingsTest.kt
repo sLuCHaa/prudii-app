@@ -1,5 +1,6 @@
 package com.prudii.mail
 
+import com.prudii.mail.data.db.FolderRole
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.data.SwipeAction
@@ -143,5 +144,52 @@ class AppSettingsTest {
     @Test
     fun senderToStringHidesText() {
         assertFalse(SenderSettings("Alex", "Gruß").toString().contains("Alex"))
+    }
+
+    @Test
+    fun folderOrderDefaultsAndRoundTrip() {
+        prefs.edit().clear().commit()
+        val settings = AppSettings(context)
+        assertEquals(com.prudii.mail.data.DEFAULT_FOLDER_ORDER, settings.folderOrder)
+        assertEquals(emptyList<String>(), settings.ownFolders("a"))
+        val order = listOf(FolderRole.TRASH, FolderRole.SENT) + com.prudii.mail.data.DEFAULT_FOLDER_ORDER.filter { it != FolderRole.TRASH && it != FolderRole.SENT }
+        settings.folderOrder = order
+        assertEquals(order, AppSettings(context).folderOrder)
+        // A wrong type, a damaged value and unknown names give the default or are skipped, never a crash.
+        prefs.edit().putInt("folder_order", 3).putString("own_folders:a", "{kaputt").putInt("own_folders:b", 1).commit()
+        assertEquals(com.prudii.mail.data.DEFAULT_FOLDER_ORDER, AppSettings(context).folderOrder)
+        assertEquals(emptyList<String>(), AppSettings(context).ownFolders("a"))
+        assertEquals(emptyList<String>(), AppSettings(context).ownFolders("b"))
+        prefs.edit().putString("folder_order", "ALL,NOPE,INBOX,ALL").commit()
+        assertEquals(com.prudii.mail.data.readFolderOrder(listOf("ALL")), AppSettings(context).folderOrder)
+    }
+
+    @Test
+    fun ownFoldersSurviveCommaNewlineAndUmlauts() {
+        prefs.edit().clear().commit()
+        val settings = AppSettings(context)
+        val paths = listOf("Projekte, 2026", "Zeile\nzwei", "Übung/Größe", "INBOX.Alt")
+        settings.setOwnFolders("a", paths)
+        assertEquals(paths, AppSettings(context).ownFolders("a"))
+        assertEquals(emptyList<String>(), settings.ownFolders("b"))
+        assertEquals(paths, settings.sidebarOrder(listOf("a", "b")).own.getValue("a"))
+        settings.setOwnFolders("a", emptyList())
+        assertFalse(prefs.contains("own_folders:a"))
+    }
+
+    @Test
+    fun forgetDeletesOwnFoldersAndResetDeletesAll() {
+        prefs.edit().clear().commit()
+        val settings = AppSettings(context)
+        settings.setOwnFolders("a", listOf("X"))
+        settings.setOwnFolders("b", listOf("Y"))
+        settings.folderOrder = listOf(FolderRole.ALL)
+        settings.forget("a")
+        assertEquals(emptyList<String>(), settings.ownFolders("a"))
+        assertEquals(listOf("Y"), settings.ownFolders("b"))
+        settings.resetFolderOrder()
+        assertEquals(emptyList<String>(), settings.ownFolders("b"))
+        assertEquals(com.prudii.mail.data.DEFAULT_FOLDER_ORDER, settings.folderOrder)
+        assertTrue(prefs.all.keys.none { it == "folder_order" || it.startsWith("own_folders:") })
     }
 }

@@ -8,6 +8,7 @@ import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.AccountEntity
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.ui.SyncRun
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
@@ -83,6 +84,7 @@ internal fun inboxState(
         syncing = inScope.map { it.id }.filterTo(mutableSetOf()) { id ->
             id in app.fetching || id in opening
         },
+        runs = inScope.associate { it.id to app.run(it.id, it.id in opening) },
         upToDate = upToDate.size,
         accounts = inScope.size,
         syncedAt = upToDate.minOrNull() ?: times.values.filterNotNull().minOrNull(),
@@ -109,6 +111,10 @@ internal fun inboxState(
         mails = view.mails,
     )
 }
+
+/** [opening]: a folder of the account is being fetched; that ends without a word. */
+internal fun HostState.run(id: String, opening: Boolean = false): SyncRun =
+    (runs[id] ?: SyncRun()).let { it.copy(running = it.running || opening || id in fetching, asked = id in fetching) }
 
 /** Where deleting these mails for good takes effect. */
 internal fun deleteKind(accounts: Set<String>, app: HostState): DeleteKind {

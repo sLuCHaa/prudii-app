@@ -89,6 +89,7 @@
     <string name="problem_other_title">Setup failed</string>
     <string name="problem_other">Something went wrong. Try again.</string>
     <string name="pop3_days_error">Enter a number from 1 to 365.</string>
+    <string name="pop3_days_help">1 to 365</string>
     <string name="pop3_warning">Attention: Mails deleted from the server also disappear on all other devices: phone, tablet, PC and webmail. Whatever has not been fetched there is missing there for good. The only copy is then on this device. Back it up regularly.</string>
     <string name="pop3_rule_title">Mail on the server</string>
     <string name="pop3_keep">Leave on the server</string>
@@ -211,7 +212,6 @@
         <item quantity="one">Suggestion for this account: %d minute.</item>
         <item quantity="other">Suggestion for this account: %d minutes.</item>
     </plurals>
-    <string name="accounts_title">Accounts</string>
     <string name="device_title">This device</string>
     <string name="device_notifications">Notifications</string>
     <string name="device_battery">Battery</string>
@@ -220,7 +220,6 @@
     <string name="device_keep_alive_text">Keeps Prudii awake. A quiet notification stays.</string>
     <string name="device_ok">Set up</string>
     <string name="device_missing">Not set up yet</string>
-    <string name="account_pick">Choose an account.</string>
     <string name="account_fetch">Fetch</string>
     <string name="account_fetch_now">Fetch now</string>
     <string name="account_servers">Server settings</string>
@@ -274,6 +273,13 @@
         <item quantity="other">%d actions have not reached the server yet and will be lost.</item>
     </plurals>
     <string name="account_notifications">Notifications</string>
+    <string name="account_fetch_last">Last fetch: %1$s</string>
+    <string name="account_fetch_never">Not fetched yet</string>
+    <string name="account_notify_all_off">All notifications are off</string>
+    <string name="account_notify_blocked">Switched off in Android</string>
+    <string name="account_section_look">Name and colour</string>
+    <string name="account_section_mail">Mail</string>
+    <string name="account_section_server">Server</string>
     <string name="signature_title">Signature</string>
     <string name="signature_row_text">On new mails and replies</string>
     <string name="signature_bar">Signature: %1$s</string>
@@ -284,6 +290,8 @@
     <string name="signature_name">Name when sending</string>
     <string name="signature_name_hint">Empty: only the address is shown to the recipient.</string>
     <string name="signature_placement_html">The HTML signature is added as a finished block below your text and above the quoted message. You can leave it out for a single mail.</string>
+    <string name="signature_section_insert">Insert</string>
+    <string name="signature_section_sender">Sender</string>
     <string name="signature_load_file">Load HTML file</string>
     <string name="signature_paste_html">Paste HTML</string>
     <string name="signature_take_from">Take over from another account</string>

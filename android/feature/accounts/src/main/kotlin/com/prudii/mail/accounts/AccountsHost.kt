@@ -63,6 +63,18 @@ sealed interface SetupResult {
 }
 
 /** What the account screen shows of one account. */
+/** Whether new mails of an account are announced. The last two win over its own switch. */
+enum class NotifyUi {
+    ON,
+    OFF,
+
+    /** The one switch above all accounts is on "off". */
+    ALL_OFF,
+
+    /** Android does not let the app, or this account, announce anything. */
+    BLOCKED,
+}
+
 data class AccountUi(
     val id: String,
     val title: String,
@@ -83,6 +95,9 @@ data class AccountUi(
     val fetching: Boolean,
     val failing: Boolean,
     val wifiOnly: Boolean = false,
+    /** When the last fetch ended; null: none yet. */
+    val lastRunAt: Long? = null,
+    val notify: NotifyUi = NotifyUi.ON,
 ) {
     override fun toString() = "AccountUi(redacted)"
 }
@@ -100,6 +115,12 @@ data class DeviceUi(
 interface AccountsHost {
     val accounts: Flow<List<AccountUi>>
     val device: Flow<DeviceUi>
+
+    /** [accounts] as they are now, so that a page has its content from the first frame; null: wait for the flow. */
+    fun accountsNow(): List<AccountUi>? = null
+
+    /** [device] as it is now, but it always counts as online; null: wait for the flow. */
+    fun deviceNow(): DeviceUi? = null
 
     fun googleAvailable(): Boolean
 
@@ -150,6 +171,9 @@ interface AccountsHost {
 
     /** Only on Wi-Fi: on mobile data the account is not fetched by itself. */
     fun setWifiOnly(id: String, on: Boolean)
+
+    /** Whether new mails of the account are announced; its running notes go when it is switched off. */
+    fun setNotify(id: String, on: Boolean) {}
 
     fun setKeepAlive(on: Boolean)
 

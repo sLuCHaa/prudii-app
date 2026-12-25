@@ -59,8 +59,8 @@ private const val READING_MILLIS = 8_000L
 /** Test tag of a bar that is going. */
 internal const val LEAVING_NOTICE = "leaving-notice"
 
-private const val BAR_LEAVES = 150
-private const val BAR_SEEN = 90
+private const val BAR_LEAVES = 100
+private const val BAR_SEEN = 60
 private val BarComesFrom = 90.dp
 private val BarGoesTo = 40.dp
 
