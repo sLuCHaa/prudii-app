@@ -2,7 +2,6 @@ package com.prudii.mail.inbox
 
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -117,17 +116,23 @@ internal fun SwipeRow(toEnd: Swipe?, toStart: Swipe?, undone: Flow<Unit>, conten
     ) {
         val shown = if (shift > 0) toEnd else if (shift < 0) toStart else null
         if (shown != null) Behind(shown, atStart = shift > 0, Modifier.matchParentSize())
-        Box(
-            Modifier.offset { IntOffset(shift.roundToInt(), 0) }
-                .background(MaterialTheme.colorScheme.background)
-                .then(if (shown != null) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant) else Modifier),
-        ) { content() }
+        Box(Modifier.offset { IntOffset(shift.roundToInt(), 0) }) {
+            // Rows have no ground of their own; without one, the colour behind would show through. It is wider than the
+            // row, because the open mail can have the very colour that lies behind it.
+            if (shown != null) {
+                Box(
+                    Modifier.matchParentSize().padding(vertical = 1.dp)
+                        .background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium),
+                )
+            }
+            content()
+        }
     }
 }
 
 @Composable
 private fun Behind(swipe: Swipe, atStart: Boolean, modifier: Modifier) = Row(
-    modifier.background(swipe.container).padding(horizontal = 16.dp),
+    modifier.aroundRow().background(swipe.container, MaterialTheme.shapes.medium).padding(horizontal = 16.dp),
     Arrangement.spacedBy(8.dp, if (atStart) Alignment.Start else Alignment.End),
     Alignment.CenterVertically,
 ) {

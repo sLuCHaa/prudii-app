@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.prudii.mail.ui.LocalMailColors
+import com.prudii.mail.ui.MailRowMotion
 import com.prudii.mail.ui.PrudiiIcons
 import java.time.LocalDate
 import java.time.ZoneId
@@ -115,11 +116,13 @@ fun SearchScreen(
                     else -> LazyColumn(Modifier.fillMaxSize().testTag(SEARCH_HITS)) {
                         items(hits.itemCount, key = { hits.peek(it)?.id ?: -1L - it }) { index ->
                             hits[index]?.let { row ->
-                                MailRowItem(
-                                    row, time.moment(row.receivedAt), null,
-                                    onClick = { viewModel.keep(); onOpen(row.id) }, onLongClick = null,
-                                    open = row.id == openMail, chosen = null, actions = emptyList(),
-                                )
+                                MailRowMotion(row.id) {
+                                    MailRowItem(
+                                        row, time.moment(row.receivedAt), null,
+                                        onClick = { viewModel.keep(); onOpen(row.id) }, onLongClick = null,
+                                        open = row.id == openMail, chosen = null, actions = emptyList(),
+                                    )
+                                }
                             }
                         }
                     }

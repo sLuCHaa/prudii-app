@@ -68,6 +68,7 @@ internal fun ScamBanner(
     val colors = MaterialTheme.colorScheme
     Card(
         modifier.fillMaxWidth().testTag("scam"),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = if (warning) colors.errorContainer else colors.tertiaryContainer,
             contentColor = if (warning) colors.onErrorContainer else colors.onTertiaryContainer,

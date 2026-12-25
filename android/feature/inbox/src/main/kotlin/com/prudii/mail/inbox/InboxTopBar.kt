@@ -158,7 +158,7 @@ internal fun FilterChips(selected: MailFilter, onSelect: (MailFilter) -> Unit) {
                 onClick = { onSelect(filter) },
                 modifier = Modifier.heightIn(min = height),
                 label = { Text(stringResource(filter.word), style = MaterialTheme.typography.labelMedium) },
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.small,
                 colors = FilterChipDefaults.filterChipColors(labelColor = MaterialTheme.colorScheme.onSurfaceVariant),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true, selected = filter == selected, borderColor = MaterialTheme.colorScheme.outlineVariant,

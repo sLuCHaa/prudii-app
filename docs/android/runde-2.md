@@ -46,7 +46,7 @@ Reihenfolge 2 → 3 → 4A → 4B. 4A braucht die Schublade aus 3, 4B das HTML-S
 
 ## Etappe 1: Stil und Bewegung
 
-Vorschau für den Besitzer: `runde2-bewegung.html` (liegt außerhalb des Repos). Sie benutzt genau die Werte aus der Tabelle unten. **Nicht beginnen, bevor der Besitzer sie freigegeben hat.** Seine Änderungen zuerst hier eintragen.
+Vorschau für den Besitzer: `runde2-bewegung.html` (liegt außerhalb des Repos). Sie benutzt genau die Werte aus der Tabelle unten. **Vom Besitzer freigegeben am 24.12.2026, ohne Änderungen.**
 
 ### Warum es heute nicht hochwertig wirkt
 
@@ -73,15 +73,15 @@ val LocalReducedMotion: ProvidableCompositionLocal<Boolean> // true, wenn ANIMAT
 ```
 
 Formen: small 12, medium 16, large 20, extraLarge 28 dp.
-- [ ] Test `MotionTest.reduced_motion_follows_system_scale`: Skala 0 → `true`, 1 → `false`.
-- [ ] Bauen, Test grün, Commit.
+- [x] Test `MotionTest.reduced_motion_follows_system_scale`: Skala 0 → `true`, 1 → `false`.
+- [x] Bauen, Test grün, Commit.
 
 **1A.2 Schrift.** Amulya (Überschriften, 700) und Synonym (Text, 400/500/600) aus `src/assets/fonts/` als TTF nach `core/ui/src/main/res/font/`. Kyrillisch und Chinesisch fallen auf die Systemschrift zurück.
-- [ ] **Zuerst die Lizenz prüfen.** Im Repo liegt keine. Erlaubt sie das Einbetten oder Umwandeln nicht: Systemschrift behalten, im „Stand“ vermerken, dem Besitzer melden.
-- [ ] Test `FontTest.headline_uses_amulya_body_uses_synonym`; Bilder mit den vorhandenen `*Shots.kt` bei Schriftgröße 1,0 und 2,0 in de, ru und zh, nichts abgeschnitten.
+- [x] **Zuerst die Lizenz prüfen.** Ergebnis: Sie erlaubt es nicht, die Systemschrift bleibt. Im Repo liegt keine. Erlaubt sie das Einbetten oder Umwandeln nicht: Systemschrift behalten, im „Stand“ vermerken, dem Besitzer melden.
+- Entfällt: Test `FontTest.headline_uses_amulya_body_uses_synonym`; Bilder mit den vorhandenen `*Shots.kt` bei Schriftgröße 1,0 und 2,0 in de, ru und zh, nichts abgeschnitten.
 
 **1A.3 Liste und Knopf.** „Verfassen“: 56 dp hoch, Radius 20, Verlauf in Akzentfarbe, Symbol und Text; beim Herunterscrollen nur das Symbol. Zeile mit Bild 44 dp und Kontopunkt, ungelesen mit Akzentstrich links und halbfett. Karten Radius 20 mit weichem Schatten, dunkel mit Linie statt Schatten.
-- [ ] Test `ComposeButtonTest.label_shows_at_top_and_hides_on_scroll`; TalkBack liest immer „Verfassen“.
+- [x] Test `ComposeButtonTest.label_shows_at_top_and_hides_on_scroll`; TalkBack liest immer „Verfassen“.
 
 ### 1B: Bewegungen
 
@@ -276,7 +276,7 @@ Parameter `hideStarred: Int` in `folderList`, `roleList`, `neighbour` und `Folde
 
 ## Stand
 
-- **Plan fertig (24.12.2026).** Nichts gebaut, keine Android-Tests gelaufen.
+- **Plan fertig (24.12.2026).**
 - **Ausgewertet, nicht noch einmal lesen:** Desktop-Einstellungen (`settings.rs`, `SettingsPanel.tsx`, `localStorage`), Signaturweg der Android-App und des Desktops, Posteingang und Zähler, Stil und Bewegungen beider Apps.
 - **Ausgeschlossen:** Der gemeinsame Posteingang muss nicht neu gebaut werden. Eine Room-Migration für Signaturen ist nicht nötig. Auch der Desktop kann keine HTML-Datei als Signatur laden, es gibt dort also kein Vorbild.
 - **Offen, vor dem Bauen prüfen:** `AnimatedVisibilityScope` in `AnimatedPane` (1B.1); freie Schema-Version (3.2); Zeilennummern mit `~` sind ungefähr.
@@ -290,4 +290,29 @@ Parameter `hideStarred: Int` in `folderList`, `roleList`, `neighbour` und `Folde
 - **Randfunde 4A:** Der ungeordnete SQL-Weg bei Sortierung nach Absender oder Betreff hat keinen Index. `lower()` in SQLite kennt nur ASCII, Umlaute sortieren darum nach dem Code. Die erste Liste lädt mit der Standard-Einstellung und baut sich dann neu auf. Die Farbe „Automatisch“ nimmt die freie Farbe zum Zeitpunkt des Tippens; die Farbe eines alten Kontos ohne gespeicherte Farbe zeigt `ACCOUNT_COLORS.first()`, was von der Spiegelfarbe abweichen kann. Nicht auf dem Gerät geprüft (400, 700, 1280 dp, hell und dunkel).
 - **Etappe 4B gebaut (24.12.2026)**: `b7026edd` (Aussehen, Lesen), `0051955a` (Kontrast, Akzentpunkt), `35fea1e1` (Senden zurückholen, Schrift, globaler Mitteilungsschalter), `7d61840d` (Review-Fixes: Rückgängig-Dauer, Schrift beim Einreihen festgehalten). `origin/main` eingemergt (Konflikt in `MailWeb.kt`, beides behalten). `testDebugUnitTest lintDebug assembleDebug` grün. Reviews ohne Critical.
 - **Randfunde 4B:** Sprache nur ab Android 13 (Systemseite). Uhrzeit gilt in Liste und Suche, nicht in Leser und Verfassen. Textgröße (Faktor mal Systemschrift) auf dem Gerät prüfen: kein Doppelzählen. 4B.3 Emulator und Bilder bei 400/700/1280 dp nicht gemacht.
-- **Nächster Schritt:** PR prüfen lassen; Etappe 1 wartet auf die Freigabe.
+
+### Stand Etappe 1 (Branch `sLuCHaa/android-runde2-stil`, nur lokal)
+
+- **1A ist gebaut und geprüft.** Prüfbefehl: `testDebugUnitTest lintDebug assembleDebug` grün am 24.12.2026 (2211 Tests, 0 Fehler, 223 übersprungen, vor allem Bilder).
+- **1A.1:** `core/ui/.../Motion.kt` (`PrudiiMotion`, `LocalReducedMotion`, folgt der Systemeinstellung auch bei offener App), Formen in `PrudiiTheme.kt`.
+- **1A.2 entfällt:** Die Lizenz erlaubt keine Schriftdateien im öffentlichen Repo. Die Systemschrift bleibt.
+- **1A.3:** `ComposeButton.kt` (Handy, zwei Spalten, Leiste), Zeile in `MailRowItem.kt`, `core/ui/.../PrudiiCard.kt` für Entwürfe, Ausgang und die offene Mail. `compose_new` heißt jetzt „Verfassen“ / „Compose“. Die Liste hat unten 104 dp Platz für den Knopf.
+- **Entschieden:** Bild 44 dp wie im Plan (Vorschau: 42). Der Kartenschatten ist `Modifier.shadow`, nicht `dropShadow`: `dropShadow` legt ein Bitmap in Kartengröße an und bricht bei sehr langen Mails ab. Er wirkt darum etwas enger als in der Vorschau.
+- **Offen:** Die Einstellungen stehen noch nicht in Karten, weil die Etappen 4A und 4B dieselben Dateien ändern; danach dort `PrudiiCard` einsetzen. Der Hinweisbalken liegt weiter über dem Knopf; in der Vorschau rückt der Knopf nach oben (gehört zu 1B).
+- **Nicht am Gerät gesehen:** HTML-Mail in der Karte (weiße Seite, dunkles Aussehen, langes Scrollen), Kartenschatten, Hintergrundbild-Farben, TalkBack.
+- **1B angehalten am 24.12.2026**, weil der Rechner neu aufgesetzt wird. Alles liegt nur in lokalen Commits, nichts ist gepusht.
+- **1B.1, Teil 1 (Bewegungen 5 und 8) ist gebaut und geprüft** (`08cd93cb` bis `ba1660fb`): `app/.../ScreenMotion.kt` (ein `AnimatedContent` über den gezeigten Ort), `core/ui/.../SharedMotion.kt` (Scopes als CompositionLocals, `Modifier.inert`), `core/ui/.../ThemeMotion.kt`. Der Material-Schalter behält seine eigene Bewegung.
+- **1B.1, Teil 2 (Bewegungen 2 und 3) ist gebaut, aber noch nicht geprüft** (`05084c4a`, Vergleich ab `ba1660fb`). Tests laut Teil-Agent grün (1139, 0 Fehler, 223 übersprungen); Lint lief ohne `:feature:compose`.
+  - Versuch: `AnimatedPane` trägt die Bewegung nicht (die Liste verschwindet, das Schließen springt). Auf dem Handy bleibt die Liste darum immer unter der Mail stehen und hat einen eigenen Übergang.
+  - Abweichungen: Die Mailanzeige hat kein Bild, das Bild blendet mit der Zeile aus. Der Absender wandert mit `sharedBounds` und Blende. Die Zurück-Geste zeigt nur bei der Mail eine Vorschau, nicht bei Einstellungen, Konten, Ausgang und Entwürfen.
+  - `ScreenMotionTest` löst einen hängenden Compose-Verteiler per Reflection; andere `:app`-Tests mit Mailzeilen brauchen das vielleicht auch.
+- **Bekannte Kleinigkeiten:** Beim Antworten ab 1000 dp teilen sich zwei Mailanzeigen kurz ein ViewModel (`ReaderScreen.kt:92`). Die Liste nimmt etwa 300 ms keine Tipps an, während ein Blatt darüber schließt. Abdunklung und 97 % springen für ein Bild, wenn ein zweiter Wechsel ein Blatt unterbricht (`ScreenMotion.kt:~207`). Ein Farbwechsel zeichnet etwa 15 Bilder lang alles neu.
+- **Es fehlt:** Review von `05084c4a`; 1B.2 (1, 4, 7, 9); 1B.3 (6); Review des ganzen Teils; 1B.4 am Gerät. Bisher lief nichts von 1B auf einem Gerät.
+- **Festlegungen für 1B.2 und 1B.3:**
+  - 4: Symbol wächst von 0,6 auf 0,9 bis zur Schwelle, dann 1,15. Haptik einmal je Überschreitung. Behält eine Aktion die Zeile, federt sie zurück. `animateItem` darf nicht bei Filter- oder Ordnerwechsel, nicht beim Nachladen und nicht gegen `KeepTheTop` laufen.
+  - 1: Merker als einfaches Feld im ViewModel; Start mit den ersten Mails, nicht mit den Platzhaltern.
+  - 7: Die gehende Liste zeigt weiter ihre eigenen Mails; jede Liste behält ihren Platz.
+  - 9: Haken und Stern hüpfen nur beim Setzen, nicht beim Scrollen. Die Auswahlleiste kommt 10 dp von oben.
+  - Hinweisbalken: Auf dem Handy rückt der Knopf mit 700/0,9 darüber; der Balken geht 40 dp nach unten in 150 ms `Accelerate`. `SendBar` in `MainActivity` gleich behandeln.
+  - 6: Die 28 dp folgen `drawer.currentOffset`, auch unter dem Finger, in RTL gespiegelt. Einträge starten nach 40 ms, spätestens nach etwa 300 ms. Die Markierung wandert 290 ms `Standard` in Schublade und Leiste; die Schublade schließt etwa 170 ms nach der Wahl.
+- **Nächster Schritt:** 1B ist in `sLuCHaa/android-feinschliff` eingemergt; weiter geht es dort nach `feinschliff.md`.

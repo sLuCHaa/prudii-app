@@ -45,7 +45,7 @@ class SwipeActionsTest : LayoutTest() {
         mailbox(SwipeSides(right = SwipeAction.MARK_READ, left = SwipeAction.MARK_READ))
         swipe("Kursplan", right = true)
         mail("Kursplan").assertIsDisplayed()
-        assertEquals(0.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
         assertTrue("the mail was marked", ops(plan).any { it.first == OpType.READ })
         swipe("Raumplan", right = false)
         mail("Raumplan").assertIsDisplayed()
@@ -57,7 +57,7 @@ class SwipeActionsTest : LayoutTest() {
         swipe("Kursplan", right = true)
         swipe("Kursplan", right = false)
         mail("Kursplan").assertIsDisplayed()
-        assertEquals(0.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
         assertEquals(emptyList<Any>(), ops(plan))
         assertTrue(spokenActions("Kursplan").none { it.label == "Archivieren" })
     }

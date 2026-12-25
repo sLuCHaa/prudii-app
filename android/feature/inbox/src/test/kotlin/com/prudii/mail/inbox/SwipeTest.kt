@@ -1,19 +1,23 @@
 package com.prudii.mail.inbox
 
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
@@ -27,9 +31,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val UNDO = "Rückgängig"
 
@@ -64,7 +70,7 @@ class SwipeTest : LayoutTest() {
         text("Nachricht archiviert").assertIsDisplayed()
         button(UNDO).tap()
         mail("Kursplan").assertIsDisplayed()
-        assertEquals(0.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
         text("Nachricht archiviert").assertDoesNotExist()
         assertEquals(emptyList<Any>(), ops(plan))
     }
@@ -126,6 +132,46 @@ class SwipeTest : LayoutTest() {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = UPRIGHT)
+    fun theOpenMailStandsOffFromTheGroundBehindIt() {
+        mailbox()
+        show()
+        mail("Kursplan").tap()
+        mail("Kursplan").performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(12f, 0f)) }
+        }
+        compose.waitForIdle()
+        val row = mail("Kursplan").getUnclippedBoundsInRoot()
+        assertTrue("swiped", row.left > 40.dp)
+        val seen = compose.onRoot().captureToImage().toPixelMap()
+        // One dp is one pixel. Near the lower edge there is neither picture nor word, and the round corner is over.
+        val (left, y) = row.left.value.toInt() to row.bottom.value.toInt() - 12
+        assertEquals("the ground behind has the colour of the open mail", seen[left + 20, y], seen[left - 14, y])
+        val background = seen[4, mail("Raumplan").getUnclippedBoundsInRoot().bottom.value.toInt() - 12]
+        assertEquals("the background lies between them", background, seen[left - 4, y])
+        assertNotEquals(seen[left - 14, y], seen[left - 4, y])
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aRestingRowHasNoGroundOfItsOwn() {
+        val archive = Swipe(PrudiiIcons.Archive, "Archivieren", Color.White, Color.Black) { null }
+        compose.activityRule.scenario.onActivity {
+            it.setContent {
+                PrudiiTheme {
+                    Box(Modifier.background(Color.Red)) {
+                        SwipeRow(archive, null, MutableSharedFlow()) { Box(Modifier.fillMaxWidth().height(80.dp).testTag("row")) }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(Color.Red, compose.onNodeWithTag("row").captureToImage().toPixelMap()[200, 40])
+    }
+
+    @Test
     fun anArchivedGmailMailLiesInAllMail() {
         seed {
             account("g", "Google", AccountKind.GMAIL)
@@ -175,7 +221,7 @@ class SwipeTest : LayoutTest() {
         swipe("Hallenzeiten", right = true)
         text("Dieses Konto hat keinen Archivordner.").assertIsDisplayed()
         button(UNDO).assertDoesNotExist()
-        assertEquals(0.dp, mail("Hallenzeiten").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Hallenzeiten").getUnclippedBoundsInRoot().left)
         assertEquals(emptyList<Any>(), ops(hall))
         swipe("Hallenzeiten", right = false)
         text("Dieses Konto hat keinen Papierkorb.").assertIsDisplayed()
@@ -197,7 +243,7 @@ class SwipeTest : LayoutTest() {
             up()
         }
         compose.waitForIdle()
-        assertEquals(0.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
         text("Archivieren").assertDoesNotExist()
         assertEquals(emptyList<Any>(), ops(plan))
     }
@@ -241,7 +287,7 @@ class SwipeTest : LayoutTest() {
         button("Abbrechen").tap()
         text(question).assertDoesNotExist()
         mail("Abfall").assertIsDisplayed()
-        assertEquals(0.dp, mail("Abfall").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Abfall").getUnclippedBoundsInRoot().left)
         speak("Abfall", "Endgültig löschen")
         button("Endgültig löschen").tap()
         mail("Abfall").assertDoesNotExist()

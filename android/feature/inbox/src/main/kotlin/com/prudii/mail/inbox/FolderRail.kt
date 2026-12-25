@@ -23,12 +23,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -94,9 +92,7 @@ private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onC
     Column(Modifier.width(88.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         MenuButton(unfolded = false, onUnfold)
         if (onCompose != null) {
-            FloatingActionButton(onCompose, Modifier.padding(top = 8.dp).testTag("compose-rail"), shape = CircleShape) {
-                Icon(painterResource(PrudiiIcons.Compose), stringResource(R.string.compose_new))
-            }
+            ComposeButton(labelled = { false }, onCompose, Modifier.padding(top = 8.dp).testTag("compose-rail"))
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),

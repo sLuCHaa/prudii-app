@@ -109,7 +109,7 @@ Nach `runde-2.md`, Etappe 1B und „Festlegungen für 1B.2 und 1B.3“ (steht na
 
 ## Stand
 
-- **25.12.2026: Etappe 1 geschrieben, ungebaut und ungelaufen** (lokaler Commit, nichts gepusht). Etappen 2 bis 5 sind offen.
+- **25.12.2026: Etappe 1 geschrieben, ungebaut und ungelaufen** (lokaler Commit, nichts gepusht). Etappe 2 siehe unten; Etappen 3 bis 5 sind offen.
 - **Kein Bau möglich:** Auf diesem Rechner fehlen JDK, Kotlin-Compiler und Android SDK. Bis sie da sind, ist jeder Code ungebaut und jeder Test ungelaufen. Das muss in jeder Übergabe stehen.
 - **Schon ausgewertet, nicht noch einmal lesen:** der ganze Lesebereich (`reader/`), `MailFit`, `MailTextScreen`, `MailLayout`, `PartCache`, `ReaderBridge`, der 1B-Zweig und die alte Bewegungsvorschau. Die Fundstellen stehen in den Etappen.
 - **Ausgeschlossen:** Die Mail ist unten nicht abgeschnitten, dort endet nur der scrollbare Bereich. Die kleine Schrift kommt nicht von der Textgröße in den Einstellungen; die beginnt bei 100 %.
@@ -122,4 +122,18 @@ Nach `runde-2.md`, Etappe 1B und „Festlegungen für 1B.2 und 1B.3“ (steht na
   - Tests: `MailFitTest` (`cellMinWidthGoes`, `outerTableGetsAFrame`, `floatingTableStays`, `smallWidthsAndLimitsStay` angepasst), `MailWebTest` (`wideBlocksShrinkNotTheText`, `blocksNeverBelow80Percent`, `wholeUsesTheBodyZoom`, `stagesFollowTheMeasure`, `readsInSixteenPixels`), `ReaderScreenTest` (`wholeWidthChipOnlyForWideMails`, `noChipForAMailThatFits`), Gerätetest `MailLookDeviceTest.wideMailIsScaled` angepasst und `wideTextIsScaledAsAWhole` neu (nur geschrieben).
 - **Für Etappe 2:** `LocalReducedMotion` gibt es noch nicht; der Chip blendet nur (80/160 ms), hat also keine Wege und Größen. Bei Reduced Motion die 160 ms auf höchstens 120 ms kürzen. `onReady` ist schon da, wird aber noch nicht benutzt. `MailWeb` bleibt beim Textzoom ohne neues Messen (Änderung der Textgröße bei offener Mail misst nicht neu).
 - **Bekannte Grenzen von Etappe 1:** (a) Geht Stufe 2 von selbst an (Rest ist kein Tabellenteil), zeigt der Chip „Ganze Breite zeigen“, obwohl schon ganz gezeigt wird; ein Tipp ändert dann nichts sichtbar. (b) Gerade bei breiten Mails wird die Mail zweimal geladen, wie vorher auch; erst Etappe 2 versteckt das mit `onReady`. (c) Alles ungebaut: Kotlin-Typen, `AssistChip`/`AnimatedContent`-Importe (aus `foundation`), `WebView.VisualStateCallback` und die Roboelectric-Tests sind nie übersetzt oder gelaufen. In einer Android-WebView ist nichts geprüft, auch nicht, ob `zoom` auf `table` dort wie in Chrome wirkt.
-- **Nächster Schritt:** Etappe 2.
+- **Etappe 2 geschrieben, ungebaut und ungelaufen:** `origin/sLuCHaa/android-runde2-stil` ist eingemergt, alle fünf Konflikte wie im Abschnitt gelöst (Pfade ab `android/`).
+  - `core/ui/.../MailMotion.kt`: `afterMailMotion(ready)` wartet auf Bewegungsende und `onReady`, höchstens 800 ms ab dem ersten Zeichnen, auch ohne `LocalMailMotion`. Vorher Alpha 0,01 und 6 dp tiefer, dann 160 ms `Out`; bei Reduced Motion 120 ms Blende ohne Weg. `ReaderScreen.kt` setzt es vor `clip` und `background`, damit auch der Grund mitblendet. Reiner Text wartet nicht.
+  - `ThemeMotion.kt`: `Look` trägt jetzt `Accent` statt `Palette`, ein neuer Akzent blendet also auch über. `LocalDarkTheme` springt sofort auf das Ziel.
+  - `MailRowItem.kt`: Die Mindesthöhe der `density` gilt für die abgerundete Fläche, dazu je 1 dp Abstand oben und unten. `SkeletonRow` hat dieselbe Mindesthöhe. Neues Tag `row-picture`.
+  - `MainActivity.kt`: Reihenfolge beim Schließen: `onSent()`, `closeCompose(draftId)`, `takeDelay`, Hinweis nur bei Wartezeit über 0.
+  - `WidthToggle`: bei Reduced Motion 120 ms und ohne Größenwechsel.
+  - Tests: neu `MailMotionTest.page_waits_until_it_is_ready`, `page_shows_after_the_time_limit` (prüfen den Weg von 6 dp, nicht das Alpha), `ThemeMotionTest.a_new_accent_crosses_over_too`. Angepasst: `MailRowItemTest` (Punkt relativ zum Bild), `MailMotionTest.the_keyboard_does_not_reach_the_covered_list` (feste Tab-Zahl raus), `ScreenMotionTest.a_leaving_screen_hears_neither_back_nor_taps` („Settings“ steht jetzt auch in der Schublade).
+- **`05084c4a` durchgesehen, nur am Code gelesen, kein Fehler gefunden** (`feature/inbox/.../MailMotion.kt`, `MailLayout.kt`, `core/ui/.../MailMotion.kt`, `BackPeek.kt`):
+  - Geste abgebrochen: `closeMail` wird übersprungen, `peek.release()` läuft im `finally`. Test vorhanden.
+  - Drehen: `updateTransition` startet im Zielzustand, die Mail steht sofort. Test vorhanden.
+  - Zeile weg: ohne Gegenstück nur Blende und 97 %; geht sie unterwegs, bleibt ihr letzter Platz das Ziel. Test vorhanden für das Öffnen, nicht für „Mail im Leser gelöscht“.
+  - Verdeckte Liste: keine Semantik, keine Berührung, kein Fokus. TalkBack am Gerät ungeprüft.
+  - RTL: Zuschnitt symmetrisch, Geste folgt dem Finger. Test vorhanden. Tablet: kein `LocalMailMotion`, eigener Übergang je Aufteilung.
+- **Offen aus Etappe 2:** (a) Alles ungebaut: beim ersten Bau zuerst die fünf Konfliktdateien und die drei neuen Tests ansehen. (b) Lädt die offene Mail neu (Bilder laden, „Ganze Breite“), blendet nichts; die Seite kann kurz flackern. (c) Ob eine WebView mit Alpha 0,01 zeichnet und `onReady` meldet, ist nur am Gerät zu sehen. (d) Vermutung aus `main`, nicht aus dem Merge: Konten, dann Einstellungen, dann Signatur und zweimal zurück nutzt wieder den Schlüssel `accounts${accountsSession}` und zeigt vielleicht die Signaturseite statt der Kontenliste.
+- **Nächster Schritt:** Etappe 3.

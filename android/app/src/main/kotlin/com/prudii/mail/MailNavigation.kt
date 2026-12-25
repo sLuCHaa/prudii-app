@@ -43,6 +43,12 @@ class MailNavigation(private val saved: SavedStateHandle, first: Screen = Screen
         return true
     }
 
+    /** Takes [screen] out, wherever it lies; the first one stays. */
+    fun remove(screen: Screen) {
+        val at = state.value.lastIndexOf(screen)
+        if (at > 0) set(state.value.filterIndexed { i, _ -> i != at })
+    }
+
     /** Back to the first screen of the stack, then [screen] above it. */
     fun reset(screen: Screen) = set(if (screen == Screen.Inbox) listOf(Screen.Inbox) else listOf(Screen.Inbox, screen))
 

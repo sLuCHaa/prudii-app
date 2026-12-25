@@ -13,7 +13,10 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -299,14 +302,36 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Screens() {
-        val accountsOpen by screens.accountsOpen.collectAsStateWithLifecycle()
-        val setupOpen by screens.setupOpen.collectAsStateWithLifecycle()
         val places = rememberSaveableStateHolder()
         val stack by screens.navigation.stack.collectAsStateWithLifecycle()
         // The list above a screen the user came from (a mail was opened from outside): back leads there.
         BackHandler(enabled = stack.size > 1 && stack.last() == Screen.Inbox) { screens.back() }
-        val shown by screens.shown.collectAsStateWithLifecycle()
-        val screen = shown
+        // The key of the writing screen whose mail was sent last: that one flies off.
+        var sentKey by remember { mutableStateOf<String?>(null) }
+        ScreenChange(remember(stack) { placeOf(stack) }, { sentKey }) { place ->
+            Shown(place, places, onSent = { sentKey = place.key })
+        }
+    }
+
+    /** The top of the [stack]. Every page of the settings, every setup and every opened draft is a place of its own. */
+    private fun placeOf(stack: List<Screen>): Place {
+        val screen = stack.last()
+        val key = when (screen) {
+            is Screen.Compose -> screens.composeKey(screen.draftId)
+            is Screen.Settings -> "settings:" + screen.page.orEmpty()
+            is Screen.Accounts -> "accounts${screens.accountsSession}"
+            Screen.Setup -> "setup${screens.setupSession}"
+            Screen.Outbox -> "outbox"
+            Screen.Drafts -> "drafts"
+            Screen.Inbox, Screen.Search -> "inbox"
+        }
+        return Place(screen, stack.size, key, fromButton = screen is Screen.Compose && screen.draftId == screens.composeFromButton)
+    }
+
+    /** The screen of [place]. It may be on its way out: only [place] says what to show, never the top of the stack. */
+    @Composable
+    private fun Shown(place: Place, places: SaveableStateHolder, onSent: () -> Unit) {
+        val screen = place.screen
         if (screen is Screen.Compose) {
             val factory = remember(screen.draftId) {
                 viewModelFactory { initializer { ComposeViewModel(
@@ -315,7 +340,7 @@ class MainActivity : ComponentActivity() {
                     ) } }
             }
             // A new state for every opening: the draft that comes back after "Undo" must not meet the closed one.
-            val model = ViewModelProvider(this, factory)[screens.composeKey(screen.draftId), ComposeViewModel::class.java]
+            val model = ViewModelProvider(this, factory)[place.key, ComposeViewModel::class.java]
             val ui by model.ui.collectAsStateWithLifecycle()
             val original = (ui as? ComposeUi.Editing)?.originalId
             val configuration = LocalConfiguration.current
@@ -332,7 +357,8 @@ class MainActivity : ComponentActivity() {
                             else -> null
                         }
                         if (told != null) Toast.makeText(this@MainActivity, told, Toast.LENGTH_SHORT).show()
-                        screens.closeCompose()
+                        if (why == ComposeClosed.SENT) onSent()
+                        screens.closeCompose(screen.draftId)
                         val wait = sync.outbox.takeDelay(screen.draftId) ?: 0L
                         // Waiting time 0: the mail goes out at once, there is nothing to take back.
                         if (why == ComposeClosed.SENT && wait > 0) screens.showSendNotice(SendNotice.Sending(screen.draftId, System.currentTimeMillis(), wait))
@@ -358,18 +384,18 @@ class MainActivity : ComponentActivity() {
         } else if (screen is Screen.Drafts) {
             val model = ViewModelProvider(this, boxFactory)["drafts", com.prudii.mail.compose.DraftsViewModel::class.java]
             com.prudii.mail.compose.DraftsScreen(model, onBack = screens::closeBox, onOpen = screens::openDraft)
-        } else if (shown is Screen.Settings) {
+        } else if (screen is Screen.Settings) {
             val model = ViewModelProvider(this, settingsFactory)["settings", SettingsViewModel::class.java]
             BackHandler { screens.back() }
-            SettingsRoute(model, (shown as Screen.Settings).page, onOpen = screens::openSettings, onBack = { screens.back() }, onOpenSignature = screens::openAccountSignature)
-        } else if (setupOpen) {
-            val setup =ViewModelProvider(this, setupFactory)["setup${screens.setupSession}", SetupViewModel::class.java]
+            SettingsRoute(model, screen.page, onOpen = screens::openSettings, onBack = { screens.back() }, onOpenSignature = screens::openAccountSignature)
+        } else if (screen is Screen.Setup) {
+            val setup = ViewModelProvider(this, setupFactory)[place.key, SetupViewModel::class.java]
             // Without an account there is nothing behind the setup: leaving ends the app.
             val close = { if (sync.currentState().accounts.isEmpty()) finish() else screens.closeSetup() }
             BackHandler(onBack = close)
             SetupRoute(setup, onClose = close, settings = remember { AppDeviceSettings(this@MainActivity) })
-        } else if (accountsOpen) {
-            val model = ViewModelProvider(this, accountsFactory)["accounts${screens.accountsSession}", AccountsViewModel::class.java]
+        } else if (screen is Screen.Accounts) {
+            val model = ViewModelProvider(this, accountsFactory)[place.key, AccountsViewModel::class.java]
             AccountsRoute(
                 model,
                 settings = remember { AppDeviceSettings(this@MainActivity) },
@@ -432,7 +458,7 @@ class MainActivity : ComponentActivity() {
     private val composeHost by lazy { ComposeBridge(applicationContext, sync) }
 
     /** Starts an empty draft and opens the writing screen on it. */
-    private fun startMail(accountId: String?) = screens.openCompose { composeHost.newDraft(accountId) }
+    private fun startMail(accountId: String?) = screens.openCompose(fromButton = true) { composeHost.newDraft(accountId) }
 
     @Composable
     private fun Reader(id: Long, onBack: (() -> Unit)?, modifier: Modifier, readOnly: Boolean = false) {

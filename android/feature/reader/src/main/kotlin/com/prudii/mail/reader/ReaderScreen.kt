@@ -69,7 +69,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.mail.PartResult
+import com.prudii.mail.ui.FADE_MILLIS
+import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.afterMailMotion
+import com.prudii.mail.ui.mailSender
 import java.text.DateFormat
 import java.util.Date
 
@@ -233,6 +237,8 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val ground = if (dark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.background
     var broken by rememberSaveable(mail.id) { mutableStateOf(false) }
+    // The page has its final size; until then it is not seen.
+    var ready by remember(mail.id) { mutableStateOf(false) }
     // The mail was wider than the screen; the user may then ask for its whole width.
     var wide by remember(mail.id) { mutableStateOf(false) }
     var whole by rememberSaveable(mail.id) { mutableStateOf(false) }
@@ -241,7 +247,7 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(mail.subject, Modifier.semantics { heading() }.testTag("subject"), style = MaterialTheme.typography.headlineSmall)
             Column {
-                Text(mail.fromName.ifBlank { mail.fromAddress }, style = MaterialTheme.typography.titleMedium)
+                Text(mail.fromName.ifBlank { mail.fromAddress }, Modifier.mailSender(mail.id), style = MaterialTheme.typography.titleMedium)
                 if (mail.fromName.isNotBlank()) Text(mail.fromAddress, style = MaterialTheme.typography.bodySmall)
                 if (mail.recipients.isNotBlank()) Text(stringResource(R.string.reader_to, mail.recipients), style = MaterialTheme.typography.bodySmall)
                 Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(mail.receivedAt)), style = MaterialTheme.typography.bodySmall)
@@ -263,11 +269,12 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
                         onLink = { href, text -> vm.link(href, text) },
                         onBroken = { broken = true },
                         // As high as the mail. The limit is far beyond any mail and keeps the layout within what Compose can measure.
-                        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(ground)
+                        modifier = Modifier.fillMaxWidth().afterMailMotion(ready).clip(MaterialTheme.shapes.medium).background(ground)
                             .heightIn(max = 50_000.dp).testTag("web"),
                         ground = ground.takeIf { dark },
                         whole = whole,
                         onWide = { wide = it },
+                        onReady = { ready = true },
                     )
                 }
             }
@@ -288,14 +295,20 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
 internal fun WidthToggle(wide: Boolean, whole: Boolean, onToggle: () -> Unit) {
     // Not there at all for a mail that fits: it would still take its gap in the column.
     if (!wide) return
-    AnimatedVisibility(remember { MutableTransitionState(false).apply { targetState = true } }, enter = fadeIn(tween(160))) {
+    // With reduced motion it fades within 120 ms and its width jumps.
+    val reduced = LocalReducedMotion.current
+    val comes = if (reduced) FADE_MILLIS else 160
+    AnimatedVisibility(remember { MutableTransitionState(false).apply { targetState = true } }, enter = fadeIn(tween(comes))) {
         AssistChip(
             onClick = onToggle,
             label = {
                 // The old words go in 80 ms, the new ones come in 160 ms.
                 AnimatedContent(
                     whole, label = "widthToggle",
-                    transitionSpec = { fadeIn(tween(160, delayMillis = 80)) togetherWith fadeOut(tween(80)) },
+                    transitionSpec = {
+                        if (reduced) (fadeIn(tween(FADE_MILLIS)) togetherWith fadeOut(tween(FADE_MILLIS))).using(null)
+                        else fadeIn(tween(160, delayMillis = 80)) togetherWith fadeOut(tween(80))
+                    },
                 ) { showing ->
                     Text(stringResource(if (showing) R.string.reader_normal_width else R.string.reader_whole_width))
                 }

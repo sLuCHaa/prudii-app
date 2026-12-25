@@ -29,9 +29,11 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -54,6 +57,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.prudii.mail.ui.LocalAppearance
 import com.prudii.mail.ui.LocalMailColors
+import com.prudii.mail.ui.MailRowMotion
 import kotlinx.coroutines.delay
 
 private const val SKELETONS = 6
@@ -61,7 +65,10 @@ private const val SKELETONS = 6
 /** Marks the list for tests, as the mail next to it scrolls too. */
 internal const val MAIL_LIST = "mails"
 
-/** [navigation] is the start of the title line. [openMail]: shown next to the list. */
+/**
+ * [navigation] is the start of the title line. [openMail]: shown next to the list. [onAtTop] hears whether the list is
+ * at its top. [spaceBelow] lets the last mail be scrolled clear of what lies over the list.
+ */
 @Composable
 fun InboxScreen(
     viewModel: InboxViewModel,
@@ -69,6 +76,8 @@ fun InboxScreen(
     modifier: Modifier = Modifier,
     openMail: Long? = null,
     onSearch: (() -> Unit)? = null,
+    onAtTop: (Boolean) -> Unit = {},
+    spaceBelow: Dp = 0.dp,
     navigation: @Composable () -> Unit,
 ) {
     val current by viewModel.state.collectAsStateWithLifecycle()
@@ -88,7 +97,7 @@ fun InboxScreen(
                 if (state.hasAccounts) FilterChips(state.filter, viewModel::setFilter)
                 // Every list keeps its scroll place. As text, so that it can be saved.
                 places.SaveableStateProvider("${state.scope.saved()} ${state.filter}") {
-                    MailList(state, viewModel, time, if (fixedBanner) null else state.banner, openMail, onOpen)
+                    MailList(state, viewModel, time, if (fixedBanner) null else state.banner, openMail, onAtTop, spaceBelow, onOpen)
                 }
             }
         }
@@ -122,6 +131,8 @@ private fun MailList(
     time: MailTime,
     banner: Banner?,
     openMail: Long?,
+    onAtTop: (Boolean) -> Unit,
+    spaceBelow: Dp,
     onOpen: (Long) -> Unit,
 ) {
     val mails = state.mails.collectAsLazyPagingItems()
@@ -130,6 +141,7 @@ private fun MailList(
     if (!settled && mails.loadState.source.refresh is LoadState.NotLoading) SideEffect { settled = true }
     val list = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     KeepTheTop(list, banner?.key ?: if (mails.itemCount > 0) mails.peek(0)?.key else null)
+    TellAtTop(list, onAtTop)
 
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(pulled) {
@@ -152,7 +164,7 @@ private fun MailList(
         LazyColumn(
             Modifier.fillMaxSize().testTag(MAIL_LIST),
             list,
-            contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+            contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + spaceBelow),
         ) {
             // Without the mails, it would be the whole list, and a restored place would be lost.
             if (banner != null && (settled || mails.itemCount > 0)) item("banner", "banner") { InboxBanner(banner, model, time) }
@@ -191,9 +203,11 @@ private fun LazyListScope.mails(
     when (val item = mails[index]) {
         null -> SkeletonRow()
         is InboxItem.Header -> GroupHeading(item.group)
-        is InboxItem.Mail -> MailListRow(
-            item.row, time.inList(item.row.receivedAt, item.group), state, model, open = item.row.id == openMail,
-        ) { onOpen(item.row.id) }
+        is InboxItem.Mail -> MailRowMotion(item.row.id) {
+            MailListRow(
+                item.row, time.inList(item.row.receivedAt, item.group), state, model, open = item.row.id == openMail,
+            ) { onOpen(item.row.id) }
+        }
     }
 }
 
@@ -218,6 +232,16 @@ private fun KeepTheTop(list: LazyListState, top: String?) {
             }
             seen[0] = top
         }
+    }
+}
+
+/** Read from the list itself, so that scrolling by code or by TalkBack counts too; composes nothing while it scrolls. */
+@Composable
+private fun TellAtTop(list: LazyListState, onAtTop: (Boolean) -> Unit) {
+    val tell by rememberUpdatedState(onAtTop)
+    val slack = with(LocalDensity.current) { 8.dp.toPx() }
+    LaunchedEffect(list, slack) {
+        snapshotFlow { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= slack }.collect { tell(it) }
     }
 }
 
