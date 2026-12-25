@@ -1,0 +1,47 @@
+name: Download badge
+
+# Counts installer downloads (not latest.json or .sig files) and writes the
+# shields endpoint JSON to the badges branch, which this job creates on first run.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: download-badge
+
+jobs:
+  count:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Count downloads
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/count-downloads.mjs "$GITHUB_REPOSITORY" "$RUNNER_TEMP/downloads.json"
+
+      - name: Publish to badges branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          rm -rf badges && mkdir badges && cd badges
+          git init -q
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads origin badges >/dev/null; then
+            git fetch -q --depth 1 origin badges
+            git checkout -q -B badges FETCH_HEAD
+          else
+            git checkout -q --orphan badges
+          fi
+          cp ../downloads.json downloads.json
+          git add downloads.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Update download count"
+          git push -q origin badges
