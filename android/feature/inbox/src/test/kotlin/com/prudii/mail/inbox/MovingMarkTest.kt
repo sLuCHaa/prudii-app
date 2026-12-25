@@ -8,6 +8,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
@@ -40,12 +44,15 @@ class MovingMarkTest {
     private var chosen by mutableIntStateOf(0)
     private lateinit var mark: MovingMark
 
-    private fun show() {
+    /** With [indent] the entries start that far from the start edge, which is the right one in a right-to-left language. */
+    private fun show(direction: LayoutDirection = LayoutDirection.Ltr, indent: Int = 0) {
         compose.setContent {
-            PrudiiTheme {
-                mark = rememberMovingMark(chosen)
-                Column(Modifier.fillMaxWidth().markGround(mark, Color.Red, RoundedCornerShape(8.dp))) {
-                    repeat(4) { Box(Modifier.fillMaxWidth().height(50.dp).markPlace(mark, chosen == it)) }
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                PrudiiTheme {
+                    mark = rememberMovingMark(chosen)
+                    Column(Modifier.fillMaxWidth().markGround(mark, Color.Red, RoundedCornerShape(8.dp))) {
+                        repeat(4) { Box(Modifier.padding(start = indent.dp).fillMaxWidth().height(50.dp).markPlace(mark, chosen == it)) }
+                    }
                 }
             }
         }
@@ -117,5 +124,40 @@ class MovingMarkTest {
         choose(7)
         frames(5)
         assertNull(mark.seen)
+    }
+
+    @Test
+    fun the_mark_lies_where_the_entry_is_in_both_directions() {
+        show(LayoutDirection.Ltr, indent = 40)
+        assertEquals(Rect(40f, 0f, 400f, 50f), mark.seen)
+        compose.mainClock.autoAdvance = false
+        choose(2)
+        frames(40)
+        assertEquals(Rect(40f, 100f, 400f, 150f), mark.seen)
+    }
+
+    @Test
+    fun the_mark_follows_the_entries_in_right_to_left() {
+        show(LayoutDirection.Rtl, indent = 40)
+        // The start is the right edge: the entries are shortened there.
+        assertEquals(Rect(0f, 0f, 360f, 50f), mark.seen)
+        compose.mainClock.autoAdvance = false
+        choose(2)
+        val way = mutableListOf<Rect?>()
+        frames(40) { way += mark.seen }
+        assertTrue("never out: $way", way.all { it != null })
+        assertTrue("it is seen between the two: $way", way.any { it!!.top > 5f && it.top < 95f })
+        assertTrue("it keeps to the entries on the way: $way", way.all { Math.abs(it!!.left) < .5f && Math.abs(it.right - 360f) < .5f })
+        assertEquals(Rect(0f, 100f, 360f, 150f), mark.seen)
+    }
+
+    @Test
+    fun a_reduced_mark_in_right_to_left_lies_on_the_entry_at_once() {
+        Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        show(LayoutDirection.Rtl, indent = 40)
+        compose.mainClock.autoAdvance = false
+        choose(3)
+        frames(2)
+        assertEquals(Rect(0f, 150f, 360f, 200f), mark.seen)
     }
 }

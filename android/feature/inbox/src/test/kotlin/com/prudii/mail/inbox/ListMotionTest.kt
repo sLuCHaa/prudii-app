@@ -30,6 +30,7 @@ import com.prudii.mail.ui.PrudiiTheme
 import com.prudii.mail.ui.hopsWhenSet
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
@@ -144,6 +145,88 @@ class ListMotionTest : LayoutTest() {
         assertTrue("it is seen on the way: $way", way.any { it < 2 * row - 3f && it > row + 3f })
         assertTrue("it never leaves its way upwards by much: $way", way.zipWithNext().all { (a, b) -> b <= a + 2f })
         settle()
+    }
+
+    /** The widths of the rows of "Eins" while the filter changes: the old list is there as long as it goes away. */
+    private fun widthsWhileTheFilterChanges(): Pair<List<Float>, Int> {
+        mailbox()
+        show()
+        freeze()
+        text("Ungelesen").performClick()
+        val widths = mutableListOf<Float>()
+        var leaving = 0
+        for (round in 0 until 60) {
+            frames(1)
+            Thread.sleep(5)
+            compose.onAllNodes(hasContentDescription("Eins", substring = true)).fetchSemanticsNodes().forEach { widths += it.boundsInRoot.width }
+            if (compose.onAllNodesWithTag(LEAVING_LIST, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) leaving = round + 1
+        }
+        settle()
+        return widths to leaving
+    }
+
+    @Test
+    fun a_new_filter_comes_in_a_little_smaller_and_the_old_list_goes() {
+        val (widths, leaving) = widthsWhileTheFilterChanges()
+        assertTrue("the rows are seen: $widths", widths.isNotEmpty())
+        val full = widths.max()
+        assertTrue("a list that comes in is a little smaller than the one that stays: $widths", widths.any { it < full - 4f })
+        assertTrue("the old one is there for a while ($leaving frames)", leaving in 2..40)
+    }
+
+    @Test
+    fun a_reduced_filter_change_only_fades() {
+        reduce()
+        val (widths, leaving) = widthsWhileTheFilterChanges()
+        assertTrue("the rows are seen: $widths", widths.isNotEmpty())
+        assertTrue("no size on the way: $widths", widths.all { it > widths.max() - 1f })
+        assertTrue("the old list goes within the time of a fade ($leaving frames)", leaving <= 10)
+    }
+
+    private fun leftOfTheList(): Float = mail("Eins").fetchSemanticsNode().boundsInRoot.left
+
+    @Test
+    fun the_list_steps_aside_for_the_drawer() {
+        mailbox()
+        show()
+        val base = leftOfTheList()
+        openMenu()
+        settle()
+        assertEquals("28 dp to the end", base + 28f, leftOfTheList(), 1f)
+    }
+
+    @Test
+    fun a_reduced_drawer_does_not_move_the_list() {
+        reduce()
+        mailbox()
+        show()
+        val base = leftOfTheList()
+        freeze()
+        openMenu()
+        val lefts = mutableListOf<Float>()
+        frames(30) { lefts += leftOfTheList() }
+        settle()
+        lefts += leftOfTheList()
+        assertTrue("it stays where it is: $lefts", lefts.all { Math.abs(it - base) < .5f })
+    }
+
+    @Test
+    fun the_entries_of_the_drawer_come_one_after_the_other_unless_reduced() {
+        var normal: EntriesMotion? = null
+        var reduced: EntriesMotion? = null
+        compose.activityRule.scenario.onActivity {
+            it.setContent {
+                PrudiiTheme {
+                    normal = rememberEntriesMotion(androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed))
+                    androidx.compose.runtime.CompositionLocalProvider(com.prudii.mail.ui.LocalReducedMotion provides true) {
+                        reduced = rememberEntriesMotion(androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertTrue("with motion there is one", normal != null)
+        assertNull("without, the entries are there at once", reduced)
     }
 
     @Test
