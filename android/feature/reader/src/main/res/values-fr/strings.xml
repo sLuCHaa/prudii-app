@@ -21,6 +21,8 @@
     <string name="reader_link_text">Le lien dit autre chose que sa destination</string>
     <string name="reader_no_link_app">Aucune application ne peut ouvrir ce lien</string>
     <string name="reader_attachments">Pièces jointes</string>
+    <string name="reader_whole_width">Afficher en pleine largeur</string>
+    <string name="reader_normal_width">Revenir à la lecture normale</string>
     <string name="reader_att_menu">Options pour %1$s</string>
     <string name="reader_att_open">Ouvrir</string>
     <string name="reader_att_share">Partager</string>

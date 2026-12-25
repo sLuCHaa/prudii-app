@@ -21,6 +21,8 @@
     <string name="reader_link_text">O link diz algo diferente de para onde vai</string>
     <string name="reader_no_link_app">Nenhum app pode abrir este link</string>
     <string name="reader_attachments">Anexos</string>
+    <string name="reader_whole_width">Mostrar a largura total</string>
+    <string name="reader_normal_width">Voltar à leitura normal</string>
     <string name="reader_att_menu">Opções para %1$s</string>
     <string name="reader_att_open">Abrir</string>
     <string name="reader_att_share">Compartilhar</string>

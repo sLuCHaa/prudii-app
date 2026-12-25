@@ -5,6 +5,13 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +27,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -225,6 +233,9 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val ground = if (dark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.background
     var broken by rememberSaveable(mail.id) { mutableStateOf(false) }
+    // The mail was wider than the screen; the user may then ask for its whole width.
+    var wide by remember(mail.id) { mutableStateOf(false) }
+    var whole by rememberSaveable(mail.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Bar(actions, mail, onMoveSheet)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -243,17 +254,22 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
                 is Body.Html -> if (broken) {
                     Text(stringResource(R.string.reader_broken), Modifier.testTag("broken"), style = MaterialTheme.typography.bodySmall)
                     PlainText(mail.text, onLink = vm::link)
-                } else MailWeb(
-                    html = if (dark) body.darkHtml else body.html,
-                    inline = { nr -> inlineBytes(vm, mail, body, nr) },
-                    remote = { url -> if (url in body.remote) vm.fetchRemote(url) else null },
-                    onLink = { href, text -> vm.link(href, text) },
-                    onBroken = { broken = true },
-                    // As high as the mail. The limit is far beyond any mail and keeps the layout within what Compose can measure.
-                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(ground)
-                        .heightIn(max = 50_000.dp).testTag("web"),
-                    ground = ground.takeIf { dark },
-                )
+                } else {
+                    WidthToggle(wide, whole) { whole = !whole }
+                    MailWeb(
+                        html = if (dark) body.darkHtml else body.html,
+                        inline = { nr -> inlineBytes(vm, mail, body, nr) },
+                        remote = { url -> if (url in body.remote) vm.fetchRemote(url) else null },
+                        onLink = { href, text -> vm.link(href, text) },
+                        onBroken = { broken = true },
+                        // As high as the mail. The limit is far beyond any mail and keeps the layout within what Compose can measure.
+                        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(ground)
+                            .heightIn(max = 50_000.dp).testTag("web"),
+                        ground = ground.takeIf { dark },
+                        whole = whole,
+                        onWide = { wide = it },
+                    )
+                }
             }
             if (mail.attachments.isNotEmpty()) {
                 Text(stringResource(R.string.reader_attachments), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
@@ -264,6 +280,28 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
             ThreadList(entries, shown, expanded, vm::textOf, vm::toggleEntry, vm::showMore)
         }
         if (!actions.readOnly) ReplyButtons(mail.replyAll, actions)
+    }
+}
+
+/** Above a mail that was wider than the screen: its whole width, or back to reading it as it is. Nothing for a mail that fits. */
+@Composable
+internal fun WidthToggle(wide: Boolean, whole: Boolean, onToggle: () -> Unit) {
+    // Not there at all for a mail that fits: it would still take its gap in the column.
+    if (!wide) return
+    AnimatedVisibility(remember { MutableTransitionState(false).apply { targetState = true } }, enter = fadeIn(tween(160))) {
+        AssistChip(
+            onClick = onToggle,
+            label = {
+                // The old words go in 80 ms, the new ones come in 160 ms.
+                AnimatedContent(
+                    whole, label = "widthToggle",
+                    transitionSpec = { fadeIn(tween(160, delayMillis = 80)) togetherWith fadeOut(tween(80)) },
+                ) { showing ->
+                    Text(stringResource(if (showing) R.string.reader_normal_width else R.string.reader_whole_width))
+                }
+            },
+            modifier = Modifier.testTag("wholeWidth"),
+        )
     }
 }
 

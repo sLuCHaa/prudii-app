@@ -18,8 +18,42 @@ class MailFitTest {
     @Test fun smallWidthsAndLimitsStay() {
         for (html in listOf(
             "<div style=\"width:200px\">x</div>", "<div style=\"max-width:600px\">x</div>", "<div style=\"border-width:600px\">x</div>",
-            "<table width=\"100%\"><tbody><tr><td width=\"400\">x</td></tr></tbody></table>",
         )) assertEquals(html, fit(html).html)
+        // A table only gets its frame around it; its own widths stay.
+        val table = "<table width=\"100%\"><tbody><tr><td width=\"400\">x</td></tr></tbody></table>"
+        assertEquals("<div class=\"${MailFit.WIDE}\">$table</div>", fit(table).html)
+    }
+
+    @Test fun cellMinWidthGoes() {
+        for (tag in listOf("td", "th")) {
+            val html = fit("<table><tbody><tr><$tag style=\"color:red;min-width:600px\">x</$tag></tr></tbody></table>").html
+            assertTrue(html, html.contains("<$tag style=\"color:red;min-width:0\">"))
+        }
+        val cols = fit("<table><colgroup style=\"min-width:500px\"><col style=\"min-width:400px\"></colgroup><tbody><tr><td>x</td></tr></tbody></table>").html
+        assertFalse(cols, cols.contains("500px") || cols.contains("400px"))
+        // The width of a cell stays a wish, and a small minimum stays.
+        val kept = fit("<table><tbody><tr><td style=\"width:600px;min-width:200px\">x</td></tr></tbody></table>").html
+        assertTrue(kept, kept.contains("style=\"width:600px;min-width:200px\""))
+    }
+
+    @Test fun outerTableGetsAFrame() {
+        val frame = "<div class=\"${MailFit.WIDE}\">"
+        val html = fit("<p>a</p><table><tbody><tr><td><table><tbody><tr><td>x</td></tr></tbody></table></td></tr></tbody></table><p>b</p>").html
+        assertEquals("<p>a</p>$frame<table><tbody><tr><td><table><tbody><tr><td>x</td></tr></tbody></table></td></tr></tbody></table></div><p>b</p>", html)
+        // Two tables beside each other in the mail each get their own frame; the inner one never does.
+        assertEquals(2, Regex(Regex.escape(frame)).findAll(fit("<table><tbody><tr><td>a</td></tr></tbody></table><table><tbody><tr><td>b</td></tr></tbody></table>").html).count())
+        // The frame is there for the dark page as well.
+        assertTrue(dark("<table><tbody><tr><td>x</td></tr></tbody></table>").startsWith(frame))
+    }
+
+    @Test fun floatingTableStays() {
+        for (html in listOf(
+            "<table align=\"left\"><tbody><tr><td>x</td></tr></tbody></table>",
+            "<table align=\"RIGHT\"><tbody><tr><td>x</td></tr></tbody></table>",
+            "<table style=\"float:right\"><tbody><tr><td>x</td></tr></tbody></table>",
+        )) assertFalse(html, fit(html).html.contains(MailFit.WIDE))
+        // Centred ones are framed.
+        assertTrue(fit("<table align=\"center\"><tbody><tr><td>x</td></tr></tbody></table>").html.contains(MailFit.WIDE))
     }
 
     @Test fun styleSheetKeepsItsConditions() {

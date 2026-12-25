@@ -21,6 +21,8 @@
     <string name="reader_link_text">Ссылка говорит одно, а ведёт в другое</string>
     <string name="reader_no_link_app">Нет приложения для этой ссылки</string>
     <string name="reader_attachments">Вложения</string>
+    <string name="reader_whole_width">Показать во всю ширину</string>
+    <string name="reader_normal_width">Вернуться к обычному чтению</string>
     <string name="reader_att_menu">Действия для %1$s</string>
     <string name="reader_att_open">Открыть</string>
     <string name="reader_att_share">Поделиться</string>

@@ -21,6 +21,8 @@
     <string name="reader_link_text">链接显示的内容与实际去向不同</string>
     <string name="reader_no_link_app">没有应用可以打开此链接</string>
     <string name="reader_attachments">附件</string>
+    <string name="reader_whole_width">显示完整宽度</string>
+    <string name="reader_normal_width">恢复正常阅读</string>
     <string name="reader_att_menu">%1$s 的选项</string>
     <string name="reader_att_open">打开</string>
     <string name="reader_att_share">分享</string>

@@ -2,7 +2,6 @@ package com.prudii.mail.reader
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Canvas
 import android.view.MotionEvent
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -34,13 +33,45 @@ import kotlinx.coroutines.runBlocking
 /** Below this nothing can be read any more; the rest is then reached with a finger. */
 private const val SMALLEST = 0.4f
 
+/** Wide blocks (tables) shrink at most to this; what is still wider scrolls inside its frame. */
+private const val TABLE_FLOOR = 0.8f
+
+/** How much of the mail is made smaller to fit the page. */
+internal enum class Fit {
+    /** As sent. */
+    SENT,
+
+    /** Only the outer tables, in their frames; the text beside them stays as it is. */
+    TABLES,
+
+    /** The whole page, text included. */
+    WHOLE,
+}
+
+/** The zoom of the tables: as much as the page needs, but never below [TABLE_FLOOR]. */
+internal fun tableZoom(width: Int, needed: Int): Float = (width.toFloat() / needed).coerceIn(TABLE_FLOOR, 1f)
+
+/** The zoom of the whole page. */
+internal fun wholeZoom(width: Int, needed: Int): Float = (width.toFloat() / needed).coerceIn(SMALLEST, 1f)
+
+internal enum class Next { READY, TABLES, WHOLE }
+
+/** What follows a measure: [wide] says the page is still wider than the view in [fit]; [whole] is the wish of the user. */
+internal fun nextFit(fit: Fit, wide: Boolean, whole: Boolean): Next = when {
+    fit == Fit.WHOLE -> Next.READY
+    fit == Fit.SENT && !wide -> Next.READY
+    whole || fit == Fit.TABLES && wide -> Next.WHOLE
+    fit == Fit.SENT -> Next.TABLES
+    else -> Next.READY
+}
+
 private const val CSP = "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'"
 
 // The basics follow the desktop (ThreadView.tsx).
 private const val BASE_CSS =
     "*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0;background:transparent}" +
         "html{-webkit-text-size-adjust:100%}" +
-        "body{padding:12px;color:#1a1a1a;font-family:sans-serif;font-size:15px;line-height:1.6;overflow-wrap:break-word}" +
+        "body{padding:12px;color:#1a1a1a;font-family:sans-serif;font-size:16px;line-height:1.55;overflow-wrap:break-word}" +
         "a{color:#2563eb}img{max-width:100%;height:auto}pre,code{white-space:pre-wrap;overflow-wrap:break-word;font-size:13px}" +
         "table{max-width:100%;border-collapse:collapse}" +
         "blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #d1d5db;color:#6b7280}"
@@ -50,12 +81,21 @@ private const val END_CSS =
     "body{background:transparent!important}body>.${HtmlSanitizer.BODY_CLASS}{margin:-12px!important;padding:12px!important;width:auto!important;max-width:none!important}" +
         "img{max-width:100%!important}"
 
+private fun zoomed(zoom: Float) = "%.3f".format(java.util.Locale.ROOT, zoom)
+
+/** What [fit] adds after the mail: the frames of the tables shrink alone, or the whole body does. */
+private fun fitCss(fit: Fit, zoom: Float): String = when (fit) {
+    Fit.SENT -> ""
+    Fit.TABLES -> ".${MailFit.WIDE}{overflow-x:auto}.${MailFit.WIDE}>table{zoom:${zoomed(zoom.coerceIn(TABLE_FLOOR, 1f))}}"
+    Fit.WHOLE -> if (zoom < 1f) "body{zoom:${zoomed(zoom.coerceAtLeast(SMALLEST))}}" else ""
+}
+
 /** The page around a clean mail. Its ground is clear, so the app's own shines through; [ground] is that one if it is dark. */
-internal fun page(html: String, ground: Color? = null, zoom: Float = 1f): String =
+internal fun page(html: String, ground: Color? = null, fit: Fit = Fit.SENT, zoom: Float = 1f): String =
     "<!doctype html><html><head><meta charset=\"utf-8\">" +
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
         "<meta http-equiv=\"Content-Security-Policy\" content=\"$CSP\">" +
-        "<style>$BASE_CSS${ground?.let(::darkCss).orEmpty()}</style></head><body>$html<style>$END_CSS${if (zoom < 1f) "body{zoom:$zoom}" else ""}</style></body></html>"
+        "<style>$BASE_CSS${ground?.let(::darkCss).orEmpty()}</style></head><body>$html<style>$END_CSS${fitCss(fit, zoom)}</style></body></html>"
 
 /** Only what the mail leaves open; its own colours were changed by [MailFit]. */
 private fun darkCss(ground: Color): String {
@@ -132,57 +172,131 @@ internal fun textZoomPercent(sizePercent: Int, fontScale: Float): Int =
 private const val MIN_ZOOM = 50
 private const val MAX_ZOOM = 400
 
-/** Two fingers belong to the page (zoom), not to the list around it. */
+/** The width of a page is only known some frames after it was committed; this long the view still reports the old one. */
+private const val SETTLE_MS = 150L
+
+/** A page that has not told by now that it is visible is measured anyway. */
+private const val COMMIT_LIMIT_MS = 4_000L
+
+/** A view that is not laid out yet is asked again this often, this many times. */
+private const val LAYOUT_TRIES = 20
+
+/**
+ * Two fingers belong to the page (zoom), not to the list around it.
+ *
+ * The page is shown as sent first and measured. If it is wider than the view, the outer tables shrink in their frames
+ * (not below 80 %); only if something is still too wide, or the user asks for it, the whole page gets smaller.
+ */
 private class PageView(context: Context) : WebView(context) {
     private var html = ""
     private var ground: Color? = null
-    private var loaded = false
-    private var fitted = false
+    private var fit = Fit.SENT
+    private var whole = false
 
-    fun show(html: String, ground: Color?) {
+    /** The width the page needs as sent; 0 while it is not known or the mail fits. */
+    private var needed = 0
+
+    /** Counts the loads: a callback of an earlier load is of no interest. */
+    private var load = 0
+    private var committed = false
+    private var tries = 0
+    private var touched = false
+    var onWide: (Boolean) -> Unit = {}
+    var onReady: () -> Unit = {}
+
+    fun show(html: String, ground: Color?, whole: Boolean) {
         this.html = html
         this.ground = ground
-        loaded = false
-        fitted = false
-        load(1f)
+        this.whole = whole
+        needed = 0
+        touched = false
+        open(Fit.SENT)
     }
 
-    private fun load(zoom: Float) = loadDataWithBaseURL(INLINE_HOST, page(html, ground, zoom), "text/html", "utf-8", null)
-
-    fun onLoaded() {
-        loaded = true
-        invalidate()
+    /** The user's wish for the whole width; a page that was found too wide is loaded again with what was measured. */
+    fun showWhole(whole: Boolean) {
+        if (whole == this.whole) return
+        this.whole = whole
+        if (needed <= 0) return // Not measured yet: the measure takes the wish along.
+        touched = false
+        open(if (whole) Fit.WHOLE else Fit.TABLES)
     }
 
-    /** The width of the page is only known some frames after it was loaded, and nothing reports it. */
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (loaded && !fitted) post(::fit)
+    private fun open(fit: Fit) {
+        this.fit = fit
+        committed = false
+        tries = 0
+        load++
+        val zoom = when (fit) {
+            Fit.SENT -> 1f
+            Fit.TABLES -> tableZoom(width, needed)
+            Fit.WHOLE -> wholeZoom(width, needed)
+        }
+        loadDataWithBaseURL(INLINE_HOST, page(html, ground, fit, zoom), "text/html", "utf-8", null)
+        // A page that never says it is visible must not stay unready for ever.
+        val mine = load
+        postDelayed({ if (mine == load) onCommitted() }, COMMIT_LIMIT_MS)
     }
 
-    /**
-     * A page that is still too wide (a table of many columns) is shown smaller as a whole, once. The WebView's own overview
-     * does not do that while the page decides the height of the view.
-     */
-    private fun fit() {
-        val wide = computeHorizontalScrollRange()
-        if (!loaded || fitted || width <= 0 || wide <= width + 1) return
-        fitted = true
-        load((width.toFloat() / wide).coerceAtLeast(SMALLEST))
+    /** The page is on the screen. Measures once the view has caught up: [postVisualStateCallback], then a short while more. */
+    fun onCommitted() {
+        if (committed) return
+        committed = true
+        val mine = load
+        postVisualStateCallback(mine.toLong(), object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                if (mine == load) postDelayed({ if (mine == load) measure(mine) }, SETTLE_MS)
+            }
+        })
+    }
+
+    private fun measure(mine: Int) {
+        if (width <= 0) {
+            if (++tries <= LAYOUT_TRIES) postDelayed({ if (mine == load) measure(mine) }, SETTLE_MS)
+            return
+        }
+        val range = computeHorizontalScrollRange()
+        val wide = range > width + 1
+        if (fit == Fit.SENT) {
+            needed = if (wide) range else 0
+            onWide(wide)
+        }
+        // From the moment of two fingers on, the size is the user's.
+        val next = if (touched) Next.READY else nextFit(fit, wide, whole)
+        when (next) {
+            Next.READY -> onReady()
+            Next.TABLES -> open(Fit.TABLES)
+            Next.WHOLE -> open(Fit.WHOLE)
+        }
+    }
+
+    /** Whatever is still waiting for this view is of no interest any more. */
+    override fun destroy() {
+        load++
+        super.destroy()
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.pointerCount > 1) {
-            fitted = true // From here on the size is the user's.
+            touched = true
             parent?.requestDisallowInterceptTouchEvent(true)
         }
         return super.onTouchEvent(event)
     }
 }
 
-internal fun newWeb(context: Context, policy: WebPolicy, onLink: (String) -> Unit, onBroken: () -> Unit): WebView? = try {
+internal fun newWeb(
+    context: Context,
+    policy: WebPolicy,
+    onLink: (String) -> Unit,
+    onBroken: () -> Unit,
+    onWide: (Boolean) -> Unit = {},
+    onReady: () -> Unit = {},
+): WebView? = try {
     PageView(context).also { web ->
+        web.onWide = onWide
+        web.onReady = onReady
         lockDown(web.settings)
         try {
             CookieManager.getInstance().apply { setAcceptCookie(false); setAcceptThirdPartyCookies(web, false) }
@@ -203,7 +317,8 @@ internal fun newWeb(context: Context, policy: WebPolicy, onLink: (String) -> Uni
                 return true
             }
 
-            override fun onPageFinished(view: WebView, url: String?) = (view as PageView).onLoaded()
+            // Not onPageFinished: that waits for slow pictures too.
+            override fun onPageCommitVisible(view: WebView, url: String?) = (view as PageView).onCommitted()
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 onBroken()
@@ -216,11 +331,18 @@ internal fun newWeb(context: Context, policy: WebPolicy, onLink: (String) -> Uni
     null
 }
 
-internal fun loadMail(web: WebView, html: String, ground: Color? = null) {
-    (web as PageView).show(html, ground)
+internal fun loadMail(web: WebView, html: String, ground: Color? = null, whole: Boolean = false) {
+    (web as PageView).show(html, ground, whole)
 }
 
-/** The mail as a page. [onBroken] is called once if there is no WebView or it dies; the caller then shows the text. */
+/** The wish of the user to see the whole width of a page that was found too wide. */
+internal fun showWhole(web: WebView, whole: Boolean) = (web as PageView).showWhole(whole)
+
+/**
+ * The mail as a page. [onBroken] is called once if there is no WebView or it dies; the caller then shows the text.
+ * [onWide] says, once per mail and before the page is ready, if the mail was wider than the screen and its tables had to shrink;
+ * [whole] then shows the whole page smaller instead. [onReady] comes when the page is committed, visible and measured.
+ */
 @Composable
 fun MailWeb(
     html: String,
@@ -231,19 +353,24 @@ fun MailWeb(
     modifier: Modifier = Modifier,
     /** The dark ground behind the page; null in the light look. */
     ground: Color? = null,
+    whole: Boolean = false,
+    onWide: (Boolean) -> Unit = {},
+    onReady: () -> Unit = {},
 ) {
     val inlineNow by rememberUpdatedState(inline)
     val remoteNow by rememberUpdatedState(remote)
     val policy = remember { WebPolicy({ inlineNow(it) }, { remoteNow(it) }) }
     val link by rememberUpdatedState(onLink)
     val broken by rememberUpdatedState(onBroken)
+    val wideNow by rememberUpdatedState(onWide)
+    val readyNow by rememberUpdatedState(onReady)
     var told = remember { booleanArrayOf(false) }
     val tell = { if (!told[0]) { told[0] = true; broken() } }
     var failed = remember { booleanArrayOf(false) }
     val zoom = textZoomPercent(LocalAppearance.current.mailTextSize.percent, LocalConfiguration.current.fontScale)
     AndroidView(
         factory = { context ->
-            newWeb(context, policy, { link(it, null) }, tell) ?: run { failed[0] = true; android.view.View(context) }
+            newWeb(context, policy, { link(it, null) }, tell, { wideNow(it) }, { readyNow() }) ?: run { failed[0] = true; android.view.View(context) }
         },
         modifier = modifier,
         onRelease = { view -> (view as? WebView)?.destroy() },
@@ -252,8 +379,8 @@ fun MailWeb(
             val shown = html to ground
             if (view is WebView && view.tag != shown) {
                 view.tag = shown
-                loadMail(view, html, ground)
-            }
+                loadMail(view, html, ground, whole)
+            } else if (view is WebView) showWhole(view, whole)
         },
     )
     LaunchedEffect(Unit) { if (failed[0]) tell() }

@@ -96,6 +96,52 @@ class MailWebTest {
         assertTrue(html.contains("<p>x</p>"))
     }
 
+    @Test fun wideBlocksShrinkNotTheText() {
+        val html = page("<div class=\"prudii-wide\"><table></table></div><p>x</p>", fit = Fit.TABLES, zoom = 0.7f)
+        assertTrue(html, html.contains(".prudii-wide{overflow-x:auto}.prudii-wide>table{zoom:0.700}"))
+        assertFalse(html, html.contains("body{zoom"))
+        // As sent, nothing of this is in the page.
+        val sent = page("<p>x</p>")
+        assertFalse(sent, sent.contains("zoom") || sent.contains("overflow-x"))
+    }
+
+    @Test fun blocksNeverBelow80Percent() {
+        assertEquals(0.8f, tableZoom(400, 1_000), 0.0001f)
+        assertEquals(0.8f, tableZoom(400, 100_000), 0.0001f)
+        assertEquals(0.8f, tableZoom(400, 800), 0.0001f) // 400/800 is 0.5: below the floor
+        assertEquals(0.9f, tableZoom(360, 400), 0.0001f)
+        assertEquals(1f, tableZoom(400, 380), 0.0001f)
+        // The page itself holds the floor too.
+        assertTrue(page("<p>x</p>", fit = Fit.TABLES, zoom = 0.2f).contains("zoom:0.800"))
+    }
+
+    @Test fun wholeUsesTheBodyZoom() {
+        val html = page("<table></table>", fit = Fit.WHOLE, zoom = 0.55f)
+        assertTrue(html, html.contains("body{zoom:0.550}"))
+        assertFalse(html, html.contains(".prudii-wide"))
+        // Never smaller than a finger can still follow, never larger than sent.
+        assertEquals(0.4f, wholeZoom(400, 4_000), 0.0001f)
+        assertEquals(0.5f, wholeZoom(400, 800), 0.0001f)
+        assertEquals(1f, wholeZoom(400, 300), 0.0001f)
+        assertFalse(page("<p>x</p>", fit = Fit.WHOLE, zoom = 1f).contains("zoom"))
+    }
+
+    @Test fun readsInSixteenPixels() {
+        val html = page("<p>x</p>")
+        assertTrue(html, html.contains("font-size:16px;line-height:1.55"))
+    }
+
+    /** What MailWeb does with a measured page, apart from the WebView: stage 0 -> 1 (tables) -> 2 (whole), or straight to 2 on request. */
+    @Test fun stagesFollowTheMeasure() {
+        assertEquals(Next.READY, nextFit(Fit.SENT, wide = false, whole = false))
+        assertEquals(Next.READY, nextFit(Fit.SENT, wide = false, whole = true))
+        assertEquals(Next.TABLES, nextFit(Fit.SENT, wide = true, whole = false))
+        assertEquals(Next.WHOLE, nextFit(Fit.SENT, wide = true, whole = true))
+        assertEquals(Next.READY, nextFit(Fit.TABLES, wide = false, whole = false))
+        assertEquals(Next.WHOLE, nextFit(Fit.TABLES, wide = true, whole = false))
+        assertEquals(Next.READY, nextFit(Fit.WHOLE, wide = true, whole = true))
+    }
+
     @Test fun brokenWeb() {
         // Without a usable WebView the factory answers null, and the screen shows the text.
         var broken = 0

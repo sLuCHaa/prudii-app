@@ -2,9 +2,13 @@ package com.prudii.mail.reader
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -277,5 +281,29 @@ class ReaderScreenTest {
         compose.onNodeWithTag("more").performClick()
         compose.onNodeWithTag("replyItem").assertDoesNotExist()
         compose.onNodeWithTag("forwardItem").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun wholeWidthChipOnlyForWideMails() {
+        var wide by mutableStateOf(false)
+        var whole by mutableStateOf(false)
+        compose.setContent { PrudiiTheme { WidthToggle(wide, whole) { whole = !whole; log += "whole $whole" } } }
+        compose.onNodeWithTag("wholeWidth").assertDoesNotExist()
+        wide = true
+        compose.waitForIdle()
+        text("Show whole width").assertIsDisplayed()
+        compose.onNodeWithTag("wholeWidth").performClick()
+        compose.waitForIdle()
+        text("Read normally again").assertIsDisplayed()
+        compose.onNodeWithTag("wholeWidth").performClick()
+        assertEquals(listOf("whole true", "whole false"), log)
+        wide = false
+        compose.waitForIdle()
+        compose.onNodeWithTag("wholeWidth").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun noChipForAMailThatFits() {
+        host.mails.value = mapOf(1L to mail())
+        show()
+        compose.onNodeWithTag("wholeWidth").assertDoesNotExist()
     }
 }

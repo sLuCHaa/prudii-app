@@ -109,9 +109,17 @@ Nach `runde-2.md`, Etappe 1B und „Festlegungen für 1B.2 und 1B.3“ (steht na
 
 ## Stand
 
-- **25.12.2026: Plan fertig, noch kein App-Code geändert.** Alle fünf Etappen sind offen.
+- **25.12.2026: Etappe 1 geschrieben, ungebaut und ungelaufen** (lokaler Commit, nichts gepusht). Etappen 2 bis 5 sind offen.
 - **Kein Bau möglich:** Auf diesem Rechner fehlen JDK, Kotlin-Compiler und Android SDK. Bis sie da sind, ist jeder Code ungebaut und jeder Test ungelaufen. Das muss in jeder Übergabe stehen.
 - **Schon ausgewertet, nicht noch einmal lesen:** der ganze Lesebereich (`reader/`), `MailFit`, `MailTextScreen`, `MailLayout`, `PartCache`, `ReaderBridge`, der 1B-Zweig und die alte Bewegungsvorschau. Die Fundstellen stehen in den Etappen.
 - **Ausgeschlossen:** Die Mail ist unten nicht abgeschnitten, dort endet nur der scrollbare Bereich. Die kleine Schrift kommt nicht von der Textgröße in den Einstellungen; die beginnt bei 100 %.
 - **Offene Vermutung:** Welcher Teil die gemeldete Mail zu breit macht, ist nicht bekannt.
-- **Nächster Schritt:** Etappe 1.
+- **Etappe 1, was gebaut ist** (Pfade ab `android/`):
+  - `core/rules/.../MailFit.kt`: `min-width` über 320 px in `style` von `td`, `th`, `col`, `colgroup` wird 0 (`fluid(…, minimumOnly = true)`, `width` bleibt). `frames()` setzt jede äußerste Tabelle in `<div class="prudii-wide">` (`MailFit.WIDE`), nicht bei `align` left/right und nicht bei `float:left|right` im Style (Zusatz zum Plan, gleicher Grund).
+  - `reader/MailWeb.kt`: `page(html, ground, fit: Fit, zoom)` mit `Fit.SENT/TABLES/WHOLE`; `tableZoom` (Untergrenze 0,8), `wholeZoom` (Untergrenze 0,4), `nextFit` (Reihenfolge der Stufen, rein, getestet). `PageView` misst nach `onPageCommitVisible` + `postVisualStateCallback` + 150 ms (`SETTLE_MS`), lädt dann Stufe 1, misst noch einmal und geht nur bei Rest zu Stufe 2. Stufe 2 nimmt immer die in Stufe 0 gemessene Breite (`needed`). `onWide(Boolean)` kommt einmal je Mail nach der Messung in Stufe 0, `onReady` am Ende der letzten Stufe. Ersatz für `onPageCommitVisible`, falls es ausbleibt: nach 4 s wird trotzdem gemessen (`COMMIT_LIMIT_MS`). Zwei Finger setzen `touched`; danach lädt nichts mehr um, außer der Chip wird gedrückt.
+  - `reader/ReaderScreen.kt`: `WidthToggle` (Chip, Tag `wholeWidth`) über der Mail, nur wenn `wide`; Labelwechsel aus 80 ms, ein 160 ms. Texte `reader_whole_width` und `reader_normal_width` in allen sieben Sprachen. `whole` ist `rememberSaveable(mail.id)`.
+  - `BASE_CSS`: 16 px/1,55.
+  - Tests: `MailFitTest` (`cellMinWidthGoes`, `outerTableGetsAFrame`, `floatingTableStays`, `smallWidthsAndLimitsStay` angepasst), `MailWebTest` (`wideBlocksShrinkNotTheText`, `blocksNeverBelow80Percent`, `wholeUsesTheBodyZoom`, `stagesFollowTheMeasure`, `readsInSixteenPixels`), `ReaderScreenTest` (`wholeWidthChipOnlyForWideMails`, `noChipForAMailThatFits`), Gerätetest `MailLookDeviceTest.wideMailIsScaled` angepasst und `wideTextIsScaledAsAWhole` neu (nur geschrieben).
+- **Für Etappe 2:** `LocalReducedMotion` gibt es noch nicht; der Chip blendet nur (80/160 ms), hat also keine Wege und Größen. Bei Reduced Motion die 160 ms auf höchstens 120 ms kürzen. `onReady` ist schon da, wird aber noch nicht benutzt. `MailWeb` bleibt beim Textzoom ohne neues Messen (Änderung der Textgröße bei offener Mail misst nicht neu).
+- **Bekannte Grenzen von Etappe 1:** (a) Geht Stufe 2 von selbst an (Rest ist kein Tabellenteil), zeigt der Chip „Ganze Breite zeigen“, obwohl schon ganz gezeigt wird; ein Tipp ändert dann nichts sichtbar. (b) Gerade bei breiten Mails wird die Mail zweimal geladen, wie vorher auch; erst Etappe 2 versteckt das mit `onReady`. (c) Alles ungebaut: Kotlin-Typen, `AssistChip`/`AnimatedContent`-Importe (aus `foundation`), `WebView.VisualStateCallback` und die Roboelectric-Tests sind nie übersetzt oder gelaufen. In einer Android-WebView ist nichts geprüft, auch nicht, ob `zoom` auf `table` dort wie in Chrome wirkt.
+- **Nächster Schritt:** Etappe 2.
