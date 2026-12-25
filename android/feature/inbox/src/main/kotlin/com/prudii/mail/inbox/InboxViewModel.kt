@@ -191,6 +191,7 @@ class InboxViewModel(
         if (scope == view.value.scope) return
         closeMail()
         entered = true
+        shownGap.value = null // of the other list
         saved[SCOPE] = scope.saved()
         view.update {
             View(scope, it.filter, list(scope, it.filter), dismissed = it.dismissed, opening = it.opening, account = it.account)
@@ -234,6 +235,7 @@ class InboxViewModel(
         if (filter == view.value.filter) return
         saved[FILTER] = filter.name
         entered = true
+        shownGap.value = null
         view.update { it.copy(filter = filter, mails = list(it.scope, filter), selection = emptySet(), picked = emptyMap()) }
     }
 

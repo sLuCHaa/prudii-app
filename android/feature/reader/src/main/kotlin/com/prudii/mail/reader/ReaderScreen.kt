@@ -96,6 +96,7 @@ import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.PrudiiIcons
 import com.prudii.mail.ui.PrudiiMotion
 import com.prudii.mail.ui.afterMailMotion
+import com.prudii.mail.ui.hopsWhenSet
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -280,6 +281,7 @@ private fun Bar(actions: ReaderActions, mail: ReaderMail?, titleSeen: () -> Floa
             IconButton({ actions.onStar(!mail.starred) }, Modifier.semantics { contentDescription = star }.testTag("star")) {
                 Icon(
                     painterResource(if (mail.starred) PrudiiIcons.StarFilled else PrudiiIcons.Star), null,
+                    Modifier.hopsWhenSet(mail.starred, mail.id),
                     tint = if (mail.starred) LocalMailColors.current.star else LocalContentColor.current,
                 )
             }

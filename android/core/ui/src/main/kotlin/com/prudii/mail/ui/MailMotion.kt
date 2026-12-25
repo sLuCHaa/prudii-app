@@ -62,6 +62,9 @@ class MailMotion(
 
     internal val moves: Boolean get() = running()
 
+    /** The same, but its parts turn into nothing while they are [off]. */
+    fun unless(off: () -> Boolean) = MailMotion(shared, visibility, mail, running, { placed -> !off() && meets(placed) }, opening, row)
+
     @Composable
     private fun rememberPart(name: String, id: Long): Part = remember(this, name, id) { Part(meets) }
 

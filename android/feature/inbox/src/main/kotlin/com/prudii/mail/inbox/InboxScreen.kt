@@ -1,6 +1,9 @@
 package com.prudii.mail.inbox
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -57,13 +61,23 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.prudii.mail.ui.LocalAppearance
 import com.prudii.mail.ui.LocalMailColors
+import com.prudii.mail.ui.LocalMailMotion
+import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.MailRowMotion
+import com.prudii.mail.ui.inert
 import kotlinx.coroutines.delay
 
 private const val SKELETONS = 6
 
 /** Marks the list for tests, as the mail next to it scrolls too. */
 internal const val MAIL_LIST = "mails"
+
+/** Marks the bar and the list that are just going away, for tests. */
+internal const val LEAVING_BAR = "leaving-bar"
+internal const val LEAVING_LIST = "leaving-list"
+
+/** The bar of the selection comes from this far above. */
+private val BarWay = 10.dp
 
 /**
  * [navigation] is the start of the title line. [openMail]: shown next to the list. [onAtTop] hears whether the list is
@@ -91,15 +105,46 @@ fun InboxScreen(
             // On a low screen or with large text, a fixed banner would leave no room for the list.
             val fixedBanner = maxHeight / LocalDensity.current.fontScale >= 480.dp
             Column {
-                if (state.selection.isEmpty()) InboxTopBar(state, time, viewModel::fetchAll, navigation, onSearch) else SelectionBar(state, viewModel)
+                TitleOrSelection(state) { shown, selecting ->
+                    if (selecting) SelectionBar(shown, viewModel) else InboxTopBar(shown, time, viewModel::fetchAll, navigation, onSearch)
+                }
                 SyncEdge(state.colors.filterKeys { it in state.syncing }.values.map { Color(it) })
                 if (fixedBanner) state.banner?.let { InboxBanner(it, viewModel, time) }
                 if (state.hasAccounts) FilterChips(state.filter, viewModel::setFilter)
-                // Every list keeps its scroll place. As text, so that it can be saved.
-                places.SaveableStateProvider("${state.scope.saved()} ${state.filter}") {
-                    MailList(state, viewModel, time, if (fixedBanner) null else state.banner, openMail, onAtTop, spaceBelow, onOpen)
+                ListOfEach(state) { shown, key, here ->
+                    // Every list keeps its scroll place.
+                    places.SaveableStateProvider(key) {
+                        MailList(shown, viewModel, time, if (fixedBanner) null else shown.banner, openMail, onAtTop.takeIf { here }, spaceBelow, onOpen)
+                    }
                 }
             }
+        }
+    }
+}
+
+/** The two lines change places; the one that goes keeps what it says. */
+@Composable
+private fun TitleOrSelection(state: InboxState, bar: @Composable (InboxState, selecting: Boolean) -> Unit) {
+    val reduced = LocalReducedMotion.current
+    val way = with(LocalDensity.current) { BarWay.roundToPx() }
+    val selecting = state.selection.isNotEmpty()
+    AnimatedContent(selecting, Modifier.fillMaxWidth(), { barChange(reduced, way) }, label = "title line") { its ->
+        Box(Modifier.inert(its != selecting, LEAVING_BAR)) { bar(lastOf(state, its == selecting), its) }
+    }
+}
+
+/** One list for each folder and filter, one fading into the next. The key is a text, so that it can be saved. */
+@Composable
+private fun ListOfEach(state: InboxState, list: @Composable (InboxState, key: String, here: Boolean) -> Unit) {
+    val reduced = LocalReducedMotion.current
+    val key = "${state.scope.saved()} ${state.filter}"
+    AnimatedContent(key, Modifier.fillMaxSize(), { listChange(reduced) }, label = "list") { its ->
+        val here = its == key
+        // A mail can lie in both lists; only the row that stays may turn into the open mail.
+        val motion = LocalMailMotion.current
+        val own = remember(motion, transition) { motion?.unless { transition.targetState != EnterExitState.Visible } }
+        CompositionLocalProvider(LocalMailMotion provides own) {
+            Box(Modifier.fillMaxSize().inert(!here, LEAVING_LIST)) { list(lastOf(state, here), its, here) }
         }
     }
 }
@@ -131,7 +176,7 @@ private fun MailList(
     time: MailTime,
     banner: Banner?,
     openMail: Long?,
-    onAtTop: (Boolean) -> Unit,
+    onAtTop: ((Boolean) -> Unit)?,
     spaceBelow: Dp,
     onOpen: (Long) -> Unit,
 ) {
@@ -141,7 +186,9 @@ private fun MailList(
     if (!settled && mails.loadState.source.refresh is LoadState.NotLoading) SideEffect { settled = true }
     val list = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     KeepTheTop(list, banner?.key ?: if (mails.itemCount > 0) mails.peek(0)?.key else null)
-    TellAtTop(list, onAtTop)
+    if (onAtTop != null) TellAtTop(list, onAtTop)
+    val entry = rememberListEntry(model, mails, list)
+    val gap = rememberGap(model)
 
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(pulled) {
@@ -167,11 +214,13 @@ private fun MailList(
             contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + spaceBelow),
         ) {
             // Without the mails, it would be the whole list, and a restored place would be lost.
-            if (banner != null && (settled || mails.itemCount > 0)) item("banner", "banner") { InboxBanner(banner, model, time) }
+            if (banner != null && (settled || mails.itemCount > 0)) item("banner", "banner") {
+                Box(closesUp(gap)) { InboxBanner(banner, model, time) }
+            }
             when {
                 mails.itemCount > 0 -> {
-                    mails(mails, state, model, time, openMail, onOpen)
-                    older(state.older, model::loadOlder)
+                    mails(mails, state, model, time, openMail, entry, gap, onOpen)
+                    older(state.older, gap, model::loadOlder)
                 }
                 !settled -> Unit
                 state.firstFetch != null || (state.syncing.isNotEmpty() && state.syncedAt == null) ->
@@ -181,7 +230,7 @@ private fun MailList(
                         val height = if (state.older == Older.HIDDEN) 0.8f else 0.6f
                         InboxEmpty(state, model::openAccounts, model::fetchAll, if (banner == null) Modifier.fillParentMaxHeight(height) else Modifier)
                     }
-                    older(state.older, model::loadOlder)
+                    older(state.older, gap, model::loadOlder)
                 }
             }
         }
@@ -194,25 +243,31 @@ private fun LazyListScope.mails(
     model: InboxViewModel,
     time: MailTime,
     openMail: Long?,
+    entry: ListEntry?,
+    gap: Gap?,
     onOpen: (Long) -> Unit,
 ) = items(
     mails.itemCount,
     key = { mails.peek(it)?.key ?: "place-$it" },
     contentType = { mails.peek(it)?.let { item -> item::class } },
 ) { index ->
-    when (val item = mails[index]) {
-        null -> SkeletonRow()
-        is InboxItem.Header -> GroupHeading(item.group)
-        is InboxItem.Mail -> MailRowMotion(item.row.id) {
-            MailListRow(
-                item.row, time.inList(item.row.receivedAt, item.group), state, model, open = item.row.id == openMail,
-            ) { onOpen(item.row.id) }
+    // A row keeps its turn when new mail pushes it down meanwhile.
+    val comes = if (entry == null) Modifier else entry.modifier(remember(entry) { entry.turn(index) })
+    Box(closesUp(gap).then(comes)) {
+        when (val item = mails[index]) {
+            null -> SkeletonRow()
+            is InboxItem.Header -> GroupHeading(item.group)
+            is InboxItem.Mail -> MailRowMotion(item.row.id) {
+                MailListRow(
+                    item.row, time.inList(item.row.receivedAt, item.group), state, model, open = item.row.id == openMail,
+                ) { onOpen(item.row.id) }
+            }
         }
     }
 }
 
-private fun LazyListScope.older(older: Older, onLoad: () -> Unit) {
-    if (older != Older.HIDDEN) item("older", "older") { OlderMails(older, onLoad) }
+private fun LazyListScope.older(older: Older, gap: Gap?, onLoad: () -> Unit) {
+    if (older != Older.HIDDEN) item("older", "older") { Box(closesUp(gap)) { OlderMails(older, onLoad) } }
 }
 
 private val InboxItem.key: String

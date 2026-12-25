@@ -54,6 +54,7 @@ import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.ui.Avatar
 import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.hopsWhenSet
 import com.prudii.mail.ui.mailPicture
 import com.prudii.mail.ui.mailSender
 
@@ -168,6 +169,7 @@ private fun Head(mail: MailText, time: MailTime, onStar: ((MailText) -> Unit)?, 
                 Icon(
                     painterResource(if (row.starred) PrudiiIcons.StarFilled else PrudiiIcons.Star),
                     stringResource(starWord(row.starred)),
+                    Modifier.hopsWhenSet(row.starred, row.id),
                     tint = if (row.starred) LocalMailColors.current.star else quiet,
                 )
             }
