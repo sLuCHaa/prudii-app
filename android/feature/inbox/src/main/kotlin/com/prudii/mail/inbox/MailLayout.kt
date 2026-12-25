@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -47,6 +50,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,6 +71,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prudii.mail.data.MailText
@@ -76,6 +81,7 @@ import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.PrudiiMotion
 import com.prudii.mail.ui.inert
 import com.prudii.mail.ui.rememberBackPeek
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The list next to a mail. */
@@ -84,9 +90,15 @@ private val ListWidth = 336.dp
 /** The same with the folders beside it: there the window is wider. */
 private val ListWidthBesideRail = 384.dp
 
+/** Between the "compose" button and a bar below it. */
+private val ButtonOverBar = 12.dp
+
 private val NoMenu = FolderMenu(emptyList(), null, emptyList())
 
-/** Folders, list and mail, side by side as far as the window has room. [actions] end the title line of an open mail. */
+/**
+ * Folders, list and mail, side by side as far as the window has room. [actions] end the title line of an open mail. [barBelow] is the
+ * height of a bar that others show at the bottom; the button makes way for it.
+ */
 @Composable
 fun MailLayout(
     viewModel: InboxViewModel,
@@ -95,7 +107,8 @@ fun MailLayout(
     detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)? = null,
     search: SearchViewModel? = null,
     onCompose: ((accountId: String?) -> Unit)? = null,
-) = MailLayout(viewModel, currentWindowAdaptiveInfoV2().windowPosture, modifier, actions, detail, search, onCompose)
+    barBelow: () -> Int = { 0 },
+) = MailLayout(viewModel, currentWindowAdaptiveInfoV2().windowPosture, modifier, actions, detail, search, onCompose, barBelow)
 
 @Composable
 internal fun MailLayout(
@@ -106,6 +119,7 @@ internal fun MailLayout(
     detail: (@Composable (mailId: Long, onBack: (() -> Unit)?, modifier: Modifier) -> Unit)? = null,
     search: SearchViewModel? = null,
     onCompose: ((accountId: String?) -> Unit)? = null,
+    barBelow: () -> Int = { 0 },
 ) = BoxWithConstraints(
     modifier.fillMaxSize().onPreviewKeyEvent { event ->
         val down = event.type == KeyEventType.KeyDown && event.isCtrlPressed
@@ -132,13 +146,17 @@ internal fun MailLayout(
 
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val reduced = LocalReducedMotion.current
     if (rail) LaunchedEffect(Unit) { drawer.snapTo(DrawerValue.Closed) }
     val inRail = MenuActions(viewModel::choose, viewModel::open, viewModel::openAccounts, viewModel::openOutbox, viewModel::openDrafts, viewModel::openSettings)
     val inDrawer = MenuActions(
         viewModel::choose,
         open = {
             viewModel.open(it)
-            scope.launch { drawer.close() }
+            scope.launch {
+                if (!reduced) delay(DRAWER_STAYS)
+                drawer.goAway()
+            }
         },
         openOutbox = { scope.launch { drawer.snapTo(DrawerValue.Closed); viewModel.openOutbox() } },
         openDrafts = { scope.launch { drawer.snapTo(DrawerValue.Closed); viewModel.openDrafts() } },
@@ -154,7 +172,6 @@ internal fun MailLayout(
 
     BackHandler(drawer.isClosed && state?.atHome == false) { viewModel.openInbox() }
     val peek = rememberBackPeek()
-    val reduced = LocalReducedMotion.current
     PredictiveBackHandler(drawer.isClosed && !twoPanes && mail != null) { gesture ->
         try {
             gesture.collect { if (!reduced) peek.follow(it.progress, it.awayFromEdge) }
@@ -173,19 +190,19 @@ internal fun MailLayout(
         drawerContent = {
             ModalDrawerSheet(
                 drawer,
-                Modifier.width(320.dp),
+                Modifier.width(DrawerWidth),
                 drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
                 drawerContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 drawerContentColor = MaterialTheme.colorScheme.onSurface,
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
             ) {
-                if (!rail) FolderList(state?.menu ?: NoMenu, state?.scope, time, inDrawer)
+                if (!rail) FolderList(state?.menu ?: NoMenu, state?.scope, time, inDrawer, entries = rememberEntriesMotion(drawer))
             }
         },
         drawerState = drawer,
         gesturesEnabled = !rail && (drawer.isOpen || (!selecting && (twoPanes || mail == null))),
     ) {
-        Surface(color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.makesWayFor(drawer), color = MaterialTheme.colorScheme.background) {
             Row(Modifier.fillMaxSize()) {
                 if (rail) {
                     FolderRail(state?.menu ?: NoMenu, state?.scope, time, inRail, onCompose = onCompose?.let { write -> { write(state?.menu?.chosen?.id) } })
@@ -199,8 +216,9 @@ internal fun MailLayout(
                         onListAtTop = { listAtTop.value = it },
                         composeOverList = onCompose != null && !rail,
                     ) {
-                        if (rail) Spacer(Modifier.width(6.dp)) else MenuButton { scope.launch { drawer.open() } }
+                        if (rail) Spacer(Modifier.width(6.dp)) else MenuButton { scope.launch { drawer.comeIn() } }
                     }
+                    var noticeHeight by remember { mutableIntStateOf(0) }
                     if (onCompose != null && !rail) {
                         // On a fold the list reaches up to the hinge.
                         val pane = with(LocalDensity.current) { hinges.firstOrNull()?.left?.toDp() } ?: ListWidth
@@ -209,11 +227,19 @@ internal fun MailLayout(
                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
                         } else Modifier.align(Alignment.BottomEnd).safeDrawingPadding()
                         val wanted = !searching && !selecting && (twoPanes || mail == null)
-                        Box(place, Alignment.BottomEnd) {
+                        val bar = maxOf(noticeHeight, barBelow())
+                        val lift = animateIntAsState(
+                            if (bar == 0) 0 else bar + with(LocalDensity.current) { ButtonOverBar.roundToPx() },
+                            if (reduced) snap() else PrudiiMotion.fast(1),
+                            label = "button over bar",
+                        )
+                        Box(place.offset { IntOffset(0, -lift.value) }, Alignment.BottomEnd) {
                             ButtonOverList(wanted, { listAtTop.value }) { onCompose(state?.menu?.chosen?.id) }
                         }
                     }
-                    notice?.let { NoticeBar(it, viewModel, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)) }
+                    MovingBar(notice, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp), { noticeHeight = it }) { its, _ ->
+                        NoticeBar(its, viewModel)
+                    }
                 }
             }
         }

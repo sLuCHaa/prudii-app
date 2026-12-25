@@ -148,18 +148,24 @@ internal fun SyncEdge(colors: List<Color>) {
 internal fun FilterChips(selected: MailFilter, onSelect: (MailFilter) -> Unit) {
     // Material's chip does not grow with the text.
     val height = with(LocalDensity.current) { 18.sp.toDp() } + 14.dp
+    val mark = rememberMovingMark(selected)
     Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        // The chips have a taller place than they look, for the finger.
+        Modifier.horizontalScroll(rememberScrollState())
+            .markGround(mark, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.small, maxOf(FilterChipDefaults.Height, height))
+            .padding(horizontal = 16.dp),
         Arrangement.spacedBy(8.dp),
     ) {
         for (filter in MailFilter.entries) {
             FilterChip(
                 selected = filter == selected,
                 onClick = { onSelect(filter) },
-                modifier = Modifier.heightIn(min = height),
+                modifier = Modifier.markPlace(mark, filter == selected).heightIn(min = height),
                 label = { Text(stringResource(filter.word), style = MaterialTheme.typography.labelMedium) },
                 shape = MaterialTheme.shapes.small,
-                colors = FilterChipDefaults.filterChipColors(labelColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                colors = FilterChipDefaults.filterChipColors(
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant, selectedContainerColor = Color.Transparent,
+                ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true, selected = filter == selected, borderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),

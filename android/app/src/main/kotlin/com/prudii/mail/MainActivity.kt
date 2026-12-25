@@ -13,7 +13,9 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -49,6 +51,7 @@ import com.prudii.mail.reader.ReaderViewModel
 import kotlinx.coroutines.flow.first
 import com.prudii.mail.inbox.MailLayout
 import com.prudii.mail.inbox.MessageBar
+import com.prudii.mail.inbox.MovingBar
 import com.prudii.mail.ui.PrudiiIcons
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -189,8 +192,9 @@ class MainActivity : ComponentActivity() {
             val appearance = remember(changes) { Appearance(settings.density, settings.clock, settings.mailTextSize) }
             PrudiiTheme(darkMode, accent, appearance) {
                 Box(Modifier.fillMaxSize()) {
-                    Screens()
-                    SendBar(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(12.dp))
+                    var sendBar by remember { mutableIntStateOf(0) }
+                    Screens { sendBar }
+                    SendBar({ sendBar = it }, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(16.dp))
                 }
             }
         }
@@ -301,7 +305,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Screens() {
+    private fun Screens(sendBar: () -> Int) {
         val places = rememberSaveableStateHolder()
         val stack by screens.navigation.stack.collectAsStateWithLifecycle()
         // The list above a screen the user came from (a mail was opened from outside): back leads there.
@@ -309,7 +313,7 @@ class MainActivity : ComponentActivity() {
         // The key of the writing screen whose mail was sent last: that one flies off.
         var sentKey by remember { mutableStateOf<String?>(null) }
         ScreenChange(remember(stack) { placeOf(stack) }, { sentKey }) { place ->
-            Shown(place, places, onSent = { sentKey = place.key })
+            Shown(place, places, sendBar, onSent = { sentKey = place.key })
         }
     }
 
@@ -330,7 +334,7 @@ class MainActivity : ComponentActivity() {
 
     /** The screen of [place]. It may be on its way out: only [place] says what to show, never the top of the stack. */
     @Composable
-    private fun Shown(place: Place, places: SaveableStateHolder, onSent: () -> Unit) {
+    private fun Shown(place: Place, places: SaveableStateHolder, sendBar: () -> Int, onSent: () -> Unit) {
         val screen = place.screen
         if (screen is Screen.Compose) {
             val factory = remember(screen.draftId) {
@@ -417,14 +421,19 @@ class MainActivity : ComponentActivity() {
             )
         } else {
             // The list is at the same place when the user comes back.
-            places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }, search = search, onCompose = ::startMail) }
+            places.SaveableStateProvider("inbox") { MailLayout(inbox, detail = { id, back, modifier -> Reader(id, back, modifier) }, search = search, onCompose = ::startMail, barBelow = sendBar) }
         }
     }
 
     @Composable
-    private fun SendBar(modifier: Modifier) {
+    private fun SendBar(onHeight: (Int) -> Unit, modifier: Modifier) {
         val notice by screens.sendNotices.collectAsStateWithLifecycle()
-        val shown = notice ?: return
+        MovingBar(notice, modifier, onHeight) { shown, here -> SendMessage(shown, here) }
+    }
+
+    @Composable
+    private fun SendMessage(shown: SendNotice, here: Boolean) {
+        val stillHere by rememberUpdatedState(here)
         val millis = if (shown is SendNotice.Sending) shown.millis else 8_000L
         MessageBar(
             text = stringResource(
@@ -435,7 +444,8 @@ class MainActivity : ComponentActivity() {
                 },
             ),
             icon = PrudiiIcons.Sent, key = shown, millis = millis, shownFor = System.currentTimeMillis() - shown.at,
-            onTimeout = { endSendNotice(shown) }, modifier = modifier,
+            // Its time can run out while it is on its way; then it has been dealt with already.
+            onTimeout = { if (stillHere) endSendNotice(shown) },
             actionLabel = if (shown is SendNotice.Sending) stringResource(com.prudii.mail.compose.R.string.compose_undo) else null,
             onAction = { if (shown is SendNotice.Sending) undoSend(shown) },
         )
@@ -443,8 +453,7 @@ class MainActivity : ComponentActivity() {
 
     /** The waiting time is over. A mail that cannot go out now is said to wait. */
     private fun endSendNotice(notice: SendNotice) {
-        screens.hideSendNotice(notice)
-        if (notice !is SendNotice.Sending) return
+        if (!screens.hideSendNotice(notice) || notice !is SendNotice.Sending) return
         lifecycleScope.launch {
             if (!onlineStates(applicationContext).first()) screens.showSendNotice(SendNotice.Offline(System.currentTimeMillis()))
         }
