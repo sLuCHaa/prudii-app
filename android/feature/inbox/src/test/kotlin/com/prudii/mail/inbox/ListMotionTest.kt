@@ -18,6 +18,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -115,6 +116,34 @@ class ListMotionTest : LayoutTest() {
         assertTrue("it never leaves its way upwards by much: $tops", tops.zipWithNext().all { (a, b) -> b <= a + 2f })
         settle()
         assertEquals(listOf(OpType.MOVE to null), runBlocking { box.ops(ids.getValue("Zwei")) })
+    }
+
+    @Test
+    fun archiving_from_the_bar_closes_the_gap_as_well() {
+        mailbox()
+        show()
+        hold("Zwei")
+        label("Archivieren").assertExists()
+        freeze()
+        // The bar turns into the title again and the list moves with that; the first row is what the others are measured against.
+        val row = top("Zwei") - top("Eins")
+        val apart = { top("Drei") - top("Eins") }
+        assertEquals(2 * row, apart(), 1.5f)
+        label("Archivieren").performClick()
+        val way = mutableListOf<Float>()
+        var steady = 0
+        for (round in 0 until 600) {
+            frames(1)
+            Thread.sleep(5)
+            if (there("Drei") && there("Eins")) way += apart()
+            steady = if (way.isNotEmpty() && way.last() < row + 1) steady + 1 else 0
+            if (steady > 10) break
+        }
+        waitUntil { compose.onAllNodes(hasText("Nachricht archiviert")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("the row comes up to the first", row, way.last(), 1.5f)
+        assertTrue("it is seen on the way: $way", way.any { it < 2 * row - 3f && it > row + 3f })
+        assertTrue("it never leaves its way upwards by much: $way", way.zipWithNext().all { (a, b) -> b <= a + 2f })
+        settle()
     }
 
     @Test

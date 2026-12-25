@@ -337,6 +337,26 @@ class MailMotionTest : LayoutTest() {
 
     @Test
     @Config(qualifiers = PLAIN)
+    fun closing_in_the_middle_of_opening_goes_back_instead_of_jumping() {
+        mailbox()
+        ready()
+        freeze()
+        click("Mail 3,")
+        frames(6)
+        val before = seen(MAIL_SURFACE)
+        assertNotNull(before)
+        back0()
+        val way = mutableListOf<Rect>()
+        frames(40) { seen(MAIL_SURFACE)?.let(way::add) }
+        assertTrue("it is still there the next frames: ${way.size}", way.size > 3)
+        // No frame is further from the one before than the movement of a few frames.
+        way.zipWithNext().forEach { (a, b) -> assertTrue("$a -> $b", abs(a.height - b.height) < FULL_HEIGHT * .5f) }
+        settle()
+        assertFalse(there(MAIL_SURFACE))
+    }
+
+    @Test
+    @Config(qualifiers = PLAIN)
     fun list_keeps_scroll_position_after_back() {
         mailbox(200)
         ready()
