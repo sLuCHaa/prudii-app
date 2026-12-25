@@ -70,7 +70,9 @@ fun AccountsRoute(
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val device by viewModel.device.collectAsStateWithLifecycle()
     val current by viewModel.current.collectAsStateWithLifecycle()
-    BackHandler { if (!viewModel.back()) onClose() }
+    // The arrow on the pages and the system's back do the same: a page opened straight from outside leaves the screen.
+    val back = { if (!viewModel.back()) onClose() }
+    BackHandler(onBack = back)
     val consent = rememberLauncherForActivityResult(StartIntentSenderForResult()) { result ->
         viewModel.onGoogleConsent(result.data)
     }
@@ -96,7 +98,7 @@ fun AccountsRoute(
         AccountsList(list, device, state.id, settings, viewModel, onAdd, onClose = onClose, footer = footer, modifier = it)
     }
     val detail: @Composable (Modifier) -> Unit = {
-        AccountDetail(state, current, viewModel, wide = isWide(), modifier = it, onNotifications = onNotifications)
+        AccountDetail(state, current, viewModel, wide = isWide(), onBack = back, modifier = it, onNotifications = onNotifications)
     }
     if (isWide()) {
         Row(modifier.fillMaxSize()) {

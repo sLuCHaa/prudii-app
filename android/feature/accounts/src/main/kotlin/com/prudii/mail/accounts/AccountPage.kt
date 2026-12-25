@@ -43,25 +43,26 @@ internal fun AccountDetail(
     account: AccountUi?,
     model: AccountsViewModel,
     wide: Boolean,
+    onBack: () -> Unit,
     modifier: Modifier,
     onNotifications: (() -> Unit)? = null,
 ) {
     // The account may be gone for one frame before the model has gone back to the list.
     if (account == null) return
     when (state.page) {
-        AccountsPage.FETCH -> FetchSubPage(account, model, modifier, onBack = model::back)
-        AccountsPage.POP3_RULE -> RulePage(account, state, model, modifier)
-        AccountsPage.SIGN_AGAIN -> SignInAgainPage(account, state, model, modifier)
-        AccountsPage.SERVERS -> ServerSettingsPage(account, state, model, modifier)
-        AccountsPage.SIGNATURE -> SignaturePage(account, state, model, modifier)
-        else -> AccountPage(account, state, model, wide, modifier, onNotifications)
+        AccountsPage.FETCH -> FetchSubPage(account, model, modifier, onBack)
+        AccountsPage.POP3_RULE -> RulePage(account, state, model, modifier, onBack)
+        AccountsPage.SIGN_AGAIN -> SignInAgainPage(account, state, model, modifier, onBack)
+        AccountsPage.SERVERS -> ServerSettingsPage(account, state, model, modifier, onBack)
+        AccountsPage.SIGNATURE -> SignaturePage(account, state, model, modifier, onBack)
+        else -> AccountPage(account, state, model, wide, onBack, modifier, onNotifications)
     }
 }
 
 @Composable
 private fun FetchSubPage(account: AccountUi, model: AccountsViewModel, modifier: Modifier, onBack: () -> Unit) {
     SetupScaffold(
-        title = stringResource(R.string.fetch_bar, account.title), step = null, onBack = { onBack() }, modifier = modifier,
+        title = stringResource(R.string.fetch_bar, account.title), step = null, onBack = onBack, modifier = modifier,
     ) {
         FetchChoice(
             account.kind, account.mode, account.minutesNow, account.slower,
@@ -71,9 +72,9 @@ private fun FetchSubPage(account: AccountUi, model: AccountsViewModel, modifier:
 }
 
 @Composable
-private fun RulePage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier) {
+private fun RulePage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier, onBack: () -> Unit) {
     SetupScaffold(
-        title = stringResource(R.string.pop3_rule_title), step = null, onBack = { model.back() }, modifier = modifier,
+        title = stringResource(R.string.pop3_rule_title), step = null, onBack = onBack, modifier = modifier,
         foot = {
             Button({ model.saveRule() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.account_save))
@@ -93,12 +94,13 @@ private fun AccountPage(
     state: AccountsState,
     model: AccountsViewModel,
     wide: Boolean,
+    onBack: () -> Unit,
     modifier: Modifier,
     onNotifications: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     SetupScaffold(
-        title = account.title, step = null, onBack = { model.back() }, modifier = modifier, wide = false,
+        title = account.title, step = null, onBack = onBack, modifier = modifier, wide = false,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             ColorDot(account.color, 44.dp)

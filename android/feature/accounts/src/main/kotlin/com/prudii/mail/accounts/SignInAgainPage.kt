@@ -22,7 +22,7 @@ import com.prudii.mail.data.ProviderPresets
  * for the password, Gmail without app password for Google, Outlook for Microsoft. Mails and waiting actions stay.
  */
 @Composable
-internal fun SignInAgainPage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier) {
+internal fun SignInAgainPage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier, onBack: () -> Unit) {
     val activity = LocalActivity.current
     val google = account.kind == AccountKind.GMAIL && !account.appPassword
     val microsoft = account.kind == AccountKind.OUTLOOK
@@ -30,7 +30,7 @@ internal fun SignInAgainPage(account: AccountUi, state: AccountsState, model: Ac
     SetupScaffold(
         title = stringResource(R.string.sign_again_title),
         step = null,
-        onBack = { model.back() },
+        onBack = onBack,
         modifier = modifier,
         foot = {
             if (state.busy) {

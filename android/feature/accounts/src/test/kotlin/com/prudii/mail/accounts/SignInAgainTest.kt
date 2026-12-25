@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
@@ -49,6 +50,7 @@ class SignInAgainTest {
 
     private val host = FakeAccountsHost()
     private lateinit var model: AccountsViewModel
+    private var closed = 0
 
     @Before
     fun setUp() {
@@ -73,7 +75,7 @@ class SignInAgainTest {
         val shown = model
         compose.activityRule.scenario.onActivity {
             it.setContent {
-                PrudiiTheme { AccountsRoute(shown, QuietSettings(), onAdd = {}, onClose = {}, onWelcome = {}) }
+                PrudiiTheme { AccountsRoute(shown, QuietSettings(), onAdd = {}, onClose = { closed++ }, onWelcome = {}) }
             }
         }
         compose.waitForIdle()
@@ -177,6 +179,15 @@ class SignInAgainTest {
         compose.activityRule.scenario.onActivity { model.signAgainWithMicrosoft(it) }
         assertEquals(AccountsPage.SIGN_AGAIN, model.state.value.page)
         assertEquals(SetupResult.OtherAccount, problem())
+    }
+
+    @Test
+    fun arrowLeavesWhenOpenedFromTheNotification() {
+        model = AccountsViewModel(host, SavedStateHandle(), signAgainFor = "bad")
+        draw()
+        assertEquals(AccountsPage.SIGN_AGAIN, model.state.value.page)
+        compose.onNodeWithContentDescription("Zurück").performClick()
+        assertEquals(1, closed)
     }
 
     @Test

@@ -28,7 +28,7 @@ internal fun serversRowText(account: AccountUi): String =
 
 /** "Server settings": incoming and outgoing server of a password account; checked before anything is saved. */
 @Composable
-internal fun ServerSettingsPage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier) {
+internal fun ServerSettingsPage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier, onBack: () -> Unit) {
     val form = state.servers ?: return
     val errors = state.errors
     val pop3 = account.kind == AccountKind.POP3
@@ -37,7 +37,7 @@ internal fun ServerSettingsPage(account: AccountUi, state: AccountsState, model:
     SetupScaffold(
         title = stringResource(R.string.account_servers),
         step = null,
-        onBack = { model.back() },
+        onBack = onBack,
         modifier = modifier,
         foot = {
             if (state.busy) {

@@ -65,9 +65,9 @@ data class SenderDraft(
 
 /** The signature as plain text, the name for sending and the two switches; every change is saved at once. */
 @Composable
-internal fun SignaturePage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier) {
+internal fun SignaturePage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier, onBack: () -> Unit) {
     SetupScaffold(
-        title = stringResource(R.string.signature_bar, account.title), step = null, onBack = { model.back() }, modifier = modifier,
+        title = stringResource(R.string.signature_bar, account.title), step = null, onBack = onBack, modifier = modifier,
     ) {
         val sender = state.sender ?: return@SetupScaffold
         Text(
