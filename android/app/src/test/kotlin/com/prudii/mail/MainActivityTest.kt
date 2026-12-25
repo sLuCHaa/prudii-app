@@ -150,7 +150,10 @@ class MainActivityTest : ProtoTestBase() {
         // FileProvider compares paths with a slash and so refuses every file on Windows.
         assumeTrue(File.separatorChar == '/')
         addAccount("a")
-        ActivityScenario.launch<MainActivity>(notification("gone")).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.waitForIdle()
+            // The log button sits on the notifications page of the settings.
+            scenario.onActivity { ViewModelProvider(it)[MainViewModel::class.java].openSettings("notifications") }
             compose.waitForIdle()
             compose.onNodeWithText("Protokoll teilen").performScrollTo().performClick()
             compose.waitForIdle()
