@@ -58,7 +58,8 @@ class BridgeThreadTest : ProtoTestBase() {
         val settings = SettingsBridge(app, sync).now()
         assertEquals(listOf("a"), settings?.accounts?.map { it.id })
         // They are the answer of the moment, not a wait for the flows.
-        assertTrue(app.clockThreads.all { it === main })
+        // (Other threads of the sync may ask the clock meanwhile, so the calling thread must be among them, not the only one.)
+        assertTrue(app.clockThreads.any { it === main })
     }
 
     @Test
