@@ -4,22 +4,15 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,12 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -44,6 +36,16 @@ import com.prudii.mail.data.backup.ImportResult
 import com.prudii.mail.data.backup.ImportSelection
 import com.prudii.mail.data.backup.Note
 import com.prudii.mail.data.backup.Skipped
+import com.prudii.mail.ui.AccountCircle
+import com.prudii.mail.ui.MainButton
+import com.prudii.mail.ui.NoteCard
+import com.prudii.mail.ui.NoteKind
+import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.QuietButton
+import com.prudii.mail.ui.RowCard
+import com.prudii.mail.ui.SectionLabel
+import com.prudii.mail.ui.SettingsPane
+import com.prudii.mail.ui.breakable
 import java.io.File
 
 /** Where the copy of the chosen backup lives while the import runs; always deleted afterwards. */
@@ -104,29 +106,41 @@ internal fun ImportPage(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SettingsScaffold(stringResource(R.string.import_title), onBack, modifier) {
+    SettingsPane(stringResource(R.string.import_title), onBack, stringResource(R.string.settings_back), modifier) {
         when (ui) {
             ImportUi.Start -> {
-                Text(stringResource(R.string.import_intro), style = MaterialTheme.typography.bodyMedium)
-                Button(onChoose, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.import_choose)) }
+                NoteCard(NoteKind.NEUTRAL, PrudiiIcons.Computer, null, stringResource(R.string.import_intro))
+                Spacer(Modifier.height(14.dp))
+                MainButton(stringResource(R.string.import_choose), onChoose, icon = PrudiiIcons.Download)
             }
-            ImportUi.Reading -> Text(stringResource(R.string.import_reading), style = MaterialTheme.typography.bodyMedium)
+            ImportUi.Reading -> RowCard {
+                block {
+                    Text(stringResource(R.string.import_reading), style = MaterialTheme.typography.titleSmall)
+                    ProgressLine(null, Modifier.padding(top = 12.dp))
+                }
+            }
             is ImportUi.Password -> PassphraseStep(ui.wrong, onPassphrase)
             is ImportUi.Preview -> PreviewStep(ui.preview, onApply)
-            ImportUi.Applying -> {
-                Text(stringResource(R.string.import_applying), style = MaterialTheme.typography.titleMedium)
-                val shown = progress
-                if (shown != null && shown.total > 0) {
-                    LinearProgressIndicator(progress = { shown.done.toFloat() / shown.total }, Modifier.fillMaxWidth())
-                    Text(stringResource(R.string.import_progress, shown.done, shown.total), style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+            ImportUi.Applying -> RowCard {
+                block {
+                    val shown = progress
+                    Text(stringResource(R.string.import_applying), style = MaterialTheme.typography.titleSmall)
+                    if (shown != null && shown.total > 0) {
+                        ProgressLine(shown.done.toFloat() / shown.total, Modifier.padding(top = 12.dp))
+                        Text(
+                            stringResource(R.string.import_progress, shown.done, shown.total), Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        ProgressLine(null, Modifier.padding(top = 12.dp))
+                    }
                 }
             }
             is ImportUi.Done -> DoneStep(ui.result, titles, onSignIn, onClose)
             is ImportUi.Failed -> {
-                Text(stringResource(failedText(ui.kind)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClose, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.import_again)) }
+                NoteCard(NoteKind.BAD, PrudiiIcons.Warning, null, stringResource(failedText(ui.kind)))
+                Spacer(Modifier.height(14.dp))
+                QuietButton(stringResource(R.string.import_again), onClose, icon = PrudiiIcons.Reset)
             }
         }
     }
@@ -145,19 +159,22 @@ private fun failedText(kind: BackupException.Kind?) = when (kind) {
 private fun PassphraseStep(wrong: Boolean, onPassphrase: (CharArray) -> Unit) {
     // Not rememberSaveable: the passphrase is not written into any saved state.
     var text by remember { mutableStateOf("") }
-    Text(stringResource(R.string.import_password_text), style = MaterialTheme.typography.bodyMedium)
-    OutlinedTextField(
-        value = text, onValueChange = { text = it }, label = { Text(stringResource(R.string.import_password_label)) },
-        singleLine = true, visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-        isError = wrong,
-        supportingText = if (wrong) ({ Text(stringResource(R.string.import_password_wrong)) }) else null,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Button(
-        { onPassphrase(text.toCharArray()); text = "" },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = text.isNotEmpty(),
-    ) { Text(stringResource(R.string.import_continue)) }
+    RowCard {
+        block {
+            Text(stringResource(R.string.import_password_text), Modifier.padding(bottom = 14.dp), style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(
+                value = text, onValueChange = { text = it }, label = { Text(stringResource(R.string.import_password_label)) },
+                singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                isError = wrong,
+                supportingText = if (wrong) ({ Text(stringResource(R.string.import_password_wrong)) }) else null,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    MainButton(stringResource(R.string.import_continue), { onPassphrase(text.toCharArray()); text = "" }, enabled = text.isNotEmpty())
 }
 
 @Composable
@@ -165,55 +182,45 @@ private fun PreviewStep(preview: ImportPreview, onApply: (ImportSelection) -> Un
     var chosen by remember(preview) { mutableStateOf(preview.accounts.filter { !it.alreadyHere }.map { it.id }.toSet()) }
     val anyPop3 = preview.accounts.any { it.pop3Mails > 0 }
     var withMails by remember(preview) { mutableStateOf(anyPop3) }
-    Text(stringResource(R.string.import_created, preview.createdAt.take(10)), style = MaterialTheme.typography.bodyMedium)
-    SectionTitle(stringResource(R.string.import_accounts))
-    for (account in preview.accounts) {
-        val on = account.id in chosen
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(
-                value = on, enabled = !account.alreadyHere, role = Role.Checkbox,
-                onValueChange = { chosen = if (it) chosen + account.id else chosen - account.id },
-            ),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Checkbox(on, null, enabled = !account.alreadyHere)
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                Text(account.displayName.ifBlank { account.address }, style = MaterialTheme.typography.titleMedium)
-                if (account.displayName.isNotBlank()) Text(account.address, style = MaterialTheme.typography.bodyMedium)
+    Hint(stringResource(R.string.import_created, preview.createdAt.take(10)), Modifier.padding(bottom = 4.dp))
+    SectionLabel(stringResource(R.string.import_accounts))
+    RowCard {
+        for (account in preview.accounts) {
+            val name = account.displayName.ifBlank { account.address }
+            val detail = buildList {
+                if (account.displayName.isNotBlank()) add(account.address)
                 for (server in listOfNotNull(account.incoming, account.outgoing)) {
-                    Text(
-                        "${server.protocol}: ${server.host}:${server.port}", // technical names, not translated
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    add("${server.protocol}: " + "${server.host}:${server.port}".breakable()) // technical names, not translated
                 }
-                val detail = buildList {
-                    if (account.alreadyHere) add(stringResource(R.string.import_already_here))
-                    if (account.needsSignIn) add(stringResource(R.string.import_needs_sign_in))
-                    if (account.pop3Mails > 0) add(pluralStringResource(R.plurals.import_mails, account.pop3Mails, account.pop3Mails))
-                    for (note in account.notes) add(stringResource(noteText(note)))
-                }
-                for (line in detail) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (account.needsSignIn) add(stringResource(R.string.import_needs_sign_in))
+                if (account.pop3Mails > 0) add(pluralStringResource(R.plurals.import_mails, account.pop3Mails, account.pop3Mails))
+                for (note in account.notes) add(stringResource(noteText(note)))
             }
+            checkRow(
+                name, detail.joinToString("\n").ifEmpty { null }, account.id in chosen, enabled = !account.alreadyHere,
+                leading = { AccountCircle(name, MaterialTheme.colorScheme.primary.toArgb(), 40.dp) },
+                tag = if (account.alreadyHere) stringResource(R.string.import_already_here) else null,
+            ) { chosen = if (it) chosen + account.id else chosen - account.id }
         }
     }
     if (anyPop3) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = withMails, role = Role.Switch, onValueChange = { withMails = it }),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(R.string.import_pop3_switch), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Switch(withMails, null)
-        }
+        Spacer(Modifier.height(12.dp))
+        RowCard { switchRow(stringResource(R.string.import_pop3_switch), null, withMails) { withMails = it } }
     }
     if (preview.skipped.isNotEmpty()) {
-        SectionTitle(stringResource(R.string.import_not_taken))
+        SectionLabel(stringResource(R.string.import_not_taken))
         val names = preview.skipped.sortedBy { it.ordinal }.map { text(it) }
-        Text(names.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
+        RowCard {
+            block {
+                Text(
+                    names.joinToString(", "),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
-    Button(
-        { onApply(ImportSelection(chosen, withMails && anyPop3)) },
-        Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = chosen.isNotEmpty(),
-    ) { Text(stringResource(R.string.import_start)) }
+    Spacer(Modifier.height(18.dp))
+    MainButton(stringResource(R.string.import_start), { onApply(ImportSelection(chosen, withMails && anyPop3)) }, enabled = chosen.isNotEmpty())
 }
 
 @Composable
@@ -235,29 +242,31 @@ private fun noteText(note: Note) = when (note) {
 
 @Composable
 private fun DoneStep(result: ImportResult, titles: Map<String, String>, onSignIn: (String) -> Unit, onClose: () -> Unit) {
-    Text(stringResource(R.string.import_done), style = MaterialTheme.typography.titleMedium)
-    Text(pluralStringResource(R.plurals.import_done_accounts, result.imported.size, result.imported.size), style = MaterialTheme.typography.bodyMedium)
-    if (result.pop3Mails > 0) {
-        Text(pluralStringResource(R.plurals.import_done_mails, result.pop3Mails, result.pop3Mails), style = MaterialTheme.typography.bodyMedium)
+    val lines = buildList {
+        add(pluralStringResource(R.plurals.import_done_accounts, result.imported.size, result.imported.size))
+        if (result.pop3Mails > 0) add(pluralStringResource(R.plurals.import_done_mails, result.pop3Mails, result.pop3Mails))
+        if (result.skipped > 0) add(pluralStringResource(R.plurals.import_done_skipped, result.skipped, result.skipped))
     }
-    if (result.skipped > 0) {
-        Text(pluralStringResource(R.plurals.import_done_skipped, result.skipped, result.skipped), style = MaterialTheme.typography.bodyMedium)
-    }
+    NoteCard(NoteKind.GOOD, PrudiiIcons.Protected, stringResource(R.string.import_done), lines.joinToString("\n"))
     if (result.failed.isNotEmpty()) {
-        Text(
+        Spacer(Modifier.height(12.dp))
+        NoteCard(
+            NoteKind.BAD, PrudiiIcons.Warning, null,
             pluralStringResource(R.plurals.import_done_failed, result.failed.size, result.failed.size),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
         )
     }
     if (result.needSignIn.isNotEmpty()) {
-        SectionTitle(stringResource(R.string.import_sign_in_title))
-        for (id in result.needSignIn) {
-            val name = titles[id].orEmpty()
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Button({ onSignIn(id) }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.import_sign_in)) }
+        SectionLabel(stringResource(R.string.import_sign_in_title))
+        RowCard {
+            for (id in result.needSignIn) {
+                val name = titles[id].orEmpty()
+                row(
+                    name, null, leading = { AccountCircle(name, MaterialTheme.colorScheme.primary.toArgb(), 40.dp) },
+                    trailing = { Text(stringResource(R.string.import_sign_in), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) },
+                ) { onSignIn(id) }
             }
         }
     }
-    OutlinedButton(onClose, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.import_close)) }
+    Spacer(Modifier.height(18.dp))
+    QuietButton(stringResource(R.string.import_close), onClose)
 }

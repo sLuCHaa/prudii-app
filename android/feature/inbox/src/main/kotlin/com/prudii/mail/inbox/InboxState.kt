@@ -5,9 +5,11 @@ import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.MailScope
 import com.prudii.mail.data.MailSort
-import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.OlderResult
+import com.prudii.mail.data.SidebarOrder
+import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.ui.SyncRun
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +27,16 @@ interface InboxHost {
     fun openOutbox() = Unit
     fun openDrafts() = Unit
     fun openSettings() = Unit
+
+    /** The sidebar as it was arranged. [shown]: the fixed folders on the screen, the others keep their places. */
+    fun setFolderOrder(shown: List<FolderRole>) = Unit
+
+    /** [shown]: the paths of the own folders of the account. */
+    fun setOwnFolders(accountId: String, shown: List<String>) = Unit
+    fun setAccountOrder(ids: List<String>) = Unit
+
+    /** Folders and accounts as they were before anybody arranged them. */
+    fun resetOrder() = Unit
 
     /** Fetches the folder unless it is fresh; returns when that is done. */
     suspend fun openFolder(folderId: Long)
@@ -44,6 +56,8 @@ data class HostState(
     val pause: LongRange?,
     /** Accounts whose last fetch went wrong for another reason than the login. */
     val failing: Set<String> = emptySet(),
+    /** What the fetches of the accounts have told, also those nobody asked for. */
+    val runs: Map<String, SyncRun> = emptyMap(),
     /** All accounts of the settings; a new one reaches the database a moment later. */
     val known: Set<String> = emptySet(),
     /** POP3 accounts: their folders and actions exist on this device only. */
@@ -63,6 +77,10 @@ data class HostState(
     val counts: Counts = Counts(),
     /** The order of the lists; the settings decide. Day headers stand only if it is by date. */
     val sort: MailSort = MailSort.DATE_DESC,
+    /** The order of the folders in the sidebar; the settings decide. */
+    val order: SidebarOrder = SidebarOrder(),
+    /** The accounts do not stand in the order they were added. */
+    val accountsArranged: Boolean = false,
 )
 
 /** Which folders show a number: unread in all of them, how many lie in spam and trash, how many are starred. */
@@ -88,6 +106,8 @@ data class InboxState(
     val scope: MailScope,
     val filter: MailFilter,
     val syncing: Set<String>,
+    /** The fetches of the accounts in the scope. */
+    val runs: Map<String, SyncRun>,
     val upToDate: Int,
     /** Accounts in the scope. */
     val accounts: Int,

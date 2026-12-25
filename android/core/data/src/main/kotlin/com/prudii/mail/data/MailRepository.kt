@@ -36,6 +36,8 @@ data class FolderRow(
     val total: Int = 0,
     /** Starred mails of the folder that the list of starred mails shows. */
     val starred: Int = 0,
+    /** The path on the server, which is the same for a folder in every database. Empty if not known. */
+    val path: String = "",
 )
 data class MailText(val row: MailRow, val recipients: String, val text: String, val attachments: List<AttachmentInfo>)
 data class FailedOp(

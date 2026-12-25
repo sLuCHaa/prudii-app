@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.prudii.mail.ui.PrudiiTheme
+import com.prudii.mail.ui.SettingsPane
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Accent
@@ -81,7 +82,8 @@ class UpdatePageTest {
         var checks = 0
         var daily: Boolean? = null
         show(UpdateUi.Idle, onDaily = { daily = it }, onCheck = { checks++ })
-        rule.onNodeWithText("Installed version: 0.1.0").assertIsDisplayed()
+        rule.onNodeWithText("0.1.0").assertIsDisplayed()
+        rule.onNodeWithText("Installed version").assertIsDisplayed()
         rule.onNodeWithText("Check for updates").performClick()
         assertEquals(false, daily)
         rule.onNodeWithText("Check now").performClick()
@@ -153,7 +155,7 @@ class UpdatePageTest {
             it.setContent {
                 PrudiiTheme {
                     onBackground = MaterialTheme.colorScheme.onBackground
-                    SettingsScaffold("Updates", {}) { content = LocalContentColor.current }
+                    SettingsPane("Updates", {}, "Back") { content = LocalContentColor.current }
                 }
             }
         }

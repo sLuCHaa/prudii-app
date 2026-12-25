@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -103,7 +104,10 @@ private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onC
             for (folder in menu.top) FolderIcon(folder, folder.scope == scope, mark) { actions.open(folder.scope) }
             if (menu.accounts.size > 1) {
                 AccountTile(null, menu.chosen == null, 40.dp) { actions.choose(null) }
-                for (account in menu.accounts) AccountTile(account, menu.chosen == account, 40.dp) { actions.choose(account.id) }
+                val order = menu.accounts.map(MenuAccount::id)
+                for (account in menu.accounts) key(account.id) {
+                    AccountTile(account, menu.chosen == account, 40.dp, modifier = Modifier.glidesToPlace(order)) { actions.choose(account.id) }
+                }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp).width(40.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
             for (folder in menu.folders) {

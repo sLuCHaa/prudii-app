@@ -15,6 +15,7 @@
     <string name="fetch_now">立即同步</string>
     <string name="sync_done">%1$s · %2$s 已同步</string>
     <string name="sync_running">正在同步…</string>
+    <string name="account_failing">上次收信失败</string>
     <string name="sync_first">正在加载 %1$s…</string>
     <string name="sync_offline">离线 · 截至 %1$s</string>
     <string name="sync_offline_never">离线</string>
@@ -146,6 +147,9 @@
     <string name="late_open_partly_local">已恢复 %1$d/%2$d 封，其余的已来不及撤销。</string>
     <string name="failed_refused_local">无法完成此操作。</string>
     <string name="failed_not_found_local">找不到该邮件或目标文件夹。</string>
+    <plurals name="sync_new">
+        <item quantity="other">%d 封新邮件</item>
+    </plurals>
     <plurals name="sync_partly">
         <item quantity="other">%2$d 个账户中 %1$d 个已更新 · %3$s</item>
     </plurals>
@@ -185,4 +189,11 @@
         <item quantity="other">发件箱中有 %1$d 封邮件需要处理</item>
     </plurals>
     <string name="open_settings">设置</string>
+    <string name="arrange">排列</string>
+    <string name="arrange_done">完成</string>
+    <string name="arrange_reset">重置</string>
+    <string name="arrange_move">移动%1$s</string>
+    <string name="arrange_up">上移</string>
+    <string name="arrange_down">下移</string>
+    <string name="arrange_place">第 %1$d 位，共 %2$d 位</string>
 </resources>

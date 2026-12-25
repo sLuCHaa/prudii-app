@@ -1,20 +1,21 @@
 package com.prudii.mail
 
-import com.prudii.mail.account.*
-import com.prudii.mail.proto.*
 import android.content.Context
+import com.prudii.mail.account.*
+import com.prudii.mail.account.FetchCount
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.CredentialStore
+import com.prudii.mail.data.MailSecurity
 import com.prudii.mail.data.MailStore
-import com.prudii.mail.data.db.AccountEntity
-import com.prudii.mail.data.db.Pop3MailEntity
-import com.prudii.mail.data.db.Pop3State
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
+import com.prudii.mail.data.db.AccountEntity
 import com.prudii.mail.data.db.OpReason
 import com.prudii.mail.data.db.OpState
 import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.PendingOpEntity
+import com.prudii.mail.data.db.Pop3MailEntity
+import com.prudii.mail.data.db.Pop3State
 import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.mail.imap.ImapAuth
 import com.prudii.mail.mail.imap.ImapLoginException
@@ -23,11 +24,13 @@ import com.prudii.mail.mail.net.ConnectionTrouble
 import com.prudii.mail.mail.pop3.Pop3Keep
 import com.prudii.mail.mail.pop3.Pop3Listing
 import com.prudii.mail.mail.pop3.Pop3Rule
-import com.prudii.mail.data.MailSecurity
 import com.prudii.mail.mail.pop3.Pop3UnavailableException
+import com.prudii.mail.proto.*
 import com.prudii.mail.sync.SlowReason
 import com.prudii.mail.sync.SyncBurstService
 import com.prudii.mail.sync.SyncTrigger
+import com.prudii.mail.ui.SyncEnd
+import com.prudii.mail.ui.SyncRun
 import java.io.File
 import java.util.concurrent.Executor
 import kotlinx.coroutines.CompletableDeferred
@@ -37,6 +40,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -95,6 +99,19 @@ class AppSyncTest : ProtoTestBase() {
         assertEquals(2, app.imap.configs.size)
         assertEquals(FetchOutcome.Ok(2), account("a").outcome)
         assertEquals(app.now, account("a").account.lastRunAt)
+        assertEquals("with the probe after saving", SyncRun(ended = 2, arrived = 2, last = SyncEnd.OK), account("a").run)
+    }
+
+    @Test
+    fun whatAFetchTellsTheLine() {
+        val on = FetchCount(active = 1)
+        assertEquals(FetchCount(0, 1, 3, SyncEnd.OK), on.after(FetchOutcome.Ok(3)))
+        assertEquals(FetchCount(0, 1, 0, SyncEnd.TROUBLE), on.after(FetchOutcome.TimedOut))
+        assertEquals(FetchCount(0, 1, 0, SyncEnd.TROUBLE), on.after(FetchOutcome.LoginRejected))
+        assertEquals("the server asked to wait", FetchCount(0, 1, 0, SyncEnd.NOTHING), on.after(FetchOutcome.Waiting))
+        assertEquals("cancelled", FetchCount(0, 1, 0, SyncEnd.NOTHING), on.after(null))
+        assertEquals("nobody asked", SyncRun(running = true), syncRun(on, asked = false))
+        assertEquals("asked, not started yet", SyncRun(running = true, asked = true), syncRun(null, asked = true))
     }
 
     @Test
@@ -153,19 +170,19 @@ class AppSyncTest : ProtoTestBase() {
             val intent = android.content.Intent(app, MainActivity::class.java).putExtra(EXTRA_OPEN_ACCOUNT, id)
             val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup().get()
             val screens = androidx.lifecycle.ViewModelProvider(activity)[MainViewModel::class.java]
-            assertTrue(screens.accountsOpen.value)
+            assertEquals("$id: the overview of the settings", Screen.Settings(null), screens.shown.value)
         }
         val plain = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        assertFalse(androidx.lifecycle.ViewModelProvider(plain)[MainViewModel::class.java].accountsOpen.value)
+        assertFalse(androidx.lifecycle.ViewModelProvider(plain)[MainViewModel::class.java].shown.value is Screen.Settings)
     }
 
     @Test
     fun aRunningAppOpensTheAccountsOnANewIntent() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val screens = androidx.lifecycle.ViewModelProvider(controller.get())[MainViewModel::class.java]
-        assertFalse(screens.accountsOpen.value)
+        assertFalse(screens.shown.value is Screen.Settings)
         controller.newIntent(android.content.Intent(app, MainActivity::class.java).putExtra(EXTRA_OPEN_ACCOUNT, "a"))
-        assertTrue(screens.accountsOpen.value)
+        assertEquals(Screen.Settings(null), screens.shown.value)
     }
 
     @Test
@@ -916,4 +933,18 @@ class AppSyncTest : ProtoTestBase() {
 
     private fun outboxWork() =
         androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork(com.prudii.mail.sync.OUTBOX_NOW).get().map { it.id }.toSet()
+
+    @Test
+    fun accountsFlowFollowsTheNewOrder() {
+        addAccount("a")
+        addAccount("b")
+        addAccount("c")
+        fun mirrored() = runBlocking { sync.mail.db.accountDao().accountsFlow().first().map { it.id } }
+        assertEquals(listOf("a", "b", "c"), mirrored())
+        sync.reorderAccounts(listOf("c", "a", "b"))
+        assertEquals(listOf("c", "a", "b"), sync.currentState().accounts.map { it.account.id })
+        assertEquals(listOf("c", "a", "b"), mirrored())
+        sync.resetAccountOrder()
+        assertEquals(listOf("a", "b", "c"), mirrored())
+    }
 }

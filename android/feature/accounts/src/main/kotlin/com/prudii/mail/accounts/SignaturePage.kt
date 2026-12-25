@@ -9,20 +9,17 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,20 +29,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.prudii.mail.ui.NoteCard
+import com.prudii.mail.ui.NoteKind
+import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.RowCard
+import com.prudii.mail.ui.SectionLabel
+import com.prudii.mail.ui.SettingsPane
 
 /** The longest signature, in characters. */
 const val SIGNATURE_LIMIT = 2000
@@ -63,61 +65,60 @@ data class SenderDraft(
     override fun toString() = "SenderDraft(redacted)"
 }
 
-/** The signature as plain text, the name for sending and the two switches; every change is saved at once. */
+/** The signature as plain text or HTML, the name for sending and the two switches; every change is saved at once. */
 @Composable
-internal fun SignaturePage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier, onBack: () -> Unit) {
-    SetupScaffold(
-        title = stringResource(R.string.signature_bar, account.title), step = null, onBack = onBack, modifier = modifier,
-    ) {
-        val sender = state.sender ?: return@SetupScaffold
-        Text(
-            stringResource(if (state.signatureHtml == null) R.string.signature_placement else R.string.signature_placement_html), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+internal fun SignaturePage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier, onBack: (() -> Unit)?) {
+    SettingsPane(stringResource(R.string.signature_bar, account.title), onBack, stringResource(R.string.back), modifier) {
+        val sender = state.sender ?: return@SettingsPane
         val html = state.signatureHtml
-        if (html == null) {
-            OutlinedTextField(
-                value = sender.signature,
-                onValueChange = model::setSignature,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.signature_title)) },
-                supportingText = { Text(stringResource(R.string.signature_count, sender.signature.length, SIGNATURE_LIMIT)) },
-                minLines = 4,
-            )
-        } else {
-            HtmlPreview(html)
-            if (state.missingImages > 0) {
-                Text(
-                    pluralStringResource(R.plurals.signature_images_missing, state.missingImages, state.missingImages),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+        RowCard {
+            block {
+                if (html == null) {
+                    OutlinedTextField(
+                        value = sender.signature,
+                        onValueChange = model::setSignature,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.signature_title)) },
+                        supportingText = { Text(stringResource(R.string.signature_count, sender.signature.length, SIGNATURE_LIMIT)) },
+                        minLines = 4,
+                    )
+                } else {
+                    HtmlPreview(html)
+                }
+                Hint(
+                    stringResource(if (html == null) R.string.signature_placement else R.string.signature_placement_html),
+                    Modifier.padding(top = 12.dp),
                 )
             }
         }
-        HtmlButtons(state, model)
-        SwitchRow(stringResource(R.string.signature_on_new), sender.onNew, model::setSignatureOnNew)
-        SwitchRow(stringResource(R.string.signature_on_reply), sender.onReply, model::setSignatureOnReply)
-        OutlinedTextField(
-            value = sender.name,
-            onValueChange = model::setSenderName,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.signature_name)) },
-            placeholder = { Text(account.address) },
-            supportingText = { Text(stringResource(R.string.signature_name_hint)) },
-            singleLine = true,
-        )
-    }
-}
-
-@Composable
-private fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, onValueChange = onChange, role = Role.Switch)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f)) { Text(text, style = MaterialTheme.typography.titleMedium) }
-        Switch(on, onCheckedChange = null)
+        if (html != null && state.missingImages > 0) {
+            Spacer(Modifier.height(12.dp))
+            NoteCard(
+                NoteKind.NEUTRAL, PrudiiIcons.Image, null,
+                pluralStringResource(R.plurals.signature_images_missing, state.missingImages, state.missingImages),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        HtmlRows(state, model)
+        SectionLabel(stringResource(R.string.signature_section_insert))
+        RowCard {
+            switchRow(stringResource(R.string.signature_on_new), null, sender.onNew, onChange = model::setSignatureOnNew)
+            switchRow(stringResource(R.string.signature_on_reply), null, sender.onReply, onChange = model::setSignatureOnReply)
+        }
+        SectionLabel(stringResource(R.string.signature_section_sender))
+        RowCard {
+            block {
+                OutlinedTextField(
+                    value = sender.name,
+                    onValueChange = model::setSenderName,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.signature_name)) },
+                    placeholder = { Text(account.address) },
+                    singleLine = true,
+                )
+                Hint(stringResource(R.string.signature_name_hint), Modifier.padding(top = 8.dp))
+            }
+        }
     }
 }
 
@@ -132,7 +133,8 @@ private fun HtmlPreview(html: String) {
     DisposableEffect(Unit) { onDispose { view?.destroy() } }
     AndroidView(
         modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 320.dp).testTag("signature_preview")
-            .background(Color.White),
+            .clip(RoundedCornerShape(10.dp)).background(Color.White)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
         factory = { context ->
             WebView(context).apply {
                 webViewClient = object : WebViewClient() {
@@ -151,9 +153,8 @@ private fun HtmlPreview(html: String) {
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HtmlButtons(state: AccountsState, model: AccountsViewModel) {
+private fun HtmlRows(state: AccountsState, model: AccountsViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -165,9 +166,9 @@ private fun HtmlButtons(state: AccountsState, model: AccountsViewModel) {
         }
     }
     var choosing by remember { mutableStateOf(false) }
-    val problem = state.signatureProblem
-    if (problem != null) {
-        Text(
+    state.signatureProblem?.let { problem ->
+        NoteCard(
+            NoteKind.BAD, PrudiiIcons.Warning, null,
             stringResource(
                 when (problem) {
                     SignatureProblem.EMPTY -> R.string.signature_file_empty
@@ -175,21 +176,26 @@ private fun HtmlButtons(state: AccountsState, model: AccountsViewModel) {
                     SignatureProblem.UNREADABLE -> R.string.signature_file_unreadable
                 },
             ),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
         )
+        Spacer(Modifier.height(12.dp))
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(onClick = { picker.launch(arrayOf("text/html", "application/xhtml+xml", "text/plain")) }) {
-            Text(stringResource(R.string.signature_load_file))
-        }
-        OutlinedButton(onClick = { model.importSignature(clipboardBytes(context)) }) {
-            Text(stringResource(R.string.signature_paste_html))
-        }
+    RowCard {
+        row(
+            stringResource(R.string.signature_load_file), icon = PrudiiIcons.Upload, trailing = {},
+            onClick = { picker.launch(arrayOf("text/html", "application/xhtml+xml", "text/plain")) },
+        )
+        row(
+            stringResource(R.string.signature_paste_html), icon = PrudiiIcons.Copy, trailing = {},
+            onClick = { model.importSignature(clipboardBytes(context)) },
+        )
         if (state.signatureSources.isNotEmpty()) {
-            OutlinedButton(onClick = { choosing = true }) { Text(stringResource(R.string.signature_take_from)) }
+            row(stringResource(R.string.signature_take_from), icon = PrudiiIcons.Signature, trailing = {}, onClick = { choosing = true })
         }
         if (state.signatureHtml != null) {
-            OutlinedButton(onClick = model::removeSignatureHtml) { Text(stringResource(R.string.signature_remove)) }
+            row(
+                stringResource(R.string.signature_remove), icon = PrudiiIcons.Trash, titleColor = MaterialTheme.colorScheme.error,
+                trailing = {}, onClick = model::removeSignatureHtml,
+            )
         }
     }
     if (choosing) {

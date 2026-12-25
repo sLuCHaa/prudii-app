@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notif_title">Notifications</string>
     <string name="settings_back">Back</string>
     <string name="notif_blocked">Android has switched off new-mail notifications for this account. This switch changes nothing until you switch them on there.</string>
     <string name="notif_open_channel">Open in Android</string>
@@ -11,15 +10,10 @@
     <string name="notif_lock_shown">Show sender and subject</string>
     <string name="settings_title">Settings</string>
     <string name="sync_title">Synchronisation</string>
-    <string name="settings_sync_text">New-mail messages, last and next fetch, Wi-Fi only</string>
     <string name="display_title">Appearance</string>
-    <string name="settings_display_text">Dark mode and colours</string>
     <string name="swipe_title">Swiping</string>
-    <string name="settings_swipe_text">Swiping, starred mails, counts and order</string>
     <string name="privacy_title">Privacy</string>
-    <string name="settings_privacy_text">Pictures from the internet and links</string>
     <string name="storage_title">Storage</string>
-    <string name="settings_storage_text">What Prudii keeps on this device, and taking over from the PC</string>
     <string name="sync_fetch_all">Fetch now</string>
     <string name="sync_fetching">Fetching now</string>
     <string name="sync_needs_login">Needs a new login</string>
@@ -59,6 +53,7 @@
     <string name="storage_clear">Remove loaded attachments</string>
     <string name="storage_clear_text">Only the loaded attachment files go. Mails and sources stay; attachments load again when you open them.</string>
     <string name="storage_measuring">Measuring …</string>
+    <string name="storage_on_device">on this device</string>
     <string name="settings_import_text">Accounts from a Prudii backup of the desktop app</string>
     <string name="import_title">Take over from PC</string>
     <string name="import_intro">Choose the backup file you made in Prudii on your PC. Accounts and, if you like, POP3 mails are taken over. Mails of IMAP accounts come again from the server.</string>
@@ -120,11 +115,11 @@
         <item quantity="one">%d account could not be taken over</item>
         <item quantity="other">%d accounts could not be taken over</item>
     </plurals>
-    <string name="settings_updates_text">Check for new versions, install them</string>
     <string name="update_title">Updates</string>
     <string name="update_daily_title">Check for updates</string>
     <string name="update_daily_text">Once a day, only with a connection. Nothing is installed without your tap. Only the version number is asked for; no data about you is sent.</string>
     <string name="update_version">Installed version: %1$s</string>
+    <string name="update_installed">Installed version</string>
     <string name="update_check_now">Check now</string>
     <string name="update_checking">Checking…</string>
     <string name="update_up_to_date">No newer version found.</string>
@@ -160,8 +155,6 @@
     <string name="signatures_title">Signatures</string>
     <string name="settings_signatures_text">One for each account</string>
     <string name="signatures_empty">There is no account yet. Add one first.</string>
-    <string name="writing_title">Writing</string>
-    <string name="settings_writing_text">Sender name and signature</string>
     <string name="writing_text">Name and signature are set for each account.</string>
     <string name="page_notifications">Notifications and fetching</string>
     <string name="page_reading">Reading</string>
@@ -195,4 +188,64 @@
     <string name="writing_size_pt">%1$d pt</string>
     <string name="notif_all_off">Switch off all notifications</string>
     <string name="notif_all_off_text">No account tells you about new mail. The choice of each account is kept.</string>
+    <string name="page_writing">Writing and signatures</string>
+    <string name="home_mail">Mail</string>
+    <string name="home_app">App</string>
+    <string name="home_add">Add</string>
+    <string name="home_sign_in">Sign in</string>
+    <string name="sum_inbox">Right: %1$s, left: %2$s</string>
+    <string name="sum_text">Text %1$d %%</string>
+    <string name="sum_writing">%1$s, %2$d pt, %3$d s to take back</string>
+    <string name="sum_writing_now">%1$s, %2$d pt, sent at once</string>
+    <string name="sum_look">%1$s, %2$s</string>
+    <string name="sum_wallpaper">From the wallpaper</string>
+    <string name="sum_denied">Not allowed</string>
+    <string name="sum_all_off">All off</string>
+    <string name="sum_storage">%1$s on this device</string>
+    <plurals name="sum_reading">
+        <item quantity="one">Text %1$d %%, pictures for %2$d of %3$d account</item>
+        <item quantity="other">Text %1$d %%, pictures for %2$d of %3$d accounts</item>
+    </plurals>
+    <plurals name="sum_notify">
+        <item quantity="one">%1$d of %2$d account tells about new mail</item>
+        <item quantity="other">%1$d of %2$d accounts tell about new mail</item>
+    </plurals>
+    <string name="sample_name">Anna Example</string>
+    <string name="sample_subject">Lunch on Thursday</string>
+    <string name="sample_preview">Shall we meet at the garden gate?</string>
+    <string name="swipe_demo">Swipe demonstration</string>
+    <string name="swipe_demo_hint">Swipe the row in either direction to try it.</string>
+    <string name="inbox_starred_title">Starred mails</string>
+    <string name="sample_read_hello">Hello Anna,</string>
+    <string name="sample_read_body">The date on Thursday is fixed. We meet at the garden gate at %1$s.</string>
+    <string name="sample_write">Hello Tom, I\'ll bring the sheet music on Wednesday.</string>
+    <string name="sig_none">No signature</string>
+    <string name="sig_html">HTML signature</string>
+    <string name="display_list">List</string>
+    <string name="display_color">Colour</string>
+    <string name="writing_after_send">After sending</string>
+    <string name="writing_undo_hint">A sent mail can be taken back for %1$d seconds.</string>
+    <string name="writing_undo_off">None</string>
+    <string name="writing_signatures">Name and signature</string>
+    <string name="sidebar_title">Sidebar</string>
+    <string name="sidebar_summary">Order of folders and accounts</string>
+    <string name="sidebar_summary_own">Your own order</string>
+    <string name="sidebar_hint">Drag an entry to its place by the handle. In the sidebar it also works directly: hold an entry.</string>
+    <string name="sidebar_folders">Folders</string>
+    <string name="sidebar_folders_hint">Applies to all accounts. Inbox and starred mails always stay on top.</string>
+    <string name="sidebar_accounts_hint">This also orders the circles in the sidebar and here in the settings.</string>
+    <string name="sidebar_own_folders">Own folders: %1$s</string>
+    <string name="sidebar_only_some">Only with accounts that have it</string>
+    <string name="sidebar_reset">Reset</string>
+    <string name="sidebar_move">Move %1$s</string>
+    <string name="sidebar_move_up">Move up</string>
+    <string name="sidebar_move_down">Move down</string>
+    <string name="sidebar_place">Place %1$d of %2$d</string>
+    <string name="sidebar_folder_sent">Sent</string>
+    <string name="sidebar_folder_drafts">Drafts</string>
+    <string name="sidebar_folder_archive">Archive</string>
+    <string name="sidebar_folder_spam">Spam</string>
+    <string name="sidebar_folder_trash">Trash</string>
+    <string name="sidebar_folder_important">Important</string>
+    <string name="sidebar_folder_all">All mail</string>
 </resources>

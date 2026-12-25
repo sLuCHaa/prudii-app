@@ -75,7 +75,7 @@ class SignInAgainTest {
         val shown = model
         compose.activityRule.scenario.onActivity {
             it.setContent {
-                PrudiiTheme { AccountsRoute(shown, QuietSettings(), onAdd = {}, onClose = { closed++ }, onWelcome = {}) }
+                PrudiiTheme { AccountsRoute(shown, onClose = { closed++ }, onWelcome = {}) }
             }
         }
         compose.waitForIdle()
@@ -183,7 +183,7 @@ class SignInAgainTest {
 
     @Test
     fun arrowLeavesWhenOpenedFromTheNotification() {
-        model = AccountsViewModel(host, SavedStateHandle(), signAgainFor = "bad")
+        model = AccountsViewModel(host, SavedStateHandle(), only = "bad")
         draw()
         assertEquals(AccountsPage.SIGN_AGAIN, model.state.value.page)
         compose.onNodeWithContentDescription("Zurück").performClick()

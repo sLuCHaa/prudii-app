@@ -53,7 +53,7 @@ interface FolderDao {
     suspend fun updateReload(id: Long, reloadSince: Long?)
 
     @Query(
-        "SELECT f.id AS id, f.accountId AS accountId, f.name AS name, f.role AS role, " +
+        "SELECT f.id AS id, f.accountId AS accountId, f.name AS name, f.role AS role, f.path AS path, " +
             "(SELECT COUNT(*) FROM mails m WHERE m.folderId = f.id AND " + VISIBLE_M + " AND " + READ_M + " = 0 AND " + COUNTED_ONCE +
                 " AND (:hideStarred = 0 OR f.role <> 'INBOX' OR " + STAR_M + " = 0)) AS unread, " +
             "f.syncedAt AS syncedAt, (f.syncedUpTo IS NULL) AS loading, " +

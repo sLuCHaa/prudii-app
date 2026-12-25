@@ -89,6 +89,7 @@
     <string name="problem_other_title">设置失败</string>
     <string name="problem_other">出了点问题。请重试。</string>
     <string name="pop3_days_error">请输入 1 到 365 之间的数字。</string>
+    <string name="pop3_days_help">1 到 365</string>
     <string name="pop3_warning">注意:从服务器删除的邮件也会在所有其他设备上消失,包括手机、平板、电脑和网页邮箱。尚未在那里收取的邮件将永久丢失。唯一的副本只剩在此设备上。请定期备份。</string>
     <string name="pop3_rule_title">服务器上的邮件</string>
     <string name="pop3_keep">保留在服务器上</string>
@@ -207,7 +208,6 @@
     <plurals name="fetch_suggested_minutes">
         <item quantity="other">为此账户推荐:%d 分钟。</item>
     </plurals>
-    <string name="accounts_title">账户</string>
     <string name="device_title">此设备</string>
     <string name="device_notifications">通知</string>
     <string name="device_battery">电池</string>
@@ -216,7 +216,6 @@
     <string name="device_keep_alive_text">让 Prudii 保持唤醒，会保留一条静默通知。</string>
     <string name="device_ok">已设置</string>
     <string name="device_missing">尚未设置</string>
-    <string name="account_pick">请选择一个账户。</string>
     <string name="account_fetch">收信</string>
     <string name="account_fetch_now">立即收信</string>
     <string name="account_servers">服务器设置</string>
@@ -266,6 +265,13 @@
         <item quantity="other">有 %d 项操作尚未到达服务器，将会丢失。</item>
     </plurals>
     <string name="account_notifications">通知</string>
+    <string name="account_fetch_last">上次收信:%1$s</string>
+    <string name="account_fetch_never">尚未收信</string>
+    <string name="account_notify_all_off">所有通知均已关闭</string>
+    <string name="account_notify_blocked">已在 Android 中关闭</string>
+    <string name="account_section_look">名称和颜色</string>
+    <string name="account_section_mail">邮件</string>
+    <string name="account_section_server">服务器</string>
     <string name="signature_title">签名</string>
     <string name="signature_row_text">用于新邮件和回复</string>
     <string name="signature_bar">签名：%1$s</string>
@@ -276,6 +282,8 @@
     <string name="signature_name">发送时的名称</string>
     <string name="signature_name_hint">留空：收件人只看到地址。</string>
     <string name="signature_placement_html">HTML 签名会作为完整的块添加在正文下方、引用上方。单封邮件可以不加。</string>
+    <string name="signature_section_insert">插入</string>
+    <string name="signature_section_sender">发件人</string>
     <string name="signature_load_file">加载 HTML 文件</string>
     <string name="signature_paste_html">粘贴 HTML</string>
     <string name="signature_take_from">从其他账户沿用</string>

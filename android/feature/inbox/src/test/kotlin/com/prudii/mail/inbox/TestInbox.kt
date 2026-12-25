@@ -15,6 +15,8 @@ import com.prudii.mail.data.db.AppDatabase
 import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.data.db.FolderEntity
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.data.SidebarOrder
+import com.prudii.mail.data.withShown
 import com.prudii.mail.data.db.OpReason
 import com.prudii.mail.data.db.OpState
 import com.prudii.mail.data.db.OpType
@@ -80,6 +82,28 @@ internal class FakeHost : InboxHost {
 
     override fun openSettings() {
         calls += "openSettings"
+    }
+
+    /** Whether [states] get the new order; without it the source stays as it was. */
+    var keepsOrder = true
+
+    override fun setFolderOrder(shown: List<FolderRole>) {
+        calls += "folders ${shown.joinToString()}"
+        if (keepsOrder) change { it.copy(order = it.order.copy(folders = it.order.folders.withShown(shown))) }
+    }
+
+    override fun setOwnFolders(accountId: String, shown: List<String>) {
+        calls += "own $accountId ${shown.joinToString()}"
+        if (keepsOrder) change { it.copy(order = it.order.copy(own = it.order.own + (accountId to shown))) }
+    }
+
+    override fun setAccountOrder(ids: List<String>) {
+        calls += "accounts ${ids.joinToString()}"
+    }
+
+    override fun resetOrder() {
+        calls += "reset"
+        change { it.copy(order = SidebarOrder(), accountsArranged = false) }
     }
 
     override suspend fun openFolder(folderId: Long) {

@@ -1,9 +1,13 @@
 package com.prudii.mail.inbox
 
+import com.prudii.mail.data.DEFAULT_FOLDER_ORDER
 import com.prudii.mail.data.FolderRow
 import com.prudii.mail.data.MailScope
+import com.prudii.mail.data.SidebarOrder
 import com.prudii.mail.data.db.AccountEntity
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.data.orderedBy
+import com.prudii.mail.ui.SyncRun
 
 /** The accounts and folders to choose from, in the drawer and in the rail. */
 data class FolderMenu(
@@ -18,6 +22,8 @@ data class FolderMenu(
     val drafts: Int = 0,
     /** With two accounts or more: all inboxes and the starred mails, above the accounts, whichever account is chosen. Else empty. */
     val top: List<MenuFolder> = emptyList(),
+    /** The person here has arranged folders or accounts. */
+    val arranged: Boolean = false,
 )
 
 data class MenuAccount(
@@ -28,6 +34,9 @@ data class MenuAccount(
     val unread: Int,
     val syncedAt: Long?,
     val status: AccountStatus,
+    val run: SyncRun = SyncRun(),
+    /** The last fetch went wrong for another reason than the login. */
+    val failing: Boolean = false,
 )
 
 enum class AccountStatus { SYNCED, RUNNING, LOGIN }
@@ -40,6 +49,8 @@ data class MenuFolder(
     /** Spans several accounts. */
     val merged: Boolean,
     val unread: Int,
+    /** Where the server has it; empty if it is not one folder. */
+    val path: String = "",
 )
 
 internal fun folderMenu(accounts: List<AccountEntity>, folders: List<FolderRow>, app: HostState, chosen: String?, counts: Counts = Counts()): FolderMenu {
@@ -52,6 +63,8 @@ internal fun folderMenu(accounts: List<AccountEntity>, folders: List<FolderRow>,
                 in app.fetching -> AccountStatus.RUNNING
                 else -> AccountStatus.SYNCED
             },
+            app.run(account.id),
+            account.id in app.failing,
         )
     }
     val only = entries.singleOrNull()
@@ -65,39 +78,51 @@ internal fun folderMenu(accounts: List<AccountEntity>, folders: List<FolderRow>,
         account,
         when {
             entries.isEmpty() -> emptyList()
-            account == null -> merged(folders, onTop = top.isNotEmpty(), counts)
-            else -> ofAccount(account.id, folders.filter { it.accountId == account.id }, alone = only != null, onTop = top.isNotEmpty(), counts)
+            account == null -> merged(folders, top = top.isNotEmpty(), counts, app.order)
+            else -> ofAccount(account.id, folders.filter { it.accountId == account.id }, alone = only != null, top = top.isNotEmpty(), counts, app.order)
         },
         inboxOnly = account != null && account.id in app.localOnly,
         outbox = app.outbox,
         drafts = app.drafts,
         top = top,
+        arranged = app.accountsArranged || app.order.folders != DEFAULT_FOLDER_ORDER || accounts.any { ownArranged(it.id, folders, app.order) },
     )
 }
 
-private val fixed =
-    listOf(FolderRole.INBOX, FolderRole.SENT, FolderRole.DRAFTS, FolderRole.ARCHIVE, FolderRole.SPAM, FolderRole.TRASH)
+private fun ownArranged(id: String, folders: List<FolderRow>, order: SidebarOrder): Boolean {
+    val saved = order.own[id] ?: return false
+    val own = folders.filter { it.accountId == id && it.role == FolderRole.CUSTOM }.map { it.path }
+    return own.orderedBy(saved) { it } != own
+}
 
-/** Gmail's copies of mails from other folders follow the usual folders. */
-private val order = fixed + listOf(FolderRole.STARRED, FolderRole.IMPORTANT, FolderRole.ALL, FolderRole.CUSTOM)
+/** The fixed folders that are not listed in the order: they stand on top. */
+private val onTop = listOf(FolderRole.INBOX, FolderRole.STARRED)
 
-/** [onTop]: the inbox and the starred mails are in [FolderMenu.top]. */
-private fun merged(folders: List<FolderRow>, onTop: Boolean, counts: Counts): List<MenuFolder> {
-    val roles = fixed.filter { role -> role == FolderRole.INBOX || folders.any { it.role == role } }
+/** The fixed folders a mail address can have in all accounts; the others are Gmail's copies, which only a single account lists. */
+private val merging = setOf(FolderRole.SENT, FolderRole.DRAFTS, FolderRole.ARCHIVE, FolderRole.SPAM, FolderRole.TRASH)
+
+/** [top]: the inbox and the starred mails are in [FolderMenu.top]. */
+private fun merged(folders: List<FolderRow>, top: Boolean, counts: Counts, order: SidebarOrder): List<MenuFolder> {
+    val roles = (listOf(FolderRole.INBOX) + order.folders.filter { it in merging })
+        .filter { role -> role == FolderRole.INBOX || folders.any { it.role == role } }
         .map { role -> MenuFolder(MailScope.AllOf(role), role, "", true, folders.filter { it.role == role }.sumOf { it.counted(counts) }) }
-    if (onTop) return roles.drop(1)
+    if (top) return roles.drop(1)
     return roles.take(1) + MenuFolder(MailScope.Starred(null), FolderRole.STARRED, "", true, if (counts.starred) folders.sumOf { it.starred } else 0) + roles.drop(1)
 }
 
 /** [alone]: the only account, so its inbox is the inbox the app starts with. */
-private fun ofAccount(id: String, folders: List<FolderRow>, alone: Boolean, onTop: Boolean, counts: Counts): List<MenuFolder> {
+private fun ofAccount(id: String, folders: List<FolderRow>, alone: Boolean, top: Boolean, counts: Counts, order: SidebarOrder): List<MenuFolder> {
     val own = folders.map {
         val scope = if (alone && it.role == FolderRole.INBOX) MailScope.AllOf(FolderRole.INBOX) else MailScope.Folder(it.id)
-        MenuFolder(scope, it.role, it.name, false, it.counted(counts))
+        MenuFolder(scope, it.role, it.name, false, it.counted(counts), it.path)
     }
     val starred = MenuFolder(MailScope.Starred(id), FolderRole.STARRED, "", false, if (counts.starred) folders.sumOf { it.starred } else 0)
-        .takeIf { !onTop && folders.none { it.role == FolderRole.STARRED } }
-    return (own + listOfNotNull(starred)).sortedBy { order.indexOf(it.role) }
+        .takeIf { !top && folders.none { it.role == FolderRole.STARRED } }
+    val all = own + listOfNotNull(starred)
+    val fixed = onTop + order.folders
+    val custom = all.filter { it.role == FolderRole.CUSTOM }.orderedBy(order.own[id].orEmpty(), MenuFolder::path)
+    val rest = all.filter { it.role != FolderRole.CUSTOM }
+    return rest.sortedBy { fixed.indexOf(it.role).let { place -> if (place < 0) Int.MAX_VALUE else place } } + custom
 }
 
 /**

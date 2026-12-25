@@ -220,4 +220,17 @@ class ImportBridgeTest : ProtoTestBase() {
         assertEquals(listOf("acc-imap"), saved)
         assertNull(host.progress.value)
     }
+
+    @Test fun imported_accounts_come_after_the_ordered_ones() {
+        addAccount("x")
+        addAccount("y")
+        sync.reorderAccounts(listOf("y", "x"))
+        val r = applyAll(pop3 = false)
+        val ids = sync.currentState().accounts.map { it.account.id }
+        assertEquals(listOf("y", "x"), ids.take(2))
+        assertEquals(r.imported.size + 2, ids.size)
+        // Their place is the same in the mirror that the lists read.
+        val mirror = runBlocking { sync.mail.db.accountDao().accounts().map { it.id } }
+        assertEquals(listOf("y", "x"), mirror.take(2))
+    }
 }

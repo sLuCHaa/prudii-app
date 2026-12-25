@@ -38,4 +38,33 @@ object PrudiiIcons {
     @DrawableRes val Reply = R.drawable.ic_arrow_bend_up_left
     @DrawableRes val ReplyAll = R.drawable.ic_arrow_bend_double_up_left
     @DrawableRes val Forward = R.drawable.ic_arrow_bend_up_right
+
+    // Settings
+    @DrawableRes val Reading = R.drawable.ic_book_open
+    @DrawableRes val Writing = R.drawable.ic_pencil_simple_line
+    @DrawableRes val Look = R.drawable.ic_palette
+    @DrawableRes val Sidebar = R.drawable.ic_sidebar_simple
+    @DrawableRes val Notifications = R.drawable.ic_bell
+    @DrawableRes val Storage = R.drawable.ic_database
+    @DrawableRes val Add = R.drawable.ic_plus
+    @DrawableRes val Open = R.drawable.ic_caret_right
+    @DrawableRes val OpenOutside = R.drawable.ic_arrow_square_out
+    @DrawableRes val Order = R.drawable.ic_sort_ascending
+    @DrawableRes val MailOpen = R.drawable.ic_envelope_open
+    @DrawableRes val Nothing = R.drawable.ic_minus_circle
+    @DrawableRes val Language = R.drawable.ic_translate
+    @DrawableRes val Protected = R.drawable.ic_shield_check
+    @DrawableRes val Timer = R.drawable.ic_timer
+    @DrawableRes val Wifi = R.drawable.ic_wifi_high
+    @DrawableRes val Signature = R.drawable.ic_signature
+    @DrawableRes val Servers = R.drawable.ic_hard_drives
+    @DrawableRes val Battery = R.drawable.ic_battery_charging
+    @DrawableRes val Phone = R.drawable.ic_device_mobile
+    @DrawableRes val Pin = R.drawable.ic_push_pin
+    @DrawableRes val Computer = R.drawable.ic_desktop
+    @DrawableRes val Copy = R.drawable.ic_copy
+    @DrawableRes val Log = R.drawable.ic_clipboard_text
+    @DrawableRes val Grip = R.drawable.ic_dots_six_vertical
+    @DrawableRes val Reset = R.drawable.ic_arrow_counter_clockwise
+    @DrawableRes val Upload = R.drawable.ic_upload_simple
 }

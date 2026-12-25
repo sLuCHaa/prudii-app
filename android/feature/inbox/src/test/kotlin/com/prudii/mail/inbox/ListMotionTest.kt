@@ -259,18 +259,20 @@ class ListMotionTest : LayoutTest() {
         mailbox()
         show()
         freeze()
-        mail("Zwei").performTouchInput { longClick() }
+        mail("Zwei").performTouchInput { longClick(durationMillis = 500) } // the shortest long press: the hop starts at its end, not 100 ms before
         var biggest = 0f
         val first = mutableListOf<Float>()
-        repeat(40) {
-            frames(1)
+        // The spring is shorter now: a frame of 16 ms is too coarse to catch the start, so the clock goes on in small steps.
+        repeat(80) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.mainClock.advanceTimeBy(4)
             width("row-check")?.let { size ->
                 if (first.size < 3) first += size
                 biggest = maxOf(biggest, size)
             }
         }
         val end = width("row-check")!!
-        assertTrue("it starts small: $first", first.first() < end * .8f)
+        assertTrue("it starts small: $first, $end", first.first() < end * .8f)
         assertTrue("it swings over: $biggest, $end", biggest > end + .5f)
         settle()
         // Taken out again, it only goes; it does not hop out.

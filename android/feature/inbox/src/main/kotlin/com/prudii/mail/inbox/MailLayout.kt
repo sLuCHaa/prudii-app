@@ -148,7 +148,10 @@ internal fun MailLayout(
     val scope = rememberCoroutineScope()
     val reduced = LocalReducedMotion.current
     if (rail) LaunchedEffect(Unit) { drawer.snapTo(DrawerValue.Closed) }
-    val inRail = MenuActions(viewModel::choose, viewModel::open, viewModel::openAccounts, viewModel::openOutbox, viewModel::openDrafts, viewModel::openSettings)
+    val inRail = MenuActions(
+        viewModel::choose, viewModel::open, viewModel::openAccounts, viewModel::openOutbox, viewModel::openDrafts, viewModel::openSettings,
+        viewModel::setFolderOrder, viewModel::setOwnFolders, viewModel::setAccountOrder, viewModel::resetOrder,
+    )
     val inDrawer = MenuActions(
         viewModel::choose,
         open = {
@@ -168,7 +171,14 @@ internal fun MailLayout(
                 viewModel.openAccounts()
             }
         },
+        orderFolders = viewModel::setFolderOrder,
+        orderOwnFolders = viewModel::setOwnFolders,
+        orderAccounts = viewModel::setAccountOrder,
+        resetOrder = viewModel::resetOrder,
     )
+    val arranging = remember { Arranging() }
+    // However it was closed, it opens again as usual.
+    LaunchedEffect(drawer.isClosed) { if (drawer.isClosed) arranging.on = false }
 
     BackHandler(drawer.isClosed && state?.atHome == false) { viewModel.openInbox() }
     val peek = rememberBackPeek()
@@ -187,6 +197,7 @@ internal fun MailLayout(
 
     // The branches keep the list at the same place in the tree; it would lose its scroll place otherwise.
     ModalNavigationDrawer(
+        modifier = Modifier.endsBeside(arranging, DrawerWidth),
         drawerContent = {
             ModalDrawerSheet(
                 drawer,
@@ -196,11 +207,11 @@ internal fun MailLayout(
                 drawerContentColor = MaterialTheme.colorScheme.onSurface,
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
             ) {
-                if (!rail) FolderList(state?.menu ?: NoMenu, state?.scope, time, inDrawer, entries = rememberEntriesMotion(drawer))
+                if (!rail) FolderList(state?.menu ?: NoMenu, state?.scope, time, inDrawer, entries = rememberEntriesMotion(drawer), arranging = arranging)
             }
         },
         drawerState = drawer,
-        gesturesEnabled = !rail && (drawer.isOpen || (!selecting && (twoPanes || mail == null))),
+        gesturesEnabled = !rail && !arranging.on && (drawer.isOpen || (!selecting && (twoPanes || mail == null))),
     ) {
         Surface(Modifier.makesWayFor(drawer), color = MaterialTheme.colorScheme.background) {
             Row(Modifier.fillMaxSize()) {
@@ -253,7 +264,7 @@ internal fun MailLayout(
 }
 
 private const val BUTTON_SMALL = .8f
-private const val BUTTON_MILLIS = 120
+private const val BUTTON_MILLIS = 80
 
 /** The "compose" button, as long as it is [wanted]. */
 @Composable

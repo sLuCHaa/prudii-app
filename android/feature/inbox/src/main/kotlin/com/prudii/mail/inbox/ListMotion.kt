@@ -35,8 +35,8 @@ import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.PrudiiMotion
 import kotlinx.coroutines.delay
 
-private const val ROW_MILLIS = 220
-private const val ROW_STEP = 25
+private const val ROW_MILLIS = 150
+private const val ROW_STEP = 17
 private const val ROWS = 9
 private val RowWay = 8.dp
 
@@ -111,8 +111,8 @@ internal fun LazyItemScope.closesUp(gap: Gap?): Modifier {
     return item.background(MaterialTheme.colorScheme.background)
 }
 
-private const val LIST_GOES = 90
-private const val LIST_COMES = 210
+private const val LIST_GOES = 60
+private const val LIST_COMES = 140
 private const val LIST_SMALL = .98f
 
 /** From one folder or filter to the next. */
@@ -122,8 +122,8 @@ internal fun AnimatedContentTransitionScope<String>.listChange(reduced: Boolean)
     return (fadeIn(comes) + scaleIn(comes, LIST_SMALL)) togetherWith fadeOut(tween(LIST_GOES, easing = LinearEasing)) using null
 }
 
-private const val BAR_COMES = 200
-private const val BAR_GOES = 90
+private const val BAR_COMES = 130
+private const val BAR_GOES = 60
 
 /** Between the title line and the bar of the selection, which comes from [way] pixels above. */
 internal fun AnimatedContentTransitionScope<Boolean>.barChange(reduced: Boolean, way: Int): ContentTransform {

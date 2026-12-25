@@ -1,51 +1,67 @@
 package com.prudii.mail.settings
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prudii.mail.ui.WholeWords
+import com.prudii.mail.ui.AccountCircle
+import com.prudii.mail.ui.DangerButton
+import com.prudii.mail.ui.LocalReducedMotion
+import com.prudii.mail.ui.NoteCard
+import com.prudii.mail.ui.NoteKind
 import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.RowCard
+import com.prudii.mail.ui.SectionLabel
+import com.prudii.mail.ui.SettingsPane
 
-/** Page "Notifications": a switch for each account, the choice for the lock screen, the way to Android's channels. */
+/**
+ * Page "Notifications and fetching": the permission, one switch above all accounts and one for each, what the lock screen shows,
+ * the fetch state of each account and, from [device] and [footer], what the app adds (the settings of this device and the log
+ * of the test version).
+ */
 @Composable
-fun NotificationsRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun NotificationsRoute(
+    model: SettingsViewModel,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    onOpenFetch: (String) -> Unit = {},
+    device: @Composable () -> Unit = {},
+    footer: (@Composable () -> Unit)? = null,
+) {
     val state by model.state.collectAsStateWithLifecycle()
     val sync by model.sync.collectAsStateWithLifecycle()
     val shown = state ?: return
@@ -55,100 +71,120 @@ fun NotificationsRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: M
         allOff = prefs.allNotificationsOff, onAllOff = model::setAllNotificationsOff,
         onNotify = model::setNotify, onLockScreen = model::setLockScreenDetails,
         onOpenChannel = model::openChannel, onAllow = model::askForNotifications, modifier = modifier,
-        title = stringResource(R.string.page_notifications),
-        extra = {
-            sync?.let {
-                SectionTitle(stringResource(R.string.sync_title))
-                SyncContent(it, System.currentTimeMillis(), model::fetchAll)
-            }
-        },
+        sync = sync, now = System.currentTimeMillis(), onFetchAll = model::fetchAll, onOpenFetch = onOpenFetch,
+        device = device, footer = footer,
     )
 }
 
 @Composable
 internal fun NotificationsPage(
     state: SettingsState,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onNotify: (String, Boolean) -> Unit,
     onLockScreen: (Boolean) -> Unit,
     onOpenChannel: (String) -> Unit,
     onAllow: () -> Unit,
     modifier: Modifier = Modifier,
-    title: String = stringResource(R.string.notif_title),
     allOff: Boolean? = null,
     onAllOff: (Boolean) -> Unit = {},
-    extra: @Composable ColumnScope.() -> Unit = {},
+    sync: List<SyncAccount>? = null,
+    now: Long = 0L,
+    onFetchAll: () -> Unit = {},
+    onOpenFetch: (String) -> Unit = {},
+    device: @Composable () -> Unit = {},
+    footer: (@Composable () -> Unit)? = null,
 ) {
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack, Modifier.size(48.dp)) { Icon(painterResource(PrudiiIcons.Back), stringResource(R.string.settings_back)) }
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    SettingsPane(stringResource(R.string.page_notifications), onBack, stringResource(R.string.settings_back), modifier) {
+        if (!state.notificationsAllowed) {
+            NoteCard(
+                NoteKind.BAD, PrudiiIcons.Warning, null, stringResource(R.string.notif_permission_missing),
+                action = { DangerButton(stringResource(R.string.notif_allow), onAllow, solid = true) },
+            )
+            Spacer(Modifier.height(12.dp))
         }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
-                .widthIn(max = 640.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (!state.notificationsAllowed) {
-                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.notif_permission_missing), color = MaterialTheme.colorScheme.onErrorContainer)
-                        Button(onAllow, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.notif_allow)) }
+        // The one switch above all accounts; null: this page is shown without it.
+        if (allOff != null) {
+            RowCard {
+                switchRow(stringResource(R.string.notif_all_off), stringResource(R.string.notif_all_off_text), allOff, icon = PrudiiIcons.Notifications, onChange = onAllOff)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        if (state.accounts.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (account in state.accounts) {
+                    RowCard {
+                        switchRow(
+                            account.title, account.address, account.notify, enabled = allOff != true,
+                            leading = { AccountCircle(account.title, account.color, 40.dp, problem = account.channelBlocked) },
+                        ) { onNotify(account.id, it) }
+                        if (account.channelBlocked) {
+                            block {
+                                Text(stringResource(R.string.notif_blocked), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        row(
+                            stringResource(R.string.notif_open_channel),
+                            trailing = {
+                                Icon(painterResource(PrudiiIcons.OpenOutside), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+                            },
+                        ) { onOpenChannel(account.id) }
                     }
                 }
             }
-            // The one switch above all accounts; null: this page is shown without it.
-            if (allOff != null) {
-                SwitchRow(stringResource(R.string.notif_all_off), stringResource(R.string.notif_all_off_text), allOff, onAllOff)
-            }
-            for (account in state.accounts) {
-                AccountSwitch(account, onNotify, onOpenChannel, enabled = allOff != true)
-            }
-            Text(
-                stringResource(R.string.notif_lock_title), Modifier.padding(top = 12.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Column(Modifier.selectableGroup()) {
-                LockChoice(R.string.notif_lock_hidden, selected = !state.lockScreenDetails) { onLockScreen(false) }
-                LockChoice(R.string.notif_lock_shown, selected = state.lockScreenDetails) { onLockScreen(true) }
-            }
-            extra()
         }
+        SectionLabel(stringResource(R.string.notif_lock_title))
+        RowCard { block { LockTiles(state.lockScreenDetails, onLockScreen) } }
+        if (!sync.isNullOrEmpty()) SyncSection(sync, now, onFetchAll, onOpenFetch)
+        device()
+        footer?.invoke()
+    }
+}
+
+/** The two choices for the lock screen, each a small picture of it. */
+@Composable
+private fun LockTiles(details: Boolean, onSelect: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Lock(false, !details, Modifier.weight(1f)) { onSelect(false) }
+        Lock(true, details, Modifier.weight(1f)) { onSelect(true) }
     }
 }
 
 @Composable
-private fun AccountSwitch(account: SettingsAccount, onNotify: (String, Boolean) -> Unit, onOpenChannel: (String) -> Unit, enabled: Boolean) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                .toggleable(account.notify, enabled = enabled, role = Role.Switch, onValueChange = { onNotify(account.id, it) })
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(20.dp).clip(CircleShape).background(Color(account.color)))
-            Column(Modifier.weight(1f)) {
-                Text(account.title, style = MaterialTheme.typography.titleMedium)
-                Text(account.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(account.notify, onCheckedChange = null, enabled = enabled)
-        }
-        if (account.channelBlocked) {
-            Text(stringResource(R.string.notif_blocked), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-        OutlinedButton({ onOpenChannel(account.id) }, Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.notif_open_channel))
-        }
-    }
-}
-
-@Composable
-private fun LockChoice(text: Int, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
+private fun Lock(shown: Boolean, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val reduced = LocalReducedMotion.current
+    val ring by animateFloatAsState(if (on) 1f else 0f, tween(if (reduced) 80 else 130), label = "lock ring")
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier.clip(shape).selectable(on, role = Role.RadioButton, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RadioButton(selected, onClick = null)
-        Text(stringResource(text), Modifier.padding(start = 12.dp))
+        Canvas(
+            Modifier.fillMaxWidth().height(110.dp).clip(shape)
+                .border(if (on) 2.5.dp else 1.dp, if (on) scheme.primary.copy(alpha = ring) else scheme.outlineVariant, shape),
+        ) { lockScreen(shown, scheme.primary) }
+        Text(
+            stringResource(if (shown) R.string.notif_lock_shown else R.string.notif_lock_hidden), Modifier.padding(horizontal = 6.dp),
+            textAlign = TextAlign.Center, color = if (on) scheme.onSurface else scheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp),
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            autoSize = WholeWords(13.5.sp),
+        )
+    }
+}
+
+/**
+ * A lock screen on a 100 by 110 grid: the clock, and one notification that either says only "new mail" (bars of one length) or
+ * names the sender and the subject. The grounds are fixed, not from the theme: it is a picture of another screen.
+ */
+private fun DrawScope.lockScreen(shown: Boolean, accent: Color) {
+    scale(size.width / 100f, size.height / 110f, Offset.Zero) {
+        drawRect(Color(0xFF1B1B22), size = Size(100f, 110f))
+        drawRoundRect(Color(0xFFF4F4F5), Offset(30f, 12f), Size(40f, 12f), CornerRadius(6f))
+        drawRoundRect(Color(0xFF71717A), Offset(38f, 29f), Size(24f, 4f), CornerRadius(2f))
+        drawRoundRect(Color(0xFF34343D), Offset(8f, 48f), Size(84f, 40f), CornerRadius(10f))
+        drawCircle(accent, 6f, Offset(21f, 62f))
+        drawRoundRect(Color(0xFFF4F4F5), Offset(33f, 56f), Size(if (shown) 36f else 30f, 4.5f), CornerRadius(2.25f))
+        if (shown) drawRoundRect(Color(0xFFA1A1AA), Offset(33f, 66f), Size(52f, 4f), CornerRadius(2f))
     }
 }

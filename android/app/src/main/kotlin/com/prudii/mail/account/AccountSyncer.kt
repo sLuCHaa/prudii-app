@@ -4,11 +4,6 @@ import com.prudii.mail.*
 import com.prudii.mail.AccountMirrorGate
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.AccountLocks
-import com.prudii.mail.data.db.AppDatabase
-import com.prudii.mail.data.db.FolderRole
-import com.prudii.mail.sync.PendingOpRunner
-import com.prudii.mail.sync.PendingResult
-import kotlinx.coroutines.withTimeoutOrNull
 import com.prudii.mail.data.CredentialsUnavailableException
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.MailStore
@@ -17,15 +12,20 @@ import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.ScamStore
 import com.prudii.mail.data.SyncEvents
 import com.prudii.mail.data.SyncResult
-import com.prudii.mail.mail.graph.BellState
+import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.mail.RemoteActions
+import com.prudii.mail.mail.graph.BellState
 import com.prudii.mail.mail.imap.ImapConfig
-import com.prudii.mail.mail.net.TroubleSink
 import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.net.TroubleSink
 import com.prudii.mail.mail.pop3.Pop3Files
+import com.prudii.mail.sync.PendingOpRunner
+import com.prudii.mail.sync.PendingResult
 import com.prudii.mail.sync.SyncPauseStore
 import com.prudii.mail.sync.SyncWord
 import com.prudii.mail.sync.isTimeLimit
+import com.prudii.mail.ui.SyncEnd
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** How the last fetch of an account ended, for the screen. */
 sealed interface FetchOutcome {
@@ -49,6 +50,18 @@ sealed interface FetchOutcome {
     /** A time limit ended it. */
     data object TimedOut : FetchOutcome
     data class Failed(val trouble: ConnectionTrouble) : FetchOutcome
+}
+
+/** How many fetches of an account are on and have ended, and the new mails of all of them. */
+data class FetchCount(val active: Int = 0, val ended: Int = 0, val arrived: Int = 0, val last: SyncEnd = SyncEnd.NOTHING) {
+    internal fun after(outcome: FetchOutcome?) = FetchCount(
+        active - 1, ended + 1, arrived + ((outcome as? FetchOutcome.Ok)?.newMails ?: 0),
+        when (outcome) {
+            is FetchOutcome.Ok -> SyncEnd.OK
+            null, FetchOutcome.Waiting -> SyncEnd.NOTHING
+            else -> SyncEnd.TROUBLE
+        },
+    )
 }
 
 /** The longest a flush may wait for its turn and run. */
@@ -94,8 +107,27 @@ class AccountSyncer(
         if (outcome == null) it - accountId else it + (accountId to outcome)
     }
 
+    private val counts = MutableStateFlow<Map<String, FetchCount>>(emptyMap())
+
+    /** Every fetch of this process, whoever started it. */
+    val runs: StateFlow<Map<String, FetchCount>> = counts.asStateFlow()
+
+    private fun count(accountId: String, change: (FetchCount) -> FetchCount) =
+        counts.update { it + (accountId to change(it[accountId] ?: FetchCount())) }
+
     override suspend fun sync(accountId: String): SyncResult {
         val server = accounts.find(accountId)?.server ?: return SyncResult.Failed
+        var told: FetchOutcome? = null
+        count(accountId) { it.copy(active = it.active + 1) }
+        try {
+            return fetch(accountId, server) { told = it }
+        } finally {
+            count(accountId) { it.after(told) }
+        }
+    }
+
+    /** [tell] gets the outcome unless there is none, or it is about another login. */
+    private suspend fun fetch(accountId: String, server: ServerSettings, tell: (FetchOutcome) -> Unit): SyncResult {
         val loginVersion = pauses.loginVersion(accountId)
         if (server.kind == AccountKind.OUTLOOK) tryTheBellAgain(accountId)
         // Null if there is nothing to tell.
@@ -136,7 +168,9 @@ class AccountSyncer(
                     val goesOn = (timeLimit || ok) &&
                         withContext(NonCancellable) { continueFirstFetch(accountId, before, timeLimit) }
                     // The time was up for this part only.
-                    report(accountId, if (goesOn && timeLimit) null else outcome)
+                    val end = if (goesOn && timeLimit) null else outcome
+                    report(accountId, end)
+                    end?.let(tell)
                 }
             } else {
                 // Changed or deleted meanwhile: the probe may have stored the old state again.

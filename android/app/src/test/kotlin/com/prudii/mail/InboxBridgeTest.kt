@@ -26,6 +26,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import com.prudii.mail.settings.SettingsPages
+import org.junit.Assert.assertFalse
+import com.prudii.mail.data.DEFAULT_FOLDER_ORDER
+import com.prudii.mail.data.db.FolderRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -144,16 +148,16 @@ class InboxBridgeTest : ProtoTestBase() {
         addAccount("a")
         val screens = MainViewModel(SavedStateHandle())
         val real = InboxBridge(sync, online, CoroutineScope(Dispatchers.Unconfined), screens)
+        // The list of accounts is gone: the sidebar and the note open the overview, the banner the page of notifications.
         real.openAccounts()
-        assertEquals(true to null, screens.accountsOpen.value to screens.signAgainOf.value)
-        screens.closeAccounts()
+        assertEquals(Screen.Settings(null), screens.shown.value)
+        screens.closeSettings()
         real.signInAgain("a")
         assertEquals(true to "a", screens.accountsOpen.value to screens.signAgainOf.value)
         screens.closeAccounts()
         assertEquals(false, screens.accountsOpen.value)
         real.fixPause()
-        assertEquals(true to null, screens.accountsOpen.value to screens.signAgainOf.value)
-        assertEquals("every way is a new page", 3, screens.accountsSession)
+        assertEquals(Screen.Settings(SettingsPages.NOTIFICATIONS), screens.shown.value)
         // The notification and the app name the same target.
         val restored = MainViewModel(SavedStateHandle())
         restored.signInAgain("a")
@@ -221,5 +225,38 @@ class InboxBridgeTest : ProtoTestBase() {
         // The old state is dropped on another thread just after the last watcher left: wait for the new one.
         val again = withContext(Dispatchers.Default) { withTimeoutOrNull(10_000) { bridge.states.first { it.online } } }
         assertTrue("nothing old", again?.online == true)
+    }
+
+    @Test
+    fun arrangedFoldersKeepThePlacesOfTheOthers() {
+        addAccount("a")
+        assertFalse(now().accountsArranged)
+        // Without an archive on the screen.
+        bridge.setFolderOrder(listOf(FolderRole.TRASH, FolderRole.SENT, FolderRole.DRAFTS, FolderRole.SPAM))
+        assertEquals(
+            listOf(FolderRole.TRASH, FolderRole.SENT, FolderRole.ARCHIVE, FolderRole.DRAFTS, FolderRole.SPAM, FolderRole.IMPORTANT, FolderRole.ALL),
+            sync.settings.folderOrder,
+        )
+        bridge.setOwnFolders("a", listOf("x", "y", "z"))
+        bridge.setOwnFolders("a", listOf("z", "x"))
+        assertEquals(listOf("z", "y", "x"), sync.settings.ownFolders("a"))
+        bridge.resetOrder()
+        assertEquals(DEFAULT_FOLDER_ORDER, sync.settings.folderOrder)
+        assertTrue(sync.settings.ownFolders("a").isEmpty())
+    }
+
+    @Test
+    fun arrangedAccountsAndBack() {
+        addAccount("a")
+        addAccount("b")
+        fun ids() = sync.currentState().accounts.map { it.account.id }
+        bridge.setAccountOrder(listOf("b", "a"))
+        runBlocking { eventually { ids() == listOf("b", "a") } }
+        assertEquals(listOf("b", "a"), ids())
+        assertTrue(runBlocking { bridge.states.first { it.accountsArranged } }.accountsArranged)
+        bridge.resetOrder()
+        runBlocking { eventually { ids() == listOf("a", "b") } }
+        assertEquals(listOf("a", "b"), ids())
+        assertFalse(runBlocking { bridge.states.first { !it.accountsArranged } }.accountsArranged)
     }
 }

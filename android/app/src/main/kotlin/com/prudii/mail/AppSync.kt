@@ -1,6 +1,5 @@
 package com.prudii.mail
 
-import com.prudii.mail.account.*
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -16,24 +15,32 @@ import androidx.core.content.edit
 import com.prudii.mail.AccountMirrorGate
 import com.prudii.mail.MailCore
 import com.prudii.mail.R
+import com.prudii.mail.account.*
+import com.prudii.mail.account.FetchCount
+import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.AccountLocks
+import com.prudii.mail.data.CredentialStore
+import com.prudii.mail.data.DraftStore
+import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.MailSyncer
+import com.prudii.mail.data.MailboxSyncer
+import com.prudii.mail.data.OutboxItem
+import com.prudii.mail.data.OutboxStore
 import com.prudii.mail.data.ScamStore
 import com.prudii.mail.data.SignatureStore
-import com.prudii.mail.data.MailboxSyncer
+import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AccountInfo
 import com.prudii.mail.data.db.AccountMirror
 import com.prudii.mail.data.db.AppDatabase
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.data.db.OutboxState
 import com.prudii.mail.data.db.openDatabase
-import com.prudii.mail.sync.MailActions
-import kotlinx.coroutines.delay
-import com.prudii.mail.data.AccountKind
-import com.prudii.mail.data.CredentialStore
-import com.prudii.mail.data.IdleSupport
-import com.prudii.mail.data.SyncMode
+import com.prudii.mail.mail.DefaultMailContentLoader
+import com.prudii.mail.mail.MailContentLoader
+import com.prudii.mail.mail.RemoteActions
 import com.prudii.mail.mail.auth.AccountTokens
 import com.prudii.mail.mail.auth.GoogleAuth
 import com.prudii.mail.mail.auth.GoogleAuthApi
@@ -47,45 +54,31 @@ import com.prudii.mail.mail.auth.PlayGoogleAuthApi
 import com.prudii.mail.mail.auth.TokenAccount
 import com.prudii.mail.mail.auth.TokenResult
 import com.prudii.mail.mail.auth.TokenUse
+import com.prudii.mail.mail.check.AccountCheck
+import com.prudii.mail.mail.check.MailboxCheck
 import com.prudii.mail.mail.graph.BellState
 import com.prudii.mail.mail.graph.GraphActions
 import com.prudii.mail.mail.graph.GraphCalls
+import com.prudii.mail.mail.graph.GraphGoneException
 import com.prudii.mail.mail.graph.GraphMailClient
 import com.prudii.mail.mail.graph.GraphSyncer
 import com.prudii.mail.mail.graph.OkHttpGraphClient
 import com.prudii.mail.mail.graph.OutlookBell
 import com.prudii.mail.mail.graph.PrefsGraphStateStore
+import com.prudii.mail.mail.imap.AngusImapClient
+import com.prudii.mail.mail.imap.ImapActions
+import com.prudii.mail.mail.imap.ImapClient
+import com.prudii.mail.mail.imap.ImapConfig
+import com.prudii.mail.mail.imap.ImapConfigLookup
+import com.prudii.mail.mail.imap.ImapSyncer
 import com.prudii.mail.mail.pop3.Pop3Actions
-import com.prudii.mail.mail.DefaultMailContentLoader
-import com.prudii.mail.mail.MailContentLoader
+import com.prudii.mail.mail.pop3.Pop3Client
 import com.prudii.mail.mail.pop3.Pop3Files
 import com.prudii.mail.mail.pop3.Pop3Rule
 import com.prudii.mail.mail.pop3.Pop3Store
 import com.prudii.mail.mail.pop3.Pop3Syncer
-import com.prudii.mail.mail.RemoteActions
-import com.prudii.mail.mail.imap.AngusImapClient
-import com.prudii.mail.mail.imap.ImapConfig
-import com.prudii.mail.mail.imap.ImapClient
-import com.prudii.mail.mail.imap.ImapActions
-import com.prudii.mail.mail.imap.ImapSyncer
-import com.prudii.mail.mail.pop3.Pop3Client
-import com.prudii.mail.mail.check.AccountCheck
-import com.prudii.mail.mail.check.MailboxCheck
-import com.prudii.mail.mail.smtp.SmtpClient
-import com.prudii.mail.mail.smtp.SocketSmtpClient
 import com.prudii.mail.mail.pop3.PrefsPop3StateStore
 import com.prudii.mail.mail.pop3.SocketPop3Client
-import com.prudii.mail.sync.InstantSync
-import com.prudii.mail.sync.LoggedSender
-import com.prudii.mail.sync.OutboxRunner
-import com.prudii.mail.sync.OutboxScheduler
-import com.prudii.mail.data.DraftStore
-import com.prudii.mail.data.MailSyncer
-import com.prudii.mail.data.OutboxItem
-import com.prudii.mail.data.OutboxStore
-import com.prudii.mail.data.db.OutboxState
-import com.prudii.mail.mail.graph.GraphGoneException
-import com.prudii.mail.mail.imap.ImapConfigLookup
 import com.prudii.mail.mail.send.Filed
 import com.prudii.mail.mail.send.GraphSender
 import com.prudii.mail.mail.send.GraphSentBox
@@ -95,16 +88,24 @@ import com.prudii.mail.mail.send.OutgoingMail
 import com.prudii.mail.mail.send.Pop3SentBox
 import com.prudii.mail.mail.send.SentBox
 import com.prudii.mail.mail.send.SmtpSender
-import java.util.UUID
+import com.prudii.mail.mail.smtp.SmtpClient
+import com.prudii.mail.mail.smtp.SocketSmtpClient
+import com.prudii.mail.sync.InstantSync
+import com.prudii.mail.sync.LoggedSender
+import com.prudii.mail.sync.LoginNotifier
+import com.prudii.mail.sync.MailActions
+import com.prudii.mail.sync.OutboxRunner
+import com.prudii.mail.sync.OutboxScheduler
 import com.prudii.mail.sync.SamsungBattery
 import com.prudii.mail.sync.SlowReason
 import com.prudii.mail.sync.SyncCore
 import com.prudii.mail.sync.SyncLog
-import com.prudii.mail.sync.LoginNotifier
 import com.prudii.mail.sync.SyncPauseStore
 import com.prudii.mail.sync.SyncTrigger
 import com.prudii.mail.sync.planSync
+import com.prudii.mail.ui.SyncRun
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -114,14 +115,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -140,7 +142,13 @@ data class AccountState(
     val loginSince: Long?,
     val outcome: FetchOutcome?,
     val fetching: Boolean,
+    /** What its fetches have told, also those nobody asked for. */
+    val run: SyncRun = SyncRun(),
 )
+
+internal fun syncRun(count: FetchCount?, asked: Boolean): SyncRun = (count ?: FetchCount()).let {
+    SyncRun(asked || it.active > 0, asked, it.ended, it.arrived, it.last)
+}
 
 data class AppState(
     val accounts: List<AccountState>,
@@ -212,7 +220,7 @@ class AppSync(
     private val locks = AccountLocks()
     private val store = MailStore(database)
     private val mirrorGate = AccountMirrorGate(AccountMirror(database)) {
-        accounts.accounts.value.map { AccountInfo(it.id, it.server.kind, it.title, it.color) }
+        accounts.accounts.value.mapIndexed { index, it -> AccountInfo(it.id, it.server.kind, it.title, it.color, index) }
     }
 
     /** Set while the app is on the screen; then a first fetch that is not finished goes on at once. */
@@ -530,7 +538,7 @@ class AppSync(
     private val refreshes = MutableStateFlow(0)
 
     val states: Flow<AppState> =
-        combine(accounts.accounts, syncer.outcomes, fetching, refreshes) { _, _, _, _ -> currentState() }
+        combine(accounts.accounts, syncer.outcomes, syncer.runs, fetching, refreshes) { _, _, _, _, _ -> currentState() }
 
     fun currentState(): AppState {
         val accounts = accounts.accounts.value
@@ -545,6 +553,7 @@ class AppSync(
                     loginSince = pauses.loginSince(it.id),
                     outcome = syncer.outcomes.value[it.id],
                     fetching = it.id in fetching.value,
+                    run = syncRun(syncer.runs.value[it.id], it.id in fetching.value),
                 )
             },
             keepAlive = device.keepAlive,
@@ -771,6 +780,15 @@ class AppSync(
     /** Name and colour of an account; the mirror hands both to the mail list. */
     fun setLook(id: String, displayName: String, color: Int) = change { accounts.setLook(id, displayName, color) }
 
+    /** The accounts in this order; the list of the settings is the source, the mirror in the database follows it. */
+    fun reorderAccounts(ids: List<String>) = change { accounts.reorder(ids) }
+
+    /** Whether the accounts stand in another order than they were added. */
+    val accountsReordered: Boolean get() = accounts.ordered
+
+    /** The accounts in the order of adding. */
+    fun resetAccountOrder() = change { accounts.resetOrder() }
+
     fun setPop3Rule(id: String, rule: Pop3Rule) = change { accounts.setPop3Rule(id, rule) }
 
     suspend fun waitingActions(id: String): Int = mail.db.pendingOpDao().waitingCount(id)
@@ -863,6 +881,12 @@ class AppSync(
     fun setMode(id: String, mode: SyncMode) = change { accounts.setMode(id, mode) }
 
     fun setWifiOnly(id: String, on: Boolean) = change { accounts.setWifiOnly(id, on) }
+
+    /** What is on screen goes at once when it is switched off; the next fetch does not announce anything for this account. */
+    fun setNotify(id: String, on: Boolean) {
+        settings.setNotify(id, on)
+        if (!on) notifier.cancelAccount(id)
+    }
 
     fun setKeepAlive(on: Boolean) = change { core.settings.keepAlive = on }
 

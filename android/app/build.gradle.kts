@@ -115,6 +115,21 @@ android {
             }
             signingConfigs.findByName("prudiiTest")?.let { signingConfig = it }
         }
+        // Fast test APK: like release (not debuggable, R8), but installs over the test app
+        // (same ID with ".debug", same test key, versionCode 1) so the accounts stay.
+        // No src/debug here: no user certificates are trusted, as in release.
+        create("schnell") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".debug"
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            buildConfigField("String", "LOKAL_GRAPH", "\"\"")
+            buildConfigField("boolean", "DIAGNOSTICS", "true")
+            signingConfig = signingConfigs.findByName("prudiiTest")
+        }
         release {
             buildConfigField("String", "LOKAL_GRAPH", "\"\"")
             buildConfigField("boolean", "DIAGNOSTICS", "false")
@@ -149,6 +164,7 @@ android {
 // The local variant is for a device test only: no release build next to it.
 androidComponents {
     beforeVariants(selector().withBuildType("release")) { it.enable = !lokal }
+    beforeVariants(selector().withBuildType("schnell")) { it.enable = !lokal }
 }
 
 dependencies {

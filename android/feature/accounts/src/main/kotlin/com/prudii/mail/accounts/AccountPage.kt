@@ -1,34 +1,46 @@
 package com.prudii.mail.accounts
 
-import androidx.compose.foundation.clickable
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.db.ACCOUNT_COLORS
+import com.prudii.mail.mail.pop3.Pop3Keep
+import com.prudii.mail.mail.pop3.Pop3Rule
+import com.prudii.mail.ui.AccountCircle
+import com.prudii.mail.ui.ColorChoice
+import com.prudii.mail.ui.ColorCircles
+import com.prudii.mail.ui.DangerButton
+import com.prudii.mail.ui.MainButton
+import com.prudii.mail.ui.NoteCard
+import com.prudii.mail.ui.NoteKind
+import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.QuietButton
+import com.prudii.mail.ui.RowCard
+import com.prudii.mail.ui.SectionLabel
+import com.prudii.mail.ui.SettingsPane
+import com.prudii.mail.ui.SyncIcon
 
 /** Servers can be changed unless the sign-in runs over Google or Microsoft. */
 internal fun AccountUi.hasServerSettings() = when (kind) {
@@ -43,9 +55,9 @@ internal fun AccountDetail(
     account: AccountUi?,
     model: AccountsViewModel,
     wide: Boolean,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier,
-    onNotifications: (() -> Unit)? = null,
+    onNotifications: () -> Unit = {},
 ) {
     // The account may be gone for one frame before the model has gone back to the list.
     if (account == null) return
@@ -60,11 +72,9 @@ internal fun AccountDetail(
 }
 
 @Composable
-private fun FetchSubPage(account: AccountUi, model: AccountsViewModel, modifier: Modifier, onBack: () -> Unit) {
-    SetupScaffold(
-        title = stringResource(R.string.fetch_bar, account.title), step = null, onBack = onBack, modifier = modifier,
-    ) {
-        FetchChoice(
+private fun FetchSubPage(account: AccountUi, model: AccountsViewModel, modifier: Modifier, onBack: (() -> Unit)?) {
+    SettingsPane(stringResource(R.string.fetch_bar, account.title), onBack, stringResource(R.string.back), modifier) {
+        FetchCards(
             account.kind, account.mode, account.minutesNow, account.slower,
             wifiOnly = account.wifiOnly, onWifiOnly = model::setWifiOnly, onMode = model::setMode,
         )
@@ -72,16 +82,17 @@ private fun FetchSubPage(account: AccountUi, model: AccountsViewModel, modifier:
 }
 
 @Composable
-private fun RulePage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier, onBack: () -> Unit) {
-    SetupScaffold(
-        title = stringResource(R.string.pop3_rule_title), step = null, onBack = onBack, modifier = modifier,
+private fun RulePage(account: AccountUi, state: AccountsState, model: AccountsViewModel, modifier: Modifier, onBack: (() -> Unit)?) {
+    SettingsPane(
+        stringResource(R.string.pop3_rule_title), onBack, stringResource(R.string.back), modifier,
         foot = {
-            Button({ model.saveRule() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.account_save))
-            }
+            MainButton(
+                stringResource(R.string.account_save), { model.saveRule() },
+                enabled = ruleSavable(state.rule, state.daysText, account.pop3Rule),
+            )
         },
     ) {
-        Pop3RulePane(
+        Pop3RuleCards(
             rule = state.rule, onChange = model::setRule, saved = account.pop3Rule,
             daysText = state.daysText, onDaysText = model::setDays,
         )
@@ -94,97 +105,130 @@ private fun AccountPage(
     state: AccountsState,
     model: AccountsViewModel,
     wide: Boolean,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier,
-    onNotifications: (() -> Unit)?,
+    onNotifications: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    SetupScaffold(
-        title = account.title, step = null, onBack = onBack, modifier = modifier, wide = false,
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            ColorDot(account.color, 44.dp)
-            Column {
-                Text(account.title, style = MaterialTheme.typography.titleLarge)
+    SettingsPane(account.title, onBack, stringResource(R.string.back), modifier) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AccountCircle(account.title, account.color, 56.dp)
+            Column(Modifier.weight(1f)) {
+                Text(account.title, style = MaterialTheme.typography.titleMedium)
                 Text(
                     "${account.address} · ${account.kind.label()}", style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                 )
             }
         }
+        Spacer(Modifier.height(14.dp))
         if (account.needsLogin) {
-            Problem(stringResource(R.string.account_needs_login))
-            Button({ model.openSignAgain() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.sign_again_button))
-            }
+            NoteCard(
+                NoteKind.BAD, PrudiiIcons.Warning, null, stringResource(R.string.account_needs_login),
+                action = { DangerButton(stringResource(R.string.sign_again_button), { model.openSignAgain() }, solid = true) },
+            )
+            Spacer(Modifier.height(12.dp))
         } else if (account.failing) {
-            Problem(stringResource(R.string.account_failing))
-            Button({ model.fetchNow() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !account.fetching) {
-                Text(stringResource(R.string.account_try_now))
-            }
+            NoteCard(
+                NoteKind.BAD, PrudiiIcons.Warning, null, stringResource(R.string.account_failing),
+                action = { DangerButton(stringResource(R.string.account_try_now), { model.fetchNow() }, enabled = !account.fetching, solid = true) },
+            )
+            Spacer(Modifier.height(12.dp))
         }
         if (wide) {
             // The fetch is the most common change: it stands open.
-            Text(
-                stringResource(R.string.account_fetch), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
+            SectionLabel(
+                stringResource(R.string.account_fetch), first = true,
+                trailing = {
+                    TextButton({ model.fetchNow() }, Modifier.heightIn(min = 48.dp), enabled = !account.fetching) {
+                        SyncIcon(account.fetching, null, Modifier.padding(end = 8.dp).size(18.dp), rest = LocalContentColor.current)
+                        Text(stringResource(if (account.fetching) R.string.account_fetching else R.string.account_fetch_now))
+                    }
+                },
             )
-            FetchChoice(
-            account.kind, account.mode, account.minutesNow, account.slower,
-            wifiOnly = account.wifiOnly, onWifiOnly = model::setWifiOnly, onMode = model::setMode,
-        )
+            FetchCards(
+                account.kind, account.mode, account.minutesNow, account.slower,
+                wifiOnly = account.wifiOnly, onWifiOnly = model::setWifiOnly, onMode = model::setMode,
+            )
         } else {
-            NavRow(stringResource(R.string.account_fetch), paceText(account)) { model.openFetch() }
+            RowCard {
+                row(stringResource(R.string.account_fetch), paceText(account), PrudiiIcons.Timer) { model.openFetch() }
+                row(
+                    stringResource(R.string.account_fetch_now), if (account.fetching) stringResource(R.string.account_fetching) else lastRunText(account.lastRunAt),
+                    PrudiiIcons.Refresh, turns = account.fetching,
+                    enabled = !account.fetching, trailing = {},
+                ) { model.fetchNow() }
+            }
         }
-        OutlinedButton({ model.fetchNow() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !account.fetching) {
-            Text(stringResource(if (account.fetching) R.string.account_fetching else R.string.account_fetch_now))
+        SectionLabel(stringResource(R.string.account_section_look))
+        RowCard {
+            block {
+                OutlinedTextField(
+                    value = state.name,
+                    onValueChange = model::setName,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.field_display_name)) },
+                    placeholder = { Text(account.address) },
+                    singleLine = true,
+                )
+                Text(
+                    stringResource(R.string.account_color), Modifier.padding(top = 16.dp, bottom = 6.dp),
+                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant,
+                )
+                ColorCircles(
+                    ACCOUNT_COLORS.mapIndexed { i, color ->
+                        ColorChoice(Color(color), stringResource(R.string.color_n, i + 1, ACCOUNT_COLORS.size))
+                    },
+                    selected = ACCOUNT_COLORS.indexOf(account.color).takeIf { it >= 0 },
+                    onSelect = { model.setColor(ACCOUNT_COLORS[it]) },
+                )
+                QuietButton(stringResource(R.string.color_automatic), { model.setColorAuto() }, Modifier.padding(top = 10.dp))
+            }
         }
-        OutlinedTextField(
-            value = state.name,
-            onValueChange = model::setName,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.field_display_name)) },
-            placeholder = { Text(account.address) },
-            singleLine = true,
-        )
-        ColorPicker(account.color, onPick = model::setColor, onAuto = model::setColorAuto)
-        if (onNotifications != null) {
-            NavRow(stringResource(R.string.account_notifications), null, onNotifications)
+        SectionLabel(stringResource(R.string.account_section_mail))
+        RowCard {
+            val notifications = stringResource(R.string.account_notifications)
+            when (account.notify) {
+                NotifyUi.ON, NotifyUi.OFF ->
+                    switchRow(notifications, null, account.notify == NotifyUi.ON, icon = PrudiiIcons.Notifications, onChange = model::setNotify)
+                // The switch would change nothing: the row leads to the page where it can be put right.
+                NotifyUi.ALL_OFF -> row(notifications, stringResource(R.string.account_notify_all_off), PrudiiIcons.Notifications, onClick = onNotifications)
+                NotifyUi.BLOCKED -> row(notifications, stringResource(R.string.account_notify_blocked), PrudiiIcons.Notifications, onClick = onNotifications)
+            }
+            row(stringResource(R.string.signature_title), stringResource(R.string.signature_row_text), PrudiiIcons.Signature) { model.openSignature() }
         }
-        NavRow(stringResource(R.string.signature_title), stringResource(R.string.signature_row_text)) { model.openSignature() }
-        if (account.kind == AccountKind.POP3) {
-            NavRow(stringResource(R.string.pop3_rule_title), null) { model.openRule() }
+        val servers = account.hasServerSettings()
+        if (account.kind == AccountKind.POP3 || servers) {
+            SectionLabel(stringResource(R.string.account_section_server))
+            RowCard {
+                if (account.kind == AccountKind.POP3) {
+                    row(stringResource(R.string.pop3_rule_title), ruleText(account.pop3Rule), PrudiiIcons.Storage) { model.openRule() }
+                }
+                if (servers) {
+                    row(stringResource(R.string.account_servers), serversRowText(account), PrudiiIcons.Servers) { model.openServers() }
+                }
+            }
         }
-        if (account.hasServerSettings()) {
-            NavRow(stringResource(R.string.account_servers), serversRowText(account)) { model.openServers() }
-        }
-        OutlinedButton(
-            { model.askRemove() }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
-        ) { Text(stringResource(R.string.account_remove)) }
+        Spacer(Modifier.height(26.dp))
+        DangerButton(stringResource(R.string.account_remove), { model.askRemove() }, icon = PrudiiIcons.Trash)
     }
 }
 
 @Composable
-private fun Problem(text: String) {
-    val colors = MaterialTheme.colorScheme
-    Surface(color = colors.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Text(text, Modifier.padding(12.dp), color = colors.onErrorContainer, style = MaterialTheme.typography.titleSmall)
-    }
+private fun lastRunText(at: Long?): String {
+    if (at == null) return stringResource(R.string.account_fetch_never)
+    val ago = DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
+    return stringResource(R.string.account_fetch_last, ago)
 }
 
 @Composable
-private fun NavRow(title: String, text: String?, onClick: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 56.dp).padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        if (text != null) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+private fun ruleText(rule: Pop3Rule): String = when (rule.keep) {
+    Pop3Keep.KEEP -> stringResource(R.string.pop3_keep)
+    Pop3Keep.AFTER_FETCH -> stringResource(R.string.pop3_after_fetch)
+    Pop3Keep.AFTER_DAYS -> pluralStringResource(R.plurals.pop3_after_days, rule.days, rule.days)
 }
 
 @Composable

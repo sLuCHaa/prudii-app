@@ -59,7 +59,7 @@ internal const val LIST_COVERED = "list-covered"
 private const val SOLID = .3f
 private const val CONTENT = .3f
 private const val ROW = .65f
-private const val CONTENT_GOES = 110
+private const val CONTENT_GOES = 75
 
 /** The mail comes ([from] = the part it starts at) until it is open. */
 private fun ramp(part: Float, from: Float) = ((part - from) / (1f - from)).coerceIn(0f, 1f)

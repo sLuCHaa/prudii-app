@@ -48,7 +48,7 @@ internal fun BrowserPage(state: SetupState, onReopen: () -> Unit, onBack: () -> 
         },
     ) {
         if (problem != null) {
-            ProblemWithLink(problem.problem(preset, state.form.kind))
+            ProblemBanner(problem.problem(preset, state.form.kind))
         } else {
             Column(
                 Modifier.fillMaxWidth().padding(top = 24.dp),

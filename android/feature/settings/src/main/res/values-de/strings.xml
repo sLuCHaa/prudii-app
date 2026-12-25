@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notif_title">Benachrichtigungen</string>
     <string name="settings_back">Zurück</string>
     <string name="notif_blocked">Android hat die Benachrichtigungen für dieses Konto ausgeschaltet. Dieser Schalter ändert nichts, bis Sie sie dort einschalten.</string>
     <string name="notif_open_channel">In Android öffnen</string>
@@ -11,15 +10,10 @@
     <string name="notif_lock_shown">Absender und Betreff zeigen</string>
     <string name="settings_title">Einstellungen</string>
     <string name="sync_title">Synchronisierung</string>
-    <string name="settings_sync_text">Meldungen über neue Mails, letzter und nächster Abruf, nur im WLAN</string>
     <string name="display_title">Darstellung</string>
-    <string name="settings_display_text">Dunkles Design und Farben</string>
     <string name="swipe_title">Wischen</string>
-    <string name="settings_swipe_text">Wischen, markierte Mails, Zähler und Reihenfolge</string>
     <string name="privacy_title">Privatsphäre</string>
-    <string name="settings_privacy_text">Bilder aus dem Internet und Links</string>
     <string name="storage_title">Speicher</string>
-    <string name="settings_storage_text">Was Prudii auf diesem Gerät behält, und Übernahme vom PC</string>
     <string name="sync_fetch_all">Jetzt abrufen</string>
     <string name="sync_fetching">Ruft gerade ab</string>
     <string name="sync_needs_login">Braucht eine neue Anmeldung</string>
@@ -59,6 +53,7 @@
     <string name="storage_clear">Geladene Anhänge entfernen</string>
     <string name="storage_clear_text">Nur die geladenen Anhang-Dateien gehen. Mails und Quellen bleiben; Anhänge laden beim Öffnen neu.</string>
     <string name="storage_measuring">Wird gemessen …</string>
+    <string name="storage_on_device">auf diesem Gerät</string>
     <string name="settings_import_text">Konten aus einer Prudii-Sicherung der PC-App</string>
     <string name="import_title">Vom PC übernehmen</string>
     <string name="import_intro">Wähle die Sicherungsdatei, die du in Prudii am PC angelegt hast. Konten und auf Wunsch POP3-Post werden übernommen. Die Post von IMAP-Konten kommt neu vom Server.</string>
@@ -120,11 +115,11 @@
         <item quantity="one">%d Konto konnte nicht übernommen werden</item>
         <item quantity="other">%d Konten konnten nicht übernommen werden</item>
     </plurals>
-    <string name="settings_updates_text">Nach neuen Versionen suchen, sie installieren</string>
     <string name="update_title">Updates</string>
     <string name="update_daily_title">Nach Updates suchen</string>
     <string name="update_daily_text">Einmal am Tag, nur mit Verbindung. Ohne dein Tippen wird nichts installiert. Gefragt wird nur nach der Versionsnummer; es werden keine Daten über dich gesendet.</string>
     <string name="update_version">Installierte Version: %1$s</string>
+    <string name="update_installed">Installierte Version</string>
     <string name="update_check_now">Jetzt suchen</string>
     <string name="update_checking">Suche läuft …</string>
     <string name="update_up_to_date">Keine neuere Version gefunden.</string>
@@ -160,8 +155,6 @@
     <string name="signatures_title">Signaturen</string>
     <string name="settings_signatures_text">Eine für jedes Konto</string>
     <string name="signatures_empty">Es gibt noch kein Konto. Füge zuerst eines hinzu.</string>
-    <string name="writing_title">Schreiben</string>
-    <string name="settings_writing_text">Absendername und Signatur</string>
     <string name="writing_text">Name und Signatur stellst du für jedes Konto einzeln ein.</string>
     <string name="page_notifications">Benachrichtigungen und Abruf</string>
     <string name="page_reading">Lesen</string>
@@ -195,4 +188,64 @@
     <string name="writing_size_pt">%1$d pt</string>
     <string name="notif_all_off">Alle Benachrichtigungen aus</string>
     <string name="notif_all_off_text">Kein Konto meldet neue Mails. Die Auswahl der einzelnen Konten bleibt erhalten.</string>
+    <string name="page_writing">Schreiben und Signaturen</string>
+    <string name="home_mail">Mail</string>
+    <string name="home_app">App</string>
+    <string name="home_add">Hinzufügen</string>
+    <string name="home_sign_in">Anmelden</string>
+    <string name="sum_inbox">Rechts: %1$s, links: %2$s</string>
+    <string name="sum_text">Text %1$d %%</string>
+    <string name="sum_writing">%1$s, %2$d pt, %3$d s zum Zurückholen</string>
+    <string name="sum_writing_now">%1$s, %2$d pt, sofort senden</string>
+    <string name="sum_look">%1$s, %2$s</string>
+    <string name="sum_wallpaper">Vom Hintergrundbild</string>
+    <string name="sum_denied">Nicht erlaubt</string>
+    <string name="sum_all_off">Alle aus</string>
+    <string name="sum_storage">%1$s auf diesem Gerät</string>
+    <plurals name="sum_reading">
+        <item quantity="one">Text %1$d %%, Bilder bei %2$d von %3$d Konto</item>
+        <item quantity="other">Text %1$d %%, Bilder bei %2$d von %3$d Konten</item>
+    </plurals>
+    <plurals name="sum_notify">
+        <item quantity="one">%1$d von %2$d Konto meldet neue Mails</item>
+        <item quantity="other">%1$d von %2$d Konten melden neue Mails</item>
+    </plurals>
+    <string name="sample_name">Anna Beispiel</string>
+    <string name="sample_subject">Mittagessen am Donnerstag</string>
+    <string name="sample_preview">Treffen wir uns am Gartentor?</string>
+    <string name="swipe_demo">Vorführung zum Wischen</string>
+    <string name="swipe_demo_hint">Wisch die Zeile in beide Richtungen, um es auszuprobieren.</string>
+    <string name="inbox_starred_title">Markierte Mails</string>
+    <string name="sample_read_hello">Hallo Anna,</string>
+    <string name="sample_read_body">Der Termin am Donnerstag steht. Wir treffen uns um %1$s am Gartentor.</string>
+    <string name="sample_write">Hallo Tom, ich bringe am Mittwoch die Noten mit.</string>
+    <string name="sig_none">Keine Signatur</string>
+    <string name="sig_html">HTML-Signatur</string>
+    <string name="display_list">Liste</string>
+    <string name="display_color">Farbe</string>
+    <string name="writing_after_send">Nach dem Senden</string>
+    <string name="writing_undo_hint">Eine gesendete Mail lässt sich %1$d Sekunden lang zurückholen.</string>
+    <string name="writing_undo_off">Keine</string>
+    <string name="writing_signatures">Name und Signatur</string>
+    <string name="sidebar_title">Seitenleiste</string>
+    <string name="sidebar_summary">Reihenfolge von Ordnern und Konten</string>
+    <string name="sidebar_summary_own">Deine eigene Reihenfolge</string>
+    <string name="sidebar_hint">Zieh einen Eintrag am Griff an seinen Platz. In der Seitenleiste geht es auch direkt: Eintrag gedrückt halten.</string>
+    <string name="sidebar_folders">Ordner</string>
+    <string name="sidebar_folders_hint">Gilt für alle Konten. Posteingang und Markiert stehen immer oben.</string>
+    <string name="sidebar_accounts_hint">Ordnet auch die Kreise in der Seitenleiste und hier in den Einstellungen.</string>
+    <string name="sidebar_own_folders">Eigene Ordner: %1$s</string>
+    <string name="sidebar_only_some">Nur bei Konten, die ihn haben</string>
+    <string name="sidebar_reset">Zurücksetzen</string>
+    <string name="sidebar_move">%1$s verschieben</string>
+    <string name="sidebar_move_up">Nach oben</string>
+    <string name="sidebar_move_down">Nach unten</string>
+    <string name="sidebar_place">Platz %1$d von %2$d</string>
+    <string name="sidebar_folder_sent">Gesendet</string>
+    <string name="sidebar_folder_drafts">Entwürfe</string>
+    <string name="sidebar_folder_archive">Archiv</string>
+    <string name="sidebar_folder_spam">Spam</string>
+    <string name="sidebar_folder_trash">Papierkorb</string>
+    <string name="sidebar_folder_important">Wichtig</string>
+    <string name="sidebar_folder_all">Alle Mails</string>
 </resources>

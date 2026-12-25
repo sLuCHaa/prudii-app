@@ -89,6 +89,7 @@
     <string name="problem_other_title">Не удалось настроить</string>
     <string name="problem_other">Что-то пошло не так. Повторите попытку.</string>
     <string name="pop3_days_error">Введите число от 1 до 365.</string>
+    <string name="pop3_days_help">От 1 до 365</string>
     <string name="pop3_warning">Внимание: письма, удалённые с сервера, исчезают и на всех других устройствах: телефоне, планшете, компьютере и в веб-почте. То, что там ещё не загружено, пропадёт навсегда. Единственная копия останется на этом устройстве. Регулярно делайте резервные копии.</string>
     <string name="pop3_rule_title">Письма на сервере</string>
     <string name="pop3_keep">Оставлять на сервере</string>
@@ -219,7 +220,6 @@
         <item quantity="many">Предложение для этого аккаунта: %d минут.</item>
         <item quantity="other">Предложение для этого аккаунта: %d минуты.</item>
     </plurals>
-    <string name="accounts_title">Аккаунты</string>
     <string name="device_title">Это устройство</string>
     <string name="device_notifications">Уведомления</string>
     <string name="device_battery">Батарея</string>
@@ -228,7 +228,6 @@
     <string name="device_keep_alive_text">Не даёт Prudii уснуть. Остаётся тихое уведомление.</string>
     <string name="device_ok">Настроено</string>
     <string name="device_missing">Ещё не настроено</string>
-    <string name="account_pick">Выберите аккаунт.</string>
     <string name="account_fetch">Проверка почты</string>
     <string name="account_fetch_now">Проверить сейчас</string>
     <string name="account_servers">Настройки сервера</string>
@@ -290,6 +289,13 @@
         <item quantity="other">%d действия ещё не дошли до сервера и будут потеряны.</item>
     </plurals>
     <string name="account_notifications">Уведомления</string>
+    <string name="account_fetch_last">Последняя загрузка: %1$s</string>
+    <string name="account_fetch_never">Ещё не загружалось</string>
+    <string name="account_notify_all_off">Все уведомления выключены</string>
+    <string name="account_notify_blocked">Отключены в Android</string>
+    <string name="account_section_look">Имя и цвет</string>
+    <string name="account_section_mail">Почта</string>
+    <string name="account_section_server">Сервер</string>
     <string name="signature_title">Подпись</string>
     <string name="signature_row_text">В новых письмах и ответах</string>
     <string name="signature_bar">Подпись: %1$s</string>
@@ -300,6 +306,8 @@
     <string name="signature_name">Имя при отправке</string>
     <string name="signature_name_hint">Пусто: получатель видит только адрес.</string>
     <string name="signature_placement_html">HTML-подпись добавляется готовым блоком под вашим текстом и перед цитатой. В отдельном письме её можно убрать.</string>
+    <string name="signature_section_insert">Вставка</string>
+    <string name="signature_section_sender">Отправитель</string>
     <string name="signature_load_file">Загрузить HTML-файл</string>
     <string name="signature_paste_html">Вставить HTML</string>
     <string name="signature_take_from">Взять из другой учётной записи</string>

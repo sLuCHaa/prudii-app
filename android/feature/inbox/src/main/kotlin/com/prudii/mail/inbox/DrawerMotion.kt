@@ -25,18 +25,18 @@ import kotlinx.coroutines.flow.collectLatest
 internal val DrawerWidth = 320.dp
 
 /** How long the drawer stays after a choice, so that the mark is seen to go there. */
-internal const val DRAWER_STAYS = 170L
+internal const val DRAWER_STAYS = 115L
 
-private const val CLOSE_MILLIS = 200
+private const val CLOSE_MILLIS = 130
 private val ListWay = 28.dp
 
 private val EntryWay = 14.dp
-private const val ENTRY_MILLIS = 220
-private const val ENTRY_AFTER = 40
-private const val ENTRY_STEP = 16
+private const val ENTRY_MILLIS = 150
+private const val ENTRY_AFTER = 27
+private const val ENTRY_STEP = 11
 
 /** The last entries of a long menu start together. */
-private const val ENTRY_LATEST = 300
+private const val ENTRY_LATEST = 200
 private const val ENTRIES_END = ENTRY_LATEST + ENTRY_MILLIS
 
 /** How far the entries of the drawer have come in, one after the other. */

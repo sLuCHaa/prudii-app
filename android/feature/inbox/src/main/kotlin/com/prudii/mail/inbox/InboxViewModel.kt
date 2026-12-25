@@ -331,6 +331,10 @@ class InboxViewModel(
     fun openOutbox() = host.openOutbox()
     fun openDrafts() = host.openDrafts()
     fun openSettings() = host.openSettings()
+    fun setFolderOrder(shown: List<FolderRole>) = host.setFolderOrder(shown)
+    fun setOwnFolders(accountId: String, shown: List<String>) = host.setOwnFolders(accountId, shown)
+    fun setAccountOrder(ids: List<String>) = host.setAccountOrder(ids)
+    fun resetOrder() = host.resetOrder()
     fun signInAgain(accountId: String) = host.signInAgain(accountId)
     fun fixPause() = host.fixPause()
 

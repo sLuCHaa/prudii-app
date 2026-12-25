@@ -12,7 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
-private const val LOOK_MILLIS = 240
+private const val LOOK_MILLIS = 160
 
 /** All colours of the app for one choice of [dark] and [accent]. */
 internal class Look(val dark: Boolean, val accent: Accent, val scheme: ColorScheme, val mail: MailColors)

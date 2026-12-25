@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 /** Test tag of the icon behind a swiped row. */
 internal const val SWIPE_ICON = "swipe-icon"
 
-private const val OUT_MILLIS = 180
+private const val OUT_MILLIS = 120
 
 /** The icon behind the row grows with the way of the finger and hops once the row is far enough. */
 private const val ICON_FIRST = .6f

@@ -31,6 +31,7 @@ import com.prudii.mail.data.backup.Skipped
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Accent
 import com.prudii.mail.ui.PrudiiTheme
+import com.prudii.mail.ui.SettingsPane
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -227,9 +228,9 @@ class ImportPageTest {
         show(ImportUi.Preview(PREVIEW))
         rule.onNodeWithText("Anna").assertIsDisplayed()
         rule.onNodeWithText("Already on this phone").assertIsDisplayed()
-        rule.onNodeWithText("IMAP: imap.example.org:993").assertIsDisplayed()
-        rule.onNodeWithText("SMTP: smtp.example.org:587").assertIsDisplayed()
-        rule.onNodeWithText("Sign-in needed after the import").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("IMAP: imap.\u200Bexample.\u200Borg:\u200B993", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("SMTP: smtp.\u200Bexample.\u200Borg:\u200B587", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Sign-in needed after the import", substring = true).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Take over POP3 mails").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Not taken over").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Mails of IMAP accounts, Drafts, Calendar").performScrollTo().assertIsDisplayed()
@@ -313,7 +314,7 @@ class ImportPageTest {
             it.setContent {
                 PrudiiTheme {
                     onBackground = MaterialTheme.colorScheme.onBackground
-                    SettingsScaffold("Titel", {}) { content = LocalContentColor.current }
+                    SettingsPane("Titel", {}, "Back") { content = LocalContentColor.current }
                 }
             }
         }

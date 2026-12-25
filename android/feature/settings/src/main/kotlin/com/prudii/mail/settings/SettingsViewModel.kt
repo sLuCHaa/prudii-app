@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SwipeAction
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.backup.BackupException
 import com.prudii.mail.data.backup.ImportPreview
 import com.prudii.mail.data.backup.ImportProgress
@@ -49,16 +50,35 @@ data class SettingsState(
 )
 
 class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
+    private val now = host.now()
+
     /** Null until the accounts are known. */
     val state: StateFlow<SettingsState?> =
         combine(host.accounts, host.notificationsAllowed, host.lockScreenDetails, ::SettingsState)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(
+                viewModelScope, SharingStarted.WhileSubscribed(5_000),
+                now?.let { SettingsState(it.accounts, it.notificationsAllowed, it.lockScreenDetails) },
+            )
 
     val sync: StateFlow<List<SyncAccount>?> = host.syncAccounts
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), now?.sync)
 
     val preferences: StateFlow<Preferences> = host.preferences
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Preferences())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), now?.preferences ?: Preferences())
+
+    /** Null until it is known. */
+    val sidebar: StateFlow<SidebarUi?> = host.sidebar
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setFolderOrder(order: List<FolderRole>) = host.setFolderOrder(order)
+    fun setAccountOrder(ids: List<String>) = host.setAccountOrder(ids)
+    fun setOwnFolders(accountId: String, paths: List<String>) = host.setOwnFolders(accountId, paths)
+    fun resetSidebar() = host.resetSidebar()
+
+    val signatures: StateFlow<Map<String, SignatureHint>> = host.signatures
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun refreshSignatures() = host.refreshSignatures()
 
     private val use = MutableStateFlow<StorageUse?>(null)
     val storage: StateFlow<StorageUse?> = use
@@ -202,6 +222,11 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
         wipePassphrase()
         deleteCopy()
         importUi.value = ImportUi.Start
+    }
+
+    /** Another page takes the place of the import: what was read is forgotten. A take-over that runs goes on. */
+    fun leaveImport() {
+        if (importUi.value !is ImportUi.Applying) cancelImport()
     }
 
     private fun fail(kind: BackupException.Kind?) {

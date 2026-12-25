@@ -10,8 +10,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -22,8 +22,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -43,6 +43,8 @@ import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.ui.Appearance
 import com.prudii.mail.ui.ClockMode
 import com.prudii.mail.ui.PrudiiTheme
+import com.prudii.mail.ui.SyncEnd
+import com.prudii.mail.ui.SyncRun
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -183,6 +185,20 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
         show()
         text("Synchronisiere…").assertIsDisplayed()
         list().performScrollToNode(hasContentDescription("Vertragsentwurf", substring = true))
+    }
+
+    @Test
+    fun newMailIsToldAfterTheFetch() {
+        seed { mail(arbeit(), "Vertragsentwurf") }
+        show()
+        host.change { it.copy(fetching = setOf("a"), runs = mapOf("a" to SyncRun(running = true))) }
+        compose.waitForIdle()
+        text("3 neue Mails").assertDoesNotExist()
+        host.change { it.copy(fetching = emptySet(), runs = mapOf("a" to SyncRun(ended = 1, arrived = 3, last = SyncEnd.OK))) }
+        compose.waitForIdle()
+        text("3 neue Mails").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(2_500)
+        text("3 neue Mails").assertDoesNotExist()
     }
 
     @Test

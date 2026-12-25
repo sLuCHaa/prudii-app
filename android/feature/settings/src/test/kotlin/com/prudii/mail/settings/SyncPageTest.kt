@@ -1,13 +1,21 @@
 package com.prudii.mail.settings
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.ui.PrudiiTheme
+import com.prudii.mail.ui.SettingsPane
+import com.prudii.mail.ui.SyncEnd
+import com.prudii.mail.ui.SyncRun
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -28,9 +36,12 @@ class SyncPageTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private var fetchAll = 0
+    private val opened = mutableListOf<String>()
 
     private fun show(vararg accounts: SyncAccount) = rule.setContent {
-        PrudiiTheme { SyncPage(accounts.toList(), NOW, {}, { fetchAll++ }) }
+        PrudiiTheme {
+            SettingsPane("Seite", null, "Back") { SyncSection(accounts.toList(), NOW, { fetchAll++ }, { opened += it }) }
+        }
     }
 
     @Test
@@ -43,7 +54,7 @@ class SyncPageTest {
     @Test
     fun honestTexts() {
         show(account(SyncStatus.WAITING_FOR_WIFI))
-        rule.onNodeWithText("Waiting for Wi-Fi").assertIsDisplayed()
+        rule.onNodeWithText("Waiting for Wi-Fi", substring = true).assertIsDisplayed()
         // No time that will not happen.
         rule.onNodeWithText("Next fetch:", substring = true).assertDoesNotExist()
     }
@@ -51,8 +62,18 @@ class SyncPageTest {
     @Test
     fun neverFetched() {
         show(account(SyncStatus.MANUAL, last = null, next = null))
-        rule.onNodeWithText("Not fetched yet").assertIsDisplayed()
+        rule.onNodeWithText("Not fetched yet", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Next fetch:", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theRowKeepsItsPlaceWhenTheFetchEnds() {
+        var one by mutableStateOf(account(SyncStatus.FETCHING).copy(run = SyncRun(running = true, asked = true)))
+        rule.setContent { PrudiiTheme { SettingsPane("Seite", null, "Back") { SyncSection(listOf(one), NOW, {}, {}) } } }
+        val before = rule.onNodeWithText("Konto").getBoundsInRoot()
+        rule.runOnUiThread { one = account(SyncStatus.ON_TIME).copy(run = SyncRun(ended = 1, arrived = 3, last = SyncEnd.OK)) }
+        rule.waitForIdle()
+        assertEquals(before.top, rule.onNodeWithText("Konto").getBoundsInRoot().top)
     }
 
     @Test
@@ -60,5 +81,20 @@ class SyncPageTest {
         show(account(SyncStatus.ON_TIME))
         rule.onNodeWithText("Fetch now").performClick()
         assertEquals(1, fetchAll)
+    }
+
+    @Test
+    fun fetchNowIsOffWhileOneIsFetching() {
+        show(account(SyncStatus.FETCHING))
+        rule.onNodeWithText("Fetch now").assertIsNotEnabled()
+        rule.onNodeWithText("Fetch now").performClick()
+        assertEquals(0, fetchAll)
+    }
+
+    @Test
+    fun aLineOpensTheFetchChoiceOfItsAccount() {
+        show(account(SyncStatus.ON_TIME, title = "Privat"))
+        rule.onNodeWithText("Privat").performClick()
+        assertEquals(listOf("a"), opened)
     }
 }

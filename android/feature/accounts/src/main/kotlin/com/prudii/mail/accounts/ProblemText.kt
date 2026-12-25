@@ -2,13 +2,13 @@ package com.prudii.mail.accounts
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,7 +19,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.ProviderPreset
 import com.prudii.mail.mail.auth.GoogleTrouble
@@ -136,41 +138,33 @@ private fun CheckResult.problem(part: ServerPart, preset: ProviderPreset?, kind:
     return if (part == ServerPart.OUTGOING) base.copy(hint = ProblemHint(R.string.problem_smtp)) else base
 }
 
-/** Icon, frame, title and text, so that the colour is not the only sign. Above the fields. */
+/** Icon, title and text, so that the colour is not the only sign, and below them the link of the problem. Above the fields. */
 @Composable
 internal fun ProblemBanner(problem: Problem, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(8.dp)
     val back = if (problem.warning) colors.tertiaryContainer else colors.errorContainer
     val front = if (problem.warning) colors.onTertiaryContainer else colors.onErrorContainer
-    val edge = if (problem.warning) colors.tertiary else colors.error
+    val style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 20.sp)
     Row(
-        modifier.fillMaxWidth()
-            .background(back, shape)
-            .border(1.dp, edge, shape)
-            .padding(12.dp)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        modifier.fillMaxWidth().background(back, MaterialTheme.shapes.large).padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(painterResource(PrudiiIcons.Warning), null, tint = edge)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(problem.title), color = front, style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(problem.text), color = front)
-            problem.hint?.let { hint ->
-                Text(if (hint.arg == null) stringResource(hint.res) else stringResource(hint.res, hint.arg), color = front)
+        Icon(painterResource(PrudiiIcons.Warning), null, Modifier.size(22.dp), tint = front)
+        Column(Modifier.weight(1f)) {
+            Column(
+                Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(stringResource(problem.title), color = front, style = style, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(problem.text), color = front, style = style)
+                problem.hint?.let { hint ->
+                    Text(if (hint.arg == null) stringResource(hint.res) else stringResource(hint.res, hint.arg), color = front, style = style)
+                }
+                // Plain text: a reply with an address in it is not a link.
+                problem.reply?.let { Text(stringResource(R.string.problem_reply, it), color = front, style = style) }
+                problem.number?.let { Text(stringResource(R.string.problem_number, it), color = front, style = MaterialTheme.typography.bodySmall) }
             }
-            // Plain text: a reply with an address in it is not a link.
-            problem.reply?.let { Text(stringResource(R.string.problem_reply, it), color = front) }
-            problem.number?.let {
-                Text(stringResource(R.string.problem_number, it), color = front, style = MaterialTheme.typography.bodySmall)
-            }
+            problem.link?.let { LinkButton(stringResource(it.label), it.url, Modifier.padding(top = 4.dp).offset(x = (-12).dp), front) }
         }
     }
-}
-
-/** The banner, and below it the link of the problem, if it has one. */
-@Composable
-internal fun ProblemWithLink(problem: Problem) {
-    ProblemBanner(problem)
-    problem.link?.let { LinkButton(stringResource(it.label), it.url) }
 }

@@ -15,6 +15,7 @@
     <string name="fetch_now">Синхронизировать сейчас</string>
     <string name="sync_done">%1$s · синхронизировано: %2$s</string>
     <string name="sync_running">Синхронизация…</string>
+    <string name="account_failing">Последняя проверка не удалась</string>
     <string name="sync_first">%1$s загружается…</string>
     <string name="sync_offline">Нет сети · данные на %1$s</string>
     <string name="sync_offline_never">Нет сети</string>
@@ -146,6 +147,12 @@
     <string name="late_open_partly_local">Возвращено: %1$d из %2$d. Остальное вернуть уже нельзя.</string>
     <string name="failed_refused_local">Не получилось.</string>
     <string name="failed_not_found_local">Письмо или папка назначения не найдены.</string>
+    <plurals name="sync_new">
+        <item quantity="one">%d новое письмо</item>
+        <item quantity="few">%d новых письма</item>
+        <item quantity="many">%d новых писем</item>
+        <item quantity="other">%d нового письма</item>
+    </plurals>
     <plurals name="sync_partly">
         <item quantity="one">Обновлено: %1$d из %2$d аккаунта · %3$s</item>
         <item quantity="few">Обновлено: %1$d из %2$d аккаунтов · %3$s</item>
@@ -218,4 +225,11 @@
         <item quantity="other">%1$d письма в исходящих требуют внимания</item>
     </plurals>
     <string name="open_settings">Настройки</string>
+    <string name="arrange">Упорядочить</string>
+    <string name="arrange_done">Готово</string>
+    <string name="arrange_reset">Сбросить</string>
+    <string name="arrange_move">Переместить: %1$s</string>
+    <string name="arrange_up">Выше</string>
+    <string name="arrange_down">Ниже</string>
+    <string name="arrange_place">Место %1$d из %2$d</string>
 </resources>

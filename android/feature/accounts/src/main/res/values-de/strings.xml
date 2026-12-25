@@ -89,6 +89,7 @@
     <string name="problem_other_title">Einrichtung fehlgeschlagen</string>
     <string name="problem_other">Es ist etwas schiefgegangen. Versuche es noch einmal.</string>
     <string name="pop3_days_error">Gib eine Zahl von 1 bis 365 ein.</string>
+    <string name="pop3_days_help">1 bis 365</string>
     <string name="pop3_warning">Achtung: Vom Server gelöschte Mails verschwinden auch auf allen anderen Geräten: Handy, Tablet, PC und Webmail. Was dort noch nicht abgerufen ist, fehlt dort für immer. Die einzige Kopie liegt dann auf diesem Gerät. Sichere sie regelmäßig.</string>
     <string name="pop3_rule_title">Mails auf dem Server</string>
     <string name="pop3_keep">Auf dem Server lassen</string>
@@ -211,7 +212,6 @@
         <item quantity="one">Vorschlag für dieses Konto: %d Minute.</item>
         <item quantity="other">Vorschlag für dieses Konto: %d Minuten.</item>
     </plurals>
-    <string name="accounts_title">Konten</string>
     <string name="device_title">Dieses Gerät</string>
     <string name="device_notifications">Benachrichtigungen</string>
     <string name="device_battery">Akku</string>
@@ -220,7 +220,6 @@
     <string name="device_keep_alive_text">Hält Prudii wach. Eine leise Benachrichtigung bleibt.</string>
     <string name="device_ok">Eingerichtet</string>
     <string name="device_missing">Noch nicht eingerichtet</string>
-    <string name="account_pick">Wähle ein Konto.</string>
     <string name="account_fetch">Abruf</string>
     <string name="account_fetch_now">Jetzt abrufen</string>
     <string name="account_servers">Server-Einstellungen</string>
@@ -274,6 +273,13 @@
         <item quantity="other">%d Aktionen haben den Server noch nicht erreicht und gehen verloren.</item>
     </plurals>
     <string name="account_notifications">Benachrichtigungen</string>
+    <string name="account_fetch_last">Letzter Abruf: %1$s</string>
+    <string name="account_fetch_never">Noch nicht abgerufen</string>
+    <string name="account_notify_all_off">Alle Benachrichtigungen sind aus</string>
+    <string name="account_notify_blocked">In Android ausgeschaltet</string>
+    <string name="account_section_look">Name und Farbe</string>
+    <string name="account_section_mail">Mails</string>
+    <string name="account_section_server">Server</string>
     <string name="signature_title">Signatur</string>
     <string name="signature_row_text">Bei neuen Mails und Antworten</string>
     <string name="signature_bar">Signatur: %1$s</string>
@@ -284,6 +290,8 @@
     <string name="signature_name">Name beim Senden</string>
     <string name="signature_name_hint">Leer: Der Empfänger sieht nur die Adresse.</string>
     <string name="signature_placement_html">Die HTML-Signatur steht als fertiger Block unter dem Text und vor dem Zitat. Für eine einzelne E-Mail lässt sie sich weglassen.</string>
+    <string name="signature_section_insert">Einfügen</string>
+    <string name="signature_section_sender">Absender</string>
     <string name="signature_load_file">HTML-Datei laden</string>
     <string name="signature_paste_html">HTML einfügen</string>
     <string name="signature_take_from">Von anderem Konto übernehmen</string>

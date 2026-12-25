@@ -15,6 +15,7 @@
     <string name="fetch_now">Sincronizar agora</string>
     <string name="sync_done">%1$s · sincronizado: %2$s</string>
     <string name="sync_running">Sincronizando…</string>
+    <string name="account_failing">A última obtenção falhou</string>
     <string name="sync_first">Carregando %1$s…</string>
     <string name="sync_offline">Sem conexão · estado: %1$s</string>
     <string name="sync_offline_never">Sem conexão</string>
@@ -146,6 +147,11 @@
     <string name="late_open_partly_local">Recuperados: %1$d de %2$d. Para o resto era tarde demais.</string>
     <string name="failed_refused_local">Não foi possível fazer isso.</string>
     <string name="failed_not_found_local">O e-mail ou a pasta de destino não foi encontrado.</string>
+    <plurals name="sync_new">
+        <item quantity="one">%d novo e-mail</item>
+        <item quantity="many">%d novos e-mails</item>
+        <item quantity="other">%d novos e-mails</item>
+    </plurals>
     <plurals name="sync_partly">
         <item quantity="one">%1$d de %2$d conta em dia · %3$s</item>
         <item quantity="many">%1$d de %2$d contas em dia · %3$s</item>
@@ -207,4 +213,11 @@
         <item quantity="other">%1$d mensagens da caixa de saída precisam de si</item>
     </plurals>
     <string name="open_settings">Configurações</string>
+    <string name="arrange">Organizar</string>
+    <string name="arrange_done">Concluir</string>
+    <string name="arrange_reset">Redefinir</string>
+    <string name="arrange_move">Mover %1$s</string>
+    <string name="arrange_up">Mover para cima</string>
+    <string name="arrange_down">Mover para baixo</string>
+    <string name="arrange_place">Posição %1$d de %2$d</string>
 </resources>

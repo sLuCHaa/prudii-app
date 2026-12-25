@@ -173,9 +173,9 @@ internal fun ColorPicker(selected: Int?, onPick: (Int) -> Unit, modifier: Modifi
 
 /** A text that opens a web page. */
 @Composable
-internal fun LinkButton(text: String, url: String, modifier: Modifier = Modifier) {
+internal fun LinkButton(text: String, url: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
     val handler = LocalUriHandler.current
-    TextButton({ runCatching { handler.openUri(url) } }, modifier) { Text(text) }
+    TextButton({ runCatching { handler.openUri(url) } }, modifier.heightIn(min = 48.dp)) { Text(text, color = color) }
 }
 
 /** True if the host that was not found should get the hint about typing errors. */

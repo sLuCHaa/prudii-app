@@ -188,8 +188,8 @@ internal fun PictureViewer(
 
     LaunchedEffect(Unit) {
         if (arrived) return@LaunchedEffect
-        launch { ground.animateTo(1f, tween(if (reduced) FADE_MILLIS else 200, easing = LinearEasing)) }
-        launch { bars.animateTo(1f, if (reduced) tween(FADE_MILLIS) else tween(160, delayMillis = 120, easing = PrudiiMotion.Out)) }
+        launch { ground.animateTo(1f, tween(if (reduced) FADE_MILLIS else 130, easing = LinearEasing)) }
+        launch { bars.animateTo(1f, if (reduced) tween(FADE_MILLIS) else tween(110, delayMillis = 80, easing = PrudiiMotion.Out)) }
         val first = pager.currentPage
         val picture = snapshotFlow { drawn[first] }.first { it != null } == true
         if (picture) {
@@ -213,7 +213,7 @@ internal fun PictureViewer(
             if (way.value >= 1f || tile == null) tile = gallery.places[page]?.translate(-origin)
             gallery.out = page.takeIf { picture }
             coroutineScope {
-                launch { bars.animateTo(0f, tween(110, easing = LinearEasing)) }
+                launch { bars.animateTo(0f, tween(75, easing = LinearEasing)) }
                 launch { ground.animateTo(0f, if (reduced) tween(FADE_MILLIS) else PrudiiMotion.fast(.001f)) }
                 if (!reduced) launch { way.animateTo(0f, PrudiiMotion.fast(.001f)) }
             }
@@ -448,4 +448,4 @@ private suspend fun Look.toggle(at: Offset, picture: Size, room: Size, reduced: 
 }
 
 /** How long the viewer rests on a picture before it fetches it. */
-private const val VIEW_SETTLE_MS = 250L
+private const val VIEW_SETTLE_MS = 170L

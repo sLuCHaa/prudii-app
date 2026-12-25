@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notif_title">Notifications</string>
     <string name="settings_back">Retour</string>
     <string name="notif_blocked">Android a désactivé les notifications de ce compte. Cet interrupteur ne change rien tant que vous ne les réactivez pas là-bas.</string>
     <string name="notif_open_channel">Ouvrir dans Android</string>
@@ -11,15 +10,10 @@
     <string name="notif_lock_shown">Afficher l’expéditeur et l’objet</string>
     <string name="settings_title">Réglages</string>
     <string name="sync_title">Synchronisation</string>
-    <string name="settings_sync_text">Alertes de nouveaux mails, dernière et prochaine réception, Wi-Fi uniquement</string>
     <string name="display_title">Apparence</string>
-    <string name="settings_display_text">Mode sombre et couleurs</string>
     <string name="swipe_title">Balayage</string>
-    <string name="settings_swipe_text">Balayage, mails suivis, compteurs et tri</string>
     <string name="privacy_title">Confidentialité</string>
-    <string name="settings_privacy_text">Images d\'Internet et liens</string>
     <string name="storage_title">Stockage</string>
-    <string name="settings_storage_text">Ce que Prudii garde sur cet appareil, et l\'import depuis le PC</string>
     <string name="sync_fetch_all">Relever maintenant</string>
     <string name="sync_fetching">Relevé en cours</string>
     <string name="sync_needs_login">Nouvelle connexion nécessaire</string>
@@ -59,6 +53,7 @@
     <string name="storage_clear">Retirer les pièces jointes chargées</string>
     <string name="storage_clear_text">Seuls les fichiers des pièces jointes chargées sont supprimés. Les mails et les sources restent ; les pièces jointes se rechargent à l’ouverture.</string>
     <string name="storage_measuring">Mesure en cours …</string>
+    <string name="storage_on_device">sur cet appareil</string>
     <string name="settings_import_text">Comptes d\'une sauvegarde Prudii de l\'application PC</string>
     <string name="import_title">Reprendre depuis le PC</string>
     <string name="import_intro">Choisissez le fichier de sauvegarde créé dans Prudii sur le PC. Les comptes et, si vous le souhaitez, les mails POP3 sont repris. Les mails des comptes IMAP viennent de nouveau du serveur.</string>
@@ -125,11 +120,11 @@
         <item quantity="many">%d comptes n\'ont pas pu être repris</item>
         <item quantity="other">%d comptes n\'ont pas pu être repris</item>
     </plurals>
-    <string name="settings_updates_text">Chercher de nouvelles versions et les installer</string>
     <string name="update_title">Mises à jour</string>
     <string name="update_daily_title">Rechercher des mises à jour</string>
     <string name="update_daily_text">Une fois par jour, seulement avec une connexion. Rien n’est installé sans votre appui. Seul le numéro de version est demandé ; aucune donnée sur vous n’est envoyée.</string>
     <string name="update_version">Version installée : %1$s</string>
+    <string name="update_installed">Version installée</string>
     <string name="update_check_now">Rechercher maintenant</string>
     <string name="update_checking">Recherche en cours…</string>
     <string name="update_up_to_date">Aucune version plus récente trouvée.</string>
@@ -165,8 +160,6 @@
     <string name="signatures_title">Signatures</string>
     <string name="settings_signatures_text">Une pour chaque compte</string>
     <string name="signatures_empty">Il n\'y a pas encore de compte. Ajoutez-en un d\'abord.</string>
-    <string name="writing_title">Rédaction</string>
-    <string name="settings_writing_text">Nom de l\'expéditeur et signature</string>
     <string name="writing_text">Le nom et la signature se règlent pour chaque compte.</string>
     <string name="page_notifications">Notifications et réception</string>
     <string name="page_reading">Lecture</string>
@@ -200,4 +193,64 @@
     <string name="writing_size_pt">%1$d pt</string>
     <string name="notif_all_off">Désactiver toutes les notifications</string>
     <string name="notif_all_off_text">Aucun compte n\'annonce les nouveaux e-mails. Le choix de chaque compte est conservé.</string>
+    <string name="page_writing">Rédaction et signatures</string>
+    <string name="home_mail">E-mails</string>
+    <string name="home_app">Application</string>
+    <string name="home_add">Ajouter</string>
+    <string name="home_sign_in">Se connecter</string>
+    <string name="sum_inbox">Droite : %1$s, gauche : %2$s</string>
+    <string name="sum_text">Texte %1$d %%</string>
+    <string name="sum_writing">%1$s, %2$d pt, %3$d s pour annuler</string>
+    <string name="sum_writing_now">%1$s, %2$d pt, envoi immédiat</string>
+    <string name="sum_look">%1$s, %2$s</string>
+    <string name="sum_wallpaper">Du fond d’écran</string>
+    <string name="sum_denied">Non autorisées</string>
+    <string name="sum_all_off">Toutes désactivées</string>
+    <string name="sum_storage">%1$s sur cet appareil</string>
+    <plurals name="sum_reading">
+        <item quantity="one">Texte %1$d %%, images pour %2$d compte sur %3$d</item>
+        <item quantity="other">Texte %1$d %%, images pour %2$d des %3$d comptes</item>
+    </plurals>
+    <plurals name="sum_notify">
+        <item quantity="one">%1$d compte sur %2$d signale les nouveaux e-mails</item>
+        <item quantity="other">%1$d des %2$d comptes signalent les nouveaux e-mails</item>
+    </plurals>
+    <string name="sample_name">Anne Exemple</string>
+    <string name="sample_subject">Déjeuner de jeudi</string>
+    <string name="sample_preview">On se retrouve au portail du jardin ?</string>
+    <string name="swipe_demo">Démonstration du balayage</string>
+    <string name="swipe_demo_hint">Balayez la ligne dans un sens ou dans l’autre pour essayer.</string>
+    <string name="inbox_starred_title">Mails suivis</string>
+    <string name="sample_read_hello">Bonjour Anne,</string>
+    <string name="sample_read_body">Le rendez-vous de jeudi est confirmé. Rendez-vous à %1$s au portail du jardin.</string>
+    <string name="sample_write">Bonjour Tom, j\'apporte les partitions mercredi.</string>
+    <string name="sig_none">Aucune signature</string>
+    <string name="sig_html">Signature HTML</string>
+    <string name="display_list">Liste</string>
+    <string name="display_color">Couleur</string>
+    <string name="writing_after_send">Après l\'envoi</string>
+    <string name="writing_undo_hint">Un mail envoyé peut être rappelé pendant %1$d secondes.</string>
+    <string name="writing_undo_off">Aucune</string>
+    <string name="writing_signatures">Nom et signature</string>
+    <string name="sidebar_title">Barre latérale</string>
+    <string name="sidebar_summary">Ordre des dossiers et des comptes</string>
+    <string name="sidebar_summary_own">Votre propre ordre</string>
+    <string name="sidebar_hint">Faites glisser une entrée par la poignée à sa place. Dans la barre latérale, c’est aussi possible directement : maintenez une entrée.</string>
+    <string name="sidebar_folders">Dossiers</string>
+    <string name="sidebar_folders_hint">Valable pour tous les comptes. La boîte de réception et les suivis restent toujours en haut.</string>
+    <string name="sidebar_accounts_hint">Range aussi les pastilles de la barre latérale et des réglages.</string>
+    <string name="sidebar_own_folders">Dossiers personnels : %1$s</string>
+    <string name="sidebar_only_some">Seulement pour les comptes qui l’ont</string>
+    <string name="sidebar_reset">Réinitialiser</string>
+    <string name="sidebar_move">Déplacer %1$s</string>
+    <string name="sidebar_move_up">Monter</string>
+    <string name="sidebar_move_down">Descendre</string>
+    <string name="sidebar_place">Position %1$d sur %2$d</string>
+    <string name="sidebar_folder_sent">Envoyé</string>
+    <string name="sidebar_folder_drafts">Brouillons</string>
+    <string name="sidebar_folder_archive">Archives</string>
+    <string name="sidebar_folder_spam">Spam</string>
+    <string name="sidebar_folder_trash">Corbeille</string>
+    <string name="sidebar_folder_important">Importants</string>
+    <string name="sidebar_folder_all">Tous les e-mails</string>
 </resources>

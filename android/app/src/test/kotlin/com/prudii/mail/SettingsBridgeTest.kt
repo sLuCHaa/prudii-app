@@ -1,6 +1,9 @@
 package com.prudii.mail
 
 import android.app.NotificationManager
+import com.prudii.mail.data.DEFAULT_FOLDER_ORDER
+import com.prudii.mail.data.db.FolderEntity
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.mail.imap.FolderState
 import com.prudii.mail.proto.ProtoTestBase
 import kotlinx.coroutines.flow.first
@@ -21,6 +24,92 @@ class SettingsBridgeTest : ProtoTestBase() {
         pass(20)
         app.imap.answer = { FolderState(1, 4, 3) }
         sync.fetch(id)
+    }
+
+    private fun sidebar(host: SettingsBridge) = runBlocking { host.sidebar.first() }
+
+    /** An own folder of the server, as a fetch would have written it. */
+    private fun ownFolder(accountId: String, path: String) = runBlocking {
+        sync.mail.db.folderDao().insert(
+            FolderEntity(
+                accountId = accountId, path = path, name = path.substringAfterLast('/'), role = FolderRole.CUSTOM, selectable = true,
+                uidValidity = null, syncedUpTo = null, backfillTo = null, serverUidNext = null, serverMessages = null,
+                flagsCheckedAt = null, syncedAt = null,
+            ),
+        )
+    }
+
+    @Test
+    fun theSidebarListsAccountsAndOwnFoldersUnchanged() {
+        fetched("a")
+        fetched("b")
+        ownFolder("a", "Club")
+        ownFolder("a", "Bills")
+        val ui = sidebar(bridge)
+        assertEquals(DEFAULT_FOLDER_ORDER, ui.folders)
+        assertEquals(listOf("a", "b"), ui.accounts.map { it.id })
+        assertEquals(listOf("Club", "Bills"), ui.accounts[0].folders.map { it.path })
+        assertEquals(emptyList<String>(), ui.accounts[1].folders.map { it.path })
+        assertFalse(ui.changed)
+    }
+
+    @Test
+    fun changedFixedFoldersCountAndResetGoesBack() {
+        fetched("a")
+        val host = bridge
+        val order = DEFAULT_FOLDER_ORDER.reversed()
+        host.setFolderOrder(order)
+        assertEquals(order, sidebar(host).folders)
+        assertTrue(sidebar(host).changed)
+        host.resetSidebar()
+        assertEquals(DEFAULT_FOLDER_ORDER, sidebar(host).folders)
+        assertFalse(sidebar(host).changed)
+    }
+
+    @Test
+    fun changedOwnFoldersCountUntilTheyStandAsBefore() {
+        fetched("a")
+        ownFolder("a", "Club")
+        ownFolder("a", "Bills")
+        val host = bridge
+        host.setOwnFolders("a", listOf("Bills", "Club"))
+        assertEquals(listOf("Bills", "Club"), sidebar(host).accounts.single().folders.map { it.path })
+        assertTrue(sidebar(host).changed)
+        host.setOwnFolders("a", listOf("Club", "Bills"))
+        assertFalse(sidebar(host).changed)
+        host.setOwnFolders("a", listOf("Bills", "Club"))
+        host.resetSidebar()
+        assertEquals(listOf("Club", "Bills"), sidebar(host).accounts.single().folders.map { it.path })
+        assertFalse(sidebar(host).changed)
+    }
+
+    @Test
+    fun anOwnFolderThatIsMissingJustNowKeepsItsPlace() {
+        fetched("a")
+        ownFolder("a", "Club")
+        ownFolder("a", "Bills")
+        // "Gone" is saved, but has no folder just now.
+        sync.settings.setOwnFolders("a", listOf("Club", "Gone", "Bills"))
+        bridge.setOwnFolders("a", listOf("Bills", "Club"))
+        assertEquals(listOf("Bills", "Gone", "Club"), sync.settings.ownFolders("a"))
+    }
+
+    @Test
+    fun changedAccountsCountAndResetPutsThemBackTogetherWithTheFolders() {
+        fetched("a")
+        fetched("b")
+        val host = bridge
+        host.setAccountOrder(listOf("b", "a"))
+        host.setFolderOrder(DEFAULT_FOLDER_ORDER.reversed())
+        assertEquals(listOf("b", "a"), sidebar(host).accounts.map { it.id })
+        assertTrue(sidebar(host).changed)
+        host.setFolderOrder(DEFAULT_FOLDER_ORDER)
+        assertTrue(sidebar(host).changed)
+        host.setFolderOrder(DEFAULT_FOLDER_ORDER.reversed())
+        host.resetSidebar()
+        assertEquals(listOf("a", "b"), sidebar(host).accounts.map { it.id })
+        assertEquals(DEFAULT_FOLDER_ORDER, sidebar(host).folders)
+        assertFalse(sidebar(host).changed)
     }
 
     @Test
