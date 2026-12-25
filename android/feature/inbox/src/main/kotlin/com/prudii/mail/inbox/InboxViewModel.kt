@@ -131,6 +131,23 @@ class InboxViewModel(
     /** Each time mails were taken back. */
     internal val undone = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+    /** Whether the first mails have come in; they do that once, not after a turn of the screen or in another folder. */
+    internal var entered = false
+
+    private val shownGap = MutableStateFlow<Gap?>(null)
+
+    /** Set while mails leave the list by the user's hand or come back. */
+    internal val gap: StateFlow<Gap?> = shownGap.asStateFlow()
+
+    /** Called before the mails go, as the list has to know the place of its rows by then. */
+    internal fun makeRoom(back: Boolean) {
+        shownGap.value = Gap(back)
+    }
+
+    internal fun gapSettled(gap: Gap) {
+        shownGap.compareAndSet(gap, null)
+    }
+
     /** Mails the user is just moving away: they are not "gone". */
     private var leaving = emptySet<Long>()
 
@@ -173,6 +190,7 @@ class InboxViewModel(
     fun open(scope: MailScope) {
         if (scope == view.value.scope) return
         closeMail()
+        entered = true
         saved[SCOPE] = scope.saved()
         view.update {
             View(scope, it.filter, list(scope, it.filter), dismissed = it.dismissed, opening = it.opening, account = it.account)
@@ -215,6 +233,7 @@ class InboxViewModel(
     fun setFilter(filter: MailFilter) {
         if (filter == view.value.filter) return
         saved[FILTER] = filter.name
+        entered = true
         view.update { it.copy(filter = filter, mails = list(it.scope, filter), selection = emptySet(), picked = emptyMap()) }
     }
 
@@ -275,6 +294,7 @@ class InboxViewModel(
     internal fun undo(notice: Notice.Moved) {
         // Only once, however often it is tapped.
         if (!shownNotice.compareAndSet(notice, null)) return
+        makeRoom(back = true)
         act {
             val (back, open) = actions.undo(notice.opIds)
             if (back > 0) undone.tryEmit(Unit)
@@ -357,6 +377,7 @@ class InboxViewModel(
         went: (Set<FolderRole>) -> Went,
     ): Deferred<Boolean> {
         val moved = CompletableDeferred<Boolean>()
+        makeRoom(back = false)
         act {
             leaving = leaving + mailIds
             val result = action(mailIds)
