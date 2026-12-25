@@ -354,13 +354,13 @@ class ScreenMotionTest : ProtoTestBase() {
         val screens = scenario.screens()
         scenario.onActivity { screens.openSettings(null) }
         settle()
-        val entry = compose.onNodeWithText("Notifications").fetchSemanticsNode().boundsInRoot.center
+        val entry = compose.onNodeWithText("Appearance").fetchSemanticsNode().boundsInRoot.center
         freeze()
         scenario.back()
         frames(4)
         assertTrue("still on its way out", bounds(LEAVING) != null)
-        // Not "Settings": the menu of the list has that word too.
-        compose.onNodeWithText("Notifications").assertDoesNotExist()
+        // Not "Settings": the menu of the list has that word too. "Appearance" is a row of the settings list.
+        compose.onNodeWithText("Appearance").assertDoesNotExist()
         compose.onRoot().performTouchInput { click(entry) }
         frames(2)
         assertTrue("the touch met it on its way out", bounds(LEAVING) != null)

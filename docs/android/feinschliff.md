@@ -110,7 +110,7 @@ Nach `runde-2.md`, Etappe 1B und „Festlegungen für 1B.2 und 1B.3“ (steht na
 ## Stand
 
 - **25.12.2026: Etappe 1 geschrieben, ungebaut und ungelaufen** (lokaler Commit, nichts gepusht). Etappe 2 siehe unten; Etappen 3 bis 5 sind offen.
-- **Kein Bau möglich:** Auf diesem Rechner fehlen JDK, Kotlin-Compiler und Android SDK. Bis sie da sind, ist jeder Code ungebaut und jeder Test ungelaufen. Das muss in jeder Übergabe stehen.
+- **Gebaut (25.12.2026, PC mit JDK 21, SDK):** `./gradlew testDebugUnitTest lintDebug assembleDebug` ist grün (Etappe 1, Etappe 2 und der Zurück-Fix `8e0e478f`, per cherry-pick). Repariert wurden nur drei Testfehler: ungültiger Import `assertDoesNotExist` in `ReaderScreenTest`; `ScreenMotionTest.a_leaving_screen_hears_neither_back_nor_taps` suchte „Notifications“ auf der Einstellungs-Startseite (steht dort nicht mehr, jetzt „Appearance“); `MailWebTest.wideBlocksShrinkNotTheText` nahm Zoom 0,7 unter der Untergrenze 0,8 (jetzt 0,9). Am Code selbst war nichts zu ändern. Am Gerät und in einer echten WebView ist weiterhin nichts geprüft; Signierschlüssel für Test-APKs fehlt.
 - **Schon ausgewertet, nicht noch einmal lesen:** der ganze Lesebereich (`reader/`), `MailFit`, `MailTextScreen`, `MailLayout`, `PartCache`, `ReaderBridge`, der 1B-Zweig und die alte Bewegungsvorschau. Die Fundstellen stehen in den Etappen.
 - **Ausgeschlossen:** Die Mail ist unten nicht abgeschnitten, dort endet nur der scrollbare Bereich. Die kleine Schrift kommt nicht von der Textgröße in den Einstellungen; die beginnt bei 100 %.
 - **Offene Vermutung:** Welcher Teil die gemeldete Mail zu breit macht, ist nicht bekannt.

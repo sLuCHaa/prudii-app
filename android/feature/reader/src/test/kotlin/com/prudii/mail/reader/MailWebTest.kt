@@ -97,8 +97,8 @@ class MailWebTest {
     }
 
     @Test fun wideBlocksShrinkNotTheText() {
-        val html = page("<div class=\"prudii-wide\"><table></table></div><p>x</p>", fit = Fit.TABLES, zoom = 0.7f)
-        assertTrue(html, html.contains(".prudii-wide{overflow-x:auto}.prudii-wide>table{zoom:0.700}"))
+        val html = page("<div class=\"prudii-wide\"><table></table></div><p>x</p>", fit = Fit.TABLES, zoom = 0.9f)
+        assertTrue(html, html.contains(".prudii-wide{overflow-x:auto}.prudii-wide>table{zoom:0.900}"))
         assertFalse(html, html.contains("body{zoom"))
         // As sent, nothing of this is in the page.
         val sent = page("<p>x</p>")
