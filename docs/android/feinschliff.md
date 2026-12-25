@@ -1,0 +1,117 @@
+# Android-Feinschliff: Leseansicht, Bewegungen, Anhänge
+
+> **Für Worker:** Lies nur deine Etappe, „Regeln“ und „Stand“. Je Etappe ein frischer Worker auf demselben Branch, Test zuerst, eigene Commits je Etappe.
+
+**Ziel:** Mails sind gut lesbar, Bewegungen wirken hochwertig, Anhänge sind auf einen Blick erkennbar.
+
+**Freigabe:** Der Besitzer hat die Vorschau am 25.12.2026 ohne Änderungen freigegeben. Bilder im Anhang laden im WLAN bis 3 MB je Bild von selbst, sonst erst auf Tipp. Vorschau und Bericht liegen außerhalb des Repos; den Pfad nennt der Auftrag.
+
+## Regeln
+
+- Branch `sLuCHaa/android-feinschliff`, nur lokale Commits. Kein Push, kein PR, `main` nicht anfassen, bis der Auftrag etwas anderes sagt.
+- Das Repo ist öffentlich: keine echten Namen, Adressen oder Mail-Inhalte in Code, Tests, Bildern oder Commits. Keine Hinweise auf Werkzeuge in Commits und Trailern.
+- Neue Texte in en (Standard), de, es, fr, pt, ru, zh. Bildschirme bei 400, 700 und 1280 dp prüfen, hell und dunkel, Schriftgröße 1,0 und 2,0.
+- Keine neue Bibliothek. JavaScript in der WebView bleibt aus.
+- Keine `connected…AndroidTest`-Aufgaben. Prüfbefehl in `android/`: `./gradlew testDebugUnitTest lintDebug assembleDebug`.
+- Bei `LocalReducedMotion` nur Blenden bis 120 ms, keine Wege und keine Größen.
+- Zeilennummern gelten für `46a6eac5`. Pfade sind relativ zu `android/`; `reader/` steht für `feature/reader/src/main/kotlin/com/prudii/mail/reader/`.
+
+## Werte
+
+Feder = Steifigkeit/Dämpfung. Die Kurven stehen in `PrudiiMotion` (kommt mit Etappe 2).
+
+| Bewegung | Dauer und Kurve | Weg | Etappe |
+|---|---|---|---|
+| Mail öffnen, schließen | 380/0,9; zurück 700/0,9, Inhalt aus in 110 ms | Liste 97 %, 12 % dunkler | 2 |
+| Text der Mail erscheint | 160 ms `Out` | 6 dp hoch, erst wenn die Seite bereit ist | 2 |
+| Kopf aufklappen | 700/0,9 | Höhe und Blende | 3 |
+| Betreff in der Leiste | folgt dem Scrollen über 24 dp | 8 dp hoch und einblenden, Linie darunter | 3 |
+| Antwortleiste weg und zurück | 700/0,9 | eigene Höhe nach unten | 3 |
+| Drücken | 120 ms `Standard` | auf 97 % | 3, 4 |
+| Zu den Anhängen springen | 320 ms | | 4 |
+| Bild öffnen, schließen | 380/0,9; zurück 700/0,9; Grund 200 ms | aus der Kachel; ab 96 dp nach unten schließt es | 4 |
+| Laden | Ring folgt den Bytes, Haken 600/0,6 | Haken bleibt 350 ms | 4 |
+| Laden bricht ab | 240 ms `Out` | Ruck 6 dp | 4 |
+| Liste, Wischen, Ordnerwechsel, Auswahl, Stern, Schublade | `runde-2.md`, 1B Nr. 1, 4, 6, 7, 9 | | 5 |
+
+---
+
+## Etappe 1: Skalierung
+
+**Ursache:** `reader/MailWeb.kt:167-172` (`PageView.fit`) lädt die ganze Mail verkleinert neu, sobald ein Teil zu breit ist, bis 40 % (`:35`). `core/rules/.../MailFit.kt:39` überspringt Tabellenzellen, `min-width` bleibt dort stehen.
+
+**Bauen**
+
+1. `MailFit.fit()`: In `style` von `td`, `th`, `col`, `colgroup` ein `min-width` über 320 px auf 0 setzen; `width` bleibt ein Wunsch wie bisher (Test `smallWidthsAndLimitsStay` schützt das).
+2. `MailFit.fit()`: Jede Tabelle ohne Tabelle darüber in `<div class="prudii-wide">` setzen, vor `MailDark.apply`. Nicht bei `align="left"` oder `"right"`: Solche Tabellen stehen nebeneinander, ein Rahmen bräche das auf. Die Klasse als Konstante neben `GROUND`. Vorhandene Tests, die ganze Tabellen vergleichen, anpassen.
+3. `page()` bekommt statt `zoom` eine Stufe:
+   - Stufe 0: wie gesendet.
+   - Stufe 1: `.prudii-wide{overflow-x:auto}.prudii-wide>table{zoom:z}` mit `z = max(0.8, Breite / nötige Breite)`. Der Text daneben bleibt, wie er ist.
+   - Stufe 2: `body{zoom:…}` wie heute. Nur, wenn nach Stufe 1 noch etwas zu breit ist, oder auf Wunsch über „Ganze Breite zeigen“.
+4. Die nötige Breite wird in Stufe 0 gemessen und für „Ganze Breite zeigen“ gemerkt.
+5. **Falle:** `computeHorizontalScrollRange()` meldet nach dem Neuladen eine Zeit lang noch die alte Breite. Heute fällt das nicht auf, weil nur einmal gemessen wird. Vor der Messung für Stufe 2 `postVisualStateCallback` abwarten und danach etwa 150 ms.
+6. `MailWeb` meldet nach außen `onWide` (Stufe 1 war nötig) und `onReady`, und nimmt `whole: Boolean`. `onReady` kommt nach `onPageCommitVisible`, `postVisualStateCallback` und der Messung. Nicht auf `onPageFinished` warten: Das wartet auch auf langsame Bilder.
+7. Grundschrift in `BASE_CSS` von 15 px/1,6 auf 16 px/1,55. Die eingestellte Textgröße (`textZoom`) gilt weiter.
+8. Chip „Ganze Breite zeigen“ / „Wieder normal lesen“ über der Mail, nur nach `onWide`. Wechsel: aus in 80 ms, ein in 160 ms.
+
+**Tests:** `MailFitTest.cellMinWidthGoes`, `MailFitTest.outerTableGetsAFrame`, `MailFitTest.floatingTableStays`, `MailWebTest.wideBlocksShrinkNotTheText`, `MailWebTest.blocksNeverBelow80Percent`, `MailWebTest.wholeUsesTheBodyZoom`, `ReaderScreenTest.wholeWidthChipOnlyForWideMails`. Gerätetest `MailLookDeviceTest.wideMailIsScaled` anpassen (nur schreiben).
+
+**In Chrome geprüft:** Mit dem CSS der App braucht eine Zelle mit `min-width:600px` 58 %, fünf Symbole nebeneinander 57 %, eine Tabelle mit fünf Spalten 60 %. Mit Stufe 1 bleibt der Text in allen Fällen gleich groß, und die Seite ist nicht zu breit. In einer Android-WebView ist das nicht geprüft.
+
+## Etappe 2: 1B holen
+
+`origin/sLuCHaa/android-runde2-stil` in den Branch mergen. Konflikte gibt es in `MainActivity.kt`, `PrudiiTheme.kt`, `MailRowItem.kt`, `ReaderScreen.kt` und `docs/android/runde-2.md`.
+
+- `ReaderScreen.kt`: die Mailanzeige aus `main` behalten (`darkHtml`, `ground`, `onLink` bei `PlainText`, `heightIn(max = 50_000.dp)`). `PrudiiCard` und `TextCard` um die Mail fallen weg. `mailSender` und `afterMailMotion` übernehmen.
+- `PrudiiTheme.kt`: Akzent, `LocalAppearance` und `LocalDarkTheme` aus `main`; Formen und `LocalReducedMotion` aus 1B.
+- `MailRowItem.kt`: Zeilenhöhe nach `density` aus `main`; abgerundete Fläche aus 1B.
+- `MainActivity.kt`: `ScreenChange` aus 1B; aus `main` die Wartezeit beim Senden (`takeDelay`, `SendNotice.Sending` mit `wait`) und `onOpenSignature`.
+- `afterMailMotion()` (`core/ui/.../MailMotion.kt`) blendet erst ein, wenn die Bewegung zu Ende **und** die Seite bereit ist (`onReady` aus Etappe 1), spätestens nach 800 ms. Bis dahin Alpha 0,01 statt 0, weil eine unsichtbare WebView vielleicht nicht zeichnet und dann nie bereit wird. Auch ohne `LocalMailMotion` (Tablet) auf `onReady` warten.
+- Commit `05084c4a` prüfen (Vergleich ab `ba1660fb`): Zurück-Geste abgebrochen, Drehen während der Bewegung, Zeile nicht mehr in der Liste, Bedienungshilfen und Fokus der verdeckten Liste, RTL, Tablet. Ergebnis in den „Stand“.
+
+**Tests:** vorhandene aus 1B an `main` anpassen; neu `MailMotionTest.page_waits_until_it_is_ready`, `MailMotionTest.page_shows_after_the_time_limit`.
+
+## Etappe 3: Kopf und Antwortleiste
+
+Heute `reader/ReaderScreen.kt:186-243` (`Bar`, `Shown`) und `:276-295` (`ReplyButtons`).
+
+- **Leiste:** 56 dp; der Betreff blendet dort ein, sobald er oben hinausscrollt. Stern in `LocalMailColors.current.star`, wenn gesetzt (heute ohne Farbe, `:197`).
+- **Kopf:** Betreff 22/28 sp. Darunter eine Zeile: Bild 40 dp (`Avatar`, mit `mailPicture` aus 1B, damit es aus der Liste mitwandert), Name, „an mich und 1 weitere“, Uhrzeit rechts. Ein Tipp klappt Adressen und volles Datum auf. Warnungen (`ScamBanner`, `TrackerLine`) bleiben immer sichtbar. Bei einer Betrugswarnung steht die Adresse des Absenders auch zugeklappt da.
+- `ReaderMail.recipients` ist ein fertiger Text. Für „an mich“ muss `ReaderBridge` zählen und eigene Adressen kennen (Vorbild `canReplyAll`, `ReaderBridge.kt:56-60`). Ist die eigene Adresse nicht dabei: erster Empfänger statt „mich“.
+- **Breite:** Rand 20 dp, keine Karte. Die WebView geht bis zum Bildschirmrand; den Rand macht das CSS (`body{padding:0 20px}`, `.prudii-body` mit `margin:0 -20px;padding:0 20px`), damit farbige Mails und breite Tabellen bis an den Rand reichen. `ground` wird die Farbe des Hintergrunds.
+- **Tablet:** Inhalt höchstens 720 dp plus Rand, mittig. Antwortknopf dort 220 dp breit.
+- **Antwortleiste:** eine Reihe, 52 dp hoch, Radius 18: „Antworten“ gefüllt und breit, „Allen antworten“ und „Weiterleiten“ als Symbol mit Beschreibung für TalkBack. Sie liegt über dem Text, geht beim Herunterscrollen weg und kommt beim Hochscrollen, ganz oben und ganz unten zurück. Mit TalkBack bleibt sie immer stehen.
+
+**Tests:** `ReaderScreenTest.details_open_on_tap`, `ReaderScreenTest.sender_address_shows_with_a_warning`, `ReaderScreenTest.reply_bar_hides_and_returns`, `ReaderScreenTest.reply_bar_is_one_row`, `ReaderScreenTest.title_appears_after_scrolling`, `ReaderScreenTest.text_is_at_most_720_wide`, `ReaderBridgeTest.counts_recipients_and_knows_own_address`.
+
+## Etappe 4: Anhänge
+
+Heute `reader/Attachments.kt` und `ReaderScreen.kt:258-263`.
+
+- **Hinweis oben:** Chip „7 Anhänge, 31,5 MB“ im Kopf, ein Tipp springt hin.
+- **Bilder:** eines groß (16:10), mehrere zu zweit (4:3), ab 700 dp zu dritt. Radius 16, Name und Größe unten auf einem Verlauf. Ohne geladene Datei: Fläche mit Bildsymbol, Name und Größe.
+- **Selbst laden:** nur Bilder (`isPicture`) bis 3 MB (3.000.000 Bytes), nur in einem Netz ohne Datenlimit (`NET_CAPABILITY_NOT_METERED`), höchstens zwei zugleich, erst wenn die Mail offen ist. Nicht bei Betrugswarnung. Unbekannte Größe (0) zählt als zu groß. Fehler bleiben still, ein Tipp lädt. Schon geladene Bilder zeigt auch das Mobilnetz: `PartCache` um eine Abfrage ohne Laden ergänzen. `ReaderHost` bekommt dafür `unmetered()` und `cachedPart()`, beide mit Vorgabe, damit `FakeHost` weiterläuft.
+- **Falle:** `ReaderViewModel.part()` verbindet Laden und Aktion und ignoriert einen zweiten Tipp. Tippt jemand auf ein Bild, das gerade von selbst lädt, muss es danach aufgehen.
+- **Vorschau lesen:** im IO-Verteiler, `sampleSize` auf die Größe der Kachel; EXIF-Drehung beachten (`android.media.ExifInterface`).
+- **Dateien:** Zeile mit 68 dp, Symbolfläche 44 dp in der Farbe der Art (PDF `#C2342B`, Tabelle `#1F7A4D`, Dokument `#2B5FB8`, Archiv und Rest `#6B6B76`) mit Kürzel. Art aus MIME, sonst aus der Endung. Name in einer Zeile, `TextOverflow.MiddleEllipsis` (heute nach zwei Zeilen ohne „…“ abgeschnitten, `Attachments.kt:88`).
+- **Laden:** Ring um das Symbol, „3,3 von 4,8 MB“, X zum Abbrechen, am Ende Haken. Fehler in der Zeile, ein Tipp lädt neu.
+- **PDF:** nach dem Laden die erste Seite über `PdfRenderer`, nie vor einem Tipp. Fehler (Passwort, kaputte Datei) fangen: dann keine Vorschau.
+- **„Alle speichern“** ab zwei Anhängen: Ordner einmal über `OpenDocumentTree` wählen, Namen über `shareName` mit den schon vergebenen.
+- **Betrachter:** schwarzer Grund (heute keiner, `:143`), wächst aus der Kachel, nach unten ziehen schließt, zwei Finger vergrößern **und** verschieben, Doppeltipp 2,5-fach, Speichern oben. Blättert durch alle Bilder der Mail, nicht nur durch die schon geöffneten (`ReaderScreen.kt:117`). Während des Lesens Ladekreis statt „Dieses Bild kann nicht gezeigt werden“ (`:149`).
+
+**Tests:** `ReaderViewModelTest`: `small_pictures_load_by_themselves_on_wifi`, `nothing_loads_on_a_metered_network`, `large_or_unknown_pictures_wait_for_a_tap`, `nothing_loads_with_a_warning`, `tap_while_loading_opens_afterwards`. `AttachmentsTest`: `kind_from_mime_or_ending`, `long_name_keeps_its_ending`, `failed_row_loads_again_on_tap`, `viewer_pages_through_all_pictures`, `broken_pdf_has_no_preview`.
+
+## Etappe 5: 1B.2 und 1B.3
+
+Nach `runde-2.md`, Etappe 1B und „Festlegungen für 1B.2 und 1B.3“ (steht nach dem Merge aus Etappe 2 dort). Ergänzung aus der Vorschau: Der Stern im Mailkopf hüpft genauso, 600/0,6 ab halber Größe. `SwipeRow.kt:91` tippt schon einmal je Überschreitung; `glide` (`:72`) braucht die neuen Werte.
+
+---
+
+## Stand
+
+- **25.12.2026: Plan fertig, noch kein App-Code geändert.** Alle fünf Etappen sind offen.
+- **Kein Bau möglich:** Auf diesem Rechner fehlen JDK, Kotlin-Compiler und Android SDK. Bis sie da sind, ist jeder Code ungebaut und jeder Test ungelaufen. Das muss in jeder Übergabe stehen.
+- **Schon ausgewertet, nicht noch einmal lesen:** der ganze Lesebereich (`reader/`), `MailFit`, `MailTextScreen`, `MailLayout`, `PartCache`, `ReaderBridge`, der 1B-Zweig und die alte Bewegungsvorschau. Die Fundstellen stehen in den Etappen.
+- **Ausgeschlossen:** Die Mail ist unten nicht abgeschnitten, dort endet nur der scrollbare Bereich. Die kleine Schrift kommt nicht von der Textgröße in den Einstellungen; die beginnt bei 100 %.
+- **Offene Vermutung:** Welcher Teil die gemeldete Mail zu breit macht, ist nicht bekannt.
+- **Nächster Schritt:** Etappe 1.
