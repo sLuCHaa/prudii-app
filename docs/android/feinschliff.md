@@ -146,4 +146,13 @@ Nach `runde-2.md`, Etappe 1B und „Festlegungen für 1B.2 und 1B.3“ (steht na
   - Nebenbei repariert: Die Knöpfe im `ScamBanner` brechen bei Schriftgröße 2,0 um; vorher war „In Spam verschieben“ einen Buchstaben breit.
   - Als Bild angesehen (Robolectric, nur Textmail, Wegwerf-Test): 400 hell, 400 dunkel aufgeklappt, 400 gescrollt, 400 mit Schrift 2,0 und Warnung, 700 dunkel, 1280 gescrollt.
 - **Offen aus Etappe 3, nur am Gerät zu sehen:** WebView bis zum Rand (farbige Mails, breite Tabellen, Messung mit den neuen Rändern), Flug von Bild und Name aus der Liste in den neuen Kopf, Gefühl der Leiste beim Wischen über der WebView, TalkBack.
-- **Nächster Schritt:** Etappe 4.
+- **Etappe 4 gebaut (25.12.2026):** `./gradlew testDebugUnitTest lintDebug assembleDebug` ist grün. Pfade ab `android/`.
+  - `reader/PartFiles.kt` (neu): Art und Kürzel (das Kürzel zeigt immer die echte Endung), Größen in einer Einheit (ICU), Bilder lesen (Kachelgröße, EXIF), erste PDF-Seite. Höchstens zwei Bilder werden zugleich gelesen (`PictureReader`).
+  - `reader/Attachments.kt`: Chip (Tag `attachmentsChip`), Kacheln (`picture0` …, langes Drücken öffnet das Menü), Dateizeilen, „Alle speichern“ mit „x von y gespeichert“, `Gallery` (kleine Bilder und Plätze der Kacheln, gemeinsam mit dem Betrachter).
+  - `reader/PictureViewer.kt` (neu): Das Bild wird in einem Rechteck zwischen Kachel und Bildschirm gezeichnet, deshalb gehen Zoom, Ziehen und Rückflug ineinander über. Schließen und Zurück laufen über `close()`; `ReaderScreen` setzt `viewer` erst danach auf null. Pfeiltasten und Entf wirken unter dem Betrachter nicht mehr auf die Mail.
+  - `ReaderViewModel`: `loadPictures()` (Start aus `Shown`), `need()` (Betrachter), `saveAll()`, `files`; `PartState.Loading.quiet` für Bilder, die von selbst laden. `isPicture` nimmt bei nichtssagendem MIME jetzt auch die Endung.
+  - `ReaderBridge`: `cachedPart()`, `unmetered()`; das Laden läuft im IO-Verteiler. `PartCache.cached()`.
+  - „Betrugswarnung“ heißt hier `WARNING`, wie bei externen Bildern; bei `CAUTION` laden kleine Bilder. Wechselt das Netz bei offener Mail auf WLAN, startet nichts nach.
+  - Als Bild angesehen (Robolectric, Wegwerf-Test): 400 hell, 400 Betrachter, 700 dunkel zu dritt. Nicht angesehen: 1280, Schrift 2,0, PDF-Vorschau.
+- **Offen aus Etappe 4, nur am Gerät zu sehen:** Flug aus der Kachel und zurück, zwei Finger und Doppeltipp, Ziehen gegen Blättern, PDF-Vorschau mit echter Datei, Ordnerwahl und Schreiben bei „Alle speichern“, Laden im WLAN und im Mobilnetz, Farbe der Systemsymbole, TalkBack. Auf dem Tablet füllt der Betrachter nur die Lesespalte.
+- **Nächster Schritt:** Etappe 5.
