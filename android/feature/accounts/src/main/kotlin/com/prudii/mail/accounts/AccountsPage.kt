@@ -1,8 +1,6 @@
 package com.prudii.mail.accounts
 
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
@@ -28,7 +26,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -73,17 +70,15 @@ fun AccountsRoute(
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val device by viewModel.device.collectAsStateWithLifecycle()
     val current by viewModel.current.collectAsStateWithLifecycle()
-    BackHandler { if (!viewModel.back()) onClose() }
+    // The arrow on the pages and the system's back do the same: a page opened straight from outside leaves the screen.
+    val back = { if (!viewModel.back()) onClose() }
+    BackHandler(onBack = back)
     val consent = rememberLauncherForActivityResult(StartIntentSenderForResult()) { result ->
         viewModel.onGoogleConsent(result.data)
     }
     // Pages with a password stay out of screenshots and the recent-apps view.
     val secure = state.page == AccountsPage.SIGN_AGAIN || state.page == AccountsPage.SERVERS
-    val window = LocalActivity.current?.window
-    DisposableEffect(window, secure) {
-        if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { if (secure) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-    }
+    SecureWindow(secure)
     // Google wants its consent screen opened, once.
     state.consent?.let { pending ->
         LaunchedEffect(pending) {
@@ -103,7 +98,7 @@ fun AccountsRoute(
         AccountsList(list, device, state.id, settings, viewModel, onAdd, onClose = onClose, footer = footer, modifier = it)
     }
     val detail: @Composable (Modifier) -> Unit = {
-        AccountDetail(state, current, viewModel, wide = isWide(), modifier = it, onNotifications = onNotifications)
+        AccountDetail(state, current, viewModel, wide = isWide(), onBack = back, modifier = it, onNotifications = onNotifications)
     }
     if (isWide()) {
         Row(modifier.fillMaxSize()) {

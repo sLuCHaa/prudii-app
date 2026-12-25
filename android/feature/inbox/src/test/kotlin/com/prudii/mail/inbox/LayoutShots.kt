@@ -1,10 +1,13 @@
 package com.prudii.mail.inbox
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.material3.adaptive.Posture
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.SavedStateHandle
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailRepository
@@ -128,6 +131,37 @@ class LayoutShots(private val size: String, private val mode: String) {
 
     @Test fun emptyTrash() = mailbox().let {
         shot("papierkorb-leer") { model.open(MailScope.AllOf(FolderRole.TRASH)) }
+    }
+
+    /** The button for a new mail: with its word at the top of the list, as an icon further down. */
+    @Test fun composeButton() {
+        // It sets its own sizes, so it runs once for light and once for dark.
+        assumeTrue(size == sizes().first()[0])
+        mailbox("a")
+        runBlocking {
+            val inbox = db.folderDao().folders("a").first { it.role == FolderRole.INBOX }
+            repeat(25) { box.mail(inbox, "Protokoll Nummer $it", at("2027-01-13T10:00") - it * 3_600_000L, "Jonas Weber", read = true) }
+        }
+        model = InboxViewModel(MailRepository(db), testActions(db), host, SavedStateHandle(), { NOW }, { ZONE })
+        for (width in listOf("w400dp-h800dp-port", "w700dp-h900dp-port", "w800dp-h1280dp-port", "w1280dp-h800dp-land")) {
+            for (language in listOf("de", "ru", "zh")) for (scale in listOf(1f, 2f)) {
+                RuntimeEnvironment.setQualifiers("+$language-$width-$mode")
+                RuntimeEnvironment.setFontScale(scale)
+                compose.activityRule.scenario.recreate()
+                compose.activityRule.scenario.onActivity {
+                    it.setContent { PrudiiTheme { MailLayout(model, Posture(), onCompose = {}) } }
+                }
+                compose.waitForIdle()
+                // The new activity brings the list back where the last picture left it.
+                compose.onNodeWithTag(MAIL_LIST).performScrollToIndex(0)
+                compose.waitForIdle()
+                val name = "$language-${width.substringBefore('-')}-schrift${(scale * 100).toInt()}-$mode"
+                compose.saveShot("compose-button", "$name-oben")
+                compose.onNodeWithTag(MAIL_LIST).performScrollToIndex(12)
+                compose.waitForIdle()
+                compose.saveShot("compose-button", "$name-unten")
+            }
+        }
     }
 
     companion object {

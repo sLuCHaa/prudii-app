@@ -6,6 +6,13 @@
     <string name="reader_offline">邮件未能完整加载。请联网后重新打开。</string>
     <string name="reader_broken">无法显示页面。以下是邮件文本。</string>
     <string name="reader_to">收件人：%1$s</string>
+    <string name="reader_from">发件人：%1$s</string>
+    <string name="reader_to_me">发给我</string>
+    <string name="reader_to_me_more">发给我和另外 %1$d 人</string>
+    <string name="reader_to_one">发给 %1$s</string>
+    <string name="reader_to_one_more">发给 %1$s 和另外 %2$d 人</string>
+    <string name="reader_details_show">显示地址和日期</string>
+    <string name="reader_details_hide">隐藏地址和日期</string>
     <string name="reader_trackers">已拦截 %1$d 个跟踪器</string>
     <string name="reader_trackers_title">已拦截的跟踪器</string>
     <string name="reader_unknown_company">未知公司</string>
@@ -20,7 +27,16 @@
     <string name="reader_link_other">关于此链接的其他警告</string>
     <string name="reader_link_text">链接显示的内容与实际去向不同</string>
     <string name="reader_no_link_app">没有应用可以打开此链接</string>
-    <string name="reader_attachments">附件</string>
+    <plurals name="reader_att_count">
+        <item quantity="other">%d 个附件</item>
+    </plurals>
+    <string name="reader_att_sum">%1$s，%2$s</string>
+    <string name="reader_att_save_all">全部保存</string>
+    <string name="reader_att_saved">已保存 %1$d / %2$d</string>
+    <string name="reader_att_retry">%1$s。点按重试。</string>
+    <string name="reader_image_loading">正在加载图片</string>
+    <string name="reader_whole_width">显示完整宽度</string>
+    <string name="reader_normal_width">恢复正常阅读</string>
     <string name="reader_att_menu">%1$s 的选项</string>
     <string name="reader_att_open">打开</string>
     <string name="reader_att_share">分享</string>

@@ -2,6 +2,8 @@ package com.prudii.mail.inbox
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.data.SwipeAction
 import com.prudii.mail.data.SwipeSides
@@ -45,7 +47,7 @@ class SwipeActionsTest : LayoutTest() {
         mailbox(SwipeSides(right = SwipeAction.MARK_READ, left = SwipeAction.MARK_READ))
         swipe("Kursplan", right = true)
         mail("Kursplan").assertIsDisplayed()
-        assertEquals(0.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
         assertTrue("the mail was marked", ops(plan).any { it.first == OpType.READ })
         swipe("Raumplan", right = false)
         mail("Raumplan").assertIsDisplayed()
@@ -55,9 +57,11 @@ class SwipeActionsTest : LayoutTest() {
     fun nothingCannotBeSwiped() {
         mailbox(SwipeSides(right = SwipeAction.NOTHING, left = SwipeAction.NOTHING))
         swipe("Kursplan", right = true)
-        swipe("Kursplan", right = false)
+        // The first swipe pulled the menu in, and the list made room for it: its edge is outside of the window.
+        mail("Kursplan").performTouchInput { swipeLeft(startX = right - 60.dp.toPx()) }
+        compose.waitForIdle()
         mail("Kursplan").assertIsDisplayed()
-        assertEquals(0.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
+        assertEquals(8.dp, mail("Kursplan").getUnclippedBoundsInRoot().left)
         assertEquals(emptyList<Any>(), ops(plan))
         assertTrue(spokenActions("Kursplan").none { it.label == "Archivieren" })
     }

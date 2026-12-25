@@ -19,6 +19,12 @@ data class ReaderMail(
     val accountColor: Int = 0,
     /** More than one other person is involved: "Reply all" makes sense. */
     val replyAll: Boolean = false,
+    /** One of the user's own addresses is among the recipients. */
+    val toMe: Boolean = false,
+    /** Name or address of the first recipient; empty if the mail names nobody. */
+    val firstRecipient: String = "",
+    /** How many others there are besides the user or, if the user is not among them, besides the first. */
+    val moreRecipients: Int = 0,
 ) {
     override fun toString() = "ReaderMail(redacted)"
 }
@@ -45,6 +51,15 @@ interface ReaderHost {
     /** Checks the mail again once its HTML is known (the link rule). */
     suspend fun recheck(mailId: Long)
     suspend fun part(mailId: Long, part: AttachmentInfo, onBytes: (Long) -> Unit): PartResult
+
+    /** The file of a part that is on the device already. Null: it is not; nothing is loaded. */
+    suspend fun cachedPart(mailId: Long, part: AttachmentInfo): File? = null
+
+    /** Whether the network costs nothing by the amount: only then something loads without being asked for. */
+    fun unmetered(): Boolean = false
+
+    /** Whether loading a part of a mail of this account costs no data: the network is free, or the mail is on the device already. */
+    suspend fun loadsFree(accountId: String): Boolean = unmetered()
 
     /** Null: refused or failed. */
     suspend fun remoteImage(url: String): RemoteImage?

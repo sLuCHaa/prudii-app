@@ -43,6 +43,10 @@ class PartCache(
         }
     }
 
+    /** The file if it is here; loads nothing. Being shown counts as being used. */
+    fun cached(mailId: Long, part: AttachmentInfo): File? =
+        fileOf(mailId, part).takeIf { it.isFile && it.length() > 0 }?.also { it.setLastModified(clock()) }
+
     fun size(): Long = root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     fun clear() {
@@ -62,7 +66,8 @@ class PartCache(
         if (total <= limitBytes) return
         for (file in files.sortedBy { it.lastModified() }) {
             if (total <= limitBytes) break
-            if (file == except) continue
+            // Neither the file that was just opened nor the others of its mail: the viewer may show them next.
+            if (file == except || file.parentFile == except.parentFile) continue
             total -= file.length()
             file.delete()
             file.parentFile?.takeIf { it.list().isNullOrEmpty() }?.delete()

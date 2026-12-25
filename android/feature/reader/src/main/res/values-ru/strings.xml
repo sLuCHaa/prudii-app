@@ -6,6 +6,13 @@
     <string name="reader_offline">Письмо загружено не полностью. Подключитесь и откройте его снова.</string>
     <string name="reader_broken">Не удалось показать страницу. Вот текст письма.</string>
     <string name="reader_to">Кому: %1$s</string>
+    <string name="reader_from">От: %1$s</string>
+    <string name="reader_to_me">мне</string>
+    <string name="reader_to_me_more">мне и ещё %1$d</string>
+    <string name="reader_to_one">кому: %1$s</string>
+    <string name="reader_to_one_more">кому: %1$s и ещё %2$d</string>
+    <string name="reader_details_show">показать адреса и дату</string>
+    <string name="reader_details_hide">скрыть адреса и дату</string>
     <string name="reader_trackers">Заблокировано трекеров: %1$d</string>
     <string name="reader_trackers_title">Заблокированные трекеры</string>
     <string name="reader_unknown_company">Неизвестная компания</string>
@@ -20,7 +27,19 @@
     <string name="reader_link_other">Другое предупреждение об этой ссылке</string>
     <string name="reader_link_text">Ссылка говорит одно, а ведёт в другое</string>
     <string name="reader_no_link_app">Нет приложения для этой ссылки</string>
-    <string name="reader_attachments">Вложения</string>
+    <plurals name="reader_att_count">
+        <item quantity="one">%d вложение</item>
+        <item quantity="few">%d вложения</item>
+        <item quantity="many">%d вложений</item>
+        <item quantity="other">%d вложения</item>
+    </plurals>
+    <string name="reader_att_sum">%1$s, %2$s</string>
+    <string name="reader_att_save_all">Сохранить все</string>
+    <string name="reader_att_saved">Сохранено %1$d из %2$d</string>
+    <string name="reader_att_retry">%1$s. Нажмите, чтобы повторить.</string>
+    <string name="reader_image_loading">Изображение загружается</string>
+    <string name="reader_whole_width">Показать во всю ширину</string>
+    <string name="reader_normal_width">Вернуться к обычному чтению</string>
     <string name="reader_att_menu">Действия для %1$s</string>
     <string name="reader_att_open">Открыть</string>
     <string name="reader_att_share">Поделиться</string>

@@ -23,12 +23,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -91,26 +88,26 @@ internal fun MenuButton(unfolded: Boolean? = null, onClick: () -> Unit) = IconBu
 
 @Composable
 private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onCompose: (() -> Unit)?, onUnfold: () -> Unit) {
+    val mark = rememberMovingMark(scope)
     Column(Modifier.width(88.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         MenuButton(unfolded = false, onUnfold)
         if (onCompose != null) {
-            FloatingActionButton(onCompose, Modifier.padding(top = 8.dp).testTag("compose-rail"), shape = CircleShape) {
-                Icon(painterResource(PrudiiIcons.Compose), stringResource(R.string.compose_new))
-            }
+            ComposeButton(labelled = { false }, onCompose, Modifier.padding(top = 8.dp).testTag("compose-rail"))
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).markGround(mark, MaterialTheme.colorScheme.primaryContainer, EntryShape)
+                .padding(vertical = 8.dp),
             Arrangement.spacedBy(4.dp),
             Alignment.CenterHorizontally,
         ) {
-            for (folder in menu.top) FolderIcon(folder, folder.scope == scope) { actions.open(folder.scope) }
+            for (folder in menu.top) FolderIcon(folder, folder.scope == scope, mark) { actions.open(folder.scope) }
             if (menu.accounts.size > 1) {
                 AccountTile(null, menu.chosen == null, 40.dp) { actions.choose(null) }
                 for (account in menu.accounts) AccountTile(account, menu.chosen == account, 40.dp) { actions.choose(account.id) }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp).width(40.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
             for (folder in menu.folders) {
-                if (folder.role != FolderRole.CUSTOM) FolderIcon(folder, folder.scope == scope) { actions.open(folder.scope) }
+                if (folder.role != FolderRole.CUSTOM) FolderIcon(folder, folder.scope == scope, mark) { actions.open(folder.scope) }
             }
             if (menu.outbox > 0) BoxIcon(PrudiiIcons.Sent, stringResource(R.string.outbox_item, menu.outbox), menu.outbox, actions.openOutbox)
             if (menu.drafts > 0) BoxIcon(PrudiiIcons.Drafts, stringResource(R.string.drafts_item, menu.drafts), menu.drafts, actions.openDrafts)
@@ -156,12 +153,11 @@ private fun BoxIcon(@DrawableRes icon: Int, spoken: String, count: Int, onClick:
 }
 
 @Composable
-private fun FolderIcon(folder: MenuFolder, selected: Boolean, onClick: () -> Unit) {
+private fun FolderIcon(folder: MenuFolder, selected: Boolean, mark: MovingMark, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val spoken = folder.spoken()
     Box(
-        Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (selected) scheme.primaryContainer else Color.Transparent)
+        Modifier.markPlace(mark, selected).size(56.dp, 48.dp).clip(EntryShape)
             .selectable(selected, onClick = onClick)
             .semantics { contentDescription = spoken },
         Alignment.Center,

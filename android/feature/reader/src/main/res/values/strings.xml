@@ -6,6 +6,13 @@
     <string name="reader_offline">Not all of this mail could be loaded. Connect and open it again.</string>
     <string name="reader_broken">The page could not be shown. This is the text of the mail.</string>
     <string name="reader_to">To: %1$s</string>
+    <string name="reader_from">From: %1$s</string>
+    <string name="reader_to_me">to me</string>
+    <string name="reader_to_me_more">to me and %1$d more</string>
+    <string name="reader_to_one">to %1$s</string>
+    <string name="reader_to_one_more">to %1$s and %2$d more</string>
+    <string name="reader_details_show">show addresses and date</string>
+    <string name="reader_details_hide">hide addresses and date</string>
     <string name="reader_trackers">%1$d trackers blocked</string>
     <string name="reader_trackers_title">Blocked trackers</string>
     <string name="reader_unknown_company">Unknown company</string>
@@ -20,7 +27,17 @@
     <string name="reader_link_other">Other warning about this link</string>
     <string name="reader_link_text">The link says something else than where it goes</string>
     <string name="reader_no_link_app">No app can open this link</string>
-    <string name="reader_attachments">Attachments</string>
+    <plurals name="reader_att_count">
+        <item quantity="one">%d attachment</item>
+        <item quantity="other">%d attachments</item>
+    </plurals>
+    <string name="reader_att_sum">%1$s, %2$s</string>
+    <string name="reader_att_save_all">Save all</string>
+    <string name="reader_att_saved">%1$d of %2$d saved</string>
+    <string name="reader_att_retry">%1$s. Tap to try again.</string>
+    <string name="reader_image_loading">Loading picture</string>
+    <string name="reader_whole_width">Show whole width</string>
+    <string name="reader_normal_width">Read normally again</string>
     <string name="reader_att_menu">Options for %1$s</string>
     <string name="reader_att_open">Open</string>
     <string name="reader_att_share">Share</string>

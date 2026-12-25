@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.data.MailFilter
 import com.prudii.mail.data.db.FolderRole
+import com.prudii.mail.ui.LocalAppearance
 import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.PrudiiIcons
 
@@ -86,13 +88,18 @@ internal fun Message(
     }
 }
 
-/** A row that is not loaded yet. */
+/** A row that is not loaded yet, as high as a real one, so that nothing moves when the mails come. */
 @Composable
 internal fun SkeletonRow() {
     val color = MaterialTheme.colorScheme.outlineVariant
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(40.dp).background(color, CircleShape))
-        Column(Modifier.weight(1f).padding(vertical = 5.dp), Arrangement.spacedBy(9.dp)) {
+    Row(
+        Modifier.fillMaxWidth().aroundRow().heightIn(min = LocalAppearance.current.density.rowDp.dp)
+            .padding(start = 16.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
+        Arrangement.spacedBy(13.dp),
+        Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(RowPicture).background(color, CircleShape))
+        Column(Modifier.weight(1f).padding(vertical = 2.dp), Arrangement.spacedBy(7.dp)) {
             for (width in listOf(0.45f, 0.8f, 0.65f)) {
                 Box(Modifier.fillMaxWidth(width).height(11.dp).background(color, RoundedCornerShape(6.dp)))
             }

@@ -11,7 +11,7 @@
     <string name="folder_important">Wichtig</string>
     <string name="all_accounts">Alle Konten</string>
     <string name="open_accounts">Konten und Abruf</string>
-    <string name="compose_new">Nachricht schreiben</string>
+    <string name="compose_new">Verfassen</string>
     <string name="fetch_now">Jetzt abrufen</string>
     <string name="sync_done">%1$s · %2$s synchronisiert</string>
     <string name="sync_running">Synchronisiere…</string>

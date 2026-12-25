@@ -2,6 +2,7 @@ package com.prudii.mail.reader
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -68,6 +69,7 @@ internal fun ScamBanner(
     val colors = MaterialTheme.colorScheme
     Card(
         modifier.fillMaxWidth().testTag("scam"),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = if (warning) colors.errorContainer else colors.tertiaryContainer,
             contentColor = if (warning) colors.onErrorContainer else colors.onTertiaryContainer,
@@ -83,7 +85,8 @@ internal fun ScamBanner(
                 )
             }
             for (reason in reasons) Text("• " + reasonText(reason), style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // With large letters the two do not fit side by side.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onAllow, Modifier.testTag("scamAllow")) { Text(stringResource(R.string.scam_allow)) }
                 Button(onSpam, Modifier.testTag("scamSpam")) { Text(stringResource(R.string.scam_move_to_spam)) }
             }

@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -44,6 +45,7 @@ class SignaturePageTest {
 
     private val host = FakeAccountsHost()
     private lateinit var model: AccountsViewModel
+    private var closed = 0
 
     @Before
     fun setUp() {
@@ -55,17 +57,27 @@ class SignaturePageTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun draw(size: String = PAGE_SIZES.first(), scale: Float = 1f, dark: Boolean = false) {
-        RuntimeEnvironment.setQualifiers("+$size")
-        RuntimeEnvironment.setFontScale(scale)
         model = AccountsViewModel(host, SavedStateHandle())
         model.open("imap")
         model.openSignature()
+        show(size, scale, dark)
+    }
+
+    /** Straight to the page, as the settings open it. */
+    private fun drawFromSettings() {
+        model = AccountsViewModel(host, SavedStateHandle(), signatureFor = "imap")
+        show(PAGE_SIZES.first())
+    }
+
+    private fun show(size: String, scale: Float = 1f, dark: Boolean = false) {
+        RuntimeEnvironment.setQualifiers("+$size")
+        RuntimeEnvironment.setFontScale(scale)
         compose.activityRule.scenario.recreate()
         val shown = model
         compose.activityRule.scenario.onActivity {
             it.setContent {
                 PrudiiTheme(darkMode = if (dark) DarkMode.DARK else DarkMode.LIGHT) {
-                    AccountsRoute(shown, NoSettings(), onAdd = {}, onClose = {}, onWelcome = {})
+                    AccountsRoute(shown, NoSettings(), onAdd = {}, onClose = { closed++ }, onWelcome = {})
                 }
             }
         }
@@ -159,6 +171,40 @@ class SignaturePageTest {
     @Test
     fun backGoesToTheAccount() {
         draw()
+        assertTrue(model.back())
+        assertEquals(AccountsPage.ACCOUNT, model.state.value.page)
+    }
+
+    @Test
+    fun arrowGoesToTheAccount() {
+        draw()
+        compose.onNodeWithContentDescription("Zurück").performClick()
+        assertEquals(AccountsPage.ACCOUNT, model.state.value.page)
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun arrowLeavesWhenOpenedFromTheSettings() {
+        drawFromSettings()
+        compose.onNodeWithText("Signatur: Privat").assertExists()
+        compose.onNodeWithContentDescription("Zurück").performClick()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun systemBackLeavesWhenOpenedFromTheSettings() {
+        drawFromSettings()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun anotherAccountEndsTheWayStraightIn() {
+        // On a wide screen the list stands next to the page opened from the settings.
+        model = AccountsViewModel(host, SavedStateHandle(), signatureFor = "imap")
+        model.open("imap")
+        model.openSignature()
         assertTrue(model.back())
         assertEquals(AccountsPage.ACCOUNT, model.state.value.page)
     }

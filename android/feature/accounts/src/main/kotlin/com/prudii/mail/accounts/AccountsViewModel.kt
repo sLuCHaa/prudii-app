@@ -189,6 +189,7 @@ class AccountsViewModel(
     private fun set(state: AccountsState) {
         // Any later move is no longer "straight in".
         if (state.page != AccountsPage.SIGN_AGAIN) saved[DIRECT] = false
+        if (state.page != AccountsPage.SIGNATURE) saved[DIRECT_SIGNATURE] = false
         _state.value = state
         saved[PAGE] = state.page.name
         saved[ID] = state.id

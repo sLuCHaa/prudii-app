@@ -1,8 +1,13 @@
 package com.prudii.mail.inbox
 
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -16,6 +21,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -46,6 +52,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "de-w400dp-h800dp")
@@ -538,5 +545,92 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
         list().performTouchInput { swipeDown() }
         compose.waitForIdle()
         assertEquals(listOf("fetchAll"), host.calls)
+    }
+
+    private var round by mutableIntStateOf(0)
+
+    /** Shows the list with a stopped clock: the rows come from the database, and nothing of their way has passed. */
+    private fun showFrozen() {
+        model = InboxViewModel(MailRepository(db), testActions(db), host, SavedStateHandle(), { now }, { ZONE })
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                // A new round builds the whole screen again around the same model, as a turn of the device does.
+                key(round) { PrudiiTheme { InboxScreen(model, navigation = {}, onOpen = {}) } }
+            }
+        }
+    }
+
+    private fun frames(count: Int) = repeat(count) {
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.mainClock.advanceTimeByFrame()
+    }
+
+    private fun waitFor(subject: String) {
+        val row = hasContentDescription(subject, substring = true)
+        repeat(500) {
+            if (compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty()) return
+            frames(1)
+            Thread.sleep(10)
+        }
+        throw AssertionError("$subject never came")
+    }
+
+    private fun top(subject: String) = compose.onNode(hasContentDescription(subject, substring = true)).fetchSemanticsNode().boundsInRoot.top
+
+    private fun settle() {
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun entry_animation_runs_once() {
+        seed {
+            val folder = arbeit()
+            repeat(12) { mail(folder, "Mail $it", at("2027-01-14T12:00") - it * 60_000) }
+        }
+        showFrozen()
+        waitFor("Mail 0,")
+        waitFor("Mail 3,")
+        frames(2)
+        val first = top("Mail 0,")
+        val last = top("Mail 3,")
+        settle()
+        val rest = top("Mail 0,")
+        val restLast = top("Mail 3,")
+        assertTrue("the first row comes up from below: $first, $rest", first > rest + 2)
+        assertTrue("the later ones start later and lie lower still: $last", last - restLast > first - rest - 1)
+
+        // Built again around the same model, the screen holds still: nothing comes in the second time.
+        compose.mainClock.autoAdvance = false
+        round++
+        frames(2)
+        assertEquals(rest, top("Mail 0,"), .5f)
+        assertEquals(restLast, top("Mail 3,"), .5f)
+        settle()
+        assertEquals(rest, top("Mail 0,"), .5f)
+    }
+
+    @Test
+    fun new_mail_does_not_fade_whole_list() {
+        lateinit var folder: FolderEntity
+        seed {
+            folder = arbeit()
+            repeat(4) { mail(folder, "Mail $it", at("2027-01-14T12:00") - it * 60_000) }
+        }
+        show()
+        val before = (0..3).map { top("Mail $it,") }
+        compose.mainClock.autoAdvance = false
+        seed { mail(folder, "Ganz neu", at("2027-01-15T14:45")) }
+        waitFor("Ganz neu")
+        frames(1)
+        val shift = top("Mail 0,") - before[0]
+        assertTrue("the others are pushed down by the new row", shift > 0)
+        for (it in 1..3) assertEquals("Mail $it moves as one with the rest", before[it] + shift, top("Mail $it,"), .5f)
+        // The same list goes on; no other one fades out behind it.
+        assertEquals(0, compose.onAllNodesWithTag(LEAVING_LIST, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithTag(LEAVING_BAR, useUnmergedTree = true).fetchSemanticsNodes().size)
+        settle()
+        assertEquals(0, compose.onAllNodesWithTag(LEAVING_LIST, useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 }

@@ -1,6 +1,16 @@
 package com.prudii.mail.inbox
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,9 +25,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -26,13 +42,27 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.sync.UNDO_MILLIS
+import com.prudii.mail.ui.FADE_MILLIS
+import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.PrudiiMotion
+import com.prudii.mail.ui.inert
 import kotlinx.coroutines.delay
 
 private const val READING_MILLIS = 8_000L
+
+/** Test tag of a bar that is going. */
+internal const val LEAVING_NOTICE = "leaving-notice"
+
+private const val BAR_LEAVES = 150
+private const val BAR_SEEN = 90
+private val BarComesFrom = 90.dp
+private val BarGoesTo = 40.dp
 
 /** Where mails went. */
 internal enum class Went { ARCHIVE, ALL_MAIL, ARCHIVE_OR_ALL_MAIL, TRASH, DELETED, FOLDER }
@@ -50,6 +80,38 @@ sealed class Notice(internal val at: Long) {
 
     /** Nothing was moved; [several]: only some of the accounts lack the folder. */
     internal class NoFolder(val role: FolderRole, val several: Boolean, at: Long) : Notice(at)
+}
+
+/**
+ * The place of the bar at the bottom: it comes from below when there is a [notice], and goes when there is none or another one.
+ * [onHeight] hears how high it is, 0 without a bar. The [bar] hears whether it is still here; one that goes can only be looked at.
+ */
+@Composable
+fun <T : Any> MovingBar(
+    notice: T?,
+    modifier: Modifier = Modifier,
+    onHeight: (Int) -> Unit = {},
+    bar: @Composable (notice: T, here: Boolean) -> Unit,
+) {
+    val reduced = LocalReducedMotion.current
+    val density = LocalDensity.current
+    LaunchedEffect(notice == null) { if (notice == null) onHeight(0) }
+    AnimatedContent(notice, modifier, { density.noticeChange(reduced) }, Alignment.BottomCenter, "notice") { its ->
+        if (its == null) return@AnimatedContent
+        val here = its == notice
+        var height by remember { mutableIntStateOf(0) }
+        LaunchedEffect(here, height) { if (here) onHeight(height) }
+        Box(Modifier.inert(!here, LEAVING_NOTICE).onSizeChanged { height = it.height }) { bar(its, here) }
+    }
+}
+
+private fun Density.noticeChange(reduced: Boolean): ContentTransform {
+    if (reduced) return ContentTransform(fadeIn(tween(FADE_MILLIS)), fadeOut(tween(FADE_MILLIS)), sizeTransform = null)
+    val (from, to) = BarComesFrom.roundToPx() to BarGoesTo.roundToPx()
+    val comes = slideInVertically(PrudiiMotion.fast(IntOffset.VisibilityThreshold)) { from } + fadeIn(tween(BAR_SEEN, easing = LinearEasing))
+    val goes = slideOutVertically(tween(BAR_LEAVES, easing = PrudiiMotion.Accelerate)) { to } +
+        fadeOut(tween(BAR_LEAVES, easing = PrudiiMotion.Accelerate))
+    return ContentTransform(comes, goes, sizeTransform = null)
 }
 
 @Composable

@@ -38,6 +38,15 @@ class PartCacheTest {
         assertEquals(1, loads)
     }
 
+    @Test fun cachedAsksWithoutLoading() = runBlocking {
+        val cache = cache(1000)
+        assertEquals(null, cache.cached(1, part(1, 10)))
+        assertEquals(0, loads)
+        val file = (cache.get(1, part(1, 10)) as PartResult.Ready).file
+        assertEquals(file, cache.cached(1, part(1, 10)))
+        assertEquals(1, loads)
+    }
+
     @Test fun limitDropsTheLeastRecentlyUsedAndKeepsTheOpenedOne() = runBlocking {
         val cache = cache(250)
         val a = (cache.get(1, part(1, 100)) as PartResult.Ready).file
@@ -51,6 +60,17 @@ class PartCacheTest {
         // A single file above the limit is still kept while it is the one in use.
         val big = (cache.get(3, part(4, 400)) as PartResult.Ready).file
         assertTrue(big.exists())
+    }
+
+    @Test fun theOtherFilesOfTheOpenedMailStay() = runBlocking {
+        val cache = cache(250)
+        val old = (cache.get(1, part(1, 100)) as PartResult.Ready).file
+        val other = (cache.get(2, part(2, 100)) as PartResult.Ready).file
+        val first = (cache.get(2, part(3, 100)) as PartResult.Ready).file
+        // The viewer of mail 2 may show any of its pictures next; mail 1 goes first.
+        assertFalse(old.exists())
+        assertTrue(other.exists())
+        assertTrue(first.exists())
     }
 
     @Test fun droppedMailsLeaveNothing() = runBlocking {

@@ -90,6 +90,16 @@ class ActionShots(private val size: String, private val mode: String) {
 
     @Test fun swipeLeft() = shot("wischen-links") { drag("Mittagessen", -150f) }
 
+    /** Side by side the open mail has a ground of its own, in the colour of the ground behind it. */
+    @Test fun swipeOpenMail() {
+        assumeTrue("w400dp" !in size)
+        shot("wischen-offene-mail") {
+            model.openMail(ids[0])
+            compose.waitForIdle()
+            drag("Mittagessen", 150f)
+        }
+    }
+
     @Test fun undo() = shot("rueckgaengig") { model.archive(setOf(ids[0])) }
 
     @Test fun undoLarge() = shot("rueckgaengig-schrift200", 2f) { model.remove(setOf(ids[0]), false) }

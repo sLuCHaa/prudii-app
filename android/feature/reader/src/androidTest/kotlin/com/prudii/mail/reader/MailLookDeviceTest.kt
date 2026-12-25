@@ -128,9 +128,15 @@ class MailLookDeviceTest {
 
     @Test fun longMailIsNotCut() = show("lang", "<p>Absatz mit etwas Text.</p>".repeat(400), DarkMode.DARK, check = ::darkGround)
 
-    /** What cannot be made narrower is shown smaller as a whole. */
+    /** A table that is too wide shrinks in its frame (not below 80 %); the text beside it stays as it is. */
     @Test fun wideMailIsScaled() = show(
         "breit", "<table><tr>" + "<td style=\"white-space:nowrap;padding:8px\">Spalte mit Text</td>".repeat(5) + "</tr></table><p>Text darunter</p>",
+        DarkMode.DARK, check = ::fits,
+    )
+
+    /** What is wide and no table cannot shrink in a frame: then the whole page does. */
+    @Test fun wideTextIsScaledAsAWhole() = show(
+        "breittext", "<p style=\"white-space:nowrap\">" + "Ein langer Satz ohne Umbruch ".repeat(8) + "</p><p>Text darunter</p>",
         DarkMode.DARK, check = ::fits,
     )
 

@@ -3,6 +3,7 @@ package com.prudii.mail.reader
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.prudii.mail.data.BackgroundWork
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.mail.PartResult
@@ -17,11 +18,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.getAndUpdate
@@ -34,6 +38,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 internal const val IMAGES = "images"
 internal const val EXPANDED = "expanded"
@@ -77,7 +84,8 @@ data class LinkAsk(val url: String, val host: String, val warnings: List<LinkWar
 }
 
 sealed interface PartState {
-    data class Loading(val bytes: Long) : PartState
+    /** [quiet]: a picture that loads by itself; nobody asked for it, so nobody is told if it fails. */
+    data class Loading(val bytes: Long, val quiet: Boolean = false) : PartState
     data class Done(val result: PartResult) : PartState
     data object NoApp : PartState
 
@@ -90,12 +98,17 @@ enum class PartAction { OPEN, SHARE, SAVE, VIEW }
 /** What the screen has to do with a loaded file. */
 sealed interface ReaderEvent {
     data class SaveAs(val file: File, val name: String, val mime: String) : ReaderEvent
-    data class ViewImage(val file: File, val name: String) : ReaderEvent
+
+    /** The picture is there and can be shown large. */
+    data class ViewImage(val part: AttachmentInfo) : ReaderEvent
     data object NoLinkApp : ReaderEvent
 
     /** A `mailto:` link: the app writes it itself, in a draft of its own. */
     data class Write(val link: String) : ReaderEvent
 }
+
+/** How far "Save all" is, and how it ended. */
+data class SaveAll(val saved: Int, val total: Int, val running: Boolean)
 
 /** A mail of the thread, or the open one. */
 data class ThreadEntry(val row: MailRow, val open: Boolean)
@@ -233,64 +246,211 @@ class ReaderViewModel(
 
     private val states = MutableStateFlow<Map<String, PartState>>(emptyMap())
     val parts: StateFlow<Map<String, PartState>> = states
-    private val loads = HashMap<String, Job>()
+    private val stored = MutableStateFlow<Map<String, File>>(emptyMap())
+
+    /** The parts that are on the device, as far as this mail has asked for them. */
+    val files: StateFlow<Map<String, File>> = stored
+
+    /** One running load. [wanted] is done when it ends; it may be asked for later than the load itself. */
+    private class Load(var wanted: PartAction?, @Volatile var quiet: Boolean) {
+        /** A load nobody asked for lets the account go to others first; [ask] ends that. */
+        val background = BackgroundWork(quiet)
+        var job: Job? = null
+        var result: PartResult? = null
+
+        @Volatile var live = true
+    }
+
+    private val loads = HashMap<String, Load>()
 
     fun keyOf(part: AttachmentInfo) = part.part ?: part.name
 
-    /** Loads the part and then does [action] with it. A second tap while it loads is ignored. */
+    /**
+     * Loads the part and then does [action] with it. A second tap while it loads is ignored, but a load nobody has asked for yet
+     * (a picture that loads by itself) takes the action over.
+     */
     fun part(part: AttachmentInfo, action: PartAction) {
         val key = keyOf(part)
         if (action == PartAction.OPEN && isInstaller(part)) {
             states.update { it + (key to PartState.Blocked) }
             return
         }
-        if (loads[key]?.isActive == true) return
-        states.update { it + (key to PartState.Loading(0)) }
-        loads[key] = viewModelScope.launch {
-            val result = host.part(mailId, part) { bytes -> states.update { it + (key to PartState.Loading(bytes)) } }
-            if (result !is PartResult.Ready) return@launch states.update { it + (key to PartState.Done(result)) }
-            val name = host.shareName(part.name, part.mime, emptySet())
-            when (action) {
-                PartAction.OPEN -> {
-                    val ok = host.open(result.file, name, part.mime)
-                    states.update { it + (key to if (ok) PartState.Done(result) else PartState.NoApp) }
-                }
-                PartAction.SHARE -> {
-                    host.share(result.file, name, part.mime)
-                    states.update { it + (key to PartState.Done(result)) }
-                }
-                PartAction.SAVE -> {
-                    events.trySend(ReaderEvent.SaveAs(result.file, name, part.mime))
-                    states.update { it + (key to PartState.Done(result)) }
-                }
-                PartAction.VIEW -> {
-                    events.trySend(ReaderEvent.ViewImage(result.file, name))
-                    states.update { it + (key to PartState.Done(result)) }
-                }
-            }
+        val running = running(key) ?: return useOrStart(part, action)
+        if (running.wanted == null) {
+            running.wanted = action
+            ask(key, running)
         }
+    }
+
+    /** A part that is on the device is used as it is: no load, no ring that flashes up. */
+    private fun useOrStart(part: AttachmentInfo, action: PartAction) {
+        val key = keyOf(part)
+        val file = stored.value[key]?.takeIf { it.isFile }
+        if (file == null) start(part, action, quiet = false)
+        else states.update { it + (key to finish(part, PartResult.Ready(file), action)) }
+    }
+
+    /** The viewer has come to this picture: loads it if it is not on the device. */
+    fun need(part: AttachmentInfo) {
+        val key = keyOf(part)
+        val running = running(key)
+        when {
+            running != null -> ask(key, running)
+            stored.value[key]?.isFile != true -> start(part, null, quiet = false)
+        }
+    }
+
+    /** A picture that is on the device but can not be read: the file goes and is fetched again. */
+    fun again(part: AttachmentInfo) {
+        val key = keyOf(part)
+        if (running(key) != null) return
+        stored.value[key]?.delete()
+        stored.update { it - key }
+        start(part, null, quiet = false)
+    }
+
+    private fun running(key: String): Load? = loads[key]?.takeIf { it.live }
+
+    /** Somebody waits for this load now. */
+    private fun ask(key: String, load: Load) {
+        load.quiet = false
+        load.background.low = false
+        states.update { all -> (all[key] as? PartState.Loading)?.let { all + (key to it.copy(quiet = false)) } ?: all }
+    }
+
+    private fun start(part: AttachmentInfo, action: PartAction?, quiet: Boolean): Load {
+        val key = keyOf(part)
+        val load = Load(action, quiet)
+        loads[key] = load
+        tried += key
+        // The cache may have dropped it; the same file has to count as a new one when it is back.
+        if (stored.value[key]?.isFile == false) stored.update { it - key }
+        states.update { it + (key to PartState.Loading(0, quiet)) }
+        load.job = viewModelScope.launch(load.background) {
+            val result = host.part(mailId, part) { bytes ->
+                states.update { if (load.live) it + (key to PartState.Loading(bytes, load.quiet)) else it }
+            }
+            load.live = false
+            load.result = result
+            if (result !is PartResult.Ready) {
+                states.update { if (load.quiet) it - key else it + (key to PartState.Done(result)) }
+                return@launch
+            }
+            stored.update { it + (key to result.file) }
+            states.update { it + (key to finish(part, result, load.wanted)) }
+        }
+        return load
+    }
+
+    private fun finish(part: AttachmentInfo, result: PartResult.Ready, action: PartAction?): PartState {
+        val name = host.shareName(part.name, part.mime, emptySet())
+        when (action) {
+            PartAction.OPEN -> if (!host.open(result.file, name, part.mime)) return PartState.NoApp
+            PartAction.SHARE -> host.share(result.file, name, part.mime)
+            PartAction.SAVE -> events.trySend(ReaderEvent.SaveAs(result.file, name, part.mime))
+            PartAction.VIEW -> events.trySend(ReaderEvent.ViewImage(part))
+            null -> Unit
+        }
+        return PartState.Done(result)
     }
 
     fun cancelPart(part: AttachmentInfo) {
         val key = keyOf(part)
-        loads.remove(key)?.cancel()
+        loads.remove(key)?.let { it.live = false; it.job?.cancel() }
         states.update { it - key }
+    }
+
+    // ---- pictures that load by themselves
+
+    private var pictures: Job? = null
+
+    /** What was loaded once, by itself or by a tap, does not start by itself again. */
+    private val tried = HashSet<String>()
+
+    /**
+     * Called when the mail is open. Pictures that are on the device show at once; small ones are fetched, one at a time and after anything else the account has to do, only
+     * where data costs nothing and never with a scam warning.
+     */
+    fun loadPictures() {
+        if (pictures?.isActive == true) return
+        pictures = viewModelScope.launch {
+            val gate = Semaphore(PICTURES_AT_ONCE)
+            host.mail(mailId).map { mail -> mail?.let { Triple(it.attachments.filter(::isPicture), it.scamLevel != ScamLevel.WARNING, it.accountId) } }
+                .distinctUntilChanged()
+                .collectLatest { found ->
+                    val (all, allowed, account) = found ?: return@collectLatest
+                    for (part in all) if (keyOf(part) !in stored.value) {
+                        host.cachedPart(mailId, part)?.let { file -> stored.update { it + (keyOf(part) to file) } }
+                    }
+                    if (!allowed) return@collectLatest
+                    coroutineScope {
+                        for (part in all) if (part.part != null && part.bytes in 1..PICTURE_LIMIT) launch {
+                            gate.withPermit {
+                                val key = keyOf(part)
+                                if (key in tried || key in stored.value || !host.loadsFree(account)) return@withPermit
+                                val load = start(part, null, quiet = true)
+                                // One that has begun counts until it ends, also if the mail changes meanwhile.
+                                withContext(NonCancellable) { load.job?.join() }
+                            }
+                        }
+                    }
+                }
+        }
+    }
+
+    // ---- all at once
+
+    private var saving: Job? = null
+    private val saves = MutableStateFlow<SaveAll?>(null)
+    val saveAll: StateFlow<SaveAll?> = saves
+
+    /** Loads every attachment and hands it to [write], one after the other, each under a name of its own. */
+    fun saveAll(write: suspend (file: File, name: String, mime: String) -> Boolean) {
+        if (saving?.isActive == true) return
+        saving = viewModelScope.launch {
+            val all = host.mail(mailId).first()?.attachments.orEmpty()
+            val taken = HashSet<String>()
+            var saved = 0
+            for (part in all) {
+                saves.value = SaveAll(saved, all.size, running = true)
+                val key = keyOf(part)
+                val load = running(key)?.also { ask(key, it) } ?: start(part, null, quiet = false)
+                load.job?.join()
+                val file = (load.result as? PartResult.Ready)?.file ?: continue
+                val name = host.shareName(part.name, part.mime, taken)
+                taken += name
+                if (write(file, name, part.mime)) saved++
+            }
+            saves.value = SaveAll(saved, all.size, running = false)
+        }
+    }
+
+    /** Copies a file to where the user wants it; goes on when the screen turns. */
+    fun save(write: suspend () -> Unit) {
+        viewModelScope.launch { write() }
     }
 
     /** The user leaves the mail. A turn of the screen does not call this. */
     fun leave() {
-        loads.values.forEach { it.cancel() }
+        pictures?.cancel()
+        saving?.cancel()
+        loads.values.forEach { it.live = false; it.job?.cancel() }
         loads.clear()
+        tried.clear()
         states.value = emptyMap()
+        stored.value = emptyMap()
+        saves.value = null
     }
 }
+
+/** Larger pictures wait for a tap; so do those whose size the server did not tell. */
+internal const val PICTURE_LIMIT = 3_000_000L
+private const val PICTURES_AT_ONCE = 1
 
 internal fun isInstaller(part: AttachmentInfo) =
     part.name.trim().lowercase().endsWith(".apk") || part.mime.lowercase() == "application/vnd.android.package-archive"
 
-internal fun isPicture(part: AttachmentInfo) = part.mime.lowercase() in PICTURES
-
-private val PICTURES = setOf("image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp")
+internal fun isPicture(part: AttachmentInfo) = kindOf(part) == PartKind.PICTURE
 
 /** The address under which a mail's own picture is answered; the number counts the parts of the mail. */
 internal fun inlineUrl(index: Int) = INLINE_HOST + index

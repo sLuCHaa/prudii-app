@@ -3,6 +3,7 @@ package com.prudii.mail.inbox
 import android.text.format.Formatter
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -53,6 +54,9 @@ import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.ui.Avatar
 import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.hopsWhenSet
+import com.prudii.mail.ui.mailPicture
+import com.prudii.mail.ui.mailSender
 
 private const val CHUNK = 3_000
 
@@ -143,10 +147,11 @@ private fun Head(mail: MailText, time: MailTime, onStar: ((MailText) -> Unit)?, 
         style = MaterialTheme.typography.headlineSmall,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Avatar(row.fromName, row.fromAddress, 44.dp)
+        Box(Modifier.mailPicture(row.id)) { Avatar(row.fromName, row.fromAddress, 44.dp) }
         Column(Modifier.weight(1f)) {
             Text(
                 row.fromName.ifBlank { row.fromAddress }.ifBlank { stringResource(R.string.no_sender) },
+                Modifier.mailSender(row.id),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
             )
@@ -164,6 +169,7 @@ private fun Head(mail: MailText, time: MailTime, onStar: ((MailText) -> Unit)?, 
                 Icon(
                     painterResource(if (row.starred) PrudiiIcons.StarFilled else PrudiiIcons.Star),
                     stringResource(starWord(row.starred)),
+                    Modifier.hopsWhenSet(row.starred, row.id),
                     tint = if (row.starred) LocalMailColors.current.star else quiet,
                 )
             }

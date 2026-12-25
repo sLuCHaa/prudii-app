@@ -15,6 +15,9 @@ object MailFit {
     /** Name of the CSS value with the ground of the page; white grounds of a dark mail take it. */
     const val GROUND = MailDark.GROUND
 
+    /** Class of the frame around every outer table: the page may shrink or scroll it without touching the text beside it. */
+    const val WIDE = "prudii-wide"
+
     /** Anything wider than this does not fit on a small phone. */
     private const val NARROW = 320
 
@@ -22,6 +25,7 @@ object MailFit {
     private const val LONG_WORD = 30
 
     private val WIDTH = Regex("(^|[;{]\\s*)(min-)?width\\s*:\\s*(\\d{1,5})(?:\\.\\d+)?px\\s*(!\\s*important)?", RegexOption.IGNORE_CASE)
+    private val FLOATS = Regex("(?:^|;)\\s*float\\s*:\\s*(left|right)", RegexOption.IGNORE_CASE)
     private val HAS_WIDTH = Regex("(?:^|;)\\s*width\\s*:", RegexOption.IGNORE_CASE)
     private val WORD = Regex("\\S{$LONG_WORD,}")
 
@@ -35,12 +39,16 @@ object MailFit {
                     el.empty()
                     el.appendChild(DataNode(css))
                 }
-                // The columns share what the table has; their widths are only wishes.
-                "td", "th", "col", "colgroup" -> Unit
+                // The columns share what the table has; their widths are only wishes, but a minimum would keep them apart.
+                "td", "th", "col", "colgroup" -> {
+                    val style = el.attr("style")
+                    if (style.isNotEmpty()) el.attr("style", fluid(style, minimumOnly = true))
+                }
                 else -> width(el)
             }
         }
         texts(body)
+        frames(body)
         val html = body.html()
         MailDark.apply(body)
         return FittedMail(html, body.html())
@@ -54,13 +62,27 @@ object MailFit {
         if (wide > NARROW) el.attr("style", "width:100%;max-width:${wide}px;" + el.attr("style"))
     }
 
-    /** A fixed width becomes the largest one. Conditions of media queries stand in brackets and stay. */
-    private fun fluid(css: String): String = WIDTH.replace(css) { m ->
+    /** Every table that sits in no other table gets a frame, except those that float: they stand beside the text. */
+    private fun frames(body: Element) {
+        for (table in body.select("table")) {
+            if (table.parents().any { it.normalName() == "table" }) continue
+            val side = table.attr("align").trim().lowercase()
+            if (side == "left" || side == "right" || FLOATS.containsMatchIn(table.attr("style"))) continue
+            table.wrap("<div class=\"$WIDE\"></div>")
+        }
+    }
+
+    /**
+     * A fixed width becomes the largest one. Conditions of media queries stand in brackets and stay.
+     * With [minimumOnly] only a minimum goes (for the cells of a table, whose widths stay wishes).
+     */
+    private fun fluid(css: String, minimumOnly: Boolean = false): String = WIDTH.replace(css) { m ->
         val px = m.groupValues[3].toInt()
         val important = if (m.groupValues[4].isEmpty()) "" else " !important"
         when {
             px <= NARROW -> m.value
             m.groupValues[2].isNotEmpty() -> "${m.groupValues[1]}min-width:0$important"
+            minimumOnly -> m.value
             else -> "${m.groupValues[1]}width:100%$important;max-width:${px}px$important"
         }
     }
