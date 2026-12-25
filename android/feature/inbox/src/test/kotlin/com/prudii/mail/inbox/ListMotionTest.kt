@@ -18,6 +18,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -85,10 +86,10 @@ class ListMotionTest : LayoutTest() {
         }
 
     /** The tops of the row below, once the swiped one has been taken away. The database answers in real time. */
-    private fun closingUp(): Triple<Float, Float, List<Float>> {
+    private fun closingUp(told: String = "Nachricht archiviert", take: () -> Unit = { mail("Zwei").performTouchInput { down(center); repeat(20) { moveBy(Offset(20f, 0f)) }; up() } }): Triple<Float, Float, List<Float>> {
         val below = top("Drei")
         val row = below - top("Zwei")
-        mail("Zwei").performTouchInput { down(center); repeat(20) { moveBy(Offset(20f, 0f)) }; up() }
+        take()
         val tops = mutableListOf<Float>()
         var steady = 0
         for (round in 0 until 600) {
@@ -99,7 +100,7 @@ class ListMotionTest : LayoutTest() {
             if (steady > 10) break
         }
         // The move is written in real time; the database must not be closed under it.
-        waitUntil { compose.onAllNodes(hasText("Nachricht archiviert")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil { compose.onAllNodes(hasText(told)).fetchSemanticsNodes().isNotEmpty() }
         return Triple(below, row, tops)
     }
 
