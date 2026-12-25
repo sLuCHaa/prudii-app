@@ -1,10 +1,13 @@
 package com.prudii.mail.inbox
 
+import android.os.Looper
+import android.provider.Settings
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailScope
@@ -13,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = PHONE)
@@ -174,5 +178,39 @@ class FolderDrawerTest : LayoutTest() {
         back()
         label("Alle Gesendet").assertIsNotDisplayed()
         title("Gesendet").assertIsDisplayed()
+    }
+
+    private fun frames(count: Int) = repeat(count) {
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.mainClock.advanceTimeByFrame()
+    }
+
+    @Test
+    fun entries_are_clickable_while_moving() {
+        seed { twoAccounts() }
+        show()
+        compose.mainClock.autoAdvance = false
+        label("Menü").performClick()
+        frames(3)
+        // The drawer is on its way and the entry has not come in yet; it still takes the tap.
+        label("Markiert").performClick()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(MailScope.Starred(null), model.state.value!!.scope)
+        label("Markiert").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun a_chosen_entry_is_clickable_in_a_drawer_without_motion() {
+        Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        seed { twoAccounts() }
+        show()
+        compose.mainClock.autoAdvance = false
+        label("Menü").performClick()
+        frames(3)
+        label("Markiert").performClick()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(MailScope.Starred(null), model.state.value!!.scope)
     }
 }
