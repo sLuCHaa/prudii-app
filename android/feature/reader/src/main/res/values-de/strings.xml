@@ -6,6 +6,13 @@
     <string name="reader_offline">Die Mail konnte nicht ganz geladen werden. Verbinde dich und öffne sie erneut.</string>
     <string name="reader_broken">Die Seite konnte nicht gezeigt werden. Hier steht der Text der Mail.</string>
     <string name="reader_to">An: %1$s</string>
+    <string name="reader_from">Von: %1$s</string>
+    <string name="reader_to_me">an mich</string>
+    <string name="reader_to_me_more">an mich und %1$d weitere</string>
+    <string name="reader_to_one">an %1$s</string>
+    <string name="reader_to_one_more">an %1$s und %2$d weitere</string>
+    <string name="reader_details_show">Adressen und Datum zeigen</string>
+    <string name="reader_details_hide">Adressen und Datum ausblenden</string>
     <string name="reader_trackers">%1$d Tracker blockiert</string>
     <string name="reader_trackers_title">Blockierte Tracker</string>
     <string name="reader_unknown_company">Unbekannte Firma</string>

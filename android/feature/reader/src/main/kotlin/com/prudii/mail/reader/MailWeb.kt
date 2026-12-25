@@ -67,26 +67,29 @@ internal fun nextFit(fit: Fit, wide: Boolean, whole: Boolean): Next = when {
 
 private const val CSP = "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'"
 
+/** The edge of the text in the page; the page itself is as wide as the screen. The same as [ReaderEdge]. */
+private const val EDGE = 20
+
 // The basics follow the desktop (ThreadView.tsx).
 private const val BASE_CSS =
     "*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0;background:transparent}" +
         "html{-webkit-text-size-adjust:100%}" +
-        "body{padding:12px;color:#1a1a1a;font-family:sans-serif;font-size:16px;line-height:1.55;overflow-wrap:break-word}" +
+        "body{padding:0 ${EDGE}px;color:#1a1a1a;font-family:sans-serif;font-size:16px;line-height:1.55;overflow-wrap:break-word}" +
         "a{color:#2563eb}img{max-width:100%;height:auto}pre,code{white-space:pre-wrap;overflow-wrap:break-word;font-size:13px}" +
         "table{max-width:100%;border-collapse:collapse}" +
         "blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #d1d5db;color:#6b7280}"
 
-// After the mail, so it wins over the mail's own rules. A ground on the mail's body reaches the edge of the page.
+// After the mail, so it wins over the mail's own rules. A ground on the mail's body reaches the edge of the screen.
 private const val END_CSS =
-    "body{background:transparent!important}body>.${HtmlSanitizer.BODY_CLASS}{margin:-12px!important;padding:12px!important;width:auto!important;max-width:none!important}" +
+    "body{background:transparent!important}body>.${HtmlSanitizer.BODY_CLASS}{margin:0 -${EDGE}px!important;padding:0 ${EDGE}px!important;width:auto!important;max-width:none!important}" +
         "img{max-width:100%!important}"
 
 private fun zoomed(zoom: Float) = "%.3f".format(java.util.Locale.ROOT, zoom)
 
-/** What [fit] adds after the mail: the frames of the tables shrink alone, or the whole body does. */
+/** What [fit] adds after the mail: the tables shrink alone, in frames that reach the edges of the screen, or the whole body does. */
 private fun fitCss(fit: Fit, zoom: Float): String = when (fit) {
     Fit.SENT -> ""
-    Fit.TABLES -> ".${MailFit.WIDE}{overflow-x:auto}.${MailFit.WIDE}>table{zoom:${zoomed(zoom.coerceIn(TABLE_FLOOR, 1f))}}"
+    Fit.TABLES -> ".${MailFit.WIDE}{overflow-x:auto;margin:0 -${EDGE}px;padding:0 ${EDGE}px}.${MailFit.WIDE}>table{zoom:${zoomed(zoom.coerceIn(TABLE_FLOOR, 1f))}}"
     Fit.WHOLE -> if (zoom < 1f) "body{zoom:${zoomed(zoom.coerceAtLeast(SMALLEST))}}" else ""
 }
 
@@ -193,13 +196,14 @@ private class PageView(context: Context) : WebView(context) {
     private var fit = Fit.SENT
     private var whole = false
 
-    /** The width the page needs as sent; 0 while it is not known or the mail fits. */
+    /** The width the page needs as sent, with both edges; 0 while it is not known or the mail fits. */
     private var needed = 0
 
     /** Counts the loads: a callback of an earlier load is of no interest. */
     private var load = 0
     private var committed = false
     private var tries = 0
+    private val edge = (EDGE * resources.displayMetrics.density).roundToInt()
     private var touched = false
     var onWide: (Boolean) -> Unit = {}
     var onReady: () -> Unit = {}
@@ -229,7 +233,7 @@ private class PageView(context: Context) : WebView(context) {
         load++
         val zoom = when (fit) {
             Fit.SENT -> 1f
-            Fit.TABLES -> tableZoom(width, needed)
+            Fit.TABLES -> tableZoom((width - 2 * edge).coerceAtLeast(1), needed - 2 * edge)
             Fit.WHOLE -> wholeZoom(width, needed)
         }
         loadDataWithBaseURL(INLINE_HOST, page(html, ground, fit, zoom), "text/html", "utf-8", null)
@@ -258,7 +262,8 @@ private class PageView(context: Context) : WebView(context) {
         val range = computeHorizontalScrollRange()
         val wide = range > width + 1
         if (fit == Fit.SENT) {
-            needed = if (wide) range else 0
+            // What is too wide starts after the left edge and runs over the right one.
+            needed = if (wide) range + edge else 0
             onWide(wide)
         }
         // From the moment of two fingers on, the size is the user's.

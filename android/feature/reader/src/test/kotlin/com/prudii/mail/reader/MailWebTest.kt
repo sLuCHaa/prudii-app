@@ -98,7 +98,7 @@ class MailWebTest {
 
     @Test fun wideBlocksShrinkNotTheText() {
         val html = page("<div class=\"prudii-wide\"><table></table></div><p>x</p>", fit = Fit.TABLES, zoom = 0.9f)
-        assertTrue(html, html.contains(".prudii-wide{overflow-x:auto}.prudii-wide>table{zoom:0.900}"))
+        assertTrue(html, html.contains(".prudii-wide{overflow-x:auto;margin:0 -20px;padding:0 20px}.prudii-wide>table{zoom:0.900}"))
         assertFalse(html, html.contains("body{zoom"))
         // As sent, nothing of this is in the page.
         val sent = page("<p>x</p>")
@@ -147,5 +147,13 @@ class MailWebTest {
         var broken = 0
         val web = newWeb(ApplicationProvider.getApplicationContext(), policy(), {}, { broken++ })
         assertTrue(web != null || broken == 0)
+    }
+
+    /** The page is as wide as the screen: only the text keeps the edge, coloured mails and wide tables reach it. */
+    @Test fun edgeIsInThePage() {
+        val html = page("<div class=\"prudii-body\">x</div>", fit = Fit.TABLES, zoom = 0.9f)
+        assertTrue(html, html.contains("body{padding:0 20px;"))
+        assertTrue(html, html.contains("body>.prudii-body{margin:0 -20px!important;padding:0 20px!important;"))
+        assertTrue(html, html.contains(".prudii-wide{overflow-x:auto;margin:0 -20px;padding:0 20px}"))
     }
 }

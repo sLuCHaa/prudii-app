@@ -19,6 +19,12 @@ data class ReaderMail(
     val accountColor: Int = 0,
     /** More than one other person is involved: "Reply all" makes sense. */
     val replyAll: Boolean = false,
+    /** One of the user's own addresses is among the recipients. */
+    val toMe: Boolean = false,
+    /** Name or address of the first recipient; empty if the mail names nobody. */
+    val firstRecipient: String = "",
+    /** How many others there are besides the user or, if the user is not among them, besides the first. */
+    val moreRecipients: Int = 0,
 ) {
     override fun toString() = "ReaderMail(redacted)"
 }

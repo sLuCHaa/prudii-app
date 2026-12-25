@@ -6,6 +6,13 @@
     <string name="reader_offline">邮件未能完整加载。请联网后重新打开。</string>
     <string name="reader_broken">无法显示页面。以下是邮件文本。</string>
     <string name="reader_to">收件人：%1$s</string>
+    <string name="reader_from">发件人：%1$s</string>
+    <string name="reader_to_me">发给我</string>
+    <string name="reader_to_me_more">发给我和另外 %1$d 人</string>
+    <string name="reader_to_one">发给 %1$s</string>
+    <string name="reader_to_one_more">发给 %1$s 和另外 %2$d 人</string>
+    <string name="reader_details_show">显示地址和日期</string>
+    <string name="reader_details_hide">隐藏地址和日期</string>
     <string name="reader_trackers">已拦截 %1$d 个跟踪器</string>
     <string name="reader_trackers_title">已拦截的跟踪器</string>
     <string name="reader_unknown_company">未知公司</string>

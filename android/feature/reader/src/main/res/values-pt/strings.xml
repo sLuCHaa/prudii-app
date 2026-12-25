@@ -6,6 +6,13 @@
     <string name="reader_offline">Não foi possível carregar todo o e-mail. Conecte-se e abra de novo.</string>
     <string name="reader_broken">Não foi possível mostrar a página. Este é o texto do e-mail.</string>
     <string name="reader_to">Para: %1$s</string>
+    <string name="reader_from">De: %1$s</string>
+    <string name="reader_to_me">para mim</string>
+    <string name="reader_to_me_more">para mim e mais %1$d</string>
+    <string name="reader_to_one">para %1$s</string>
+    <string name="reader_to_one_more">para %1$s e mais %2$d</string>
+    <string name="reader_details_show">mostrar endereços e data</string>
+    <string name="reader_details_hide">ocultar endereços e data</string>
     <string name="reader_trackers">%1$d rastreadores bloqueados</string>
     <string name="reader_trackers_title">Rastreadores bloqueados</string>
     <string name="reader_unknown_company">Empresa desconhecida</string>

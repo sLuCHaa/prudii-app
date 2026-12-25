@@ -15,6 +15,7 @@ import com.prudii.mail.reader.ReaderMail
 import com.prudii.mail.reader.RemoteImage
 import com.prudii.mail.rules.ScamLevel
 import com.prudii.mail.rules.TrackerFilter
+import com.prudii.mail.rules.parseAddresses
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -31,6 +32,18 @@ import kotlinx.coroutines.withContext
 private const val MAX_IMAGE = 10L shl 20
 private const val MAX_REDIRECTS = 3
 
+/** To whom a mail went: the user or the first recipient, and how many others. */
+private class Audience(val toMe: Boolean, val first: String, val more: Int)
+
+/** Each address counts once; several of the user's [own] are one person. */
+private fun audience(recipients: String, own: Set<String>): Audience {
+    val all = parseAddresses(recipients).filter { it.address.isNotBlank() }.distinctBy { it.address.lowercase() }
+    val others = all.filter { it.address.lowercase() !in own }
+    val toMe = others.size < all.size
+    val first = all.firstOrNull()?.let { it.name.ifBlank { it.address } }.orEmpty()
+    return Audience(toMe, first, if (toMe) others.size else (others.size - 1).coerceAtLeast(0))
+}
+
 /** Connects the reader with the stored mails, the part cache and the other apps. */
 internal class ReaderBridge(private val context: Context, private val sync: AppSync) : ReaderHost {
     private val progress = ConcurrentHashMap<String, (Long) -> Unit>()
@@ -43,19 +56,24 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
 
     override fun mail(id: Long): Flow<ReaderMail?> = sync.mail.repository.detail(id).map { row ->
         row?.let {
+            val own = ownAddresses()
+            val people = audience(it.recipients, own)
             ReaderMail(
                 it.id, it.accountId, it.subject, it.fromName, it.fromAddress, it.recipients, it.receivedAt, it.read, it.starred, it.folder,
                 it.text, it.html, it.attachments, it.inlineParts,
                 runCatching { ScamLevel.valueOf((it.scamLevel ?: "none").uppercase()) }.getOrDefault(ScamLevel.NONE),
-                ScamStore.reasonsOf(it.scamReasons), it.complete, it.accountColor, canReplyAll(it.id),
+                ScamStore.reasonsOf(it.scamReasons), it.complete, it.accountColor, canReplyAll(it.id, own),
+                people.toMe, people.first, people.more,
             )
         }
     }
 
+    private suspend fun ownAddresses(): Set<String> =
+        sync.states.first().accounts.flatMap { listOf(it.account.address, it.account.server.user) }.map { it.lowercase() }.toSet()
+
     /** Only when more than one other person is involved. */
-    private suspend fun canReplyAll(id: Long): Boolean {
+    private suspend fun canReplyAll(id: Long, own: Set<String>): Boolean {
         val mail = sync.mail.db.mailDao().byId(id) ?: return false
-        val own = sync.states.first().accounts.flatMap { listOf(it.account.address, it.account.server.user) }.map { it.lowercase() }.toSet()
         return com.prudii.mail.rules.canReplyAll(com.prudii.mail.rules.Recipient(mail.fromAddress, mail.fromName), mail.replyTo, listOf(mail.recipients), own)
     }
 

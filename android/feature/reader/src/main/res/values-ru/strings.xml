@@ -6,6 +6,13 @@
     <string name="reader_offline">Письмо загружено не полностью. Подключитесь и откройте его снова.</string>
     <string name="reader_broken">Не удалось показать страницу. Вот текст письма.</string>
     <string name="reader_to">Кому: %1$s</string>
+    <string name="reader_from">От: %1$s</string>
+    <string name="reader_to_me">мне</string>
+    <string name="reader_to_me_more">мне и ещё %1$d</string>
+    <string name="reader_to_one">кому: %1$s</string>
+    <string name="reader_to_one_more">кому: %1$s и ещё %2$d</string>
+    <string name="reader_details_show">показать адреса и дату</string>
+    <string name="reader_details_hide">скрыть адреса и дату</string>
     <string name="reader_trackers">Заблокировано трекеров: %1$d</string>
     <string name="reader_trackers_title">Заблокированные трекеры</string>
     <string name="reader_unknown_company">Неизвестная компания</string>

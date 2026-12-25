@@ -6,6 +6,13 @@
     <string name="reader_offline">Le message n\'a pas pu être chargé entièrement. Connectez-vous et rouvrez-le.</string>
     <string name="reader_broken">La page n\'a pas pu être affichée. Voici le texte du message.</string>
     <string name="reader_to">À : %1$s</string>
+    <string name="reader_from">De : %1$s</string>
+    <string name="reader_to_me">à moi</string>
+    <string name="reader_to_me_more">à moi et %1$d de plus</string>
+    <string name="reader_to_one">à %1$s</string>
+    <string name="reader_to_one_more">à %1$s et %2$d de plus</string>
+    <string name="reader_details_show">afficher les adresses et la date</string>
+    <string name="reader_details_hide">masquer les adresses et la date</string>
     <string name="reader_trackers">%1$d traqueurs bloqués</string>
     <string name="reader_trackers_title">Traqueurs bloqués</string>
     <string name="reader_unknown_company">Entreprise inconnue</string>

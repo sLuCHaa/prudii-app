@@ -12,18 +12,21 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +35,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,17 +43,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isAltPressed
@@ -59,23 +69,29 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.mail.PartResult
 import com.prudii.mail.ui.FADE_MILLIS
+import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.PrudiiIcons
 import com.prudii.mail.ui.afterMailMotion
-import com.prudii.mail.ui.mailSender
-import java.text.DateFormat
-import java.util.Date
 
 /** What the reader can do with the mail; the inbox owns these, so undo and counts stay in one place. */
 class ReaderActions(
@@ -195,18 +211,41 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
 }
 
 @Composable
-private fun Bar(actions: ReaderActions, mail: ReaderMail?, onMoveSheet: () -> Unit = {}) {
+private fun Bar(actions: ReaderActions, mail: ReaderMail?, titleSeen: () -> Float = { 0f }, onMoveSheet: () -> Unit = {}) {
     var more by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .drawBehind {
+                val thick = 1.dp.toPx()
+                drawRect(line, Offset(0f, size.height - thick), Size(size.width, thick), alpha = titleSeen())
+            }
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         actions.onBack?.let { back ->
             val text = stringResource(R.string.reader_back)
             IconButton(back, Modifier.semantics { contentDescription = text }.testTag("back")) { Icon(painterResource(PrudiiIcons.Back), null) }
         }
-        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        val titled by remember(titleSeen) { derivedStateOf { titleSeen() > 0f } }
+        // A picture of the subject for the eye; it is read out where it stands in the mail.
+        if (mail != null && titled) Text(
+            mail.subject,
+            Modifier.weight(1f).padding(start = 4.dp).clearAndSetSemantics { testTag = "barTitle" }.graphicsLayer {
+                val seen = titleSeen()
+                alpha = seen
+                translationY = 8.dp.toPx() * (1f - seen)
+            },
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+        ) else Spacer(Modifier.weight(1f))
         if (mail != null) {
             val star = stringResource(if (mail.starred) R.string.reader_unstar else R.string.reader_star)
             IconButton({ actions.onStar(!mail.starred) }, Modifier.semantics { contentDescription = star }.testTag("star")) {
-                Icon(painterResource(if (mail.starred) PrudiiIcons.StarFilled else PrudiiIcons.Star), null)
+                Icon(
+                    painterResource(if (mail.starred) PrudiiIcons.StarFilled else PrudiiIcons.Star), null,
+                    tint = if (mail.starred) LocalMailColors.current.star else LocalContentColor.current,
+                )
             }
             val del = stringResource(R.string.reader_delete)
             if (!actions.readOnly) IconButton(actions.onDelete, Modifier.semantics { contentDescription = del }.testTag("delete")) { Icon(painterResource(PrudiiIcons.Trash), null) }
@@ -235,58 +274,90 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
     val shown by vm.threadShown.collectAsState()
     val expanded by vm.expanded.collectAsState()
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val ground = if (dark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.background
+    val ground = MaterialTheme.colorScheme.background
     var broken by rememberSaveable(mail.id) { mutableStateOf(false) }
     // The page has its final size; until then it is not seen.
     var ready by remember(mail.id) { mutableStateOf(false) }
     // The mail was wider than the screen; the user may then ask for its whole width.
     var wide by remember(mail.id) { mutableStateOf(false) }
     var whole by rememberSaveable(mail.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        Bar(actions, mail, onMoveSheet)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(mail.subject, Modifier.semantics { heading() }.testTag("subject"), style = MaterialTheme.typography.headlineSmall)
-            Column {
-                Text(mail.fromName.ifBlank { mail.fromAddress }, Modifier.mailSender(mail.id), style = MaterialTheme.typography.titleMedium)
-                if (mail.fromName.isNotBlank()) Text(mail.fromAddress, style = MaterialTheme.typography.bodySmall)
-                if (mail.recipients.isNotBlank()) Text(stringResource(R.string.reader_to, mail.recipients), style = MaterialTheme.typography.bodySmall)
-                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(mail.receivedAt)), style = MaterialTheme.typography.bodySmall)
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val reduced = LocalReducedMotion.current
+    // Pixels; the subject of the page moves into the bar over the last bit of its way out.
+    var subjectHeight by remember { mutableIntStateOf(0) }
+    val titleSeen = remember(scroll, density, reduced) {
+        {
+            val way = with(density) { 24.dp.toPx() }
+            when {
+                subjectHeight == 0 -> 0f
+                reduced -> if (scroll.value > subjectHeight) 1f else 0f
+                else -> ((scroll.value - (subjectHeight - way / 2)) / way).coerceIn(0f, 1f)
             }
-            ScamBanner(mail.scamLevel, mail.scamReasons, vm::allowSender, actions.onSpam)
-            if (offline) Text(stringResource(R.string.reader_offline), Modifier.testTag("offline"), color = MaterialTheme.colorScheme.error)
-            TrackerLine(s.trackers, s.heldBack, s.canLoadImages, vm::loadImages, onDetails)
-            when (val body = s.body) {
-                is Body.Plain -> PlainText(body.text, onLink = vm::link)
-                is Body.Html -> if (broken) {
-                    Text(stringResource(R.string.reader_broken), Modifier.testTag("broken"), style = MaterialTheme.typography.bodySmall)
-                    PlainText(mail.text, onLink = vm::link)
-                } else {
-                    WidthToggle(wide, whole) { whole = !whole }
-                    MailWeb(
-                        html = if (dark) body.darkHtml else body.html,
-                        inline = { nr -> inlineBytes(vm, mail, body, nr) },
-                        remote = { url -> if (url in body.remote) vm.fetchRemote(url) else null },
-                        onLink = { href, text -> vm.link(href, text) },
-                        onBroken = { broken = true },
-                        // As high as the mail. The limit is far beyond any mail and keeps the layout within what Compose can measure.
-                        modifier = Modifier.fillMaxWidth().afterMailMotion(ready).clip(MaterialTheme.shapes.medium).background(ground)
-                            .heightIn(max = 50_000.dp).testTag("web"),
-                        ground = ground.takeIf { dark },
-                        whole = whole,
-                        onWide = { wide = it },
-                        onReady = { ready = true },
-                    )
-                }
-            }
-            if (mail.attachments.isNotEmpty()) {
-                Text(stringResource(R.string.reader_attachments), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-                for (part in mail.attachments) {
-                    AttachmentRow(part, parts[vm.keyOf(part)], { vm.part(part, it) }, { vm.cancelPart(part) })
-                }
-            }
-            ThreadList(entries, shown, expanded, vm::textOf, vm::toggleEntry, vm::showMore)
         }
-        if (!actions.readOnly) ReplyButtons(mail.replyAll, actions)
+    }
+    val place = remember(scroll, density) { with(density) { ReplyBarPlace(8.dp.toPx(), 10.dp.toPx(), 60.dp.toPx()) } }
+    LaunchedEffect(scroll, place) { snapshotFlow { scroll.value to scroll.maxValue }.collect { (y, max) -> place.scrolled(y, max) } }
+    var room by remember { mutableStateOf(IntSize.Zero) }
+    val stays = rememberTouchExploration() || with(density) { room.width >= WideReader.toPx() && room.height >= HighReader.toPx() }
+    var barHeight by remember { mutableIntStateOf(with(density) { 76.dp.roundToPx() }) }
+
+    Column(Modifier.fillMaxSize()) {
+        Bar(actions, mail, titleSeen, onMoveSheet)
+        Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { room = it }) {
+            // The page of a mail reaches the edges of the screen and keeps the edge itself; all else is inside of it.
+            val outer = Modifier.widthIn(max = ReaderWidth).fillMaxWidth()
+            val inner = outer.padding(horizontal = ReaderEdge)
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).testTag("mailScroll"), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                Column(inner) {
+                    Text(
+                        mail.subject,
+                        Modifier.fillMaxWidth().onSizeChanged { subjectHeight = it.height }.semantics { heading() }.testTag("subject"),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp),
+                    )
+                    MailHead(mail, Modifier.padding(top = 4.dp))
+                }
+                ScamBanner(mail.scamLevel, mail.scamReasons, vm::allowSender, actions.onSpam, inner)
+                if (offline) Text(stringResource(R.string.reader_offline), inner.testTag("offline"), color = MaterialTheme.colorScheme.error)
+                TrackerLine(s.trackers, s.heldBack, s.canLoadImages, vm::loadImages, onDetails, inner)
+                when (val body = s.body) {
+                    is Body.Plain -> PlainText(body.text, inner, onLink = vm::link)
+                    is Body.Html -> if (broken) {
+                        Text(stringResource(R.string.reader_broken), inner.testTag("broken"), style = MaterialTheme.typography.bodySmall)
+                        PlainText(mail.text, inner, onLink = vm::link)
+                    } else {
+                        if (wide) Box(inner) { WidthToggle(wide, whole) { whole = !whole } }
+                        MailWeb(
+                            html = if (dark) body.darkHtml else body.html,
+                            inline = { nr -> inlineBytes(vm, mail, body, nr) },
+                            remote = { url -> if (url in body.remote) vm.fetchRemote(url) else null },
+                            onLink = { href, text -> vm.link(href, text) },
+                            onBroken = { broken = true },
+                            // As high as the mail. The limit is far beyond any mail and keeps the layout within what Compose can measure.
+                            modifier = outer.afterMailMotion(ready).heightIn(max = 50_000.dp).testTag("web"),
+                            ground = ground.takeIf { dark },
+                            whole = whole,
+                            onWide = { wide = it },
+                            onReady = { ready = true },
+                        )
+                    }
+                }
+                if (mail.attachments.isNotEmpty()) Column(inner, Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.reader_attachments), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                    for (part in mail.attachments) {
+                        AttachmentRow(part, parts[vm.keyOf(part)], { vm.part(part, it) }, { vm.cancelPart(part) })
+                    }
+                }
+                ThreadList(entries, shown, expanded, vm::textOf, vm::toggleEntry, vm::showMore, inner)
+                // Nothing of the mail ends under the bar or under the system's.
+                if (actions.readOnly) Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)))
+                else Spacer(Modifier.height(with(density) { barHeight.toDp() }))
+            }
+            if (!actions.readOnly) ReplyBar(
+                mail.replyAll, place.away && !stays, actions, place::show,
+                Modifier.align(Alignment.BottomCenter).onSizeChanged { barHeight = it.height },
+            )
+        }
     }
 }
 
@@ -321,26 +392,4 @@ internal fun WidthToggle(wide: Boolean, whole: Boolean, onToggle: () -> Unit) {
 private fun inlineBytes(vm: ReaderViewModel, mail: ReaderMail, body: Body.Html, nr: String): java.io.InputStream? {
     val part = nr.toIntOrNull()?.let { body.inline.getOrNull(it) } ?: return null
     return vm.inlineStream(mail.id, part)
-}
-
-/** Under the mail, as in the mockup: reply, reply all (only with more than one other person), forward. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ReplyButtons(replyAll: Boolean, actions: ReaderActions) {
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        ReplyButton(PrudiiIcons.Reply, R.string.reader_reply, "reply", actions.onReply)
-        if (replyAll) ReplyButton(PrudiiIcons.ReplyAll, R.string.reader_reply_all, "replyAll", actions.onReplyAll)
-        ReplyButton(PrudiiIcons.Forward, R.string.reader_forward, "forward", actions.onForward)
-    }
-}
-
-@Composable
-private fun ReplyButton(icon: Int, label: Int, tag: String, onClick: () -> Unit) {
-    androidx.compose.material3.OutlinedButton(onClick, Modifier.heightIn(min = 48.dp).testTag(tag)) {
-        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp))
-        Text(stringResource(label))
-    }
 }

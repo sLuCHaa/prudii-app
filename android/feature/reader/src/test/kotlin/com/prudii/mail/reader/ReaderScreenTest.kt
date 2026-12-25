@@ -1,30 +1,43 @@
 package com.prudii.mail.reader
 
+import android.content.Context
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.lifecycle.SavedStateHandle
 import com.prudii.mail.data.FolderRow
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.rules.ScamLevel
 import com.prudii.mail.rules.ScamReason
+import com.prudii.mail.ui.ClockMode
+import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.PrudiiTheme
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -32,12 +45,14 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 private const val PHONE = "w400dp-h800dp-port"
@@ -209,7 +224,7 @@ class ReaderScreenTest {
         compose.onNodeWithTag("forward").assertIsDisplayed()
         if (all) compose.onNodeWithTag("replyAll").assertIsDisplayed() else compose.onNodeWithTag("replyAll").assertDoesNotExist()
         text("Reply").assertIsDisplayed()
-        text("Forward").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Forward").assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = PHONE) fun replyButtonsPhone() = replyButtons(true)
@@ -304,5 +319,157 @@ class ReaderScreenTest {
         host.mails.value = mapOf(1L to mail())
         show()
         compose.onNodeWithTag("wholeWidth").assertDoesNotExist()
+    }
+
+    private val long = (1..80).joinToString("\n\n") { "Absatz $it" }
+
+    private fun scroll(up: Boolean, part: Float = .5f) {
+        compose.onNodeWithTag("mailScroll").performTouchInput {
+            val far = height * part / 2
+            if (up) swipe(center - Offset(0f, far), center + Offset(0f, far), 400) else swipe(center + Offset(0f, far), center - Offset(0f, far), 400)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun box(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot()
+
+    @Test @Config(qualifiers = PHONE) fun details_open_on_tap() {
+        host.mails.value = mapOf(1L to mail().copy(recipients = "ich@example.test, bob@example.test", toMe = true, moreRecipients = 1))
+        show()
+        compose.onNodeWithText("to me and 1 more").assertIsDisplayed()
+        compose.onNodeWithText("anna@example.test", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("head").performClick()
+        text("From: anna@example.test").assertIsDisplayed()
+        text("To: ich@example.test, bob@example.test").assertIsDisplayed()
+        compose.onNodeWithText("1970", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("head").performClick()
+        text("From: anna@example.test").assertDoesNotExist()
+    }
+
+    @Test fun time_today_and_day_before() {
+        val now = 1_800_000_000_000L // 15 January 2027, 08:00 UTC
+        fun at(time: Long, full: Boolean = false) = mailDate(compose.activity, time, ClockMode.H24, full, now, ZoneId.of("UTC"))
+        assertEquals("08:00", at(now))
+        assertTrue(at(now - 9 * 3_600_000L), at(now - 9 * 3_600_000L).startsWith("Jan 14"))
+        assertTrue(at(now, true), listOf("Friday", "January 15", "2027", "08:00").all { it in at(now, true) })
+    }
+
+    @Test @Config(qualifiers = PHONE) fun warning_buttons_keep_their_words_in_large_letters() {
+        host.mails.value = mapOf(1L to mail(level = ScamLevel.WARNING))
+        show(font = 2f)
+        assertTrue("${box("scamSpam")}", box("scamSpam").height < 90.dp)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun head_names_the_first_recipient() {
+        host.mails.value = mapOf(1L to mail().copy(firstRecipient = "Bob"))
+        show()
+        text("to Bob").assertIsDisplayed()
+        host.mails.value = mapOf(1L to mail().copy(firstRecipient = "Bob", moreRecipients = 3))
+        text("to Bob and 3 more").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun sender_address_shows_with_a_warning() {
+        host.mails.value = mapOf(1L to mail(level = ScamLevel.WARNING))
+        show()
+        text("anna@example.test").assertIsDisplayed()
+        compose.onNodeWithTag("details").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun reply_bar_is_one_row() {
+        host.mails.value = mapOf(1L to mail().copy(replyAll = true))
+        show()
+        val reply = box("reply")
+        for (tag in listOf("replyAll", "forward")) {
+            assertEquals(reply.top, box(tag).top)
+            assertEquals(60f, box(tag).width.value, 1f)
+        }
+        assertEquals(52f, reply.height.value, 1f)
+        assertTrue("${reply.width}", reply.width > 200.dp)
+        compose.onNodeWithContentDescription("Reply all").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun reply_bar_hides_and_returns() {
+        host.mails.value = mapOf(1L to mail(text = long))
+        show()
+        compose.onNodeWithTag("reply").assertIsDisplayed()
+        scroll(up = false)
+        compose.onNodeWithTag("reply").assertIsNotDisplayed()
+        scroll(up = true, part = .2f)
+        compose.onNodeWithTag("reply").assertIsDisplayed()
+        scroll(up = false)
+        compose.onNodeWithTag("reply").assertIsNotDisplayed()
+        repeat(16) { scroll(up = false) }
+        compose.onNodeWithTag("reply").assertIsDisplayed()
+        assertTrue("the end of the mail is free", box("replyBar").top >= compose.onNodeWithText("Absatz 80", substring = true).getBoundsInRoot().bottom)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun reply_bar_stays_with_talkback() {
+        val manager = compose.activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        shadowOf(manager).setTouchExplorationEnabled(true)
+        host.mails.value = mapOf(1L to mail(text = long))
+        show()
+        scroll(up = false)
+        compose.onNodeWithTag("reply").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun reply_bar_fades_with_reduced_motion() {
+        host.mails.value = mapOf(1L to mail(text = long))
+        val model = ReaderViewModel(host, 1, SavedStateHandle(), dispatcher)
+        compose.setContent { PrudiiTheme { CompositionLocalProvider(LocalReducedMotion provides true) { ReaderScreen(model, actions()) } } }
+        compose.mainClock.autoAdvance = false
+        val place = box("replyBar").top
+        compose.onNodeWithTag("mailScroll").performTouchInput { swipe(center + Offset(0f, 200f), center - Offset(0f, 200f), 100) }
+        compose.mainClock.advanceTimeBy(64)
+        assertEquals("it does not move while it fades", place, box("replyBar").top)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("reply").assertIsNotDisplayed()
+    }
+
+    @Test @Config(qualifiers = DESKTOP) fun reply_bar_stays_where_there_is_room() {
+        host.mails.value = mapOf(1L to mail(text = long))
+        show()
+        assertEquals(220f, box("reply").width.value, 1f)
+        scroll(up = false)
+        compose.onNodeWithTag("reply").assertIsDisplayed()
+    }
+
+    @Test fun reply_bar_place() {
+        val place = ReplyBarPlace(step = 8f, top = 10f, bottom = 60f)
+        fun at(y: Int, max: Int = 1000) = place.scrolled(y, max).let { place.away }
+        assertFalse(at(9))
+        assertTrue(at(40))
+        assertTrue("too little to count", at(35))
+        assertFalse(at(20))
+        assertTrue(at(500))
+        assertTrue("the page grew, nobody scrolled", at(500, 2000))
+        assertFalse("the end", at(1950, 2000))
+    }
+
+    @Test @Config(qualifiers = PHONE) fun title_appears_after_scrolling() {
+        host.mails.value = mapOf(1L to mail(text = long))
+        show()
+        compose.onNodeWithTag("barTitle").assertDoesNotExist()
+        val subject = box("subject")
+        assertTrue("under the bar of 56 dp: ${subject.top}", subject.top >= 56.dp && subject.top < 60.dp)
+        scroll(up = false)
+        compose.onNodeWithTag("barTitle").assertIsDisplayed()
+        assertTrue(box("barTitle").bottom <= 56.dp)
+        repeat(2) { scroll(up = true) }
+        compose.onNodeWithTag("barTitle").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = DESKTOP) fun text_is_at_most_720_wide() {
+        host.mails.value = mapOf(1L to mail())
+        show()
+        val text = text("Hallo Welt").getBoundsInRoot()
+        assertEquals(720f, text.width.value, 1f)
+        assertEquals("in the middle", 280f, text.left.value, 1f)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun the_edge_is_20() {
+        host.mails.value = mapOf(1L to mail())
+        show()
+        for (left in listOf(text("Hallo Welt").getBoundsInRoot().left, box("subject").left, box("head").left)) assertEquals(20f, left.value, 1f)
     }
 }
