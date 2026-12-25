@@ -121,11 +121,18 @@ class ReaderActions(
     val onWrite: (link: String) -> Unit = {},
 )
 
+/** The activity behind a context that may be wrapped (a themed or a cut-down one). */
+internal tailrec fun activityOf(context: android.content.Context): android.app.Activity? = when (context) {
+    is android.app.Activity -> context
+    is android.content.ContextWrapper -> activityOf(context.baseContext)
+    else -> null
+}
+
 @Composable
 fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier = Modifier) {
     val ui by vm.ui.collectAsState()
     val context = LocalContext.current
-    val activity = context as? android.app.Activity
+    val activity = remember(context) { activityOf(context) }
     // A turn of the screen keeps the loads; leaving the mail stops them.
     DisposableEffect(vm) { onDispose { if (activity?.isChangingConfigurations != true) vm.leave() } }
 
@@ -238,7 +245,7 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
             val files by vm.files.collectAsState()
             val parts by vm.parts.collectAsState()
             PictureViewer(
-                pictures, first, gallery, { files[vm.keyOf(it)] }, { parts[vm.keyOf(it)] }, vm::need,
+                pictures, first, gallery, { files[vm.keyOf(it)] }, { parts[vm.keyOf(it)] }, vm::need, onRetry = vm::again,
                 onSave = { vm.part(it, PartAction.SAVE) }, onClose = { viewer = null },
             )
         }

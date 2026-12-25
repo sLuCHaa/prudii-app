@@ -66,7 +66,8 @@ class PartCache(
         if (total <= limitBytes) return
         for (file in files.sortedBy { it.lastModified() }) {
             if (total <= limitBytes) break
-            if (file == except) continue
+            // Neither the file that was just opened nor the others of its mail: the viewer may show them next.
+            if (file == except || file.parentFile == except.parentFile) continue
             total -= file.length()
             file.delete()
             file.parentFile?.takeIf { it.list().isNullOrEmpty() }?.delete()

@@ -99,6 +99,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -163,6 +164,8 @@ internal fun PictureViewer(
     states: (AttachmentInfo) -> PartState?,
     /** The picture is looked at and has to be there. */
     onNeed: (AttachmentInfo) -> Unit,
+    /** The file is there but can not be read: fetch it again. */
+    onRetry: (AttachmentInfo) -> Unit,
     onSave: (AttachmentInfo) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -228,14 +231,15 @@ internal fun PictureViewer(
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !closing) { page ->
             val part = pictures[page]
             val current = pager.currentPage == page
-            if (current) LaunchedEffect(part) { onNeed(part) }
+            // A picture that is only passed on the way does not load.
+            if (current) LaunchedEffect(part) { delay(VIEW_SETTLE_MS); onNeed(part) }
             Picture(
                 part, files(part), states(part), gallery.small[page], lookOf(page), current,
                 from = { if (current) tile else null },
                 way = { if (current) way.value else 1f },
                 // Without a tile to come from, and where nothing moves, it fades.
                 seen = { if (reduced) ground.value else if (current && tile == null) way.value else 1f },
-                onDrawn = { drawn[page] = it }, onAgain = { onNeed(part) }, onPulledAway = ::close,
+                onDrawn = { drawn[page] = it }, onAgain = { if (files(part) != null) onRetry(part) else onNeed(part) }, onPulledAway = ::close,
             )
         }
         ViewerBars(
@@ -442,3 +446,6 @@ private suspend fun Look.toggle(at: Offset, picture: Size, room: Size, reduced: 
         offset = lerp(was, goal, value)
     }
 }
+
+/** How long the viewer rests on a picture before it fetches it. */
+private const val VIEW_SETTLE_MS = 250L

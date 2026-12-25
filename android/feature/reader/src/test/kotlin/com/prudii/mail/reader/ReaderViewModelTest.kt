@@ -235,12 +235,63 @@ class ReaderViewModelTest {
         assertEquals(0, host.partCalls)
         m.loadPictures()
         m.loadPictures()
-        assertEquals(listOf("bild1.jpg", "bild2.jpg"), host.asked)
+        // One at a time: the account has other things to do as well.
+        assertEquals(listOf("bild1.jpg"), host.asked)
         assertEquals(PartState.Loading(0, quiet = true), m.parts.value["1"])
         waiting[0].complete(Unit)
+        assertEquals(listOf("bild1.jpg", "bild2.jpg"), host.asked)
+        waiting[1].complete(Unit)
         assertEquals(listOf("bild1.jpg", "bild2.jpg", "bild3.jpg"), host.asked)
-        waiting.drop(1).forEach { it.complete(Unit) }
+        waiting[2].complete(Unit)
         assertEquals(setOf("1", "2", "3"), m.files.value.keys)
+    }
+
+    @Test fun a_picture_that_loads_by_itself_gives_way_until_somebody_asks_for_it() = runTest(dispatcher) {
+        host.free = true
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var seen: com.prudii.mail.data.BackgroundWork? = null
+        host.partResult = { seen = kotlin.coroutines.coroutineContext[com.prudii.mail.data.BackgroundWork]; release.await(); PartResult.Ready(File("x")) }
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1))))
+        val m = model()
+        m.loadPictures()
+        assertEquals(true, seen?.low)
+        m.part(photo(1), PartAction.VIEW)
+        assertEquals(false, seen?.low)
+        release.complete(Unit)
+    }
+
+    @Test fun a_mail_on_the_device_loads_its_pictures_on_a_metered_network() = runTest(dispatcher) {
+        host.onDevice = true
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1))))
+        model().loadPictures()
+        assertEquals(1, host.partCalls)
+    }
+
+    @Test fun a_tap_on_a_picture_that_is_here_loads_nothing_again() = runTest(dispatcher) {
+        val file = File.createTempFile("bild", ".jpg").apply { deleteOnExit(); writeText("x") }
+        host.cached["bild1.jpg"] = file
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1))))
+        val m = model()
+        val events = mutableListOf<ReaderEvent>()
+        m.event.onEach { events += it }.launchIn(kotlinx.coroutines.CoroutineScope(dispatcher))
+        m.loadPictures()
+        m.part(photo(1), PartAction.VIEW)
+        assertEquals(0, host.partCalls)
+        assertEquals(listOf<ReaderEvent>(ReaderEvent.ViewImage(photo(1))), events)
+        assertEquals(PartState.Done(PartResult.Ready(file)), m.parts.value["1"])
+    }
+
+    @Test fun a_picture_that_can_not_be_read_is_fetched_again() = runTest(dispatcher) {
+        val file = File.createTempFile("bild", ".jpg").apply { deleteOnExit(); writeText("kaputt") }
+        host.cached["bild1.jpg"] = file
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1))))
+        val m = model()
+        m.loadPictures()
+        m.need(photo(1))
+        assertEquals(0, host.partCalls)
+        m.again(photo(1))
+        assertEquals(1, host.partCalls)
+        assertTrue(!file.exists())
     }
 
     @Test fun nothing_loads_on_a_metered_network() = runTest(dispatcher) {
@@ -279,7 +330,8 @@ class ReaderViewModelTest {
         model().loadPictures()
         host.mails.value = mapOf(1L to mail(attachments = all, level = ScamLevel.WARNING))
         release.complete(Unit)
-        assertEquals(2, host.partCalls)
+        // The one that had begun is done; the others do not start.
+        assertEquals(1, host.partCalls)
     }
 
     @Test fun tap_while_loading_opens_afterwards() = runTest(dispatcher) {

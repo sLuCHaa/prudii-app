@@ -88,9 +88,10 @@ internal fun sizeWithin(bytes: Long, total: Long, locale: Locale): String =
 private const val MAX_SIDE = 2048
 private const val MAX_TILE_PIXELS = 4_000_000L
 
+/** The least power of two that brings the longer side to [max] or less: at most 2048 x 2048 pixels, 16 MB, in memory. */
 internal fun sampleSize(width: Int, height: Int, max: Int = MAX_SIDE): Int {
     var sample = 1
-    while (width / (sample * 2) >= max || height / (sample * 2) >= max) sample *= 2
+    while (width / sample > max || height / sample > max) sample *= 2
     return sample
 }
 
@@ -139,7 +140,8 @@ internal fun readPicture(file: File, tile: Pair<Int, Int>? = null): Bitmap? = tr
                 val scale = max(tile.first * sample / width.toFloat(), tile.second * sample / height.toFloat())
                 if (scale < 1f) change.postScale(scale, scale)
             }
-            if (change.isIdentity) read else Bitmap.createBitmap(read, 0, 0, read.width, read.height, change, true)
+            if (change.isIdentity) read
+            else Bitmap.createBitmap(read, 0, 0, read.width, read.height, change, true).also { if (it !== read) read.recycle() }
         }
     }
 } catch (_: Throwable) {
@@ -151,20 +153,36 @@ internal fun readPicture(file: File, tile: Pair<Int, Int>? = null): Bitmap? = tr
 /** The preview shows the head of the first page. */
 internal const val PAGE_RATIO = 344f / 190f
 
-/** The head of the first page, [width] pixels wide. Null: a password, a broken file. */
-internal fun readPage(file: File, width: Int): Bitmap? = try {
-    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-        PdfRenderer(descriptor).use { pdf ->
-            pdf.openPage(0).use { page ->
-                val scale = width / page.width.toFloat()
-                val height = min(page.height * scale, width / PAGE_RATIO).roundToInt().coerceAtLeast(1)
-                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                bitmap.eraseColor(Color.WHITE)
-                page.render(bitmap, null, Matrix().apply { setScale(scale, scale) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                bitmap
+/** What is left beside a PDF while it is drawn: if it is still there later, drawing it took the app down. */
+internal fun renderMark(file: File) = File(file.path + ".rendering")
+
+/**
+ * The head of the first page, [width] pixels wide. Null: a password, a broken file, or a file that has already taken the
+ * app down once: the page is drawn by the system in this process, and a native crash cannot be caught.
+ */
+internal fun readPage(file: File, width: Int): Bitmap? {
+    val mark = renderMark(file)
+    try {
+        if (!mark.createNewFile()) return null
+    } catch (_: Exception) {
+        return null
+    }
+    val page = try {
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            PdfRenderer(descriptor).use { pdf ->
+                pdf.openPage(0).use { page ->
+                    val scale = width / page.width.toFloat()
+                    val height = min(page.height * scale, width / PAGE_RATIO).roundToInt().coerceAtLeast(1)
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(Color.WHITE)
+                    page.render(bitmap, null, Matrix().apply { setScale(scale, scale) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    bitmap
+                }
             }
         }
+    } catch (_: Throwable) {
+        null
     }
-} catch (_: Throwable) {
-    null
+    mark.delete()
+    return page
 }

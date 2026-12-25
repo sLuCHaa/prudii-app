@@ -169,6 +169,9 @@ class AttachmentsTest {
         compose.waitForIdle()
         compose.onNodeWithText("Picture 2 of 3").assertIsDisplayed()
         compose.onNodeWithTag("viewerName").assertTextEquals("bild2.png")
+        // It is fetched once the viewer rests on it, not while it is passed.
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
         assertEquals(listOf("bild1.png", "bild2.png"), host.asked)
         compose.onNodeWithContentDescription("Close picture").performClick()
         compose.waitForIdle()
@@ -241,6 +244,35 @@ class AttachmentsTest {
         assertTrue((1000 / coarse) * (40_000 / coarse) <= 4_000_000)
         assertEquals(30 to 20, readPicture(png(600, 400), 30 to 10)!!.let { it.width to it.height })
         assertEquals(60 to 40, readPicture(png())!!.let { it.width to it.height })
+    }
+
+    @Test fun pictures_are_read_with_the_longer_side_at_most_2048() {
+        assertEquals(1, sampleSize(2000, 1500))
+        assertEquals(2, sampleSize(4000, 3000))
+        // 8190 x 8190 used to be read at 4095 x 4095: 67 MB.
+        assertEquals(4, sampleSize(8190, 8190))
+        assertEquals(8, sampleSize(12_000, 40_000).coerceAtMost(8))
+        listOf(1 to 1, 2049 to 100, 100 to 5000, 8190 to 8190, 30_000 to 30_000).forEach { (w, h) ->
+            val sample = sampleSize(w, h)
+            assertTrue("$w x $h", (w / sample) <= 2048 && (h / sample) <= 2048)
+        }
+    }
+
+    @Test fun a_pdf_that_took_the_app_down_is_not_drawn_again() {
+        val file = tmp.newFile().apply { writeText("%PDF-1.4 kaputt") }
+        // A normal try leaves no mark, whatever it ends in.
+        assertNull(readPage(file, 300))
+        assertTrue(!renderMark(file).exists())
+        // A mark that was never taken away: the last try did not come back.
+        renderMark(file).createNewFile()
+        assertNull(readPage(file, 300))
+        assertTrue(renderMark(file).exists())
+    }
+
+    @Test fun the_activity_is_found_behind_a_wrapper() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).get()
+        assertEquals(activity, activityOf(android.content.ContextWrapper(android.content.ContextWrapper(activity))))
+        assertNull(activityOf(android.content.ContextWrapper(androidx.test.core.app.ApplicationProvider.getApplicationContext())))
     }
 
     @Test fun every_way_to_hold_the_camera() {

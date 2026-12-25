@@ -58,6 +58,9 @@ interface ReaderHost {
     /** Whether the network costs nothing by the amount: only then something loads without being asked for. */
     fun unmetered(): Boolean = false
 
+    /** Whether loading a part of a mail of this account costs no data: the network is free, or the mail is on the device already. */
+    suspend fun loadsFree(accountId: String): Boolean = unmetered()
+
     /** Null: refused or failed. */
     suspend fun remoteImage(url: String): RemoteImage?
     suspend fun allowSender(mailId: Long)

@@ -62,6 +62,17 @@ class PartCacheTest {
         assertTrue(big.exists())
     }
 
+    @Test fun theOtherFilesOfTheOpenedMailStay() = runBlocking {
+        val cache = cache(250)
+        val old = (cache.get(1, part(1, 100)) as PartResult.Ready).file
+        val other = (cache.get(2, part(2, 100)) as PartResult.Ready).file
+        val first = (cache.get(2, part(3, 100)) as PartResult.Ready).file
+        // The viewer of mail 2 may show any of its pictures next; mail 1 goes first.
+        assertFalse(old.exists())
+        assertTrue(other.exists())
+        assertTrue(first.exists())
+    }
+
     @Test fun droppedMailsLeaveNothing() = runBlocking {
         val cache = cache(1000)
         cache.get(1, part(1, 10))

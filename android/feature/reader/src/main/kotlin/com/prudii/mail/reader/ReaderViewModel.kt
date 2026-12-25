@@ -3,6 +3,7 @@ package com.prudii.mail.reader
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.prudii.mail.data.BackgroundWork
 import com.prudii.mail.data.MailRow
 import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.mail.PartResult
@@ -252,6 +253,8 @@ class ReaderViewModel(
 
     /** One running load. [wanted] is done when it ends; it may be asked for later than the load itself. */
     private class Load(var wanted: PartAction?, @Volatile var quiet: Boolean) {
+        /** A load nobody asked for lets the account go to others first; [ask] ends that. */
+        val background = BackgroundWork(quiet)
         var job: Job? = null
         var result: PartResult? = null
 
@@ -272,11 +275,19 @@ class ReaderViewModel(
             states.update { it + (key to PartState.Blocked) }
             return
         }
-        val running = running(key) ?: return start(part, action, quiet = false).let {}
+        val running = running(key) ?: return useOrStart(part, action)
         if (running.wanted == null) {
             running.wanted = action
             ask(key, running)
         }
+    }
+
+    /** A part that is on the device is used as it is: no load, no ring that flashes up. */
+    private fun useOrStart(part: AttachmentInfo, action: PartAction) {
+        val key = keyOf(part)
+        val file = stored.value[key]?.takeIf { it.isFile }
+        if (file == null) start(part, action, quiet = false)
+        else states.update { it + (key to finish(part, PartResult.Ready(file), action)) }
     }
 
     /** The viewer has come to this picture: loads it if it is not on the device. */
@@ -289,11 +300,21 @@ class ReaderViewModel(
         }
     }
 
+    /** A picture that is on the device but can not be read: the file goes and is fetched again. */
+    fun again(part: AttachmentInfo) {
+        val key = keyOf(part)
+        if (running(key) != null) return
+        stored.value[key]?.delete()
+        stored.update { it - key }
+        start(part, null, quiet = false)
+    }
+
     private fun running(key: String): Load? = loads[key]?.takeIf { it.live }
 
     /** Somebody waits for this load now. */
     private fun ask(key: String, load: Load) {
         load.quiet = false
+        load.background.low = false
         states.update { all -> (all[key] as? PartState.Loading)?.let { all + (key to it.copy(quiet = false)) } ?: all }
     }
 
@@ -305,7 +326,7 @@ class ReaderViewModel(
         // The cache may have dropped it; the same file has to count as a new one when it is back.
         if (stored.value[key]?.isFile == false) stored.update { it - key }
         states.update { it + (key to PartState.Loading(0, quiet)) }
-        load.job = viewModelScope.launch {
+        load.job = viewModelScope.launch(load.background) {
             val result = host.part(mailId, part) { bytes ->
                 states.update { if (load.live) it + (key to PartState.Loading(bytes, load.quiet)) else it }
             }
@@ -347,17 +368,17 @@ class ReaderViewModel(
     private val tried = HashSet<String>()
 
     /**
-     * Called when the mail is open. Pictures that are on the device show at once; small ones are fetched, two at a time, only
+     * Called when the mail is open. Pictures that are on the device show at once; small ones are fetched, one at a time and after anything else the account has to do, only
      * where data costs nothing and never with a scam warning.
      */
     fun loadPictures() {
         if (pictures?.isActive == true) return
         pictures = viewModelScope.launch {
             val gate = Semaphore(PICTURES_AT_ONCE)
-            host.mail(mailId).map { mail -> mail?.let { it.attachments.filter(::isPicture) to (it.scamLevel != ScamLevel.WARNING) } }
+            host.mail(mailId).map { mail -> mail?.let { Triple(it.attachments.filter(::isPicture), it.scamLevel != ScamLevel.WARNING, it.accountId) } }
                 .distinctUntilChanged()
                 .collectLatest { found ->
-                    val (all, allowed) = found ?: return@collectLatest
+                    val (all, allowed, account) = found ?: return@collectLatest
                     for (part in all) if (keyOf(part) !in stored.value) {
                         host.cachedPart(mailId, part)?.let { file -> stored.update { it + (keyOf(part) to file) } }
                     }
@@ -366,7 +387,7 @@ class ReaderViewModel(
                         for (part in all) if (part.part != null && part.bytes in 1..PICTURE_LIMIT) launch {
                             gate.withPermit {
                                 val key = keyOf(part)
-                                if (key in tried || key in stored.value || !host.unmetered()) return@withPermit
+                                if (key in tried || key in stored.value || !host.loadsFree(account)) return@withPermit
                                 val load = start(part, null, quiet = true)
                                 // One that has begun counts until it ends, also if the mail changes meanwhile.
                                 withContext(NonCancellable) { load.job?.join() }
@@ -424,7 +445,7 @@ class ReaderViewModel(
 
 /** Larger pictures wait for a tap; so do those whose size the server did not tell. */
 internal const val PICTURE_LIMIT = 3_000_000L
-private const val PICTURES_AT_ONCE = 2
+private const val PICTURES_AT_ONCE = 1
 
 internal fun isInstaller(part: AttachmentInfo) =
     part.name.trim().lowercase().endsWith(".apk") || part.mime.lowercase() == "application/vnd.android.package-archive"

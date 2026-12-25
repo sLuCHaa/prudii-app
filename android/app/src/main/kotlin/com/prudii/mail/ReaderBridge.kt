@@ -97,7 +97,8 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
         try {
             return withContext(Dispatchers.IO) { sync.parts.get(mailId, part) }
         } finally {
-            progress.remove(k)
+            // A later load of the same part has its own entry by now.
+            progress.remove(k, onBytes)
         }
     }
 
@@ -107,6 +108,11 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
         val manager = context.getSystemService(ConnectivityManager::class.java)
         return manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
     }
+
+    override suspend fun loadsFree(accountId: String): Boolean = withContext(Dispatchers.IO) {
+        // A POP3 mail lies on the device whole; its parts are cut out of that file.
+        sync.mail.db.accountDao().accounts().find { it.id == accountId }?.kind == com.prudii.mail.data.AccountKind.POP3
+    } || unmetered()
 
     /** HTTPS only, no cookies and no referrer, at most 10 MB; a redirect to a tracker is refused. */
     override suspend fun remoteImage(url: String): RemoteImage? = withContext(Dispatchers.IO) {
