@@ -3,6 +3,8 @@ package com.prudii.mail
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.prudii.mail.data.FolderRow
@@ -93,10 +95,17 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
         val k = key(mailId, part)
         progress[k] = onBytes
         try {
-            return sync.parts.get(mailId, part)
+            return withContext(Dispatchers.IO) { sync.parts.get(mailId, part) }
         } finally {
             progress.remove(k)
         }
+    }
+
+    override suspend fun cachedPart(mailId: Long, part: AttachmentInfo): File? = withContext(Dispatchers.IO) { sync.parts.cached(mailId, part) }
+
+    override fun unmetered(): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        return manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
     }
 
     /** HTTPS only, no cookies and no referrer, at most 10 MB; a redirect to a tracker is refused. */

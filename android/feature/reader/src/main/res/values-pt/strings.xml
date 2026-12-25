@@ -27,7 +27,16 @@
     <string name="reader_link_other">Outro aviso sobre este link</string>
     <string name="reader_link_text">O link diz algo diferente de para onde vai</string>
     <string name="reader_no_link_app">Nenhum app pode abrir este link</string>
-    <string name="reader_attachments">Anexos</string>
+    <plurals name="reader_att_count">
+        <item quantity="one">%d anexo</item>
+        <item quantity="many">%d anexos</item>
+        <item quantity="other">%d anexos</item>
+    </plurals>
+    <string name="reader_att_sum">%1$s, %2$s</string>
+    <string name="reader_att_save_all">Salvar tudo</string>
+    <string name="reader_att_saved">%1$d de %2$d salvos</string>
+    <string name="reader_att_retry">%1$s. Toque para tentar de novo.</string>
+    <string name="reader_image_loading">Carregando imagem</string>
     <string name="reader_whole_width">Mostrar a largura total</string>
     <string name="reader_normal_width">Voltar à leitura normal</string>
     <string name="reader_att_menu">Opções para %1$s</string>

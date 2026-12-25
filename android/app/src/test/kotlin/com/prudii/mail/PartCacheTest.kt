@@ -38,6 +38,15 @@ class PartCacheTest {
         assertEquals(1, loads)
     }
 
+    @Test fun cachedAsksWithoutLoading() = runBlocking {
+        val cache = cache(1000)
+        assertEquals(null, cache.cached(1, part(1, 10)))
+        assertEquals(0, loads)
+        val file = (cache.get(1, part(1, 10)) as PartResult.Ready).file
+        assertEquals(file, cache.cached(1, part(1, 10)))
+        assertEquals(1, loads)
+    }
+
     @Test fun limitDropsTheLeastRecentlyUsedAndKeepsTheOpenedOne() = runBlocking {
         val cache = cache(250)
         val a = (cache.get(1, part(1, 100)) as PartResult.Ready).file

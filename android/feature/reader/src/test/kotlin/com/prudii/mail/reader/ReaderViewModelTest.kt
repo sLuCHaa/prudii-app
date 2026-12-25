@@ -224,6 +224,104 @@ class ReaderViewModelTest {
         assertTrue(host.shared.isEmpty())
     }
 
+    private fun photo(n: Int, bytes: Long = 1_000_000) = attachment("bild$n.jpg", "image/jpeg", bytes, "$n")
+
+    @Test fun small_pictures_load_by_themselves_on_wifi() = runTest(dispatcher) {
+        host.free = true
+        val waiting = mutableListOf<kotlinx.coroutines.CompletableDeferred<Unit>>()
+        host.partResult = { kotlinx.coroutines.CompletableDeferred<Unit>().also { waiting += it }.await(); PartResult.Ready(File("x")) }
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1), photo(2, PICTURE_LIMIT), photo(3), attachment(part = "9"))))
+        val m = model()
+        assertEquals(0, host.partCalls)
+        m.loadPictures()
+        m.loadPictures()
+        assertEquals(listOf("bild1.jpg", "bild2.jpg"), host.asked)
+        assertEquals(PartState.Loading(0, quiet = true), m.parts.value["1"])
+        waiting[0].complete(Unit)
+        assertEquals(listOf("bild1.jpg", "bild2.jpg", "bild3.jpg"), host.asked)
+        waiting.drop(1).forEach { it.complete(Unit) }
+        assertEquals(setOf("1", "2", "3"), m.files.value.keys)
+    }
+
+    @Test fun nothing_loads_on_a_metered_network() = runTest(dispatcher) {
+        host.cached["bild2.jpg"] = File("y")
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1), photo(2))))
+        val m = model()
+        m.loadPictures()
+        assertEquals(0, host.partCalls)
+        // What is on the device shows all the same.
+        assertEquals(mapOf("2" to File("y")), m.files.value)
+    }
+
+    @Test fun large_or_unknown_pictures_wait_for_a_tap() = runTest(dispatcher) {
+        host.free = true
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1, PICTURE_LIMIT + 1), photo(2, 0))))
+        val m = model()
+        m.loadPictures()
+        assertEquals(0, host.partCalls)
+        m.part(photo(1, PICTURE_LIMIT + 1), PartAction.VIEW)
+        assertEquals(1, host.partCalls)
+    }
+
+    @Test fun nothing_loads_with_a_warning() = runTest(dispatcher) {
+        host.free = true
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1)), level = ScamLevel.WARNING))
+        model().loadPictures()
+        assertEquals(0, host.partCalls)
+    }
+
+    @Test fun a_warning_stops_the_pictures_that_wait() = runTest(dispatcher) {
+        host.free = true
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        host.partResult = { release.await(); PartResult.Ready(File("x")) }
+        val all = listOf(photo(1), photo(2), photo(3))
+        host.mails.value = mapOf(1L to mail(attachments = all))
+        model().loadPictures()
+        host.mails.value = mapOf(1L to mail(attachments = all, level = ScamLevel.WARNING))
+        release.complete(Unit)
+        assertEquals(2, host.partCalls)
+    }
+
+    @Test fun tap_while_loading_opens_afterwards() = runTest(dispatcher) {
+        host.free = true
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        host.partResult = { release.await(); PartResult.Ready(File("x")) }
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1))))
+        val m = model()
+        val events = mutableListOf<ReaderEvent>()
+        m.event.onEach { events += it }.launchIn(kotlinx.coroutines.CoroutineScope(dispatcher))
+        m.loadPictures()
+        m.part(photo(1), PartAction.VIEW)
+        assertEquals(PartState.Loading(0, quiet = false), m.parts.value["1"])
+        assertTrue(events.isEmpty())
+        release.complete(Unit)
+        assertEquals(1, host.partCalls)
+        assertEquals(listOf<ReaderEvent>(ReaderEvent.ViewImage(photo(1))), events)
+    }
+
+    @Test fun a_picture_that_fails_by_itself_says_nothing_and_a_tap_loads_it() = runTest(dispatcher) {
+        host.free = true
+        host.partResult = { PartResult.Failed }
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1))))
+        val m = model()
+        m.loadPictures()
+        assertTrue(m.parts.value.isEmpty())
+        m.part(photo(1), PartAction.VIEW)
+        assertEquals(2, host.partCalls)
+        assertEquals(PartState.Done(PartResult.Failed), m.parts.value["1"])
+    }
+
+    @Test fun save_all_goes_on_after_a_failure() = runTest(dispatcher) {
+        host.partResult = { if (host.partCalls == 2) PartResult.Offline else PartResult.Ready(File("x")) }
+        host.mails.value = mapOf(1L to mail(attachments = listOf(photo(1), photo(2), attachment(part = "9"))))
+        val m = model()
+        val written = mutableListOf<String>()
+        m.saveAll { _, name, _ -> written += name; true }
+        assertEquals(listOf("bild1.jpg", "plan.pdf"), written)
+        assertEquals(SaveAll(2, 3, running = false), m.saveAll.value)
+        assertEquals(PartState.Done(PartResult.Offline), m.parts.value["2"])
+    }
+
     @Test fun threadOrder() = runTest(dispatcher) {
         host.mails.value = mapOf(2L to mail(2))
         host.others.value = listOf(row(1), row(3))

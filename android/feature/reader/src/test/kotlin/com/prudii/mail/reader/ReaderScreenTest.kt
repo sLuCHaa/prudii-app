@@ -169,7 +169,7 @@ class ReaderScreenTest {
         host.mails.value = mapOf(1L to mail(attachments = listOf(attachment("setup.apk", "application/vnd.android.package-archive"))))
         show()
         text("setup.apk").performScrollTo().performClick()
-        compose.onNodeWithTag("attState").assertTextContains("Installers are never opened", substring = true)
+        compose.onNodeWithTag("attState", useUnmergedTree = true).assertTextContains("Installers are never opened", substring = true)
     }
 
     @Test @Config(qualifiers = PHONE) fun moveOnlyOtherFolders() {

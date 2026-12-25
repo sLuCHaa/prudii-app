@@ -27,7 +27,15 @@
     <string name="reader_link_other">Weitere Warnung zu diesem Link</string>
     <string name="reader_link_text">Der Link sagt etwas anderes, als wohin er führt</string>
     <string name="reader_no_link_app">Keine App kann diesen Link öffnen</string>
-    <string name="reader_attachments">Anhänge</string>
+    <plurals name="reader_att_count">
+        <item quantity="one">%d Anhang</item>
+        <item quantity="other">%d Anhänge</item>
+    </plurals>
+    <string name="reader_att_sum">%1$s, %2$s</string>
+    <string name="reader_att_save_all">Alle speichern</string>
+    <string name="reader_att_saved">%1$d von %2$d gespeichert</string>
+    <string name="reader_att_retry">%1$s. Tippen lädt neu.</string>
+    <string name="reader_image_loading">Bild wird geladen</string>
     <string name="reader_whole_width">Ganze Breite zeigen</string>
     <string name="reader_normal_width">Wieder normal lesen</string>
     <string name="reader_att_menu">Optionen für %1$s</string>

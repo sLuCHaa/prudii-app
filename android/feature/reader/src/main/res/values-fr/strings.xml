@@ -27,7 +27,16 @@
     <string name="reader_link_other">Autre avertissement sur ce lien</string>
     <string name="reader_link_text">Le lien dit autre chose que sa destination</string>
     <string name="reader_no_link_app">Aucune application ne peut ouvrir ce lien</string>
-    <string name="reader_attachments">Pièces jointes</string>
+    <plurals name="reader_att_count">
+        <item quantity="one">%d pièce jointe</item>
+        <item quantity="many">%d pièces jointes</item>
+        <item quantity="other">%d pièces jointes</item>
+    </plurals>
+    <string name="reader_att_sum">%1$s, %2$s</string>
+    <string name="reader_att_save_all">Tout enregistrer</string>
+    <string name="reader_att_saved">%1$d sur %2$d enregistrées</string>
+    <string name="reader_att_retry">%1$s. Touchez pour réessayer.</string>
+    <string name="reader_image_loading">Chargement de l\'image</string>
     <string name="reader_whole_width">Afficher en pleine largeur</string>
     <string name="reader_normal_width">Revenir à la lecture normale</string>
     <string name="reader_att_menu">Options pour %1$s</string>

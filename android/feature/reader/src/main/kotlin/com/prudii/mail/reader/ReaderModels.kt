@@ -52,6 +52,12 @@ interface ReaderHost {
     suspend fun recheck(mailId: Long)
     suspend fun part(mailId: Long, part: AttachmentInfo, onBytes: (Long) -> Unit): PartResult
 
+    /** The file of a part that is on the device already. Null: it is not; nothing is loaded. */
+    suspend fun cachedPart(mailId: Long, part: AttachmentInfo): File? = null
+
+    /** Whether the network costs nothing by the amount: only then something loads without being asked for. */
+    fun unmetered(): Boolean = false
+
     /** Null: refused or failed. */
     suspend fun remoteImage(url: String): RemoteImage?
     suspend fun allowSender(mailId: Long)

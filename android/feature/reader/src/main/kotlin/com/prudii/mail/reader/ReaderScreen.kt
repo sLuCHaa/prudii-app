@@ -1,6 +1,6 @@
 package com.prudii.mail.reader
 
-import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -62,14 +63,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -85,13 +88,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.data.db.FolderRole
-import com.prudii.mail.mail.PartResult
 import com.prudii.mail.ui.FADE_MILLIS
 import com.prudii.mail.ui.LocalMailColors
 import com.prudii.mail.ui.LocalReducedMotion
 import com.prudii.mail.ui.PrudiiIcons
+import com.prudii.mail.ui.PrudiiMotion
 import com.prudii.mail.ui.afterMailMotion
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the reader can do with the mail; the inbox owns these, so undo and counts stay in one place. */
 class ReaderActions(
@@ -121,7 +129,7 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
     DisposableEffect(vm) { onDispose { if (activity?.isChangingConfigurations != true) vm.leave() } }
 
     var viewer by rememberSaveable { mutableStateOf<Int?>(null) }
-    val viewed = remember { mutableStateOf<List<Pair<java.io.File, String>>>(emptyList()) }
+    val gallery = remember(vm) { Gallery() }
     var saving by remember { mutableStateOf<ReaderEvent.SaveAs?>(null) }
     var noLinkApp by remember { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
@@ -130,32 +138,37 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
         val ask = saving
         saving = null
         if (uri != null && ask != null) {
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { out -> ask.file.inputStream().use { it.copyTo(out) } }
-            } catch (_: Exception) {
-                // The place refused; there is nothing more to say than that no file arrived.
+            val resolver = context.applicationContext.contentResolver
+            vm.save {
+                withContext(Dispatchers.IO) {
+                    try {
+                        resolver.openOutputStream(uri)?.use { out -> ask.file.inputStream().use { it.copyTo(out) } }
+                    } catch (_: Exception) {
+                        // The place refused; there is nothing more to say than that no file arrived.
+                    }
+                }
             }
         }
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
+        val resolver = context.applicationContext.contentResolver
+        if (tree != null) vm.saveAll { file, name, mime -> writeInto(resolver, tree, file, name, mime) }
     }
     LaunchedEffect(vm) {
         vm.event.collect { e ->
             when (e) {
                 is ReaderEvent.SaveAs -> { saving = e; picker.launch(e.name) }
-                is ReaderEvent.ViewImage -> {
-                    val list = (viewed.value.filter { it.first != e.file } + (e.file to e.name))
-                    viewed.value = list
-                    viewer = list.indexOfFirst { it.first == e.file }
-                }
+                // A picture that comes while another one is looked at does not push that away.
+                is ReaderEvent.ViewImage -> if (viewer == null) viewer = picturesOf(vm.ui.value).indexOf(e.part).takeIf { it >= 0 }
                 ReaderEvent.NoLinkApp -> noLinkApp = true
                 is ReaderEvent.Write -> actions.onWrite(e.link)
             }
         }
     }
     val ask by vm.linkAsk.collectAsState()
-    BackHandler(enabled = viewer != null || details || moving || ask != null) {
+    BackHandler(enabled = details || moving || ask != null) {
         when {
             ask != null -> vm.cancelLink()
-            viewer != null -> viewer = null
             details -> details = false
             else -> moving = false
         }
@@ -172,7 +185,7 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
             .focusRequester(focus)
             .focusTarget()
             .onPreviewKeyEvent { ev ->
-                if (ev.type != KeyEventType.KeyDown || typing) return@onPreviewKeyEvent false
+                if (ev.type != KeyEventType.KeyDown || typing || viewer != null) return@onPreviewKeyEvent false
                 // Ctrl, Alt and Meta belong to the system and to shortcuts of other programs.
                 val plain = !ev.isCtrlPressed && !ev.isAltPressed && !ev.isMetaPressed
                 when (ev.key) {
@@ -187,11 +200,24 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
             },
         color = MaterialTheme.colorScheme.background,
     ) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        Column(
+            // Under the viewer nothing of the mail is read out.
+            (if (viewer != null) Modifier.clearAndSetSemantics {} else Modifier)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        ) {
             when (val state = ui) {
                 ReaderUi.Loading -> Column(Modifier.fillMaxSize()) { Bar(actions, null); Text(stringResource(R.string.reader_loading), Modifier.padding(24.dp)) }
                 ReaderUi.Gone -> Column(Modifier.fillMaxSize()) { Bar(actions, null); Text(stringResource(R.string.reader_gone), Modifier.padding(24.dp).testTag("gone")) }
-                is ReaderUi.Shown -> Shown(vm, state, actions, onMoveSheet = { moving = true }, onDetails = { details = true })
+                is ReaderUi.Shown -> Shown(
+                    vm, state, actions, gallery, onMoveSheet = { moving = true }, onDetails = { details = true },
+                    onSaveAll = {
+                        try {
+                            folderPicker.launch(null)
+                        } catch (_: ActivityNotFoundException) {
+                            // A device without a file picker; the parts can still be shared one by one.
+                        }
+                    },
+                )
             }
         }
         val shown = ui as? ReaderUi.Shown
@@ -206,9 +232,19 @@ fun ReaderScreen(vm: ReaderViewModel, actions: ReaderActions, modifier: Modifier
             val folders by vm.folders.collectAsState()
             MoveSheet(folders, null, true, { moving = false; actions.onMove(it) }) { moving = false }
         }
-        viewer?.let { ImageViewer(viewed.value, it, { viewer = null }) }
+        val pictures = picturesOf(ui)
+        viewer?.takeIf { it in pictures.indices }?.let { first ->
+            val files by vm.files.collectAsState()
+            val parts by vm.parts.collectAsState()
+            PictureViewer(
+                pictures, first, gallery, { files[vm.keyOf(it)] }, { parts[vm.keyOf(it)] }, vm::need,
+                onSave = { vm.part(it, PartAction.SAVE) }, onClose = { viewer = null },
+            )
+        }
     }
 }
+
+private fun picturesOf(ui: ReaderUi): List<AttachmentInfo> = (ui as? ReaderUi.Shown)?.mail?.attachments.orEmpty().filter(::isPicture)
 
 @Composable
 private fun Bar(actions: ReaderActions, mail: ReaderMail?, titleSeen: () -> Float = { 0f }, onMoveSheet: () -> Unit = {}) {
@@ -266,10 +302,12 @@ private fun Bar(actions: ReaderActions, mail: ReaderMail?, titleSeen: () -> Floa
 }
 
 @Composable
-private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions, onMoveSheet: () -> Unit, onDetails: () -> Unit) {
+private fun Shown(
+    vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions, gallery: Gallery,
+    onMoveSheet: () -> Unit, onDetails: () -> Unit, onSaveAll: () -> Unit,
+) {
     val mail = s.mail
     val offline by vm.offline.collectAsState()
-    val parts by vm.parts.collectAsState()
     val entries by vm.thread.collectAsState()
     val shown by vm.threadShown.collectAsState()
     val expanded by vm.expanded.collectAsState()
@@ -300,6 +338,9 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
     LaunchedEffect(scroll, place) { snapshotFlow { scroll.value to scroll.maxValue }.collect { (y, max) -> place.scrolled(y, max) } }
     var room by remember { mutableStateOf(IntSize.Zero) }
     val stays = rememberTouchExploration() || with(density) { room.width >= WideReader.toPx() && room.height >= HighReader.toPx() }
+    val scope = rememberCoroutineScope()
+    var attachmentsAt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(vm) { vm.loadPictures() }
     var barHeight by remember { mutableIntStateOf(with(density) { 76.dp.roundToPx() }) }
 
     Column(Modifier.fillMaxSize()) {
@@ -316,6 +357,12 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
                         style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp),
                     )
                     MailHead(mail, Modifier.padding(top = 4.dp))
+                    if (mail.attachments.isNotEmpty()) AttachmentsChip(mail.attachments, {
+                        scope.launch {
+                            val goal = attachmentsAt - with(density) { 12.dp.roundToPx() }
+                            if (reduced) scroll.scrollTo(goal) else scroll.animateScrollTo(goal, tween(320, easing = PrudiiMotion.Out))
+                        }
+                    })
                 }
                 ScamBanner(mail.scamLevel, mail.scamReasons, vm::allowSender, actions.onSpam, inner)
                 if (offline) Text(stringResource(R.string.reader_offline), inner.testTag("offline"), color = MaterialTheme.colorScheme.error)
@@ -342,12 +389,11 @@ private fun Shown(vm: ReaderViewModel, s: ReaderUi.Shown, actions: ReaderActions
                         )
                     }
                 }
-                if (mail.attachments.isNotEmpty()) Column(inner, Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.reader_attachments), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-                    for (part in mail.attachments) {
-                        AttachmentRow(part, parts[vm.keyOf(part)], { vm.part(part, it) }, { vm.cancelPart(part) })
-                    }
-                }
+                if (mail.attachments.isNotEmpty()) Attachments(
+                    vm, mail.attachments, gallery, with(density) { room.width >= WideGallery.toPx() }, onSaveAll,
+                    // Before the edge is added; the place in the column does not change while it is scrolled.
+                    Modifier.onPlaced { attachmentsAt = it.positionInParent().y.roundToInt() }.then(inner),
+                )
                 ThreadList(entries, shown, expanded, vm::textOf, vm::toggleEntry, vm::showMore, inner)
                 // Nothing of the mail ends under the bar or under the system's.
                 if (actions.readOnly) Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)))
