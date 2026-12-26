@@ -82,18 +82,20 @@
 
 | Etappe | Inhalt | Stand |
 |---|---|---|
-| Plan | Befund, Mockup | fertig, wartet auf Freigabe |
-| 1 | Schreibfenster, Signatur, Erklärsatz | offen |
+| Plan | Befund, Mockup | fertig, freigegeben |
+| 1 | Schreibfenster, Signatur, Erklärsatz | gebaut, lokal committet (Aufgaben 1 bis 4), nicht gepusht; Handprüfung offen |
 
-**Nächster Schritt:** Freigabe des Mockups und Antworten auf die offenen Fragen, dann Etappe 1.
+**Nächster Schritt:** Handprüfung auf dem Gerät (Liste unter „5. Abschluss“), danach Push und PR.
 
-**Schon geprüft, nicht neu suchen:** alles unter „Befund“. Das Mockup ist mit den Bausteinen der App in Robolectric gerendert (400 dp, hell und dunkel, Antwort auch bei Schrift 200 %). Eine WebView wird dort nicht gezeichnet; die Signatur im Bild ist nachgebaut. Die Wegwerf-Tests liegen beim Mockup, nicht im Repo.
+**Freigaben:** Mockup und Vorschläge sind freigegeben: Textsignatur als fester Block, Strich auch in der gesendeten Mail, Erklärsatz auf der Akku-Seite.
 
-**Offene Fragen**
+**Befund korrigiert:** Beim Gmail-Konto ist eine Signatur eingestellt, sie wurde im Schreibfenster nur nicht gesehen. Im Code ist kein Weg gefunden, auf dem eine gespeicherte Signatur nicht geladen würde: `ComposeBridge.accountSignatureHtml` liest sie ohne Rücksicht auf die Kontoart, der Test `aGmailAccountWithASignatureGetsItInNewMailAndReply` belegt das für ein Gmail-Konto mit den Standard-Schaltern. Wahrscheinlichste Ursache (nicht auf dem Gerät gesehen): Der Block lag unter dem 240 dp hohen Textfeld und damit hinter der Tastatur. Das ist behoben (Textfeld ab 72 dp, Block direkt darunter). Möglich bleibt, dass der Schalter „bei neuen Mails“ des Kontos aus ist; er wird nur beim vollen Import mitgenommen, nicht bei „Nur Signaturen übernehmen“. Eine Textsignatur kommt jetzt auch als Block, sie steht nicht mehr im Textfeld.
 
-1. Steht beim Konto auf dem Handy „Keine Signatur“?
-2. Textsignatur als fester Block wie auf dem PC? Vorschlag: ja.
-3. Strich auch in der gesendeten Mail? Vorschlag: ja, wie auf dem PC.
+**Gebaut:** `plainSignatureHtml` und `addSignatureDivider` in `rules/SignatureHtml.kt`; `ComposeBridge.accountSignatureHtml` (HTML vor Text); neue Entwürfe und Antworten mit leerem Text; alter Entwurf mit Textsignatur im Text bekommt keinen zweiten Block, ein Absenderwechsel nimmt die alte Textsignatur heraus; Versand mit Strich-Tabelle (`#B4522E`) im HTML und `-- ` im Textteil; `HeaderLine` mit Marke `compose_head`, `signature_divider`, `tap_below`; dunkle Signaturseite über `MailFit` (`signaturePage`); Schlüssel `battery_intro` in sieben Sprachen.
+
+**Nicht gemacht:** die Bilder bei 400, 700 und 1280 dp mit dem Mockup (Aufgabe 5, erster Punkt): Robolectric zeichnet keine WebView, die Tests prüfen Abstände und Marken. Der Nebenbefund `backupSignatures` ist nicht angefasst.
+
+**Fragen:** 1 beantwortet (Signatur ist eingestellt, siehe „Befund korrigiert“), 2 und 3 mit „ja“ freigegeben.
 
 ---
 
@@ -107,16 +109,16 @@
 
 `loadSignature`: Ist `own == null` und endet der Text mit der Textsignatur des Kontos, bleibt der Entwurf, wie er ist. `setAccount` entfernt eine alte Textsignatur mit `swapSignature(body, alt, "")`.
 
-- [ ] Tests: `plainSignatureIsEscapedAndKeepsItsLines` (`A <b>\nC` ergibt `A &lt;b&gt;<br>C`), `newDraftHasAnEmptyTextAndTheSignatureAsBlock`, `replyHasAnEmptyTextAndTheSignatureAsBlock`, `switchOffGivesNoBlock`, `oldDraftWithTextSignatureGetsNoSecondOne`, `changingTheSenderOfAnOldDraftLeavesOneSignature`, `onlyTheBlockIsAnEmptyDraft`, `secondAccountWithTheSameAddressBringsItsSignature`.
-- [ ] Vorhandene Tests, die die Textsignatur im Text erwarten, auf den Block umstellen.
-- [ ] Rot sehen, bauen, grün, Commit `feat(android): plain signatures use the signature block too`.
+- [x] Tests: `plainSignatureIsEscapedAndKeepsItsLines` (`A <b>\nC` ergibt `A &lt;b&gt;<br>C`), `newDraftHasAnEmptyTextAndTheSignatureAsBlock`, `replyHasAnEmptyTextAndTheSignatureAsBlock`, `switchOffGivesNoBlock`, `oldDraftWithTextSignatureGetsNoSecondOne`, `changingTheSenderOfAnOldDraftLeavesOneSignature`, `onlyTheBlockIsAnEmptyDraft`, `secondAccountWithTheSameAddressBringsItsSignature`.
+- [x] Vorhandene Tests, die die Textsignatur im Text erwarten, auf den Block umstellen.
+- [x] Rot sehen, bauen, grün, Commit `feat(android): plain signatures use the signature block too`.
 
 ### 2. Strich beim Senden
 
 **Dateien:** `app/OutboxBridge.kt` (`:66`, `:78`), Test `OutboxBridgeTest`.
 
-- [ ] Tests: `signatureHasTheDividerOfTheDesktop` (`data-prudii-divider`, 48 × 2, `#B4522E`, vor der Signatur), `noSecondDivider`, `textPartHasTheDelimiter` (`\r\n\r\n-- \r\n` vor der Signatur), `noSignatureNoDivider`. `signature_stands_above_quote` bleibt grün.
-- [ ] Rot, bauen, grün, Commit `feat(android): send the signature with its divider`.
+- [x] Tests: `signatureHasTheDividerOfTheDesktop` (`data-prudii-divider`, 48 × 2, `#B4522E`, vor der Signatur), `noSecondDivider`, `textPartHasTheDelimiter` (`\r\n\r\n-- \r\n` vor der Signatur), `noSignatureNoDivider`. `signature_stands_above_quote` bleibt grün.
+- [x] Rot, bauen, grün, Commit `feat(android): send the signature with its divider`.
 
 ### 3. Felder und Block
 
@@ -124,15 +126,15 @@
 
 **Liefert:** `HeaderLine(label, focused, last, content)` in `ComposeScreen.kt`, auch von `RecipientField` und `FromRow` genutzt. Testmarken `compose_head`, `signature_divider`; vorhandene Marken bleiben.
 
-- [ ] Tests: `labelsStayWhenFieldsAreFilled`, `messageHasOnlyAPlaceholder`, `signatureStandsRightBelowTheText` (Abstand Textfeld zu Strich höchstens 24 dp, Textfeld bei leerem Text höchstens 100 dp hoch), `signatureStandsAboveTheQuote`, `noDividerWithoutSignature`, `importedDividerIsNotDoubled`, `tapBelowPutsTheCursorIntoTheMessage`, `darkSignatureHasNoWhiteGround`. Vorhandene Größen- und Schrifttests bleiben grün.
-- [ ] Rot, bauen, grün, Commit `feat(android): tell the fields of the compose screen apart`.
+- [x] Tests: `labelsStayWhenFieldsAreFilled`, `messageHasOnlyAPlaceholder`, `signatureStandsRightBelowTheText` (Abstand Textfeld zu Strich höchstens 24 dp, Textfeld bei leerem Text höchstens 100 dp hoch), `signatureStandsAboveTheQuote`, `noDividerWithoutSignature`, `importedDividerIsNotDoubled`, `tapBelowPutsTheCursorIntoTheMessage`, `darkSignatureHasNoWhiteGround`. Vorhandene Größen- und Schrifttests bleiben grün.
+- [x] Rot, bauen, grün, Commit `feat(android): tell the fields of the compose screen apart`.
 
 ### 4. Erklärsatz
 
 **Dateien:** `settings/BatterySection.kt`, `strings.xml` in sieben Sprachen, Test `BatterySectionTest`.
 
-- [ ] Test `introStandsBeforeTheChoices`. `Hint` in einem eigenen `block` als erster Teil der `RowCard`.
-- [ ] Rot, bauen, grün, Commit `feat(android): say what is set per account and what for all`.
+- [x] Test `introStandsBeforeTheChoices`. `Hint` in einem eigenen `block` als erster Teil der `RowCard`.
+- [x] Rot, bauen, grün, Commit `feat(android): say what is set per account and what for all`.
 
 ### 5. Abschluss
 
