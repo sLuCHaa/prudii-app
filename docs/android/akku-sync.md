@@ -45,8 +45,8 @@ Ein unbekannter Wert ergibt den Standard, beim Lesen und beim Schreiben (wie `Ap
 
 - `extraMinutes` ersetzt die 15 nur bei Konten mit IDLE. Der 15-Minuten-Takt ohne Akku-Freigabe bleibt.
 - `workerMinutes` ist 15, wenn es einen Wecker gibt (der Job repariert ihn), sonst das Minimum der Takte.
-- Energiesparmodus mit Schalter: IDLE bleibt an, der Zusatzabruf kommt mindestens alle 60 Minuten. Alle anderen Takte werden mindestens 30 Minuten. Ein Konto mit 60 Minuten bleibt bei 60.
-- Wird dadurch ein Konto ohne IDLE langsamer, ist der Grund `SlowReason.POWER_SAVE`; die Seite „Abruf“ des Kontos sagt es.
+- Energiesparmodus mit Schalter (vom Besitzer freigegeben): Push wird getrennt, es gibt keine IDLE-Verbindung. Alle Konten, auch „Sofort“, werden höchstens alle 30 Minuten abgerufen (Takt mindestens 30; ein Konto mit 60 Minuten bleibt bei 60). Endet der Energiesparmodus, verbindet Push wieder. Schalter aus: alles wie bisher.
+- Wird dadurch ein Konto langsamer oder verliert es Push, ist der Grund `SlowReason.POWER_SAVE`; die Seite „Abruf“ des Kontos sagt es.
 
 **Zurückkehren**
 
@@ -78,7 +78,7 @@ Ein unbekannter Wert ergibt den Standard, beim Lesen und beim Schreiben (wie `Ap
 | 3 | CONDSTORE | offen |
 | 4 | Einstellungsseite, Texte, Handprüfung | offen |
 
-**Nächster Schritt:** Freigabe von Mockup und offenen Fragen durch den Besitzer, dann Etappe 1. Etappe 3 hängt von keiner anderen ab.
+**Nächster Schritt:** Etappe 1 (Mockup und Fragen sind freigegeben, siehe unten). Etappe 3 hängt von keiner anderen ab.
 
 **Schon geprüft, nicht neu suchen:**
 
@@ -89,10 +89,12 @@ Ein unbekannter Wert ergibt den Standard, beim Lesen und beim Schreiben (wie `Ap
 - Gründe für langsamere Konten zeigen `FetchCards.kt` und `FetchChoice.kt` in `feature/accounts` mit einem `when`, dessen `else` „kein IDLE“ sagt. Ein neuer Grund braucht dort einen eigenen Zweig.
 - Mockup aus echten Bausteinen gerendert: Karte passt bei 400 dp, hell und dunkel; bei Schrift 200 % stehen die Auswahlen untereinander.
 
-**Offene Fragen an den Besitzer** (gebaut wird sonst der Vorschlag):
+**Entschieden vom Besitzer:** Mockup freigegeben. Im Energiesparmodus (Schalter an) wird Push getrennt und alle Konten, auch „Sofort“, höchstens alle 30 Minuten abgerufen; danach verbindet Push wieder. Andere Ordner alle 6 Stunden ist die Vorauswahl. Punkt 3 gilt wie vorgeschlagen.
 
-1. Energiesparmodus: Push anlassen und nur Abrufe strecken (Vorschlag), oder auch Push trennen?
-2. Andere Ordner alle 6 Stunden als Vorauswahl?
+**Frühere Fragen** (beantwortet):
+
+1. Energiesparmodus: Push trennen (entschieden: ja, bei Schalter an).
+2. Andere Ordner alle 6 Stunden als Vorauswahl (entschieden: ja).
 3. Mit „Posteingang, Spam“ sind Zahlen und neue Mails in anderen Ordnern bis zum nächsten vollen Abruf alt, auch bei Mails, die eine Server-Regel dorthin sortiert. In Ordnung?
 
 ---
@@ -147,7 +149,7 @@ Bei `CORE` werden Ordner übersprungen, deren Rolle weder `INBOX` noch `SPAM` is
 
 **Dateien:** `sync/SyncPlanner.kt`, `sync/SyncSnapshot.kt`, `SyncPlannerTest.kt`.
 
-**Liefert:** `DeviceState(now, unrestricted, keepAlive, extraMinutes: Int = 15, powerSave: Boolean = false)`. `powerSave` ist nur wahr, wenn Schalter und Modus an sind. `effectivePace(account, device)` nimmt das ganze `DeviceState`, ebenso `currentMinutes(account, device)`; Aufrufer in `app/SettingsBridge.kt` und `app/AccountsBridge.kt` anpassen.
+**Liefert:** `DeviceState(now, unrestricted, keepAlive, extraMinutes: Int = 15, powerSave: Boolean = false)` (ohne `powerSave` gilt `extraMinutes` für IDLE-Konten; mit `powerSave` gibt es keinen IDLE-Takt mehr, siehe 2.2). `powerSave` ist nur wahr, wenn Schalter und Modus an sind. `effectivePace(account, device)` nimmt das ganze `DeviceState`, ebenso `currentMinutes(account, device)`; Aufrufer in `app/SettingsBridge.kt` und `app/AccountsBridge.kt` anpassen.
 
 - [ ] Tests: nur IDLE mit 60 ergibt `workerMinutes == 60` und keinen Wecker; IDLE mit 60 und ein 5-Minuten-Konto ergibt 15; IDLE mit 60 und ein 30-Minuten-Konto ergibt 30; ohne Akku-Freigabe bleibt es bei 15; `dueAccounts` nennt das IDLE-Konto nach 54 Minuten nicht, nach 60 schon.
 - [ ] Rot, bauen, grün, Commit `feat(android): choose how often instant accounts are checked as well`.
@@ -157,11 +159,12 @@ Bei `CORE` werden Ordner übersprungen, deren Rolle weder `INBOX` noch `SPAM` is
 **Dateien:** `sync/SyncPlanner.kt`, `sync/SyncSnapshot.kt`, `sync/SyncPauseStore.kt`, `app/AppSync.kt`, `FetchCards.kt` und `FetchChoice.kt` in `feature/accounts` samt Texten.
 
 - `SyncSnapshotReader.deviceState` liest `PowerManager.isPowerSaveMode`.
+- Bei `powerSave` ist `idleAccounts` leer (Push getrennt, kein Dienst nur dafür) und jeder Takt mindestens 30, auch der der IDLE-Konten. Endet der Modus, plant `reschedule()` neu und Push verbindet wieder.
 - `AppSync` meldet zur Laufzeit einen Empfänger für `ACTION_POWER_SAVE_MODE_CHANGED` an (im Manifest geht das nicht) und ruft `reschedule()`. Läuft der Prozess nicht, plant der nächste Lauf neu.
 - Gegen das falsche Banner: Der Reader merkt in `SyncPauseStore` `slowUntil`, solange `powerSave` gilt; `pausedSince` zählt Zeit davor nicht.
-- Text `fetch_reason_power_save`, de: „Der Energiesparmodus ist an. Prudii ruft seltener ab.“
+- Text `fetch_reason_power_save`, de: „Der Energiesparmodus ist an. Push ist getrennt, Prudii ruft höchstens alle 30 Minuten ab.“ Gilt auch für IDLE-Konten.
 
-- [ ] Tests im Planer: 5 wird 30, Outlook ohne IDLE (2) wird 30 und braucht keinen Dienst, 60 bleibt 60 ohne Grund, IDLE bleibt in `idleAccounts` mit Takt 60, Schalter aus ändert nichts.
+- [ ] Tests im Planer: 5 wird 30, Outlook ohne IDLE (2) wird 30 und braucht keinen Dienst, 60 bleibt 60 ohne Grund, ein IDLE-Konto ist bei `powerSave` nicht in `idleAccounts` und hat Takt 30 mit Grund `POWER_SAVE`, ohne `powerSave` kehrt es zurück, Schalter aus ändert nichts.
 - [ ] Test `noPauseIsToldAfterPowerSave` für „Achtung“ 1.
 - [ ] Test in `AppSyncTest`: Der Broadcast plant neu.
 - [ ] Rot, bauen, grün, Commit `feat(android): fetch less often in power save mode if wanted`.
@@ -269,7 +272,7 @@ Bausteine: `SectionLabel`, `RowCard`, `block` mit `Label`, `Segments` und `Hint`
 | `battery_return_1_hint` | Höchstens einmal je Minute. Nach einem Neustart der App immer. |
 | `battery_return_5_hint` | Höchstens alle 5 Minuten. Nach einem Neustart der App immer. |
 | `battery_saver` | Im Energiesparmodus seltener abrufen |
-| `battery_saver_text` | Dann höchstens alle 30 Minuten. Bei „Sofort“ melden sich neue Mails weiter gleich. |
+| `battery_saver_text` | Dann höchstens alle 30 Minuten, auch bei „Sofort“. Push ist im Energiesparmodus getrennt und verbindet danach wieder. |
 
 - [ ] Tests: Standard zeigt heute (vier Auswahlen, Schalter aus, keine Stunden); „Posteingang, Spam“ meldet den Wert und zeigt die Stunden; jede Auswahl meldet genau ihren Wert; die Reihenfolge auf der Seite ist Synchronisierung, Karte, „Dieses Gerät“; ohne Konten keine Karte.
 - [ ] Test in `app`: `setBattery` speichert und plant neu (`workerMinutes` 60 kommt bei WorkManager an).
