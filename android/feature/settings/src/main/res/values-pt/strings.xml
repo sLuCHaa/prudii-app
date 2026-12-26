@@ -266,4 +266,25 @@
     <string name="sidebar_folder_trash">Lixeira</string>
     <string name="sidebar_folder_important">Importantes</string>
     <string name="sidebar_folder_all">Todos os e-mails</string>
+    <string name="export_section">Cópia de segurança</string>
+    <string name="settings_export_text">Contas e palavras-passe num ficheiro para a aplicação do PC</string>
+    <string name="export_title">Criar cópia de segurança</string>
+    <string name="export_intro">A cópia contém as suas contas IMAP e POP3 com as definições do servidor, as palavras-passe e as assinaturas. É cifrada com uma frase-passe à sua escolha. O Prudii no PC e no telemóvel consegue lê-la. As mensagens não estão incluídas.</string>
+    <string name="export_included">Na cópia</string>
+    <string name="export_left">Não estão na cópia: %1$s. Os inícios de sessão do Gmail e da Microsoft não podem ser guardados. Inicie sessão de novo depois de restaurar.</string>
+    <string name="export_none">Nenhuma conta pode ser guardada numa cópia.</string>
+    <string name="export_pass_label">Frase-passe</string>
+    <string name="export_pass_again">Repita a frase-passe</string>
+    <string name="export_pass_short">Pelo menos %1$d caracteres</string>
+    <string name="export_pass_mismatch">As duas frases-passe são diferentes.</string>
+    <string name="export_create">Criar cópia de segurança</string>
+    <string name="export_writing">A criar a cópia</string>
+    <string name="export_done">Cópia guardada</string>
+    <string name="export_hint">Guarde o ficheiro e a frase-passe num local seguro. Sem a frase-passe, as palavras-passe não podem ser restauradas.</string>
+    <string name="export_failed">Não foi possível guardar a cópia.</string>
+    <plurals name="export_done_accounts">
+        <item quantity="one">%d conta guardada</item>
+        <item quantity="many">%d contas guardadas</item>
+        <item quantity="other">%d contas guardadas</item>
+    </plurals>
 </resources>

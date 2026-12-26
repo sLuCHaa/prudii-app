@@ -252,4 +252,23 @@
     <string name="sidebar_folder_trash">垃圾箱</string>
     <string name="sidebar_folder_important">重要</string>
     <string name="sidebar_folder_all">所有邮件</string>
+    <string name="export_section">备份</string>
+    <string name="settings_export_text">将账户和密码保存为电脑版可读取的文件</string>
+    <string name="export_title">创建备份</string>
+    <string name="export_intro">备份包含您的 IMAP 和 POP3 账户，以及服务器设置、密码和签名。它使用您选择的密码短语加密。电脑和手机上的 Prudii 都可以读取。邮件不包含在内。</string>
+    <string name="export_included">备份中包含</string>
+    <string name="export_left">不在备份中：%1$s。Gmail 和 Microsoft 的登录无法保存，恢复后请重新登录。</string>
+    <string name="export_none">没有可以保存到备份的账户。</string>
+    <string name="export_pass_label">密码短语</string>
+    <string name="export_pass_again">再次输入密码短语</string>
+    <string name="export_pass_short">至少 %1$d 个字符</string>
+    <string name="export_pass_mismatch">两次输入的密码短语不一致。</string>
+    <string name="export_create">创建备份</string>
+    <string name="export_writing">正在创建备份</string>
+    <string name="export_done">备份已保存</string>
+    <string name="export_hint">请妥善保管文件和密码短语。没有密码短语就无法恢复密码。</string>
+    <string name="export_failed">无法保存备份。</string>
+    <plurals name="export_done_accounts">
+        <item quantity="other">已保存 %d 个账户</item>
+    </plurals>
 </resources>

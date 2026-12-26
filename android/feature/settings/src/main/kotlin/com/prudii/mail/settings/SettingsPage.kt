@@ -20,6 +20,9 @@ object SettingsPages {
     /** Reached from the storage page. */
     const val IMPORT = "import"
 
+    /** Reached from the storage page. */
+    const val EXPORT = "export"
+
     // Keys of earlier versions: a saved back stack may still hold them.
     const val SYNC = "sync"
     const val DISPLAY = "display"
@@ -33,7 +36,7 @@ object SettingsPages {
         DISPLAY -> APPEARANCE
         SWIPE -> INBOX
         PRIVACY -> READING
-        INBOX, APPEARANCE, SIDEBAR, READING, WRITING, NOTIFICATIONS, STORAGE, UPDATES, IMPORT -> page
+        INBOX, APPEARANCE, SIDEBAR, READING, WRITING, NOTIFICATIONS, STORAGE, UPDATES, IMPORT, EXPORT -> page
         else -> null
     }
 }
@@ -66,9 +69,10 @@ fun SettingsRoute(
         SettingsPages.READING -> ReadingRoute(model, back, modifier)
         SettingsPages.WRITING -> WritingRoute(model, back, onOpenSignature, modifier)
         SettingsPages.NOTIFICATIONS -> NotificationsRoute(model, back, modifier, onOpenFetch, device, diagnosticsFooter)
-        SettingsPages.STORAGE -> StorageRoute(model, back, modifier, onOpenImport = { onOpen(SettingsPages.IMPORT) })
+        SettingsPages.STORAGE -> StorageRoute(model, back, modifier, onOpenImport = { onOpen(SettingsPages.IMPORT) }, onOpenExport = { onOpen(SettingsPages.EXPORT) })
         // Always with an arrow: it lies above the storage page.
         SettingsPages.IMPORT -> if (model.importAvailable) ImportRoute(model, onBack, modifier) else overview()
+        SettingsPages.EXPORT -> if (model.exportAvailable) ExportRoute(model, onBack, modifier) else overview()
         SettingsPages.UPDATES -> if (model.updatesAvailable) UpdateRoute(model, back, modifier) else overview()
         else -> overview()
     }

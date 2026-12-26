@@ -106,6 +106,20 @@ interface ImportHost {
     fun signIn(accountId: String)
 }
 
+/** One account in the list of what a backup holds. */
+data class ExportEntry(val id: String, val title: String, val address: String)
+
+/** [included] go into the backup; [left] (Gmail and Microsoft sign-ins) cannot, because their token does not leave the phone. */
+data class ExportPlan(val included: List<ExportEntry>, val left: List<ExportEntry>)
+
+/** Making a backup of the accounts that the desktop app can read. */
+interface ExportHost {
+    suspend fun plan(): ExportPlan
+
+    /** Writes the backup encrypted with [passphrase] into [out]; returns the number of accounts. @throws java.io.IOException */
+    suspend fun write(out: java.io.OutputStream, passphrase: CharArray): Int
+}
+
 /** Why an update failed, as far as the user can do something about it. */
 enum class UpdateFailure { NETWORK, SPACE, INVALID }
 
@@ -175,6 +189,9 @@ class SettingsNow(
 interface SettingsHost {
     /** Null: this build cannot take over a backup, and the page is not offered. */
     val importer: ImportHost? get() = null
+
+    /** Null: this build cannot make a backup, and the page is not offered. */
+    val exporter: ExportHost? get() = null
 
     /** Null: this build does not update itself, and the page is not offered. */
     val updater: UpdateHost? get() = null

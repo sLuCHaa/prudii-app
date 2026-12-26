@@ -531,6 +531,9 @@ class AppSync(
     internal fun importBridge(openSignIn: (String) -> Unit = {}, saved: (String) -> Unit = ::accountSaved) =
         ImportBridge(accounts, logins, settings, database, pop3Store, pauses, clock, saved, openSignIn, signatures)
 
+    /** Writes the accounts of the phone into a backup the desktop app can read. */
+    internal fun exportBridge() = ExportBridge(accounts, logins, settings, signatures)
+
     /** The running fetches by hand and first fetches; also guards [fetching], [rest] and [tried]. */
     private val fetches = HashMap<String, Job>()
 

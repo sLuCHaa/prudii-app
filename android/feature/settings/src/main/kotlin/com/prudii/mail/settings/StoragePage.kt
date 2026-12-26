@@ -43,10 +43,11 @@ import com.prudii.mail.ui.SectionLabel
 import com.prudii.mail.ui.SettingsPane
 
 @Composable
-fun StorageRoute(model: SettingsViewModel, onBack: (() -> Unit)?, modifier: Modifier = Modifier, onOpenImport: () -> Unit = {}) {
+fun StorageRoute(model: SettingsViewModel, onBack: (() -> Unit)?, modifier: Modifier = Modifier, onOpenImport: () -> Unit = {}, onOpenExport: () -> Unit = {}) {
     val use by model.storage.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.measureStorage() }
-    StoragePage(use, onBack, model::clearAttachments, modifier, if (model.importAvailable) onOpenImport else null)
+    StoragePage(use, onBack, model::clearAttachments, modifier, if (model.importAvailable) onOpenImport else null,
+        if (model.exportAvailable) onOpenExport else null)
 }
 
 /**
@@ -60,6 +61,7 @@ internal fun StoragePage(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenImport: (() -> Unit)? = null,
+    onOpenExport: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
@@ -103,6 +105,15 @@ internal fun StoragePage(
                 row(
                     stringResource(R.string.import_title), stringResource(R.string.settings_import_text), PrudiiIcons.Computer,
                     onClick = onOpenImport,
+                )
+            }
+        }
+        if (onOpenExport != null) {
+            SectionLabel(stringResource(R.string.export_section))
+            RowCard {
+                row(
+                    stringResource(R.string.export_title), stringResource(R.string.settings_export_text), PrudiiIcons.Upload,
+                    onClick = onOpenExport,
                 )
             }
         }
