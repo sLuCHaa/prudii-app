@@ -220,6 +220,7 @@ internal fun RecipientField(
     focusOnStart: Boolean = false,
     onFocused: () -> Unit = {},
     readOnly: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     // The field keeps the chips in its own state, like the other fields keep their text: the model only stores it.
     val entry = remember { RecipientEntry(value) }
@@ -257,11 +258,7 @@ internal fun RecipientField(
     val tokens = entry.input.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val offered = found.filter { s -> entry.chips.none { it.address.equals(s.address, ignoreCase = true) } }
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.Top) {
-            Text(
-                label, Modifier.padding(top = 14.dp, end = 12.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-            )
+        HeaderLine(label, focused, last = false) {
             FlowRow(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 entry.chips.forEachIndexed { index, recipient ->
                     Chip(
@@ -326,6 +323,7 @@ internal fun RecipientField(
                     decorationBox = { inner -> Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { inner() } },
                 )
             }
+            trailing?.let { Box(Modifier.heightIn(min = 52.dp), contentAlignment = Alignment.Center) { it() } }
         }
         if (focused && offered.isNotEmpty()) {
             for (suggestion in offered) {
