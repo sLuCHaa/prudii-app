@@ -75,6 +75,20 @@ class MailStoreTest {
         assertEquals(1, db.pendingOpDao().countForMail(id))
     }
 
+    @Test fun reloadForgetsTheChangeNumber() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        db.folderDao().updateCursorsWithModSeq(folder.id, 1, 5, 0, 6, 5, 1, 1, 77, 88)
+        assertEquals(77L, db.folderDao().folder(folder.id)!!.highestModSeq)
+        // a normal save keeps the number it is given
+        store.putPage(db.folderDao().folder(folder.id)!!, listOf(newMail(1)))
+        assertEquals(88L, db.folderDao().folder(folder.id)!!.flagsFullAt)
+        store.startReload(folder.id, 9)
+        val after = db.folderDao().folder(folder.id)!!
+        assertNull(after.highestModSeq)
+        assertNull(after.flagsFullAt)
+    }
+
     @Test fun reloadDoesNotGuess() = runBlocking {
         db.account("a")
         val folder = store.folder(db, "a")

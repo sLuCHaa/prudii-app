@@ -86,9 +86,9 @@ open class MailStore(private val db: AppDatabase) {
                 created += id
             }
         }
-        db.folderDao().updateCursors(
+        db.folderDao().updateCursorsWithModSeq(
             folder.id, folder.uidValidity, folder.syncedUpTo, folder.backfillTo, folder.serverUidNext, folder.serverMessages,
-            folder.flagsCheckedAt, folder.syncedAt,
+            folder.flagsCheckedAt, folder.syncedAt, folder.highestModSeq, folder.flagsFullAt,
         )
         created
     }
@@ -236,6 +236,7 @@ open class MailStore(private val db: AppDatabase) {
             db.mailDao().detachAll(folderId)
             val folder = db.folderDao().folder(folderId) ?: return@withTransaction
             db.folderDao().updateCursors(folderId, uidValidity, null, null, null, null, null, folder.syncedAt)
+            db.folderDao().forgetModSeq(folderId)
         }
     }
 

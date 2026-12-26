@@ -17,7 +17,7 @@ import org.json.JSONObject
         AccountEntity::class, FolderEntity::class, MailEntity::class, MailBodyEntity::class, MailFts::class, PendingOpEntity::class, Pop3MailEntity::class,
         DraftEntity::class, DraftFileEntity::class, OutboxEntity::class, OutboxCleanupEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -173,8 +173,16 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
     }
 }
 
+/** Schema 7: the CONDSTORE change number of a folder and when its marks were last compared in full. Adds only. */
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `folders` ADD COLUMN `highestModSeq` INTEGER")
+        db.execSQL("ALTER TABLE `folders` ADD COLUMN `flagsFullAt` INTEGER")
+    }
+}
+
 /** Never falls back to a fresh database: a missing migration must fail loudly. */
 fun openDatabase(context: Context): AppDatabase =
     Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "prudii.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
         .build()
