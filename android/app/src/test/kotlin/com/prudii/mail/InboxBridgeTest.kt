@@ -165,6 +165,15 @@ class InboxBridgeTest : ProtoTestBase() {
     }
 
     @Test
+    fun theBridgePassesOnTheFirstFetchesAndTheRetry() {
+        assertEquals(runBlocking { sync.firstFetches.first() }, runBlocking { bridge.firstFetches.first() })
+        addAccount("a")
+        val before = app.imap.configs.size
+        bridge.fetch("a")
+        assertTrue(app.imap.configs.size > before)
+    }
+
+    @Test
     fun fetchAllFetchesEveryAccount() {
         addAccount("a")
         addAccount("p", COUNTED)

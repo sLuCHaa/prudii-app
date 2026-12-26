@@ -83,8 +83,9 @@ class MailLayoutTest : LayoutTest() {
         text("Dienstags um 19 Uhr").assertIsDisplayed()
         openMenu()
         compose.onAllNodes(hasText("Alle Posteingänge")).assertCountEquals(1)
-        label("Konten und Abruf").tap()
-        assertEquals(listOf("openAccounts"), host.calls)
+        label("Konten und Abruf").assertDoesNotExist()
+        label("Einstellungen").tap()
+        assertEquals(listOf("openSettings"), host.calls)
     }
 
     @Test

@@ -21,10 +21,13 @@ object SyncTrigger {
     const val SERVICE = "service"
     const val MANUAL = "manual"
 
+    /** The app was opened or came back: fetches at once, but keeps to Wi-Fi only. */
+    const val OPEN = "open"
+
     /** Not a run: an entry made through [SyncEvents]. */
     internal const val EVENT = "event"
 
-    internal val all = setOf(ALARM, WATCHDOG, SERVICE, MANUAL, EVENT)
+    internal val all = setOf(ALARM, WATCHDOG, SERVICE, MANUAL, OPEN, EVENT)
 }
 
 /** Every word the result field may hold. Add new events here, or they are logged as "other". */

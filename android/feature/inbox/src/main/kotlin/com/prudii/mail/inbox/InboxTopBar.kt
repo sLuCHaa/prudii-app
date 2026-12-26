@@ -44,6 +44,7 @@ internal fun InboxTopBar(
     onFetch: () -> Unit,
     navigation: @Composable () -> Unit,
     onSearch: (() -> Unit)? = null,
+    onEmptyTrash: (() -> Unit)? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 6.dp),
@@ -64,6 +65,9 @@ internal fun InboxTopBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
             )
+        }
+        if (onEmptyTrash != null && state.role == FolderRole.TRASH && state.hasAccounts) {
+            IconButton(onEmptyTrash) { Icon(painterResource(PrudiiIcons.Trash), stringResource(R.string.empty_trash_action)) }
         }
         if (onSearch != null) IconButton(onSearch) { Icon(painterResource(PrudiiIcons.Search), stringResource(R.string.search)) }
         if (state.hasAccounts) {

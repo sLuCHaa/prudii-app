@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.NewMail
 import com.prudii.mail.data.OlderResult
@@ -67,6 +68,7 @@ class GraphSyncerTest {
     private var now = NOW
     private val troubles = mutableListOf<ConnectionTrouble>()
     private lateinit var syncer: GraphSyncer
+    private val steps = mutableListOf<FolderStep>()
 
     @Before fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -75,7 +77,7 @@ class GraphSyncerTest {
         store = FullDiskStore(db)
         runBlocking { db.accountDao().insertAccount(AccountEntity("a", AccountKind.OUTLOOK, "a", 0, 0)) }
         box.folder("INBOX", "Inbox", wellKnown = "inbox")
-        syncer = GraphSyncer(GraphCalls(tokens, box), store, db, { now }, { troubles += it })
+        syncer = GraphSyncer(GraphCalls(tokens, box), store, db, { now }, { troubles += it }, { steps += it })
     }
 
     @After fun tearDown() { db.close() }
@@ -122,6 +124,25 @@ class GraphSyncerTest {
         assertEquals(1L, inbox.syncedUpTo)
         assertEquals(0L, inbox.backfillTo)
         assertTrue(inbox.syncLink!!.startsWith("d|"))
+    }
+
+    @Test fun openFoldersGetOneStepWithoutNumbers() {
+        box.folder("PROJ", "Project")
+        box.add("INBOX", NOW - 1 * DAY)
+        box.add("PROJ", NOW - 2 * DAY)
+        sync()
+        assertEquals(listOf(folder("INBOX").id, folder("PROJ").id), steps.map { it.folderId })
+        assertTrue(steps.all { it.accountId == "a" && it.loaded == null && it.total == null })
+    }
+
+    @Test fun finishedFoldersGetNoStep() {
+        box.add("INBOX", NOW - 1 * DAY)
+        sync()
+        steps.clear()
+        now += HOUR
+        box.add("INBOX", now - 10 * MINUTE)
+        sync()
+        assertTrue(steps.isEmpty())
     }
 
     @Test fun abortAndResume() {

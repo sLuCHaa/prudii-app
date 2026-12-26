@@ -431,7 +431,7 @@ class SwipeTest : LayoutTest() {
         mailbox()
         show()
         swipe("Kursplan", right = true)
-        text("Konten und Abruf").assertIsNotDisplayed()
+        text("Einstellungen").assertIsNotDisplayed()
         assertTrue(ops(plan).isNotEmpty())
     }
 

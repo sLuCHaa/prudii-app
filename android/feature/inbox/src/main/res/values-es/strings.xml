@@ -10,7 +10,6 @@
     <string name="folder_starred">Destacados</string>
     <string name="folder_important">Importantes</string>
     <string name="all_accounts">Todas las cuentas</string>
-    <string name="open_accounts">Cuentas y recepción</string>
     <string name="compose_new">Redactar</string>
     <string name="fetch_now">Sincronizar ahora</string>
     <string name="sync_done">%1$s · sincronizado: %2$s</string>
@@ -45,8 +44,6 @@
     <string name="paused_text">Entre %1$s y %2$s no se recibió nada. Un ajuste lo evita.</string>
     <string name="paused_hide">Ocultar</string>
     <string name="paused_fix">Solucionar</string>
-    <string name="first_title">Cargando los últimos 90 días</string>
-    <string name="first_text">Ya puedes empezar a leer.</string>
     <string name="empty_inbox">Todo al día</string>
     <string name="empty_inbox_text">No hay nuevos mensajes en tu bandeja de entrada</string>
     <string name="empty_folder">Esta carpeta está vacía</string>
@@ -220,4 +217,34 @@
     <string name="arrange_up">Subir</string>
     <string name="arrange_down">Bajar</string>
     <string name="arrange_place">Posición %1$d de %2$d</string>
+    <string name="empty_trash_action">Vaciar la papelera</string>
+    <string name="empty_trash_title">¿Vaciar la papelera definitivamente?</string>
+    <string name="empty_trash_text_server">Todos los correos de la papelera de «%1$s» se eliminan en el servidor, también los que esta aplicación no ha cargado. No se podrán recuperar después.</string>
+    <string name="empty_trash_text_device">Todos los correos de la papelera de «%1$s» se eliminan solo en este dispositivo. No se podrán recuperar después.</string>
+    <string name="empty_trash_text_device_server">Todos los correos de la papelera de «%1$s» se eliminan en este dispositivo y también en el servidor, incluidos los que esta aplicación no ha cargado. No se podrán recuperar después.</string>
+    <string name="empty_trash_text_shared">Esta es la papelera compartida de estas cuentas: %1$s. Todos los correos que contiene se eliminan definitivamente, también en el servidor y también los que esta aplicación no ha cargado. Los correos de cuentas POP3 se eliminan solo en este dispositivo, salvo que la cuenta también elimine en el servidor. No se podrán recuperar después.</string>
+    <string name="empty_trash_started">Vaciando la papelera…</string>
+    <string name="empty_trash_waiting">Sin conexión. La papelera se vaciará cuando vuelvas a estar en línea.</string>
+    <string name="fetch_title">Primera sincronización</string>
+    <string name="fetch_searching">buscando carpetas</string>
+    <string name="fetch_folder">Carpeta %1$d de %2$d</string>
+    <string name="fetch_mails_folders">%1$s de %2$d carpetas</string>
+    <string name="fetch_next">Después: %1$s</string>
+    <string name="fetch_now_in">Ahora: %1$s</string>
+    <string name="fetch_now_in_part">Ahora: %1$s, %2$s de %3$s</string>
+    <string name="fetch_waiting">en espera</string>
+    <string name="fetch_done">listo</string>
+    <string name="fetch_stopped">interrumpido</string>
+    <string name="fetch_stopped_title">%1$s: interrumpido</string>
+    <string name="fetch_stopped_text">Toca para volver a intentarlo.</string>
+    <string name="fetch_stopped_offline">Sin conexión.</string>
+    <string name="fetch_stopped_kept">Los correos cargados se conservan.</string>
+    <string name="fetch_window">Prudii solo carga los últimos 90 días. Los correos anteriores siguen en el servidor; puedes cargarlos al final de la lista.</string>
+    <string name="fetch_window_done">Estos son los últimos 90 días. Puedes cargar correos anteriores al final de la lista.</string>
+    <string name="fetch_window_pop3">Prudii solo carga los correos más recientes. Puedes cargar los anteriores al final de la lista.</string>
+    <plurals name="fetch_mails">
+        <item quantity="one">%1$s correo cargado</item>
+        <item quantity="many">%1$s correos cargados</item>
+        <item quantity="other">%1$s correos cargados</item>
+    </plurals>
 </resources>

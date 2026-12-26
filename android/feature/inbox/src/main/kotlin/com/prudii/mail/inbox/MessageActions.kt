@@ -61,6 +61,34 @@ internal fun DeleteQuestion(count: Int, kind: DeleteKind, onDelete: () -> Unit, 
     containerColor = dialogColor(),
 )
 
+/** Asked before a trash is emptied: names the accounts and says that nothing can be restored. */
+@Composable
+internal fun EmptyTrashQuestion(asked: Overlay.EmptyTrash, onEmpty: () -> Unit, onCancel: () -> Unit) = AlertDialog(
+    onDismissRequest = onCancel,
+    icon = { Icon(painterResource(PrudiiIcons.Trash), null, Modifier.size(28.dp), MaterialTheme.colorScheme.error) },
+    title = { Text(stringResource(R.string.empty_trash_title), style = MaterialTheme.typography.titleLarge) },
+    text = {
+        val names = asked.accounts.joinToString(", ")
+        Text(
+            when {
+                asked.shared -> stringResource(R.string.empty_trash_text_shared, names)
+                asked.kind == DeleteKind.DEVICE -> stringResource(R.string.empty_trash_text_device, names)
+                asked.kind == DeleteKind.DEVICE_AND_SERVER -> stringResource(R.string.empty_trash_text_device_server, names)
+                else -> stringResource(R.string.empty_trash_text_server, names)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    },
+    dismissButton = { TextButton(onCancel) { Text(stringResource(R.string.cancel)) } },
+    confirmButton = {
+        Button(
+            onEmpty,
+            colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError),
+        ) { Text(stringResource(R.string.empty_trash_action)) }
+    },
+    containerColor = dialogColor(),
+)
+
 @Composable
 internal fun dialogColor() = with(MaterialTheme.colorScheme) {
     if (isSystemInDarkTheme()) surfaceContainer else background

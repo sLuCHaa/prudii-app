@@ -1,10 +1,14 @@
 package com.prudii.mail.inbox
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.MailRepository
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.ui.PrudiiTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -38,12 +42,14 @@ class InboxShots(private val size: String, private val mode: String) {
     @After
     fun tearDown() = db.close()
 
-    private fun shot(name: String, fontScale: Float = 1f) {
+    /** [prepare] runs before the picture; the clock stands still then, so that a running light can be seen. */
+    private fun shot(name: String, fontScale: Float = 1f, prepare: (() -> Unit)? = null) {
         RuntimeEnvironment.setFontScale(fontScale)
         compose.activityRule.scenario.recreate()
         val model = InboxViewModel(MailRepository(db), testActions(db), host, SavedStateHandle(), { NOW }, { ZONE })
         compose.setContent { PrudiiTheme { InboxScreen(model, {}) {} } }
         compose.waitForIdle()
+        prepare?.invoke()
         compose.saveShot("task-11", "$name-${size.filter { it.isDigit() || it == 'h' }}-$mode")
     }
 
@@ -98,6 +104,61 @@ class InboxShots(private val size: String, private val mode: String) {
         host.change { it.copy(fetching = setOf("w")) }
         shot("erster-abruf")
     }
+
+    private fun fetch(
+        id: String, phase: FetchPhase, done: Int, folders: Int, mails: Int, name: String? = null,
+        role: FolderRole = FolderRole.CUSTOM, loaded: Int? = null, total: Int? = null,
+    ) = FirstFetch(id, phase, done, folders, mails, name?.let { CurrentFolder(it, role, loaded, total) }, pop3 = false)
+
+    /** Two accounts in their first fetch, as the design shows them. */
+    private fun card(name: String, vararg fetches: FirstFetch, open: Boolean = false, before: List<FirstFetch>? = null, fontScale: Float = 1f) {
+        runBlocking {
+            box.account("m", "Microsoft", color = 0xFF2F74BC)
+            box.account("g", "Google", color = 0xFF12857A)
+            val folders = listOf("m", "g").map { box.folder(it) }
+            box.mail(folders[0], "Fotos vom Wochenende", at("2027-01-15T14:32"), "Lena Vogt", text = "Ich habe die schönsten ausgesucht")
+            box.mail(folders[0], "Protokoll vom Dienstag", at("2027-01-15T11:48"), "Tim Aydin", true, text = "Anbei die Punkte, die noch offen sind")
+            box.mail(folders[1], "Bestellung bestätigt", at("2027-01-15T10:20"), "Blumen Krause", true, text = "Wir liefern am Donnerstag")
+        }
+        host.change { it.copy(fetching = fetches.filter { one -> one.phase == FetchPhase.RUNNING }.map { one -> one.accountId }.toSet()) }
+        // The light only runs if the clock is stopped before it starts.
+        host.firstFetches.value = before ?: fetches.map { if (it.phase == FetchPhase.RUNNING) it.copy(phase = FetchPhase.WAITING) else it }
+        shot("karte-$name", fontScale) {
+            if (open) compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand)).performClick()
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            host.firstFetches.value = fetches.toList()
+            compose.mainClock.advanceTimeBy(1_400)
+        }
+    }
+
+    private val microsoft = fetch("m", FetchPhase.RUNNING, 3, 11, 658, "Archiv", FolderRole.ARCHIVE)
+    private val microsoftDone = fetch("m", FetchPhase.DONE, 11, 11, 1204)
+    private val google = fetch("g", FetchPhase.RUNNING, 0, 8, 650, "INBOX", FolderRole.INBOX, 650, 1180)
+    private val googleWaits = fetch("g", FetchPhase.WAITING, 0, 8, 0)
+    private val googleFailed = fetch("g", FetchPhase.FAILED, 3, 8, 1479, "Arbeit", loaded = 150, total = 392)
+
+    @Test fun cardSearching() = card("sucht", fetch("m", FetchPhase.SEARCHING, 0, 0, 0), fetch("g", FetchPhase.WAITING, 0, 0, 0))
+
+    @Test fun cardRunning() = card("laeuft", microsoft, googleWaits)
+
+    @Test fun cardRunningOpen() = card("laeuft-offen", microsoft, googleWaits, open = true)
+
+    @Test fun cardSecond() = card("zweites", microsoftDone, google)
+
+    @Test fun cardSecondOpen() = card("zweites-offen", microsoftDone, google, open = true)
+
+    @Test fun cardFailed() = card("fehler", microsoftDone, googleFailed)
+
+    @Test fun cardFailedOpen() = card("fehler-offen", microsoftDone, googleFailed, open = true)
+
+    @Test fun cardDone() = card("fertig", microsoftDone, fetch("g", FetchPhase.DONE, 8, 8, 2318), before = listOf(microsoftDone, google))
+
+    @Test fun cardManyFolders() = card("60-ordner", fetch("m", FetchPhase.RUNNING, 24, 60, 8412, "Rechnungen", loaded = 40, total = 120), googleWaits)
+
+    @Test fun cardLargeText() = card("schrift200", microsoft, googleWaits, fontScale = 2f)
+
+    @Test fun cardLargeTextOpen() = card("schrift200-offen", microsoftDone, google, open = true, fontScale = 2f)
 
     @Test fun empty() {
         runBlocking {

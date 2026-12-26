@@ -97,6 +97,7 @@ private fun FailedAction(op: FailedOp, local: Boolean, onRetry: () -> Unit, onDi
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 4.dp), Arrangement.spacedBy(2.dp)) {
         val quiet = MaterialTheme.colorScheme.onSurfaceVariant
         val subject = when {
+            op.type == OpType.EMPTY_TRASH -> stringResource(R.string.empty_trash_action)
             !op.mailExists -> stringResource(R.string.mail_gone)
             else -> op.subject.ifBlank { stringResource(R.string.no_subject) }
         }
@@ -126,6 +127,7 @@ private fun FailedOp.planned(): String = when (type) {
     OpType.READ -> stringResource(readWord(read = value == false))
     OpType.STAR -> stringResource(starWord(starred = value == false))
     OpType.DELETE -> stringResource(R.string.delete_forever)
+    OpType.EMPTY_TRASH -> stringResource(R.string.empty_trash_action)
     OpType.MOVE -> when (targetRole) {
         FolderRole.ARCHIVE, FolderRole.ALL -> stringResource(R.string.archive)
         FolderRole.TRASH -> stringResource(R.string.plan_trash)
@@ -141,7 +143,7 @@ private fun FailedOp.afterwards(local: Boolean): String {
     return when (type) {
         OpType.READ -> stringResource(if (serverValue == true) R.string.after_read else R.string.after_unread)
         OpType.STAR -> stringResource(if (serverValue == true) R.string.after_star else R.string.after_no_star)
-        OpType.MOVE, OpType.DELETE -> {
+        OpType.MOVE, OpType.DELETE, OpType.EMPTY_TRASH -> {
             val place = if (sourceRole == FolderRole.INBOX) stringResource(R.string.after_inbox)
             else stringResource(R.string.after_folder, sourceRole?.word() ?: sourceName.orEmpty())
             if (reason == OpReason.NOT_FOUND && !local) stringResource(R.string.after_unsure, place) else place

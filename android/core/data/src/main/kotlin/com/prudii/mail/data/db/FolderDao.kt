@@ -14,6 +14,9 @@ private const val COUNTED_ONCE =
     "(f.role NOT IN ('ALL', 'STARRED', 'IMPORTANT') OR m.gmailId IS NULL OR NOT EXISTS (SELECT 1 FROM mails x JOIN folders fx ON fx.id = x.folderId " +
         "WHERE x.accountId = m.accountId AND x.gmailId = m.gmailId AND fx.role NOT IN ('ALL', 'STARRED', 'IMPORTANT') AND " + VISIBLE_X + "))"
 
+/** One selectable folder as the first fetch looks at it; [done] once its window is loaded. */
+data class FirstFetchFolder(val id: Long, val accountId: String, val name: String, val role: FolderRole, val done: Boolean, val syncedAt: Long?)
+
 @Dao
 interface FolderDao {
     @Query("SELECT COUNT(*) FROM accounts WHERE id = :accountId")
@@ -64,4 +67,10 @@ interface FolderDao {
             "FROM folders f WHERE f.selectable = 1 ORDER BY f.accountId, f.id",
     )
     fun rows(hideStarred: Int): Flow<List<FolderRow>>
+
+    @Query(
+        "SELECT id, accountId, name, role, (syncedUpTo IS NOT NULL AND backfillTo IS 0) AS done, syncedAt " +
+            "FROM folders WHERE selectable = 1 AND accountId IN (:accountIds) ORDER BY id",
+    )
+    fun firstFetchFolders(accountIds: Set<String>): Flow<List<FirstFetchFolder>>
 }

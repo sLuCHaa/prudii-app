@@ -38,6 +38,7 @@ import com.prudii.mail.data.db.AppDatabase
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.OutboxState
 import com.prudii.mail.data.db.openDatabase
+import com.prudii.mail.inbox.FirstFetch
 import com.prudii.mail.mail.DefaultMailContentLoader
 import com.prudii.mail.mail.MailContentLoader
 import com.prudii.mail.mail.RemoteActions
@@ -144,6 +145,8 @@ data class AccountState(
     val fetching: Boolean,
     /** What its fetches have told, also those nobody asked for. */
     val run: SyncRun = SyncRun(),
+    /** A fetch of this account is on, not only asked for. */
+    val active: Boolean = false,
 )
 
 internal fun syncRun(count: FetchCount?, asked: Boolean): SyncRun = (count ?: FetchCount()).let {
@@ -225,10 +228,13 @@ class AppSync(
 
     /** Set while the app is on the screen; then a first fetch that is not finished goes on at once. */
     @Volatile private var visible = false
-    private val imapSyncer = ImapSyncer(imapClient, { logins.imap(it) }, store, database, clock) {}
+    private val tracker = FirstFetchTracker(
+        database, appContext.getSharedPreferences("first-fetch", Context.MODE_PRIVATE),
+    ) { id -> accounts.find(id)?.server?.kind }
+    private val imapSyncer = ImapSyncer(imapClient, { logins.imap(it) }, store, database, clock, onTrouble = {}, onStep = tracker::step)
 
     private val graphCalls = GraphCalls(tokens, graph)
-    private val graphSyncer = GraphSyncer(graphCalls, store, database, clock) {}
+    private val graphSyncer = GraphSyncer(graphCalls, store, database, clock, onTrouble = {}, onStep = tracker::step)
     private val pop3Files = Pop3Files(File(appContext.filesDir, "pop3"), dispatcher)
     private val pop3Store = Pop3Store(database, store, pop3Files, clock)
 
@@ -277,6 +283,7 @@ class AppSync(
             !visible && !settings.allNotificationsOff && settings.notify(id) &&
                 appContext.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
         },
+        firstFetches = tracker,
     )
 
     /** What the screens read and do with mails. */
@@ -540,6 +547,9 @@ class AppSync(
     val states: Flow<AppState> =
         combine(accounts.accounts, syncer.outcomes, syncer.runs, fetching, refreshes) { _, _, _, _, _ -> currentState() }
 
+    /** The accounts in their first fetch, at most twice a second. */
+    val firstFetches: Flow<List<FirstFetch>> = tracker.states(states)
+
     fun currentState(): AppState {
         val accounts = accounts.accounts.value
         val device = core.deviceState()
@@ -554,6 +564,7 @@ class AppSync(
                     outcome = syncer.outcomes.value[it.id],
                     fetching = it.id in fetching.value,
                     run = syncRun(syncer.runs.value[it.id], it.id in fetching.value),
+                    active = (syncer.runs.value[it.id]?.active ?: 0) > 0,
                 )
             },
             keepAlive = device.keepAlive,
@@ -595,6 +606,19 @@ class AppSync(
         scope.launch { tellAboutOutboxNow() }
     }
 
+    private val enterSync = EnterSync()
+
+    /** The app came on the screen: a fresh start or a return from the background fetches all accounts now. */
+    fun enteredApp() {
+        val network = appContext.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+        if (!enterSync.entered(clock(), network)) return
+        accounts.accounts.value.map { it.id }
+            .filter { !pauses.needsLogin(it) }
+            .forEach { startFetch(it, replace = false, trigger = SyncTrigger.OPEN) }
+    }
+
+    fun stoppedApp(changingConfiguration: Boolean) = enterSync.stopped(changingConfiguration)
+
     fun returnedToApp() {
         visible = true
         refresh()
@@ -611,7 +635,7 @@ class AppSync(
         accounts.accounts.value.map { it.id }
             .filter { !pauses.needsLogin(it) && neverFetched(it) }
             .filter { synchronized(fetches) { tried.add(it) } }
-            .forEach { startFetch(it, replace = false) }
+            .forEach { startFetch(it, replace = false, trigger = SyncTrigger.OPEN) }
     }
 
     private suspend fun neverFetched(id: String): Boolean {
@@ -906,7 +930,7 @@ class AppSync(
     fun fetch(id: String) = startFetch(id, replace = false)
 
     /** With [replace], a running fetch is given up, because it still uses the old login. */
-    private fun startFetch(id: String, replace: Boolean, onlyRest: Boolean = false) {
+    private fun startFetch(id: String, replace: Boolean, onlyRest: Boolean = false, trigger: String = SyncTrigger.MANUAL) {
         val job = synchronized(fetches) {
             val running = fetches[id]
             if (running != null && !replace) return
@@ -914,7 +938,14 @@ class AppSync(
             if (!onlyRest) rest.remove(id)
             fetching.update { it + id }
             scope.launch(start = CoroutineStart.LAZY) {
-                if (!onlyRest) fetchNow(id)
+                if (!onlyRest) {
+                    // Left for Wi-Fi: no card, no outcome, nothing that waits for an end that does not come.
+                    var held = false
+                    guarded("Fetch") { held = core.runner.holdsForWifi(id, trigger) }
+                    if (held) return@launch
+                    guarded("First fetch") { tracker.consider(id) }
+                    fetchNow(id, trigger)
+                }
                 guarded("First fetch") { loadRest(id) }
             }.also { fetches[id] = it }
         }
@@ -963,7 +994,7 @@ class AppSync(
         }
     }
 
-    private suspend fun fetchNow(id: String) {
+    private suspend fun fetchNow(id: String, trigger: String) {
         val wakeLock = appContext.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "prudii:manual")
         wakeLock.acquire(FETCH_LIMIT_MILLIS)
@@ -971,7 +1002,7 @@ class AppSync(
             guarded("Fetch") {
                 val loginVersion = pauses.loginVersion(id)
                 val inTime = withTimeoutOrNull(FETCH_LIMIT_MILLIS) {
-                    tellIfOnHold(id, core.runner.runAccounts(setOf(id), SyncTrigger.MANUAL))
+                    tellIfOnHold(id, core.runner.runAccounts(setOf(id), trigger))
                     true
                 }
                 val sameLogin = accounts.find(id) != null && loginVersion == pauses.loginVersion(id)

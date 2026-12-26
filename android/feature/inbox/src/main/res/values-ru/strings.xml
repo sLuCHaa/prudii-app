@@ -10,7 +10,6 @@
     <string name="folder_starred">Избранное</string>
     <string name="folder_important">Важные</string>
     <string name="all_accounts">Все аккаунты</string>
-    <string name="open_accounts">Аккаунты и получение почты</string>
     <string name="compose_new">Написать</string>
     <string name="fetch_now">Синхронизировать сейчас</string>
     <string name="sync_done">%1$s · синхронизировано: %2$s</string>
@@ -45,8 +44,6 @@
     <string name="paused_text">С %1$s до %2$s почта не проверялась. Это можно исправить в настройках.</string>
     <string name="paused_hide">Скрыть</string>
     <string name="paused_fix">Исправить</string>
-    <string name="first_title">Загружаются последние 90 дней</string>
-    <string name="first_text">Уже можно читать.</string>
     <string name="empty_inbox">Всё прочитано</string>
     <string name="empty_inbox_text">Нет новых писем во входящих</string>
     <string name="empty_folder">Эта папка пуста</string>
@@ -232,4 +229,35 @@
     <string name="arrange_up">Выше</string>
     <string name="arrange_down">Ниже</string>
     <string name="arrange_place">Место %1$d из %2$d</string>
+    <string name="empty_trash_action">Очистить корзину</string>
+    <string name="empty_trash_title">Окончательно очистить корзину?</string>
+    <string name="empty_trash_text_server">Все письма в корзине «%1$s» будут удалены на сервере, в том числе те, которые это приложение не загрузило. После этого их нельзя будет восстановить.</string>
+    <string name="empty_trash_text_device">Все письма в корзине «%1$s» будут удалены только на этом устройстве. После этого их нельзя будет восстановить.</string>
+    <string name="empty_trash_text_device_server">Все письма в корзине «%1$s» будут удалены на этом устройстве и на сервере, в том числе те, которые это приложение не загрузило. После этого их нельзя будет восстановить.</string>
+    <string name="empty_trash_text_shared">Это общая корзина этих аккаунтов: %1$s. Все письма в ней будут удалены окончательно, в том числе на сервере и в том числе те, которые это приложение не загрузило. Письма из аккаунтов POP3 удаляются только на этом устройстве, если аккаунт не удаляет и на сервере. После этого их нельзя будет восстановить.</string>
+    <string name="empty_trash_started">Корзина очищается…</string>
+    <string name="empty_trash_waiting">Нет подключения. Корзина будет очищена, когда появится сеть.</string>
+    <string name="fetch_title">Первая загрузка</string>
+    <string name="fetch_searching">поиск папок</string>
+    <string name="fetch_folder">Папка %1$d из %2$d</string>
+    <string name="fetch_mails_folders">%1$s, папок: %2$d</string>
+    <string name="fetch_next">Затем: %1$s</string>
+    <string name="fetch_now_in">Сейчас: %1$s</string>
+    <string name="fetch_now_in_part">Сейчас: %1$s, %2$s из %3$s</string>
+    <string name="fetch_waiting">ожидание</string>
+    <string name="fetch_done">готово</string>
+    <string name="fetch_stopped">прервано</string>
+    <string name="fetch_stopped_title">%1$s: прервано</string>
+    <string name="fetch_stopped_text">Нажми, чтобы повторить.</string>
+    <string name="fetch_stopped_offline">Нет подключения.</string>
+    <string name="fetch_stopped_kept">Загруженные письма останутся.</string>
+    <string name="fetch_window">Prudii загружает только последние 90 дней. Более старые письма остаются на сервере, их можно загрузить в конце списка.</string>
+    <string name="fetch_window_done">Это последние 90 дней. Более старые письма можно загрузить в конце списка.</string>
+    <string name="fetch_window_pop3">Prudii загружает только самые новые письма. Более старые можно загрузить в конце списка.</string>
+    <plurals name="fetch_mails">
+        <item quantity="one">%1$s письмо загружено</item>
+        <item quantity="few">%1$s письма загружено</item>
+        <item quantity="many">%1$s писем загружено</item>
+        <item quantity="other">%1$s письма загружено</item>
+    </plurals>
 </resources>

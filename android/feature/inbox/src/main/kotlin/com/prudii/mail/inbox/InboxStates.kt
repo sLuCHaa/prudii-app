@@ -88,7 +88,7 @@ internal fun inboxState(
         upToDate = upToDate.size,
         accounts = inScope.size,
         syncedAt = upToDate.minOrNull() ?: times.values.filterNotNull().minOrNull(),
-        banner = banner(accounts, failedActions, app, view.dismissed, loadingFirst.firstOrNull()),
+        banner = banner(accounts, failedActions, app, view.dismissed),
         selection = view.selection,
         picked = view.picked.values.toList(),
         accountName = single?.let { id -> accounts.find { it.id == id }?.name },
@@ -128,13 +128,12 @@ internal fun deleteKind(accounts: Set<String>, app: HostState): DeleteKind {
     return kinds.singleOrNull() ?: if (kinds.isEmpty()) DeleteKind.SERVER else DeleteKind.MIXED
 }
 
-/** Login, failed actions, pause, offline, first fetch. */
+/** Login, failed actions, pause, offline. */
 private fun banner(
     accounts: List<AccountEntity>,
     failedActions: Int,
     app: HostState,
     dismissed: Set<String>,
-    loadingFirst: AccountEntity?,
 ): Banner? =
     accounts.filter { it.id in app.needsLogin }
         .map { Banner.LoginExpired(it.id, it.name, app.needsLogin[it.id]) }
@@ -143,7 +142,6 @@ private fun banner(
         ?: app.outboxTrouble.takeIf { it > 0 }?.let { Banner.OutboxTrouble(it) }
         ?: app.pause?.let { Banner.Paused(it.first, it.last) }?.takeIf { it.key !in dismissed }
         ?: Banner.Offline.takeIf { !app.online }
-        ?: loadingFirst?.let { Banner.FirstFetch(it.name) }
 
 /** The list still shows the mail, apart from the folder. */
 internal fun View.shows(row: MailRow): Boolean = (scope !is MailScope.Starred || row.starred) && when (filter) {

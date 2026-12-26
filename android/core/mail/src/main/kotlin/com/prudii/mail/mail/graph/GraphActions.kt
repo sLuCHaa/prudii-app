@@ -25,6 +25,9 @@ class GraphActions(
     override suspend fun delete(accountId: String, mail: RemoteMailRef) =
         answer { calls.call(accountId) { token -> delete(token, mail.remoteId) }; ActionResult.Done }
 
+    override suspend fun emptyTrash(accountId: String, folderPath: String) =
+        answer { calls.call(accountId) { token -> emptyFolder(token, folderPath) }; ActionResult.Done }
+
     override suspend fun move(accountId: String, mail: RemoteMailRef, targetPath: String) = answer {
         if (mail.knownAttempts > 0 || mail.folderPath == targetPath) {
             // An earlier try may have got through without its answer, or the row is out of date: look where the mail is. Elsewhere, even in a

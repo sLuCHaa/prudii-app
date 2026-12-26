@@ -84,6 +84,8 @@ private const val SMALL_PAGE_BODY = 32L shl 20
 private const val PAGE_SIZE = 25
 private const val BATCH_SIZE = 20
 private const val MAX_FOLDERS = 5000
+private const val EMPTY_PAGE = 100
+private const val MAX_EMPTY_ROUNDS = 2000
 private const val GRAPH_BASE = "https://graph.microsoft.com"
 private const val IMMUTABLE = "IdType=\"ImmutableId\""
 private const val MAIL_SELECT =
@@ -417,13 +419,13 @@ class OkHttpGraphClient internal constructor(
     }
 
     /** Parts in the order of [urls]; asks in groups of 20, each part wanting immutable ids too. */
-    private suspend fun batch(token: String, urls: List<String>): List<Part> = guard {
+    private suspend fun batch(token: String, urls: List<String>, method: String = "GET"): List<Part> = guard {
         val result = mutableListOf<Part>()
         for (group in urls.chunked(BATCH_SIZE)) {
             val requests = JSONArray()
             group.forEachIndexed { i, url ->
                 requests.put(
-                    JSONObject().put("id", i.toString()).put("method", "GET").put("url", url)
+                    JSONObject().put("id", i.toString()).put("method", method).put("url", url)
                         .put("headers", JSONObject().put("Prefer", IMMUTABLE)),
                 )
             }
@@ -461,6 +463,24 @@ class OkHttpGraphClient internal constructor(
 
     override suspend fun delete(token: String, id: String) {
         check(send(token, messageUrl(id), "DELETE", null, prefer(null), MAX_BODY), ignoreSize = true)
+    }
+
+    /** Lists a hundred ids at a time and deletes them in batches, until the folder has none; a mail already gone counts as deleted. */
+    override suspend fun emptyFolder(token: String, folderId: String): Int = guard {
+        var gone = 0
+        repeat(MAX_EMPTY_ROUNDS) {
+            val url = v1("me/mailFolders").addPathSegment(folderId).addPathSegments("messages")
+                .addQueryParameter("\$select", "id").addQueryParameter("\$top", EMPTY_PAGE.toString()).build()
+            val items = json(send(token, url, "GET", null, prefer(null), PAGE_BODY)).optJSONArray("value")
+            val ids = if (items == null) emptyList() else (0 until items.length()).map { items.getJSONObject(it).getString("id") }
+            if (ids.isEmpty()) return@guard gone
+            for (part in batch(token, ids.map { "/me/messages/${segment(it)}" }, "DELETE")) {
+                val trouble = failure(part.status, part.retryAfter, part.body)
+                if (trouble != null && trouble !is GraphGoneException) throw trouble
+                gone++
+            }
+        }
+        gone
     }
 
     override suspend fun message(token: String, id: String): NewMail? = guard {

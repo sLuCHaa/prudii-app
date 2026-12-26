@@ -13,6 +13,7 @@ import com.prudii.mail.data.SwipeSides
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.withShown
+import com.prudii.mail.inbox.FirstFetch
 import com.prudii.mail.inbox.HostState
 import com.prudii.mail.inbox.InboxHost
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,9 @@ internal class InboxBridge(
             sync.settings.sidebarOrder(state.accounts.map { it.account.id }), sync.accountsReordered)
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+
+    override val firstFetches: Flow<List<FirstFetch>> = sync.firstFetches
+    override fun fetch(accountId: String) = sync.fetch(accountId)
 
     override fun fetchAll() = sync.currentState().accounts.forEach { sync.fetch(it.account.id) }
     override fun signInAgain(accountId: String) = targets.signInAgain(accountId)

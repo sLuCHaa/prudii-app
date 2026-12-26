@@ -38,6 +38,10 @@ interface AccountDao {
     @Query("SELECT COUNT(*) FROM mails WHERE accountId = :accountId")
     suspend fun mailCount(accountId: String): Int
 
+    /** Mails of the account; a Gmail mail that sits in two folders counts once. */
+    @Query("SELECT COUNT(DISTINCT ifnull(gmailId, id)) FROM mails WHERE accountId = :accountId")
+    fun loadedMails(accountId: String): Flow<Int>
+
     @Query("SELECT COUNT(*) FROM mail_bodies WHERE mailId IN (SELECT id FROM mails WHERE accountId = :accountId)")
     suspend fun bodyCount(accountId: String): Int
 

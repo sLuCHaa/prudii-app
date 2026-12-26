@@ -96,6 +96,8 @@ class AccountSyncer(
     private val notifier: MailNotifier? = null,
     /** True if new mails of this account may be shown now: switched on, app not open, permission given. */
     private val mayNotify: (accountId: String) -> Boolean = { false },
+    /** Told which accounts are in their first fetch; null in tests that do not care. */
+    private val firstFetches: FirstFetchTracker? = null,
 ) : MailSyncer {
     private val state = MutableStateFlow<Map<String, FetchOutcome>>(emptyMap())
     private val marks = MailStore(db)
@@ -118,6 +120,7 @@ class AccountSyncer(
     override suspend fun sync(accountId: String): SyncResult {
         val server = accounts.find(accountId)?.server ?: return SyncResult.Failed
         var told: FetchOutcome? = null
+        firstFetches?.let { tracker -> tellTracker { tracker.consider(accountId) } }
         count(accountId) { it.copy(active = it.active + 1) }
         try {
             return fetch(accountId, server) { told = it }
@@ -135,6 +138,7 @@ class AccountSyncer(
         val before = progress(accountId)
         var timeLimit = false
         var ok = false
+        var stuck = false
         try {
             val trouble = TroubleSink()
             val result = when (server.kind) {
@@ -165,8 +169,9 @@ class AccountSyncer(
             if (accounts.find(accountId)?.server?.sameMailboxAs(server) == true) {
                 // Otherwise it is about the login the account had before.
                 if (outcome != null && loginVersion == pauses.loginVersion(accountId)) {
-                    val goesOn = (timeLimit || ok) &&
-                        withContext(NonCancellable) { continueFirstFetch(accountId, before, timeLimit) }
+                    val next = if (timeLimit || ok) withContext(NonCancellable) { continueFirstFetch(accountId, before, timeLimit) } else null
+                    val goesOn = next?.goesOn == true
+                    stuck = ok && next?.stuck == true
                     // The time was up for this part only.
                     val end = if (goesOn && timeLimit) null else outcome
                     report(accountId, end)
@@ -176,6 +181,18 @@ class AccountSyncer(
                 // Changed or deleted meanwhile: the probe may have stored the old state again.
                 withContext(NonCancellable) { logins.forgetState(accountId) }
             }
+            firstFetches?.let { tracker -> withContext(NonCancellable) { tellTracker { tracker.ended(accountId, stuck) } } }
+        }
+    }
+
+    /** Never throws: the card must not make a fetch look bad. */
+    private suspend fun tellTracker(tell: suspend () -> Unit) {
+        try {
+            tell()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Without it the card shows less.
         }
     }
 
@@ -296,23 +313,23 @@ class AccountSyncer(
         override fun toString() = "FolderProgress(redacted)"
     }
 
+    /** [stuck]: folders are open, but the run got no further and had its time. */
+    private class Continuing(val goesOn: Boolean, val stuck: Boolean = false)
+
     private suspend fun continueFirstFetch(
         accountId: String,
         before: List<Any>,
         timeLimit: Boolean,
-    ): Boolean {
-        val server = accounts.find(accountId)?.server ?: return false
+    ): Continuing {
+        val server = accounts.find(accountId)?.server ?: return Continuing(false)
         val folders = db.folderDao().folders(accountId)
-        val gmail = server.kind == AccountKind.GMAIL
-        val relevant = folders.filter {
-            it.selectable && !(gmail && it.role in setOf(FolderRole.ALL, FolderRole.STARRED, FolderRole.IMPORTANT))
-        }
+        val relevant = folders.filter { it.selectable && countsForFirstFetch(server.kind, it.role) }
         val unfinished = if (relevant.isEmpty()) timeLimit else relevant.any { it.syncedUpTo == null || it.backfillTo != 0L }
-        if (!unfinished) return false
+        if (!unfinished) return Continuing(false)
         val gotFurther = progress(accountId) != before
         // A run that ended in time without getting any further would only repeat itself.
-        if (!timeLimit && !gotFurther) return false
-        return firstFetchOpen(accountId, gotFurther)
+        if (!timeLimit && !gotFurther) return Continuing(false, stuck = true)
+        return Continuing(firstFetchOpen(accountId, gotFurther))
     }
 
     /** Sends the waiting actions first (they only change the device, so a hold does not stop them), then fetches. */

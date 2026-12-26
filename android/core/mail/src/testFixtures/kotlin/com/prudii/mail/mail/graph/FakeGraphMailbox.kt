@@ -64,6 +64,16 @@ class FakeGraphMailbox : GraphMailClient {
         return mail
     }
 
+    override suspend fun emptyFolder(token: String, folderId: String): Int {
+        call("empty:$folderId")
+        val ids = msgs.values.filter { it.folder == folderId }.map { it.id }
+        for (id in ids) {
+            gone += Gone(folderId, id, ++seq)
+            msgs.remove(id)
+        }
+        return ids.size
+    }
+
     fun move(id: String, to: String) {
         val msg = msgs.getValue(id)
         gone += Gone(msg.folder, id, ++seq)

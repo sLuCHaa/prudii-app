@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.SyncResult
 import com.prudii.mail.data.db.AccountEntity
@@ -33,6 +34,7 @@ class GmailSyncTest {
     private lateinit var server: ScriptedImapServer
     private lateinit var store: MailStore
     private lateinit var syncer: ImapSyncer
+    private val steps = mutableListOf<FolderStep>()
 
     @After fun tearDown() {
         closeables.forEach { it.close() }
@@ -55,7 +57,7 @@ class GmailSyncTest {
         val config = ImapConfig("localhost", server.port, "user", ImapAuth.Password("secret"))
         val client = AngusImapClient(TestTls.clientSockets, ImapTimeouts()) { System.nanoTime() / 1_000_000 }
         store = MailStore(db)
-        syncer = ImapSyncer(client, ImapConfigLookup { config }, store, db, { System.currentTimeMillis() }, {})
+        syncer = ImapSyncer(client, ImapConfigLookup { config }, store, db, { System.currentTimeMillis() }, {}, { steps += it })
     }
 
     private fun sync() = runBlocking { syncer.sync("a").also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }
@@ -78,6 +80,17 @@ class GmailSyncTest {
         // The folder counters show it once as well: in the inbox, not again in the copy.
         assertEquals(1, unread(FolderRole.INBOX))
         assertEquals(0, unread(FolderRole.ALL))
+    }
+
+    @Test fun copiesGetNoStepOnTheFirstFetch() {
+        begin()
+        script.add("INBOX", "1")
+        script.add(ALL, "1")
+        sync()
+        val copies = runBlocking { db.folderDao().folders("a").filter { it.role in setOf(FolderRole.ALL, FolderRole.STARRED, FolderRole.IMPORTANT) }.map { it.id } }
+        assertEquals(3, copies.size)
+        assertTrue(steps.isNotEmpty())
+        assertTrue(steps.none { it.folderId in copies })
     }
 
     @Test fun archivedMailCountsInAllMail() {

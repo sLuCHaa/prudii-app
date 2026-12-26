@@ -57,6 +57,9 @@ interface GraphMailClient {
     suspend fun move(token: String, id: String, folderId: String): String
     suspend fun delete(token: String, id: String)
 
+    /** Deletes every mail of the folder, however many; returns how many went. */
+    suspend fun emptyFolder(token: String, folderId: String): Int = throw UnsupportedOperationException("emptyFolder")
+
     /** The whole mail again (text, HTML, headers, attachments); null if it is gone. */
     suspend fun message(token: String, id: String): NewMail? = throw UnsupportedOperationException("message")
 

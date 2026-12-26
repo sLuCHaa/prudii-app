@@ -116,13 +116,6 @@ private fun Icons(menu: FolderMenu, scope: MailScope?, actions: MenuActions, onC
             if (menu.outbox > 0) BoxIcon(PrudiiIcons.Sent, stringResource(R.string.outbox_item, menu.outbox), menu.outbox, actions.openOutbox)
             if (menu.drafts > 0) BoxIcon(PrudiiIcons.Drafts, stringResource(R.string.drafts_item, menu.drafts), menu.drafts, actions.openDrafts)
         }
-        IconButton(actions.openAccounts) {
-            Icon(
-                painterResource(PrudiiIcons.Mail),
-                stringResource(R.string.open_accounts),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         IconButton(actions.openSettings) {
             Icon(
                 painterResource(PrudiiIcons.Settings),

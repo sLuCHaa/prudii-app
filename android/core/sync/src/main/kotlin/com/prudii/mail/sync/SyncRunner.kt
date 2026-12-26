@@ -127,6 +127,19 @@ class SyncRunner internal constructor(
         }
     }
 
+    /**
+     * True if the account is Wi-Fi only, the device is on mobile data and [trigger] is not a manual one: it is then
+     * left for Wi-Fi (and logged) and must not be fetched. Fetching by hand ignores the setting.
+     */
+    suspend fun holdsForWifi(id: String, trigger: String): Boolean {
+        if (trigger == SyncTrigger.MANUAL) return false
+        if (accounts.schedules().firstOrNull { it.id == id }?.wifiOnly != true) return false
+        if (context.deviceConditions().network != "mobile") return false
+        pauses.waitForWifi(id)
+        logRequest(SyncRequest(setOf(id)), SyncWord.NO_WIFI, trigger)
+        return true
+    }
+
     /** Arms the alarm at once, even while another run holds the lock. */
     internal suspend fun repairAlarm(trigger: String) {
         scheduler.rescheduleBeforeSync(toleranceFor(trigger))
@@ -152,8 +165,9 @@ class SyncRunner internal constructor(
         )
 
         if (account.wifiOnly && trigger != SyncTrigger.MANUAL && conditions.network == "mobile") {
-            // Counts as a run: the next one follows at the normal interval, not in a loop.
-            accounts.markRun(account.id, startedAt)
+            // Counts as a run: the next one follows at the normal interval, not in a loop. Opening the app does not:
+            // it must not push back the next due run.
+            if (trigger != SyncTrigger.OPEN) accounts.markRun(account.id, startedAt)
             pauses.waitForWifi(account.id)
             logResult(SyncWord.NO_WIFI)
             return null

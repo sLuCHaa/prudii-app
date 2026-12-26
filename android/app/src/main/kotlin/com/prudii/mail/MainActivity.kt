@@ -578,6 +578,16 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun shareLog(): Boolean = shareCsv(sync.exportLog())
 
+    override fun onStart() {
+        super.onStart()
+        sync.enteredApp()
+    }
+
+    override fun onStop() {
+        sync.stoppedApp(isChangingConfigurations)
+        super.onStop()
+    }
+
     // Not onStart: the battery dialog only pauses the activity.
     override fun onResume() {
         super.onResume()

@@ -149,7 +149,7 @@ internal fun MailLayout(
     val reduced = LocalReducedMotion.current
     if (rail) LaunchedEffect(Unit) { drawer.snapTo(DrawerValue.Closed) }
     val inRail = MenuActions(
-        viewModel::choose, viewModel::open, viewModel::openAccounts, viewModel::openOutbox, viewModel::openDrafts, viewModel::openSettings,
+        viewModel::choose, viewModel::open, viewModel::openOutbox, viewModel::openDrafts, viewModel::openSettings,
         viewModel::setFolderOrder, viewModel::setOwnFolders, viewModel::setAccountOrder, viewModel::resetOrder,
     )
     val inDrawer = MenuActions(
@@ -164,13 +164,6 @@ internal fun MailLayout(
         openOutbox = { scope.launch { drawer.snapTo(DrawerValue.Closed); viewModel.openOutbox() } },
         openDrafts = { scope.launch { drawer.snapTo(DrawerValue.Closed); viewModel.openDrafts() } },
         openSettings = { scope.launch { drawer.snapTo(DrawerValue.Closed); viewModel.openSettings() } },
-        openAccounts = {
-            // Closed before the screen goes, or it would be open when the user comes back.
-            scope.launch {
-                drawer.snapTo(DrawerValue.Closed)
-                viewModel.openAccounts()
-            }
-        },
         orderFolders = viewModel::setFolderOrder,
         orderOwnFolders = viewModel::setOwnFolders,
         orderAccounts = viewModel::setAccountOrder,
@@ -259,6 +252,7 @@ internal fun MailLayout(
         null -> Unit
         is Overlay.DeleteForever ->
             DeleteQuestion(shown.mailIds.size, shown.kind, onDelete = { viewModel.deleteForever(shown.mailIds) }, onCancel = viewModel::closeOverlay)
+        is Overlay.EmptyTrash -> EmptyTrashQuestion(shown, onEmpty = { viewModel.emptyTrash(shown.folders) }, onCancel = viewModel::closeOverlay)
         Overlay.FailedActions -> FailedActionsSheet(viewModel)
     }
 }

@@ -9,12 +9,19 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -24,6 +31,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -45,10 +53,12 @@ import com.prudii.mail.ui.ClockMode
 import com.prudii.mail.ui.PrudiiTheme
 import com.prudii.mail.ui.SyncEnd
 import com.prudii.mail.ui.SyncRun
+import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -248,12 +258,150 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
             account("w", "Werkstatt")
         }
         host.change { it.copy(fetching = setOf("w")) }
+        host.firstFetches.value = listOf(FirstFetch("w", FetchPhase.SEARCHING, 0, 0, 0, null, pop3 = false))
         show()
         text("Werkstatt wird geladen …").assertIsDisplayed()
-        text("Die letzten 90 Tage werden geladen").assertIsDisplayed()
+        text("sucht Ordner").assertIsDisplayed()
         text("Alles erledigt").assertDoesNotExist()
         text("Noch keine Konten").assertDoesNotExist()
         button("Ältere Mails laden").assertDoesNotExist()
+    }
+
+    private fun fetch(
+        id: String, phase: FetchPhase, done: Int = 0, folders: Int = 0, mails: Int = 0, folder: CurrentFolder? = null, pop3: Boolean = false,
+    ) = FirstFetch(id, phase, done, folders, mails, folder, pop3)
+
+    /** The inbox of the accounts "a" (Arbeit) and "b" (Privat) with these first fetches. */
+    private fun showCard(vararg fetches: FirstFetch) {
+        seed {
+            mail(arbeit(), "Vertragsentwurf")
+            account("b", "Privat")
+            folder("b")
+        }
+        host.firstFetches.value = fetches.toList()
+        show()
+    }
+
+    private fun change(vararg fetches: FirstFetch) {
+        host.firstFetches.value = fetches.toList()
+        compose.waitForIdle()
+    }
+
+    private val archive = CurrentFolder("Archiv", FolderRole.ARCHIVE, null, null)
+    private fun part(text: String) = compose.onNode(hasText(text, substring = true))
+    private fun head(action: SemanticsPropertyKey<*>) = compose.onNode(SemanticsMatcher.keyIsDefined(action))
+    private fun unfold() = head(SemanticsActions.Expand).performClick()
+    private fun news() = compose.onNodeWithTag(FETCH_NEWS, useUnmergedTree = true).fetchSemanticsNode().config
+        .getOrNull(SemanticsProperties.ContentDescription)?.single()
+
+    @Test
+    fun cardSearching() {
+        showCard(fetch("a", FetchPhase.SEARCHING), fetch("b", FetchPhase.WAITING))
+        head(SemanticsActions.Expand).assert(hasText("Arbeit")).assert(hasText("sucht Ordner"))
+        part("geladen").assertDoesNotExist()
+        part("Prudii lädt nur die letzten 90 Tage.").assertExists()
+    }
+
+    @Test
+    fun cardRunning() {
+        showCard(fetch("a", FetchPhase.RUNNING, 3, 11, 1658, archive), fetch("b", FetchPhase.WAITING, 0, 8))
+        val head = head(SemanticsActions.Expand)
+        for (its in listOf("Arbeit", "Ordner 4 von 11", "1.658 Mails geladen", "Danach: Privat")) head.assert(hasText(its))
+        // Nobody waits: the folder stands there instead.
+        change(fetch("a", FetchPhase.RUNNING, 3, 11, 1658, archive), fetch("b", FetchPhase.DONE, 8, 8, 5))
+        head.assert(hasText("Archiv"))
+        part("Danach").assertDoesNotExist()
+        part("%").assertDoesNotExist()
+    }
+
+    @Test
+    fun cardWaiting() {
+        showCard(fetch("a", FetchPhase.WAITING, 3, 11, 658))
+        head(SemanticsActions.Expand).assert(hasText("wartet"))
+        part("Ordner 4").assertDoesNotExist()
+    }
+
+    @Test
+    fun cardFailed() {
+        showCard(fetch("a", FetchPhase.DONE, 11, 11, 1204), fetch("b", FetchPhase.FAILED, 3, 8, 150))
+        head(SemanticsActions.Expand).assert(hasText("Privat unterbrochen")).assert(hasText("Antippen und erneut versuchen."))
+        part("Keine Verbindung").assertDoesNotExist()
+        unfold()
+        text("Die geladenen Mails bleiben da.").assertExists()
+        button("Erneut versuchen").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf("fetch b"), host.calls)
+    }
+
+    @Test
+    fun cardDone() {
+        showCard(fetch("a", FetchPhase.RUNNING, 10, 11, 1200, archive))
+        change(fetch("a", FetchPhase.DONE, 11, 11, 1204))
+        head(SemanticsActions.Expand).assert(hasText("1.204 Mails geladen"))
+        part("Das sind die letzten 90 Tage.").assertExists()
+        compose.mainClock.advanceTimeBy(1_000)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CARD_LINGER_MILLIS + 1_000))
+        compose.waitForIdle()
+        part("Das sind die letzten 90 Tage.").assertDoesNotExist()
+    }
+
+    @Test
+    fun cardUnfoldsAndFolds() {
+        val posteingang = CurrentFolder("INBOX", FolderRole.INBOX, 650, 1180)
+        showCard(fetch("a", FetchPhase.DONE, 11, 11, 1204), fetch("b", FetchPhase.RUNNING, 0, 8, 650, posteingang))
+        unfold()
+        head(SemanticsActions.Collapse).assert(hasText("Erster Abruf"))
+        text("fertig").assertExists()
+        text("1.204 Mails geladen aus 11 Ordnern").assertExists()
+        part("Gerade: Posteingang, 650 von 1.180").assertExists()
+        part("%").assertDoesNotExist()
+        head(SemanticsActions.Collapse).performClick()
+        part("Gerade:").assertDoesNotExist()
+        head(SemanticsActions.Expand).assert(hasText("Ordner 1 von 8"))
+    }
+
+    @Test
+    fun cardOfPop3HasNoFolders() {
+        showCard(fetch("a", FetchPhase.RUNNING, mails = 120, pop3 = true))
+        head(SemanticsActions.Expand).assert(hasText("120 Mails geladen")).assert(!hasText("Ordner", substring = true))
+        part("Prudii lädt nur die neuesten Mails.").assertExists()
+        part("90 Tage").assertDoesNotExist()
+    }
+
+    @Test
+    fun cardIsInTheListWithLargeText() {
+        showCard(fetch("a", FetchPhase.RUNNING, 3, 11, 658, archive))
+        val inList = hasAnyAncestor(hasScrollToIndexAction())
+        head(SemanticsActions.Expand).assert(if (fontScale > 1) inList else !inList)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w800dp-h400dp-land")
+    fun cardIsInTheListOnALowScreen() {
+        showCard(fetch("a", FetchPhase.RUNNING, 3, 11, 658, archive))
+        head(SemanticsActions.Expand).assert(hasAnyAncestor(hasScrollToIndexAction()))
+    }
+
+    @Test
+    fun cardSaysItselfThatThereIsNoConnection() {
+        host.change { it.copy(online = false) }
+        showCard(fetch("a", FetchPhase.FAILED, 3, 11, 658))
+        text("Keine Internetverbindung").assertDoesNotExist()
+        head(SemanticsActions.Expand).assert(hasText("Keine Verbindung. Antippen und erneut versuchen."))
+    }
+
+    @Test
+    fun cardSpeaksOnlyWhenItStopsOrIsDone() {
+        showCard(fetch("a", FetchPhase.RUNNING, 3, 11, 658, archive))
+        assertNull(news())
+        change(fetch("a", FetchPhase.RUNNING, 3, 11, 700, archive))
+        assertNull(news())
+        change(fetch("a", FetchPhase.FAILED, 3, 11, 700))
+        assertEquals("Arbeit unterbrochen", news())
+        change(fetch("a", FetchPhase.DONE, 11, 11, 1204))
+        assertEquals("1.204 Mails geladen", news())
+        // Mail that still comes in is not told again.
+        change(fetch("a", FetchPhase.DONE, 11, 11, 1205))
+        assertEquals("1.204 Mails geladen", news())
     }
 
     @Test

@@ -105,19 +105,22 @@ class MailStoreTest {
     @Test fun finishReloadSettlesOpsByType() = runBlocking {
         db.account("a")
         val folder = store.folder(db, "a")
-        val ids = store.putPage(folder, (1L..5L).map { newMail(it) })
+        val ids = store.putPage(folder, (1L..5L).map { newMail(it) } + newMail(6, messageId = null))
         db.accountDao().insertOp(op("a", ids[0], OpType.MOVE))
+        db.accountDao().insertOp(op("a", ids[5], OpType.MOVE))
         db.accountDao().insertOp(op("a", ids[1], OpType.READ, true))
         db.accountDao().insertOp(op("a", ids[2], OpType.DELETE))
         db.accountDao().insertOp(op("a", ids[3], OpType.MOVE, state = OpState.FAILED).copy(reason = OpReason.REFUSED))
         store.startReload(folder.id, 9)
         store.finishReload(folder.id)
-        // MOVE: the target was not reached. READ and DELETE: moot or reached, the action goes. No action: the row goes.
-        assertEquals(setOf(ids[0], ids[3]), db.mailDao().detached(folder.id).map { it.id }.toSet())
+        // MOVE: the queue looks for the mail, or it fails if nothing identifies it. READ and DELETE: moot or reached, the
+        // action goes. No action: the row goes.
+        assertEquals(setOf(ids[0], ids[3], ids[5]), db.mailDao().detached(folder.id).map { it.id }.toSet())
         assertEquals(0, db.pendingOpDao().countForMail(ids[1]))
         assertEquals(0, db.pendingOpDao().countForMail(ids[2]))
         val failed = MailRepository(db).failedOps().first().associateBy { it.subject }
-        assertEquals(OpReason.NOT_FOUND, failed.getValue("subject 1").reason)
+        assertEquals(OpState.WAITING, db.pendingOpDao().forMail(ids[0]).single().state)
+        assertEquals(OpReason.NOT_FOUND, failed.getValue("subject 6").reason)
         assertEquals(OpReason.REFUSED, failed.getValue("subject 4").reason)
         assertEquals(2, failed.size)
     }

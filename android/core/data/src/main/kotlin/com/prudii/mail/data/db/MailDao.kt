@@ -15,9 +15,11 @@ import kotlinx.coroutines.flow.Flow
 /** The value a waiting READ or STAR action gives; otherwise the stored one. */
 internal const val READ_M = "COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = m.id AND o.type = 'READ'), m.read)"
 internal const val STAR_M = "COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = m.id AND o.type = 'STAR'), m.starred)"
-internal const val VISIBLE_M = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.mailId = m.id AND h.type IN ('MOVE', 'DELETE'))"
+internal const val VISIBLE_M = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.type IN ('MOVE', 'DELETE', 'EMPTY_TRASH') AND " +
+    "(h.mailId = m.id OR h.targetFolderId = m.folderId AND h.type = 'EMPTY_TRASH'))"
 internal const val STAR_X ="COALESCE((SELECT o.value FROM pending_ops o WHERE o.mailId = x.id AND o.type = 'STAR'), x.starred)"
-internal const val VISIBLE_X = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.mailId = x.id AND h.type IN ('MOVE', 'DELETE'))"
+internal const val VISIBLE_X = "NOT EXISTS (SELECT 1 FROM pending_ops h WHERE h.type IN ('MOVE', 'DELETE', 'EMPTY_TRASH') AND " +
+    "(h.mailId = x.id OR h.targetFolderId = x.folderId AND h.type = 'EMPTY_TRASH'))"
 
 private const val SELECT_ROW =
     "SELECT m.id AS id, m.accountId AS accountId, a.color AS accountColor, m.fromName AS fromName, m.fromAddress AS fromAddress, " +
@@ -280,6 +282,14 @@ interface MailDao {
 
     @Query("DELETE FROM mails WHERE id = :id")
     suspend fun delete(id: Long)
+
+    /** Every mail row of the folder, loaded or not as far as the device knows. */
+    @Query("SELECT id FROM mails WHERE folderId = :folderId")
+    suspend fun idsInFolder(folderId: Long): List<Long>
+
+    /** After the server has emptied the folder. */
+    @Query("DELETE FROM mails WHERE folderId = :folderId")
+    suspend fun deleteInFolder(folderId: Long)
 
     /** Inbox mails nobody has checked yet, newest first; mails waiting for a move or delete are left out. */
     @Query(

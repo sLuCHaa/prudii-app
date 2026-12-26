@@ -1,7 +1,17 @@
 package com.prudii.mail.mail
 
-/** [knownAttempts] > 0: an earlier try may have reached the server. */
-data class RemoteMailRef(val folderPath: String, val remoteId: String, val messageId: String?, val knownAttempts: Int) {
+/**
+ * [knownAttempts] > 0: an earlier try may have reached the server. [remoteId] is empty for a mail that lost its number.
+ * [uidValidity]: the state of the folder in which an IMAP number was read; null if not known.
+ */
+data class RemoteMailRef(
+    val folderPath: String,
+    val remoteId: String,
+    val messageId: String?,
+    val knownAttempts: Int,
+    val gmailId: String? = null,
+    val uidValidity: Long? = null,
+) {
     // Folder names and ids may hold personal data; they never reach a log through here.
     override fun toString() = "RemoteMailRef(redacted)"
 }
@@ -36,4 +46,10 @@ interface RemoteActions {
 
     /** Deletes for good. Moving to the trash is [move]. */
     suspend fun delete(accountId: String, mail: RemoteMailRef): ActionResult
+
+    /**
+     * Deletes every mail of the trash folder at [folderPath] for good, the ones the device never loaded too. Never for
+     * another folder: the caller passes the trash of the account and nothing else.
+     */
+    suspend fun emptyTrash(accountId: String, folderPath: String): ActionResult
 }

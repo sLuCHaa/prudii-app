@@ -10,7 +10,6 @@
     <string name="folder_starred">Suivis</string>
     <string name="folder_important">Importants</string>
     <string name="all_accounts">Tous les comptes</string>
-    <string name="open_accounts">Comptes et réception</string>
     <string name="compose_new">Rédiger</string>
     <string name="fetch_now">Synchroniser maintenant</string>
     <string name="sync_done">%1$s · synchronisé : %2$s</string>
@@ -45,8 +44,6 @@
     <string name="paused_text">Rien n’a été reçu entre %1$s et %2$s. Un réglage permet de l’éviter.</string>
     <string name="paused_hide">Masquer</string>
     <string name="paused_fix">Corriger</string>
-    <string name="first_title">Chargement des 90 derniers jours</string>
-    <string name="first_text">Tu peux déjà lire.</string>
     <string name="empty_inbox">Tout est à jour</string>
     <string name="empty_inbox_text">Aucun nouveau message dans ta boîte de réception</string>
     <string name="empty_folder">Ce dossier est vide</string>
@@ -220,4 +217,34 @@
     <string name="arrange_up">Monter</string>
     <string name="arrange_down">Descendre</string>
     <string name="arrange_place">Position %1$d sur %2$d</string>
+    <string name="empty_trash_action">Vider la corbeille</string>
+    <string name="empty_trash_title">Vider définitivement la corbeille ?</string>
+    <string name="empty_trash_text_server">Tous les e-mails de la corbeille de « %1$s » sont supprimés sur le serveur, y compris ceux que cette application n’a pas chargés. Ils ne pourront plus être récupérés ensuite.</string>
+    <string name="empty_trash_text_device">Tous les e-mails de la corbeille de « %1$s » sont supprimés uniquement sur cet appareil. Ils ne pourront plus être récupérés ensuite.</string>
+    <string name="empty_trash_text_device_server">Tous les e-mails de la corbeille de « %1$s » sont supprimés sur cet appareil et aussi sur le serveur, y compris ceux que cette application n’a pas chargés. Ils ne pourront plus être récupérés ensuite.</string>
+    <string name="empty_trash_text_shared">Voici la corbeille commune de ces comptes : %1$s. Tous les e-mails qu’elle contient sont supprimés définitivement, aussi sur le serveur, y compris ceux que cette application n’a pas chargés. Les e-mails des comptes POP3 sont supprimés uniquement sur cet appareil, sauf si le compte supprime aussi sur le serveur. Ils ne pourront plus être récupérés ensuite.</string>
+    <string name="empty_trash_started">Vidage de la corbeille…</string>
+    <string name="empty_trash_waiting">Pas de connexion. La corbeille sera vidée dès que vous serez en ligne.</string>
+    <string name="fetch_title">Première synchronisation</string>
+    <string name="fetch_searching">recherche des dossiers</string>
+    <string name="fetch_folder">Dossier %1$d sur %2$d</string>
+    <string name="fetch_mails_folders">%1$s dans %2$d dossiers</string>
+    <string name="fetch_next">Ensuite : %1$s</string>
+    <string name="fetch_now_in">En cours : %1$s</string>
+    <string name="fetch_now_in_part">En cours : %1$s, %2$s sur %3$s</string>
+    <string name="fetch_waiting">en attente</string>
+    <string name="fetch_done">terminé</string>
+    <string name="fetch_stopped">interrompu</string>
+    <string name="fetch_stopped_title">%1$s : interrompu</string>
+    <string name="fetch_stopped_text">Touche pour réessayer.</string>
+    <string name="fetch_stopped_offline">Pas de connexion.</string>
+    <string name="fetch_stopped_kept">Les e-mails chargés restent là.</string>
+    <string name="fetch_window">Prudii ne charge que les 90 derniers jours. Les e-mails plus anciens restent sur le serveur, tu peux les charger à la fin de la liste.</string>
+    <string name="fetch_window_done">Voici les 90 derniers jours. Tu peux charger les e-mails plus anciens à la fin de la liste.</string>
+    <string name="fetch_window_pop3">Prudii ne charge que les e-mails les plus récents. Tu peux charger les plus anciens à la fin de la liste.</string>
+    <plurals name="fetch_mails">
+        <item quantity="one">%1$s e-mail chargé</item>
+        <item quantity="many">%1$s e-mails chargés</item>
+        <item quantity="other">%1$s e-mails chargés</item>
+    </plurals>
 </resources>

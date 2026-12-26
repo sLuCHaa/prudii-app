@@ -14,4 +14,5 @@ class FakeRemote(private val answer: () -> ActionResult) : RemoteActions {
     override suspend fun star(accountId: String, mail: RemoteMailRef, starred: Boolean) = go()
     override suspend fun move(accountId: String, mail: RemoteMailRef, targetPath: String) = go()
     override suspend fun delete(accountId: String, mail: RemoteMailRef) = go()
+    override suspend fun emptyTrash(accountId: String, folderPath: String) = go()
 }

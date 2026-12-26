@@ -10,7 +10,6 @@
     <string name="folder_starred">Markiert</string>
     <string name="folder_important">Wichtig</string>
     <string name="all_accounts">Alle Konten</string>
-    <string name="open_accounts">Konten und Abruf</string>
     <string name="compose_new">Verfassen</string>
     <string name="fetch_now">Jetzt abrufen</string>
     <string name="sync_done">%1$s · %2$s synchronisiert</string>
@@ -45,8 +44,6 @@
     <string name="paused_text">Zwischen %1$s und %2$s gab es keinen Abruf. Eine Einstellung verhindert das.</string>
     <string name="paused_hide">Ausblenden</string>
     <string name="paused_fix">Beheben</string>
-    <string name="first_title">Die letzten 90 Tage werden geladen</string>
-    <string name="first_text">Du kannst schon lesen.</string>
     <string name="empty_inbox">Alles erledigt</string>
     <string name="empty_inbox_text">Keine neuen Nachrichten im Posteingang</string>
     <string name="empty_folder">Dieser Ordner ist leer</string>
@@ -208,4 +205,33 @@
     <string name="arrange_up">Nach oben</string>
     <string name="arrange_down">Nach unten</string>
     <string name="arrange_place">Platz %1$d von %2$d</string>
+    <string name="empty_trash_action">Papierkorb leeren</string>
+    <string name="empty_trash_title">Papierkorb endgültig leeren?</string>
+    <string name="empty_trash_text_server">Alle E-Mails im Papierkorb von „%1$s“ werden auf dem Server gelöscht, auch E-Mails, die diese App nicht geladen hat. Danach lassen sie sich nicht wiederherstellen.</string>
+    <string name="empty_trash_text_device">Alle E-Mails im Papierkorb von „%1$s“ werden nur auf diesem Gerät gelöscht. Danach lassen sie sich nicht wiederherstellen.</string>
+    <string name="empty_trash_text_device_server">Alle E-Mails im Papierkorb von „%1$s“ werden auf diesem Gerät und auch auf dem Server gelöscht, auch E-Mails, die diese App nicht geladen hat. Danach lassen sie sich nicht wiederherstellen.</string>
+    <string name="empty_trash_text_shared">Das ist der gemeinsame Papierkorb dieser Konten: %1$s. Alle E-Mails darin werden endgültig gelöscht, auch auf dem Server und auch E-Mails, die diese App nicht geladen hat. E-Mails aus POP3-Konten werden nur auf diesem Gerät gelöscht, außer das Konto löscht auch auf dem Server. Danach lassen sie sich nicht wiederherstellen.</string>
+    <string name="empty_trash_started">Papierkorb wird geleert …</string>
+    <string name="empty_trash_waiting">Keine Verbindung. Der Papierkorb wird geleert, sobald du online bist.</string>
+    <string name="fetch_title">Erster Abruf</string>
+    <string name="fetch_searching">sucht Ordner</string>
+    <string name="fetch_folder">Ordner %1$d von %2$d</string>
+    <string name="fetch_mails_folders">%1$s aus %2$d Ordnern</string>
+    <string name="fetch_next">Danach: %1$s</string>
+    <string name="fetch_now_in">Gerade: %1$s</string>
+    <string name="fetch_now_in_part">Gerade: %1$s, %2$s von %3$s</string>
+    <string name="fetch_waiting">wartet</string>
+    <string name="fetch_done">fertig</string>
+    <string name="fetch_stopped">unterbrochen</string>
+    <string name="fetch_stopped_title">%1$s unterbrochen</string>
+    <string name="fetch_stopped_text">Antippen und erneut versuchen.</string>
+    <string name="fetch_stopped_offline">Keine Verbindung.</string>
+    <string name="fetch_stopped_kept">Die geladenen Mails bleiben da.</string>
+    <string name="fetch_window">Prudii lädt nur die letzten 90 Tage. Ältere Mails bleiben auf dem Server, du lädst sie am Ende der Liste nach.</string>
+    <string name="fetch_window_done">Das sind die letzten 90 Tage. Ältere Mails lädst du am Ende der Liste nach.</string>
+    <string name="fetch_window_pop3">Prudii lädt nur die neuesten Mails. Ältere lädst du am Ende der Liste nach.</string>
+    <plurals name="fetch_mails">
+        <item quantity="one">%1$s Mail geladen</item>
+        <item quantity="other">%1$s Mails geladen</item>
+    </plurals>
 </resources>

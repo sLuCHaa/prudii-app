@@ -108,6 +108,36 @@ class ImapActionsTest {
     }
 
     @Test
+    fun emptyTrashRemovesEverythingThereAndNothingElse() = runBlocking {
+        val mail = greenMail()
+        mail.folder("Trash")
+        mail.folder(ARCHIVE)
+        for (id in listOf("<a@x>", "<b@x>", "<c@x>", "<d@x>")) mail.deliver(id)
+        val actions = mail.actions()
+        assertEquals(ActionResult.Done, actions.move(ACCOUNT, ref("INBOX", 1), "Trash"))
+        assertEquals(ActionResult.Done, actions.move(ACCOUNT, ref("INBOX", 2), "Trash"))
+        assertEquals(ActionResult.Done, actions.move(ACCOUNT, ref("INBOX", 3), ARCHIVE))
+        assertEquals(2, mail.uidsIn("Trash").size)
+
+        assertEquals(ActionResult.Done, actions.emptyTrash(ACCOUNT, "Trash"))
+
+        assertTrue(mail.uidsIn("Trash").isEmpty())
+        // The mails of the other folders are untouched.
+        assertEquals(listOf(4L), mail.uidsIn("INBOX"))
+        assertEquals(1, mail.uidsIn(ARCHIVE).size)
+        // An empty trash is not a failure.
+        assertEquals(ActionResult.Done, actions.emptyTrash(ACCOUNT, "Trash"))
+    }
+
+    @Test
+    fun emptyTrashOfAFolderTheServerDoesNotHaveIsRefused() = runBlocking {
+        val mail = greenMail()
+        mail.deliver("<a@x>")
+        assertEquals(ActionResult.Refused, mail.actions().emptyTrash(ACCOUNT, "Nowhere"))
+        assertEquals(listOf(1L), mail.uidsIn("INBOX"))
+    }
+
+    @Test
     fun moveKeepsOneCopy() = runBlocking {
         val mail = greenMail()
         mail.folder(ARCHIVE)
@@ -227,10 +257,46 @@ class ImapActionsTest {
         twice.script.add(ARCHIVE, "2", messageId = "<m1@x>")
         assertEquals(ActionResult.Gone, twice.actions.move(ACCOUNT, ref("INBOX", 5, "<m1@x>", known = 1), ARCHIVE))
 
-        // Nothing earlier reached the server: a missing UID is simply gone.
+        // Moved there by another program: what the user wanted is done.
         val first = rig()
         first.script.add(ARCHIVE, "1", messageId = "<m1@x>")
-        assertEquals(ActionResult.Gone, first.actions.move(ACCOUNT, ref("INBOX", 5, "<m1@x>", known = 0), ARCHIVE))
+        assertEquals(ActionResult.Done, first.actions.move(ACCOUNT, ref("INBOX", 5, "<m1@x>", known = 0), ARCHIVE))
+    }
+
+    @Test
+    fun goneMailToTheTrashIsDoneOnlyIfItIsNowhere() = runBlocking {
+        val nowhere = rig()
+        nowhere.script.box("Trash", "\\Trash")
+        assertEquals(ActionResult.Done, nowhere.actions.move(ACCOUNT, ref("INBOX", 5, "<m1@x>"), "Trash"))
+        // Nothing says which mail it was.
+        assertEquals(ActionResult.Gone, nowhere.actions.move(ACCOUNT, ref("INBOX", 5, id = null), "Trash"))
+        // Another target is not reached by a mail that is gone.
+        assertEquals(ActionResult.Gone, nowhere.actions.move(ACCOUNT, ref("INBOX", 5, "<m1@x>"), ARCHIVE))
+
+        val elsewhere = rig()
+        elsewhere.script.box("Trash", "\\Trash")
+        elsewhere.script.add(ARCHIVE, "1", messageId = "<m1@x>")
+        assertEquals(ActionResult.Gone, elsewhere.actions.move(ACCOUNT, ref("INBOX", 5, "<m1@x>"), "Trash"))
+        assertEquals(1, elsewhere.script.boxes.getValue(ARCHIVE).mails.size)
+
+        val closed = rig(refuse = mapOf("SELECT $ARCHIVE" to "NO not allowed"))
+        closed.script.box("Trash", "\\Trash")
+        assertEquals(ActionResult.Gone, closed.actions.move(ACCOUNT, ref("INBOX", 5, "<m1@x>"), "Trash"))
+    }
+
+    @Test
+    fun aRenumberedFolderIsNotTouched() = runBlocking {
+        val rig = rig()
+        val uid = rig.script.add("INBOX", "1", messageId = "<other@x>")
+        val old = ref("INBOX", uid, "<m1@x>").copy(uidValidity = 7)
+
+        assertEquals(ActionResult.RetryLater, rig.actions.move(ACCOUNT, old, ARCHIVE))
+        assertEquals(ActionResult.RetryLater, rig.actions.delete(ACCOUNT, old))
+        assertEquals(ActionResult.RetryLater, rig.actions.markRead(ACCOUNT, old, true))
+
+        val mail = rig.script.boxes.getValue("INBOX").mails.getValue(uid)
+        assertFalse(mail.deleted)
+        assertFalse(mail.read)
     }
 
     @Test

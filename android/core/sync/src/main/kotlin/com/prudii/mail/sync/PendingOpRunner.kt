@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.SyncEvents
 import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.OpReason
 import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.PendingOpEntity
@@ -48,6 +49,30 @@ class PendingOpRunner(
             if (planned.mailId in onHold) continue
             // It may have been taken back or tapped again since the list was read.
             val op = dao.byId(planned.id)?.takeIf { it.state == com.prudii.mail.data.db.OpState.WAITING } ?: continue
+            if (op.type == OpType.EMPTY_TRASH) {
+                val folder = op.targetFolderId?.let { db.folderDao().folder(it) }?.takeIf { it.role == FolderRole.TRASH }
+                if (folder == null) {
+                    if (failOp(kind, op)) failed++
+                    continue
+                }
+                // A mail the user has just taken out of the trash must not go with the rest: moves are sent first.
+                if (dao.waitingMovesFrom(folder.id) > 0) continue
+                if (dao.markStarted(op.id, op.revision) == 0) continue
+                val answer = try {
+                    sendEmpty(remote, accountId, folder.path)
+                } catch (e: java.io.IOException) {
+                    Log.w(TAG, "Network lost: ${e.javaClass.simpleName}")
+                    break
+                }
+                when (answer) {
+                    ActionResult.NeedsLogin -> { needsLogin = true; break }
+                    ActionResult.Refused -> if (refuse(kind, op)) failed++
+                    ActionResult.Done, ActionResult.Gone -> { settleEmpty(op, folder.id); done++ }
+                    is ActionResult.Pause -> { notBefore = answer.notBeforeMillis; break }
+                    ActionResult.RetryLater, is ActionResult.Moved -> Unit
+                }
+                continue
+            }
             val mail = db.mailDao().byId(op.mailId)
             if (mail == null) {
                 // A move must stay visible; the others have nothing left to do.
@@ -60,15 +85,17 @@ class PendingOpRunner(
                 done++
                 continue
             }
-            // Detached after a UIDVALIDITY change: its number means nothing until the folder is matched again.
-            val remoteId = mail.remoteId ?: continue
             val folder = db.folderDao().folder(mail.folderId) ?: continue
+            // No number: the folder is still to be matched again, or a fetch did not find the mail there any more. In the
+            // second case a move goes on without a number: the mail may be in its target already.
+            val lost = op.type == OpType.MOVE && folder.backfillTo == 0L && (kind == AccountKind.IMAP || kind == AccountKind.GMAIL)
+            val remoteId = mail.remoteId ?: if (lost) "" else continue
             val targetPath = if (op.type == OpType.MOVE) op.targetFolderId?.let { db.folderDao().folder(it)?.path } else null
             if (op.type == OpType.MOVE && targetPath == null) {
                 if (failOp(kind, op)) failed++
                 continue
             }
-            val ref = RemoteMailRef(folder.path, remoteId, mail.messageId, op.attempts + if (op.started) 1 else 0)
+            val ref = RemoteMailRef(folder.path, remoteId, mail.messageId, op.attempts + if (op.started) 1 else 0, mail.gmailId, folder.uidValidity)
             // Taken back or tapped again since it was read: do not send what the user no longer wants.
             if (dao.markStarted(op.id, op.revision) == 0) continue
             val result = try {
@@ -101,6 +128,8 @@ class PendingOpRunner(
                 OpType.STAR -> remote.star(accountId, ref, op.value == true)
                 OpType.MOVE -> remote.move(accountId, ref, targetPath!!)
                 OpType.DELETE -> remote.delete(accountId, ref)
+                // Has its own way through [run]: it has no mail.
+                OpType.EMPTY_TRASH -> ActionResult.Refused
             }
         } catch (e: CancellationException) {
             throw e
@@ -111,6 +140,28 @@ class PendingOpRunner(
             Log.w(TAG, "Action failed: ${e.javaClass.simpleName}")
             ActionResult.RetryLater
         }
+
+    private suspend fun sendEmpty(remote: RemoteActions, accountId: String, folderPath: String): ActionResult =
+        try {
+            remote.emptyTrash(accountId, folderPath)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: java.io.IOException) {
+            throw e
+        } catch (e: Exception) {
+            // Never the message: it may name a folder or an address.
+            Log.w(TAG, "Action failed: ${e.javaClass.simpleName}")
+            ActionResult.RetryLater
+        }
+
+    /** The server has nothing left in the folder: its rows and their actions are moot. */
+    private suspend fun settleEmpty(sent: PendingOpEntity, folderId: Long) {
+        db.withTransaction {
+            db.pendingOpDao().deleteForFolder(folderId)
+            db.mailDao().deleteInFolder(folderId)
+            db.pendingOpDao().delete(sent.id)
+        }
+    }
 
     private enum class Outcome { DONE, FAILED }
 
@@ -167,6 +218,8 @@ class PendingOpRunner(
                         if (fail(kind, sent, OpReason.NOT_FOUND)) outcome = Outcome.FAILED
                     }
                 }
+                // Settled by [settleEmpty].
+                OpType.EMPTY_TRASH -> Unit
                 OpType.DELETE -> {
                     ops.delete(sent.id)
                     if (kind == AccountKind.OUTLOOK) {
