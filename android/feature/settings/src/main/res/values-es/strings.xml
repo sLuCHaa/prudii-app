@@ -287,4 +287,25 @@
         <item quantity="many">%d cuentas guardadas</item>
         <item quantity="other">%d cuentas guardadas</item>
     </plurals>
+    <string name="battery_title">Descarga y batería</string>
+    <string name="battery_folders">Descargar con push y en segundo plano</string>
+    <string name="battery_folders_all">Todas las carpetas</string>
+    <string name="battery_folders_core">Entrada, spam</string>
+    <string name="battery_folders_all_hint">Prudii revisa todas las carpetas cada vez.</string>
+    <string name="battery_folders_core_hint">Las demás carpetas llegan al tocarlas. Al abrir la app, Prudii sigue revisando todo.</string>
+    <string name="battery_rest">Descargar igualmente las demás carpetas, cada</string>
+    <string name="battery_hours">%1$d h</string>
+    <string name="battery_rest_hint">Así la búsqueda en el móvil también lo encuentra todo ahí.</string>
+    <string name="battery_extra">Revisar además con «Inmediato», cada</string>
+    <string name="battery_minutes">%1$d min</string>
+    <string name="battery_extra_hint">El correo nuevo avisa por sí solo. Es solo la copia de seguridad por si un aviso no llega.</string>
+    <string name="battery_return">Descargar al volver a la app</string>
+    <string name="battery_return_always">Siempre</string>
+    <string name="battery_return_1">1 vez/min</string>
+    <string name="battery_return_5">Cada 5 min</string>
+    <string name="battery_return_always_hint">Cada vez que traes la app al frente.</string>
+    <string name="battery_return_1_hint">Como máximo una vez por minuto. Tras reiniciar la app, siempre.</string>
+    <string name="battery_return_5_hint">Como máximo cada 5 minutos. Tras reiniciar la app, siempre.</string>
+    <string name="battery_saver">Descargar con menos frecuencia en ahorro de energía</string>
+    <string name="battery_saver_text">Entonces como máximo cada 30 minutos, también con «Inmediato». El push se desconecta en ahorro de energía y se conecta de nuevo después.</string>
 </resources>

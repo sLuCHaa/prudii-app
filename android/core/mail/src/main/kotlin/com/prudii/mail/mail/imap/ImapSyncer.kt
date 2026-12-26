@@ -3,6 +3,7 @@ package com.prudii.mail.mail.imap
 import android.database.sqlite.SQLiteException
 import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.NewMail
 import com.prudii.mail.data.OlderResult
@@ -23,6 +24,9 @@ private const val OLDER = 200
 private const val WINDOW_DAYS = 90L
 private const val FLAGS_EVERY_MILLIS = 6 * 60 * 60 * 1000L
 
+/** With CONDSTORE, all marks of a folder are still compared in full once in this time, as a safety net. */
+private const val FULL_COMPARE_MILLIS = 24 * 60 * 60 * 1000L
+
 /** Gmail folders that only hold copies of mails; they are loaded when the user opens them. */
 private val GMAIL_COPIES = setOf(FolderRole.ALL, FolderRole.STARRED, FolderRole.IMPORTANT)
 
@@ -39,8 +43,8 @@ class ImapSyncer(
     private val onTrouble: (ConnectionTrouble) -> Unit,
     private val onStep: (FolderStep) -> Unit = {},
 ) : MailboxSyncer {
-    override suspend fun sync(accountId: String): SyncResult =
-        guarded(accountId, { SyncResult.NeedsLogin }, SyncResult.Failed) { syncAccount(accountId) }
+    override suspend fun sync(accountId: String, scope: FetchScope): SyncResult =
+        guarded(accountId, { SyncResult.NeedsLogin }, SyncResult.Failed) { syncAccount(accountId, scope) }
 
     /** A folder the user has just opened. */
     override suspend fun syncFolder(accountId: String, folderId: Long): SyncResult =
@@ -98,11 +102,14 @@ class ImapSyncer(
         }
     }
 
-    private suspend fun ImapMailbox.syncAccount(accountId: String): SyncResult {
+    private suspend fun ImapMailbox.syncAccount(accountId: String, scope: FetchScope): SyncResult {
         val folders = store.putFolders(accountId, folders())
         // The inbox always goes first; the sort is stable.
         for (folder in folders.filter { it.selectable }.sortedBy { if (it.role == FolderRole.INBOX) 0 else 1 }) {
             if (isGmail && folder.role in GMAIL_COPIES) continue
+            if (scope == FetchScope.CORE && folder.role != FolderRole.INBOX && folder.role != FolderRole.SPAM &&
+                folder.syncedUpTo != null && folder.backfillTo == 0L
+            ) continue
             if (folder.role != FolderRole.INBOX && !isDue(folder)) continue
             syncFolder(folder)
         }
@@ -129,13 +136,25 @@ class ImapSyncer(
             store.startReload(folder.id, state.uidValidity)
             folder = db.folderDao().folder(folder.id) ?: return
         }
+        // CONDSTORE: only when both the old and the new number exist and nothing says the whole folder must be compared.
+        val now = clock()
+        val oldModSeq = folder.highestModSeq
+        val newModSeq = state.highestModSeq
+        val delta = !firstFetch && folder.syncedUpTo != null && oldModSeq != null && newModSeq != null && newModSeq >= oldModSeq &&
+            folder.serverUidNext != null && folder.serverMessages != null &&
+            folder.flagsFullAt.let { it != null && it <= now && now - it <= FULL_COMPARE_MILLIS }
+        var arrived = 0
         var syncedUpTo = folder.syncedUpTo
         if (syncedUpTo == null) {
             // First time, or after a reload: what arrives from now on is new, everything below is the window.
             syncedUpTo = state.uidNext - 1
             folder = save(folder.copy(uidValidity = state.uidValidity, syncedUpTo = syncedUpTo, backfillTo = state.uidNext), emptyList())
         } else {
-            for (chunk in uidsAbove(syncedUpTo).sorted().chunked(CHUNK)) {
+            // One search for both: what to load (above what is loaded) and what has arrived since the last run (above the old UIDNEXT).
+            val oldNext = folder.serverUidNext
+            val found = uidsAbove(if (delta && oldNext != null) minOf(syncedUpTo, oldNext - 1) else syncedUpTo).sorted()
+            if (delta && oldNext != null) arrived = found.count { it >= oldNext }
+            for (chunk in found.filter { it > syncedUpTo }.chunked(CHUNK)) {
                 val mails = mails(chunk)
                 folder = folder.copy(syncedUpTo = chunk.last())
                 store.putPage(folder, mails, announce = folder.role == FolderRole.INBOX)
@@ -146,9 +165,23 @@ class ImapSyncer(
         // Flags and deletions in the loaded range. A failed command throws before anything is touched.
         val lowest = listOfNotNull(folder.backfillTo?.takeIf { it > 0 }, store.lowestUid(folder.id)).minOrNull()
         var checkedAt = folder.flagsCheckedAt
-        if (lowest != null && lowest <= syncedUpTo) {
-            store.reconcile(folder.id, lowest, syncedUpTo, flags(lowest, syncedUpTo))
-            checkedAt = clock()
+        var fullAt: Long? = folder.flagsFullAt
+        if (delta) {
+            if (lowest != null && lowest <= syncedUpTo) {
+                // A changed number: ask for the changed marks only. The same number: nothing to ask for.
+                if (newModSeq != oldModSeq) store.applyFlags(folder.id, changedFlags(lowest, syncedUpTo, oldModSeq))
+                // A removed mail does not change the number, so it is counted: what was there, plus what came, minus what is there.
+                if (folder.serverMessages!! + arrived - state.messages != 0) {
+                    store.removeMissing(folder.id, lowest, syncedUpTo, uidsBetween(lowest, syncedUpTo))
+                }
+                checkedAt = clock()
+            }
+        } else {
+            if (lowest != null && lowest <= syncedUpTo) {
+                store.reconcile(folder.id, lowest, syncedUpTo, flags(lowest, syncedUpTo))
+                checkedAt = clock()
+            }
+            fullAt = if (newModSeq != null) clock() else null
         }
 
         if (folder.backfillTo != 0L) {
@@ -170,7 +203,11 @@ class ImapSyncer(
             store.finishReload(folder.id)
         }
         save(
-            folder.copy(serverUidNext = state.uidNext, serverMessages = state.messages, flagsCheckedAt = checkedAt ?: clock(), syncedAt = clock()),
+            // The number of the open, only now: a run that breaks off leaves the old one, and a change during the run is fetched again.
+            folder.copy(
+                serverUidNext = state.uidNext, serverMessages = state.messages, flagsCheckedAt = checkedAt ?: clock(), syncedAt = clock(),
+                highestModSeq = newModSeq, flagsFullAt = if (newModSeq != null) fullAt else null,
+            ),
             emptyList(),
         )
     }

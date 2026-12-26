@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.NewMail
@@ -84,6 +85,7 @@ class GraphSyncerTest {
 
     /** A fetch as the account syncer ends it: what was reported is announced. */
     private fun sync() = runBlocking { syncer.sync("a").also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }
+    private fun syncCore() = runBlocking { syncer.sync("a", FetchScope.CORE).also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }
     private fun syncKeepingMarks() = runBlocking { syncer.sync("a") }
     private fun marked() = runBlocking { store.unannounced("a") }
     private fun folder(path: String) = runBlocking { db.folderDao().folders("a").first { it.path == path } }
@@ -707,5 +709,37 @@ class GraphSyncerTest {
         box.markRead(id, true)
         assertEquals(SyncResult.Ok(0), syncKeepingMarks())
         assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun coreAsksOnlyTheInbox() {
+        box.folder("PROJ", "Project")
+        box.add("INBOX", NOW - 1 * DAY)
+        box.add("PROJ", NOW - 2 * DAY)
+        sync()
+        box.add("PROJ", NOW - 1 * HOUR)
+        box.deltaCalls.clear()
+        syncCore()
+        assertEquals(listOf("INBOX"), box.deltaCalls.map { it.first })
+        assertEquals(1, remoteIds("PROJ").size)
+    }
+
+    @Test fun coreGoesOnWithAnUnfinishedFolder() {
+        box.folder("PROJ", "Project")
+        box.add("INBOX", NOW - 1 * DAY)
+        box.add("PROJ", NOW - 2 * DAY)
+        syncCore()
+        assertEquals(1, remoteIds("PROJ").size)
+    }
+
+    @Test fun allAfterCoreCatchesUp() {
+        box.folder("PROJ", "Project")
+        box.add("INBOX", NOW - 1 * DAY)
+        box.add("PROJ", NOW - 2 * DAY)
+        sync()
+        box.add("PROJ", NOW - 1 * HOUR)
+        syncCore()
+        assertEquals(1, remoteIds("PROJ").size)
+        sync()
+        assertEquals(2, remoteIds("PROJ").size)
     }
 }

@@ -547,6 +547,27 @@ class AppSyncTest : ProtoTestBase() {
     }
 
     @Test
+    fun thePowerSaveBroadcastPlansAgain() {
+        exempt(true)
+        addAccount("a")
+        sync.setMode("a", SyncMode.EVERY_5)
+        assertEquals(1, alarmTimes.size)
+        sync.core.settings.slowerInPowerSave = true
+
+        val power = shadowOf(app.getSystemService(android.os.PowerManager::class.java))
+        power.setIsPowerSaveMode(true)
+        app.sendBroadcast(android.content.Intent(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("no short pace in power save", alarmTimes.isEmpty())
+        assertEquals(SlowReason.POWER_SAVE, account("a").slower)
+
+        power.setIsPowerSaveMode(false)
+        app.sendBroadcast(android.content.Intent(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(1, alarmTimes.size)
+    }
+
+    @Test
     fun changesArePlannedAtOnce() {
         exempt(true)
         addAccount("a")

@@ -111,6 +111,89 @@ class ImapMailboxTest {
         assertEquals(false, flags.getValue(1).read)
     }
 
+    private fun condstoreServer(capabilities: String = "IMAP4rev1 IDLE AUTH=PLAIN CONDSTORE", examineCode: String = "[HIGHESTMODSEQ 90]") = scripted(
+        ScriptedImapServer(
+            capabilities = capabilities,
+            custom = { tag, line ->
+                when {
+                    " EXAMINE " in line -> {
+                        send("* 5 EXISTS")
+                        send("* OK [UIDVALIDITY 3] ok")
+                        send("* OK [UIDNEXT 20] ok")
+                        send("* OK $examineCode ok")
+                        send("$tag OK [READ-ONLY] done")
+                        true
+                    }
+                    "CHANGEDSINCE" in line -> {
+                        send("* 2 FETCH (UID 12 FLAGS (\\Seen) MODSEQ (80))")
+                        send("* 3 FETCH (UID 14 FLAGS (\\Deleted \\Seen) MODSEQ (81))")
+                        send("* 4 FETCH (UID 99 FLAGS (\\Seen) MODSEQ (82))")
+                        send("$tag OK done")
+                        true
+                    }
+                    " UID SEARCH " in line -> {
+                        send("* SEARCH 10 11 12 40")
+                        send("$tag OK done")
+                        true
+                    }
+                    else -> false
+                }
+            },
+        ),
+    )
+
+    @Test
+    fun askedForChangedMarksOnly() {
+        val server = condstoreServer()
+        runBlocking {
+            client.mailbox(server.config()) {
+                val state = open("INBOX", writable = false)
+                assertEquals(90L, state.highestModSeq)
+                val changed = changedFlags(10, 20, 70)
+                // out of range gone; \Deleted as null
+                assertEquals(setOf(12L, 14L), changed.keys)
+                assertEquals(true, changed.getValue(12)!!.read)
+                assertNull(changed.getValue(14))
+                assertEquals(setOf(10L, 11L, 12L), uidsBetween(10, 20))
+            }
+        }
+        assertTrue(server.commands.any { it.endsWith("EXAMINE INBOX (CONDSTORE)") })
+        assertTrue(server.commands.any { it.endsWith("UID FETCH 10:20 (UID FLAGS) (CHANGEDSINCE 70)") })
+        assertTrue(server.commands.any { it.endsWith("UID SEARCH UID 10:20 UNDELETED") })
+    }
+
+    @Test
+    fun withoutTheAbilityNoCondstoreGoesOut() {
+        val server = condstoreServer(capabilities = "IMAP4rev1 IDLE AUTH=PLAIN")
+        runBlocking {
+            client.mailbox(server.config()) {
+                assertNull(open("INBOX", writable = false).highestModSeq)
+            }
+        }
+        assertTrue(server.commands.none { "CONDSTORE" in it && "CAPABILITY" !in it })
+    }
+
+    @Test
+    fun noModSeqMeansNull() {
+        val server = condstoreServer(examineCode = "[NOMODSEQ]")
+        runBlocking {
+            client.mailbox(server.config()) {
+                assertNull(open("INBOX", writable = false).highestModSeq)
+            }
+        }
+    }
+
+    @Test
+    fun actionsStillSelect() {
+        val server = condstoreServer()
+        runBlocking {
+            client.mailbox(server.config()) {
+                runCatching { open("INBOX", writable = true) }
+            }
+        }
+        assertTrue(server.commands.none { "CONDSTORE" in it })
+    }
+
     @Test
     fun htmlOnlyGetsText() {
         val mail = greenMail()

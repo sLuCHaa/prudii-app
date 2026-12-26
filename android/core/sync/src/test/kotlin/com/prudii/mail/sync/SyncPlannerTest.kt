@@ -222,7 +222,7 @@ class SyncPlannerTest {
             val account = account(mode, kind = kind, idle = idle)
             val device = DeviceState(NOW, unrestricted = free, keepAlive = false)
             val plan = planSync(listOf(account), device)
-            val minutes = currentMinutes(account.copy(), free)
+            val minutes = currentMinutes(account.copy(), device)
             val label = "$kind $mode $idle $free"
             when {
                 mode == SyncMode.MANUAL -> assertNull(label, minutes)
@@ -236,14 +236,95 @@ class SyncPlannerTest {
 
     @Test
     fun currentMinutesOfTheUsualCases() {
-        assertEquals(15, currentMinutes(account(SyncMode.INSTANT), unrestricted = false))
-        assertNull(currentMinutes(account(SyncMode.INSTANT), unrestricted = true))
-        assertEquals(5, currentMinutes(account(SyncMode.INSTANT, idle = IdleSupport.NO), unrestricted = true))
+        assertEquals(15, currentMinutes(account(SyncMode.INSTANT), restricted))
+        assertNull(currentMinutes(account(SyncMode.INSTANT), free))
+        assertEquals(5, currentMinutes(account(SyncMode.INSTANT, idle = IdleSupport.NO), free))
         assertEquals(
-            2, currentMinutes(account(SyncMode.INSTANT, kind = AccountKind.OUTLOOK, idle = IdleSupport.NO), true),
+            2, currentMinutes(account(SyncMode.INSTANT, kind = AccountKind.OUTLOOK, idle = IdleSupport.NO), free),
         )
-        assertEquals(5, currentMinutes(account(SyncMode.INSTANT, kind = AccountKind.POP3), true))
-        assertEquals(30, currentMinutes(account(SyncMode.EVERY_30), false))
-        assertNull(currentMinutes(account(SyncMode.MANUAL), true))
+        assertEquals(5, currentMinutes(account(SyncMode.INSTANT, kind = AccountKind.POP3), free))
+        assertEquals(30, currentMinutes(account(SyncMode.EVERY_30), restricted))
+        assertNull(currentMinutes(account(SyncMode.MANUAL), free))
+    }
+
+    private val extra60 = free.copy(extraMinutes = 60)
+    private val saving = free.copy(powerSave = true)
+
+    @Test
+    fun onlyInstantAccountsWithSixtyNeedNoAlarmAndAskEverySixtyMinutes() {
+        val plan = plan(account(SyncMode.INSTANT), device = extra60)
+        assertEquals(60, plan.workerMinutes)
+        assertNull(plan.nextAlarmAt)
+        assertEquals(setOf("a"), plan.idleAccounts)
+    }
+
+    @Test
+    fun instantWithSixtyAndAFiveMinuteAccountWorkEveryFifteen() {
+        val plan = plan(account(SyncMode.INSTANT), account(SyncMode.EVERY_5, id = "b"), device = extra60)
+        assertEquals(15, plan.workerMinutes)
+    }
+
+    @Test
+    fun instantWithSixtyAndAThirtyMinuteAccountWorkEveryThirty() {
+        val plan = plan(account(SyncMode.INSTANT), account(SyncMode.EVERY_30, id = "b"), device = extra60)
+        assertEquals(30, plan.workerMinutes)
+    }
+
+    @Test
+    fun withoutBatteryAccessTheExtraFetchStaysAtFifteen() {
+        val plan = plan(account(SyncMode.INSTANT), device = restricted.copy(extraMinutes = 60))
+        assertEquals(15, plan.workerMinutes)
+        assertEquals(mapOf("a" to SlowReason.NEEDS_BATTERY_ACCESS), plan.slower)
+    }
+
+    @Test
+    fun theInstantAccountIsDueAfterTheChosenTime() {
+        assertFalse(isDue(account(SyncMode.INSTANT, lastRunAt = NOW - 54 * M), extra60))
+        assertTrue(isDue(account(SyncMode.INSTANT, lastRunAt = NOW - 60 * M), extra60))
+    }
+
+    private fun isDue(account: AccountSchedule, device: DeviceState): Boolean = due(account, device).isNotEmpty()
+
+    @Test
+    fun powerSaveMakesFiveMinutesThirty() {
+        val plan = plan(account(SyncMode.EVERY_5), device = saving)
+        assertNull(plan.nextAlarmAt)
+        assertEquals(30, plan.workerMinutes)
+        assertEquals(mapOf("a" to SlowReason.POWER_SAVE), plan.slower)
+        assertEquals(30, currentMinutes(account(SyncMode.EVERY_5), saving))
+    }
+
+    @Test
+    fun powerSaveMakesOutlookWithoutIdleThirtyAndNeedsNoService() {
+        val outlook = account(SyncMode.INSTANT, kind = AccountKind.OUTLOOK, idle = IdleSupport.NO)
+        val plan = plan(outlook, device = saving.copy(keepAlive = true))
+        assertEquals(30, plan.workerMinutes)
+        assertFalse(plan.runService)
+        assertEquals(mapOf("a" to SlowReason.POWER_SAVE), plan.slower)
+    }
+
+    @Test
+    fun powerSaveLeavesSixtyAlone() {
+        val plan = plan(account(SyncMode.EVERY_60), device = saving)
+        assertEquals(60, plan.workerMinutes)
+        assertTrue(plan.slower.isEmpty())
+    }
+
+    @Test
+    fun powerSaveDropsPushOfAnInstantAccount() {
+        val plan = plan(account(SyncMode.INSTANT), device = saving)
+        assertTrue(plan.idleAccounts.isEmpty())
+        assertFalse(plan.runService)
+        assertEquals(30, plan.workerMinutes)
+        assertEquals(mapOf("a" to SlowReason.POWER_SAVE), plan.slower)
+        assertEquals(30, currentMinutes(account(SyncMode.INSTANT), saving))
+        assertEquals(setOf("a"), plan(account(SyncMode.INSTANT), device = free).idleAccounts)
+    }
+
+    @Test
+    fun powerSaveOffChangesNothing() {
+        val plan = plan(account(SyncMode.EVERY_5), device = free.copy(powerSave = false))
+        assertTrue(plan.slower.isEmpty())
+        assertEquals(15, plan.workerMinutes)
     }
 }

@@ -3,6 +3,7 @@ package com.prudii.mail.mail.graph
 import android.database.sqlite.SQLiteException
 import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.RemoteFolder
@@ -61,8 +62,8 @@ class GraphSyncer(
 
     private val wellKnownCache = ConcurrentHashMap<String, WellKnown>()
 
-    override suspend fun sync(accountId: String): SyncResult =
-        guarded<SyncResult>(SyncResult.NeedsLogin, { SyncResult.RetryLater(it) }, SyncResult.Failed) { syncAccount(accountId) }
+    override suspend fun sync(accountId: String, scope: FetchScope): SyncResult =
+        guarded<SyncResult>(SyncResult.NeedsLogin, { SyncResult.RetryLater(it) }, SyncResult.Failed) { syncAccount(accountId, scope) }
 
     /** A folder the user has just opened. */
     override suspend fun syncFolder(accountId: String, folderId: Long): SyncResult =
@@ -130,7 +131,7 @@ class GraphSyncer(
         }
     }
 
-    private suspend fun syncAccount(accountId: String): SyncResult {
+    private suspend fun syncAccount(accountId: String, scope: FetchScope): SyncResult {
         val layout = layout(accountId)
         val remote = layout.visible.map { RemoteFolder(it.id, it.name, layout.roles[it.id] ?: FolderRole.CUSTOM, true) }
         // Without an inbox the list is not trusted: putFolders would drop folders.
@@ -144,6 +145,9 @@ class GraphSyncer(
         // The inbox always goes first; the sort is stable.
         for (folder in stored.sortedBy { if (it.role == FolderRole.INBOX) 0 else 1 }) {
             val counted = counts[folder.path]
+            if (scope == FetchScope.CORE && folder.role != FolderRole.INBOX && folder.role != FolderRole.SPAM &&
+                folder.syncedUpTo != null && folder.backfillTo == 0L && folder.reloadSince == null
+            ) continue
             if (folder.role != FolderRole.INBOX && !isDue(folder, counted)) continue
             try {
                 syncOne(accountId, folder, counted) { known }

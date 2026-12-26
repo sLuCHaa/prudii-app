@@ -91,16 +91,25 @@ internal class SyncSnapshotReader(
         return activeAccounts().mapNotNull { account ->
             val lastRunAt = account.lastRunAt ?: return@mapNotNull null
             val interval = intervalMinutes(account, device) ?: return@mapNotNull null
-            val gapStart = maxOf(lastRunAt, ignoreBefore, pauses.heldUntil(account.id))
+            // Time in power save counts as the user's own choice, not as a pause by the system.
+            val gapStart = maxOf(lastRunAt, ignoreBefore, pauses.heldUntil(account.id), pauses.slowUntil())
             gapStart.takeIf { wasPaused(it, device.now, interval) }
         }.maxOrNull()
     }
 
-    fun deviceState() = DeviceState(
-        now = clock(),
-        unrestricted = powerManager.isIgnoringBatteryOptimizations(packageName),
-        keepAlive = settings.keepAlive,
-    )
+    fun deviceState(): DeviceState {
+        val now = clock()
+        val powerSave = settings.slowerInPowerSave && powerManager.isPowerSaveMode
+        // Remembered so that the slow time is not taken for a pause once the mode ends.
+        if (powerSave) pauses.slowUntil(now)
+        return DeviceState(
+            now = now,
+            unrestricted = powerManager.isIgnoringBatteryOptimizations(packageName),
+            keepAlive = settings.keepAlive,
+            extraMinutes = settings.extraMinutes,
+            powerSave = powerSave,
+        )
+    }
 
     private suspend fun activeAccounts() = accounts.schedules().filterNot { pauses.needsLogin(it.id) }
 }

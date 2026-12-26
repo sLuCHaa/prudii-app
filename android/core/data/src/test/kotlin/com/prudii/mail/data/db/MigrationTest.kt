@@ -226,6 +226,16 @@ class MigrationTest {
         db.close()
     }
 
+    @Test fun migrate6To7() {
+        val name = context.getDatabasePath("migrate7.db").path
+        helper.createDatabase(name, 6).apply { seedVersion1(this); close() }
+        val db = helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7)
+        db.query("SELECT COUNT(*), COUNT(highestModSeq), COUNT(flagsFullAt), SUM(syncedUpTo) FROM folders").use { c ->
+            assertTrue(c.moveToFirst()); assertEquals(2, c.getInt(0)); assertEquals(0, c.getInt(1)); assertEquals(0, c.getInt(2)); assertEquals(30, c.getInt(3))
+        }
+        db.close()
+    }
+
     @Test fun openDatabaseMigrates() = runBlocking {
         helper.createDatabase(context.getDatabasePath("prudii.db").path, 1).apply { seedVersion1(this); close() }
         val db = openDatabase(context)

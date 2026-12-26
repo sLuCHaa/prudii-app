@@ -26,12 +26,20 @@ enum class OlderResult {
     NEEDS_LOGIN,
 }
 
+/** How much one background run fetches. */
+enum class FetchScope {
+    ALL,
+
+    /** Inbox and spam, and folders whose first fetch is not done. */
+    CORE,
+}
+
 /**
  * Fetches one account. Called for several accounts in parallel, never twice at once for
  * the same one. Must react to cancellation: a blocked call holds up every later sync.
  */
 interface MailSyncer {
-    suspend fun sync(accountId: String): SyncResult
+    suspend fun sync(accountId: String, scope: FetchScope = FetchScope.ALL): SyncResult
 }
 
 interface MailboxSyncer : MailSyncer {

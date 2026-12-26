@@ -3,14 +3,17 @@ package com.prudii.mail
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.prudii.mail.AccountMirrorGate
 import com.prudii.mail.MailCore
@@ -24,6 +27,7 @@ import com.prudii.mail.data.DraftStore
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.OutboxItem
@@ -98,6 +102,7 @@ import com.prudii.mail.sync.MailActions
 import com.prudii.mail.sync.OutboxRunner
 import com.prudii.mail.sync.OutboxScheduler
 import com.prudii.mail.sync.SamsungBattery
+import com.prudii.mail.settings.BatteryChoices
 import com.prudii.mail.sync.SlowReason
 import com.prudii.mail.sync.SyncCore
 import com.prudii.mail.sync.SyncLog
@@ -440,10 +445,10 @@ class AppSync(
 
     /** Every fetch ends with a look at the outbox. */
     private val fetchSyncer = object : MailSyncer {
-        override suspend fun sync(accountId: String): SyncResult = syncer.sync(accountId).also {
+        override suspend fun sync(accountId: String, scope: FetchScope): SyncResult = syncer.sync(accountId, scope).also {
             wakeOutboxIfDue()
             // Time passes without a change of rows: an unclear mail is asked about after 15 minutes.
-            scope.launch { tellAboutOutboxNow() }
+            this@AppSync.scope.launch { tellAboutOutboxNow() }
         }
     }
 
@@ -499,6 +504,20 @@ class AppSync(
                         }
                     }
                 },
+            )
+        }
+    }
+
+    init {
+        // Power save mode comes and goes: plan again, so that push disconnects or comes back. Not possible in the manifest.
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) = reschedule()
+                },
+                IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
             )
         }
     }
@@ -611,10 +630,19 @@ class AppSync(
 
     private val enterSync = EnterSync()
 
-    /** The app came on the screen: a fresh start or a return from the background fetches all accounts now. */
-    fun enteredApp() {
+    /** True until the first screen of this process came up: a new process is a cold start. */
+    private var freshProcess = true
+
+    /**
+     * The app came on the screen: a fresh start or a return from the background fetches all accounts now, unless
+     * the lock the user chose is still on. A [coldStart] (also a new process) only keeps to the short lock.
+     */
+    fun enteredApp(coldStart: Boolean = false) {
+        val cold = coldStart || freshProcess
+        freshProcess = false
         val network = appContext.getSystemService(ConnectivityManager::class.java).activeNetwork != null
-        if (!enterSync.entered(clock(), network)) return
+        val lock = core.settings.returnMinutes * 60_000L
+        if (!enterSync.entered(clock(), network, lock, cold)) return
         accounts.accounts.value.map { it.id }
             .filter { !pauses.needsLogin(it) }
             .forEach { startFetch(it, replace = false, trigger = SyncTrigger.OPEN) }
@@ -916,6 +944,22 @@ class AppSync(
     }
 
     fun setKeepAlive(on: Boolean) = change { core.settings.keepAlive = on }
+
+    /** Saved at once, so the page reads the new values; the plan is made anew after it (the pace and the push depend on them). */
+    fun setBattery(choices: BatteryChoices) {
+        core.settings.run {
+            coreFoldersOnly = choices.coreFoldersOnly
+            restHours = choices.restHours
+            extraMinutes = choices.extraMinutes
+            returnMinutes = choices.returnMinutes
+            slowerInPowerSave = choices.slowerInPowerSave
+        }
+        change { }
+    }
+
+    fun batteryChoices() = core.settings.let {
+        BatteryChoices(it.coreFoldersOnly, it.restHours, it.extraMinutes, it.returnMinutes, it.slowerInPowerSave)
+    }
 
     /** The user says so; Prudii cannot check it. */
     fun samsungStepDone() = change {

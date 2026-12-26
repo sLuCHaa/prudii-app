@@ -280,4 +280,25 @@
         <item quantity="one">%d Konto gespeichert</item>
         <item quantity="other">%d Konten gespeichert</item>
     </plurals>
+    <string name="battery_title">Abruf und Akku</string>
+    <string name="battery_folders">Bei Push und im Hintergrund holen</string>
+    <string name="battery_folders_all">Alle Ordner</string>
+    <string name="battery_folders_core">Posteingang, Spam</string>
+    <string name="battery_folders_all_hint">Prudii prüft jedes Mal alle Ordner.</string>
+    <string name="battery_folders_core_hint">Andere Ordner kommen beim Antippen. Beim Öffnen der App prüft Prudii weiter alles.</string>
+    <string name="battery_rest">Andere Ordner trotzdem holen, alle</string>
+    <string name="battery_hours">%1$d Std.</string>
+    <string name="battery_rest_hint">So findet die Suche auf dem Handy auch dort alles.</string>
+    <string name="battery_extra">Zusätzlich nachsehen bei „Sofort“, alle</string>
+    <string name="battery_minutes">%1$d Min.</string>
+    <string name="battery_extra_hint">Neue Mails melden sich von selbst. Das ist nur die Sicherung, falls eine Meldung ausbleibt.</string>
+    <string name="battery_return">Beim Zurückkehren in die App abrufen</string>
+    <string name="battery_return_always">Immer</string>
+    <string name="battery_return_1">1× je Min.</string>
+    <string name="battery_return_5">Alle 5 Min.</string>
+    <string name="battery_return_always_hint">Jedes Mal, wenn du die App nach vorn holst.</string>
+    <string name="battery_return_1_hint">Höchstens einmal je Minute. Nach einem Neustart der App immer.</string>
+    <string name="battery_return_5_hint">Höchstens alle 5 Minuten. Nach einem Neustart der App immer.</string>
+    <string name="battery_saver">Im Energiesparmodus seltener abrufen</string>
+    <string name="battery_saver_text">Dann höchstens alle 30 Minuten, auch bei „Sofort“. Push ist im Energiesparmodus getrennt und verbindet danach wieder.</string>
 </resources>

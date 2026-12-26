@@ -45,6 +45,21 @@ interface FolderDao {
         serverMessages: Int?, flagsCheckedAt: Long?, syncedAt: Long?,
     )
 
+    /** Like [updateCursors], and the CONDSTORE state with it. */
+    @Query(
+        "UPDATE folders SET uidValidity = :uidValidity, syncedUpTo = :syncedUpTo, backfillTo = :backfillTo, serverUidNext = :serverUidNext, " +
+            "serverMessages = :serverMessages, flagsCheckedAt = :flagsCheckedAt, syncedAt = :syncedAt, " +
+            "highestModSeq = :highestModSeq, flagsFullAt = :flagsFullAt WHERE id = :id",
+    )
+    suspend fun updateCursorsWithModSeq(
+        id: Long, uidValidity: Long?, syncedUpTo: Long?, backfillTo: Long?, serverUidNext: Long?,
+        serverMessages: Int?, flagsCheckedAt: Long?, syncedAt: Long?, highestModSeq: Long?, flagsFullAt: Long?,
+    )
+
+    /** Forget the change number: the next run compares all marks of the folder. */
+    @Query("UPDATE folders SET highestModSeq = NULL, flagsFullAt = NULL WHERE id = :id")
+    suspend fun forgetModSeq(id: Long)
+
     @Query("UPDATE folders SET syncLink = :syncLink, syncedUpTo = :syncedUpTo, backfillTo = :backfillTo WHERE id = :id")
     suspend fun updateLinkCursors(id: Long, syncLink: String?, syncedUpTo: Long?, backfillTo: Long?)
 

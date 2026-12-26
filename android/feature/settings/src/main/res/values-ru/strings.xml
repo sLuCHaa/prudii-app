@@ -298,4 +298,25 @@
         <item quantity="many">Сохранено %d учётных записей</item>
         <item quantity="other">Сохранено %d учётной записи</item>
     </plurals>
+    <string name="battery_title">Загрузка и батарея</string>
+    <string name="battery_folders">Загружать при push и в фоне</string>
+    <string name="battery_folders_all">Все папки</string>
+    <string name="battery_folders_core">Входящие, спам</string>
+    <string name="battery_folders_all_hint">Prudii каждый раз проверяет все папки.</string>
+    <string name="battery_folders_core_hint">Остальные папки загружаются при нажатии. При открытии приложения Prudii по-прежнему проверяет всё.</string>
+    <string name="battery_rest">Всё равно загружать остальные папки, каждые</string>
+    <string name="battery_hours">%1$d ч</string>
+    <string name="battery_rest_hint">Так поиск на телефоне найдёт всё и там.</string>
+    <string name="battery_extra">Дополнительно проверять при «Мгновенно», каждые</string>
+    <string name="battery_minutes">%1$d мин</string>
+    <string name="battery_extra_hint">О новых письмах сообщается само. Это лишь страховка на случай, если уведомление не придёт.</string>
+    <string name="battery_return">Загружать при возврате в приложение</string>
+    <string name="battery_return_always">Всегда</string>
+    <string name="battery_return_1">1 раз в мин.</string>
+    <string name="battery_return_5">Каждые 5 мин.</string>
+    <string name="battery_return_always_hint">Каждый раз, когда вы открываете приложение.</string>
+    <string name="battery_return_1_hint">Не чаще раза в минуту. После перезапуска приложения всегда.</string>
+    <string name="battery_return_5_hint">Не чаще раза в 5 минут. После перезапуска приложения всегда.</string>
+    <string name="battery_saver">Реже загружать в режиме энергосбережения</string>
+    <string name="battery_saver_text">Тогда не чаще раза в 30 минут, даже при «Мгновенно». В режиме энергосбережения push отключён и потом подключается снова.</string>
 </resources>

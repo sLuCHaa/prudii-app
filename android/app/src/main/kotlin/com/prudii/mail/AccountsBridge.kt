@@ -16,6 +16,7 @@ import com.prudii.mail.data.db.ACCOUNT_COLORS
 import com.prudii.mail.mail.auth.GoogleGrant
 import com.prudii.mail.mail.auth.MicrosoftLogin
 import com.prudii.mail.mail.pop3.Pop3Rule
+import com.prudii.mail.sync.DeviceState
 import com.prudii.mail.sync.SamsungBattery
 import com.prudii.mail.sync.currentMinutes
 import kotlinx.coroutines.Dispatchers
@@ -41,8 +42,8 @@ internal class AccountsBridge(
     override fun accountsNow() = accountsIn(sync.currentState())
 
     private fun accountsIn(state: AppState): List<AccountUi> {
-        val unrestricted = sync.core.deviceState().unrestricted
-        return state.accounts.map { accountUi(it, unrestricted, notifyUi(it.account.id, state.notificationsAllowed)) }
+        val device = sync.core.deviceState()
+        return state.accounts.map { accountUi(it, device, notifyUi(it.account.id, state.notificationsAllowed)) }
     }
 
     private fun notifyUi(id: String, allowed: Boolean) = when {
@@ -149,7 +150,7 @@ internal class AccountsBridge(
     override suspend fun askForImap(id: String, activity: Activity): Boolean = sync.askForImap(id, activity)
 }
 
-private fun accountUi(state: AccountState, unrestricted: Boolean, notify: NotifyUi): AccountUi {
+private fun accountUi(state: AccountState, device: DeviceState, notify: NotifyUi): AccountUi {
     val account = state.account
     val server = account.server
     return AccountUi(
@@ -158,7 +159,7 @@ private fun accountUi(state: AccountState, unrestricted: Boolean, notify: Notify
         incoming = ServerDraft(server.host, server.port, server.security),
         smtp = account.smtp?.let { ServerDraft(it.host, it.port, it.security) },
         pop3Rule = server.pop3Rule, appPassword = server.appPassword, mode = account.mode,
-        minutesNow = currentMinutes(account.schedule(), unrestricted), slower = state.slower, needsLogin = state.needsLogin, loginSince = state.loginSince,
+        minutesNow = currentMinutes(account.schedule(), device), slower = state.slower, needsLogin = state.needsLogin, loginSince = state.loginSince,
         fetching = state.fetching, failing = state.outcome.isTrouble, wifiOnly = account.wifiOnly,
         lastRunAt = account.lastRunAt, notify = notify,
     )

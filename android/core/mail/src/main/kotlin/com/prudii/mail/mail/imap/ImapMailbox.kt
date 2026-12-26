@@ -62,6 +62,15 @@ interface ImapMailbox {
     suspend fun flags(fromUid: Long, toUid: Long): Map<Long, MailFlags>
 
     /**
+     * Only the marks that changed after change number [since] (CONDSTORE), for the UIDs from [fromUid] to [toUid].
+     * Null as value: marked \Deleted. Only after [open] gave a [FolderState.highestModSeq].
+     */
+    suspend fun changedFlags(fromUid: Long, toUid: Long, since: Long): Map<Long, MailFlags?> = throw UnsupportedOperationException("changedFlags")
+
+    /** The UIDs from [fromUid] to [toUid] that exist, without the ones marked \Deleted. */
+    suspend fun uidsBetween(fromUid: Long, toUid: Long): Set<Long> = throw UnsupportedOperationException("uidsBetween")
+
+    /**
      * The mails of these UIDs, in this order. A mail that is broken still comes, with what could
      * be read. A UID the server no longer has is left out. Reads only; nothing is marked read.
      */
@@ -153,19 +162,29 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
         FolderState(status.uidvalidity, status.uidnext, status.total)
     }
 
+    /** The folder was opened to look and the server gave a change number; only then [changedFlags] is allowed. */
+    private var condstoreOpen = false
+
     override suspend fun open(path: String, writable: Boolean): FolderState {
+        condstoreOpen = false
+        var condstore = false
         val info = session.exchange {
             // For actions, a folder the server refuses is a refusal, not trouble to retry blindly.
             if (writable) {
                 refusable { MailboxInfo(execute("SELECT", Argument().writeString(path))) }
+            } else if (hasCapability("CONDSTORE")) {
+                condstore = true
+                MailboxInfo(execute("EXAMINE", Argument().writeString(path).writeAtom("(CONDSTORE)")))
             } else {
                 MailboxInfo(execute("EXAMINE", Argument().writeString(path)))
             }
         }
         if (info.uidvalidity < 0) throw ImapUnavailableException("incomplete folder")
+        val modSeq = if (!condstore) null else info.highestmodseq.takeIf { it > 0 }
+        condstoreOpen = modSeq != null
         // Not every server names UIDNEXT when selecting.
         val uidNext = if (info.uidnext >= 0) info.uidnext else status(path).uidNext
-        return FolderState(info.uidvalidity, uidNext, maxOf(info.total, 0))
+        return FolderState(info.uidvalidity, uidNext, maxOf(info.total, 0), modSeq)
     }
 
     override suspend fun uidsSince(day: LocalDate) = search("SINCE ${SEARCH_DATE.format(day)}")
@@ -207,6 +226,25 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
             }
             result
         }
+    }
+
+    override suspend fun changedFlags(fromUid: Long, toUid: Long, since: Long): Map<Long, MailFlags?> {
+        check(condstoreOpen) { "no change number" }
+        if (fromUid > toUid || fromUid < 1) return emptyMap()
+        return session.exchange {
+            val result = sortedMapOf<Long, MailFlags?>()
+            for (r in execute("UID FETCH $fromUid:$toUid (UID FLAGS) (CHANGEDSINCE $since)").filterIsInstance<FetchResponse>()) {
+                val uid = r.getItem(UID::class.java)?.uid ?: continue
+                val flags = r.getItem(FLAGS::class.java) ?: continue
+                if (uid in fromUid..toUid) result[uid] = if (flags.contains(Flags.Flag.DELETED)) null else flags.toMailFlags()
+            }
+            result
+        }
+    }
+
+    override suspend fun uidsBetween(fromUid: Long, toUid: Long): Set<Long> {
+        if (fromUid > toUid || fromUid < 1) return emptySet()
+        return search("UID $fromUid:$toUid UNDELETED").filter { it in fromUid..toUid }.toSet()
     }
 
     override suspend fun mails(uids: List<Long>): List<NewMail> {

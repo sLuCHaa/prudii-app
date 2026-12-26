@@ -3,6 +3,7 @@ package com.prudii.mail.sync
 import android.content.Context
 import android.util.Log
 import com.prudii.mail.data.AccountStore
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.SyncResult
 import kotlinx.coroutines.CancellationException
@@ -41,6 +42,7 @@ class SyncRunner internal constructor(
     private val pauses: SyncPauseStore,
     private val log: SyncLog,
     private val clock: () -> Long,
+    private val settings: SyncSettings,
 ) {
     private val lock = Mutex()
 
@@ -177,7 +179,11 @@ class SyncRunner internal constructor(
         val result = try {
             accounts.markRun(account.id, startedAt)
             pauses.fetched(account.id)
-            syncer.sync(account.id).also { remember(account.id, it, loginVersion) }
+            val scope = scopeFor(trigger, settings.coreFoldersOnly, settings.restHours, pauses.fullRunAt(account.id), startedAt)
+            syncer.sync(account.id, scope).also {
+                remember(account.id, it, loginVersion)
+                if (scope == FetchScope.ALL && it is SyncResult.Ok) pauses.markFullRun(account.id, startedAt)
+            }
         } catch (e: CancellationException) {
             // While this run is active, the cancellation is the syncer's own failure and must
             // not cancel the others.

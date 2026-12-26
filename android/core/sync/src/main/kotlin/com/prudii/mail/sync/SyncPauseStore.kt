@@ -31,6 +31,7 @@ class SyncPauseStore(
             remove(holdKey(accountId))
             remove(heldAtKey(accountId))
             remove(missedKey(accountId))
+            remove(fullKey(accountId))
         }
         announce(accountId, false)
     }
@@ -111,10 +112,32 @@ class SyncPauseStore(
     /** End of the last hold, epoch millis; 0 if there was none. */
     internal fun heldUntil(accountId: String): Long = prefs.getLong(holdKey(accountId), 0)
 
+    /** When the last complete fetch of the account began; null if unknown. */
+    fun fullRunAt(accountId: String): Long? = prefs.getLong(fullKey(accountId), 0).takeIf { it > 0 }
+
+    @Synchronized
+    fun markFullRun(accountId: String, at: Long) {
+        save { putLong(fullKey(accountId), at) }
+    }
+
+    /** Until when fetching was slowed on purpose by power save; 0 if never. Moves on while the mode lasts. */
+    internal fun slowUntil(): Long = prefs.getLong(SLOW_KEY, 0)
+
+    /** Power save is on at [now]. */
+    @Synchronized
+    internal fun slowUntil(now: Long) {
+        // The state is read often; a minute of lag does no harm and saves writes to the disk.
+        if (now - slowUntil() >= 60_000L || now < slowUntil()) save { putLong(SLOW_KEY, now) }
+    }
+
     // commit, not apply: a pause must be on disk before the process may end.
     @SuppressLint("ApplySharedPref")
     private fun save(change: SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(change).commit()
+    }
+
+    private companion object {
+        const val SLOW_KEY = "slowUntil"
     }
 
     private fun loginKey(id: String) = "login:$id"
@@ -122,4 +145,5 @@ class SyncPauseStore(
     private fun holdKey(id: String) = "hold:$id"
     private fun heldAtKey(id: String) = "heldAt:$id"
     private fun missedKey(id: String) = "missed:$id"
+    private fun fullKey(id: String) = "full:$id"
 }

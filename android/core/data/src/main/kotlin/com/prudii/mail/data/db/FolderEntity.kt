@@ -33,6 +33,10 @@ data class FolderEntity(
     val reloadSince: Long? = null,
     /** Outlook: "load older" asks below this time. Only the first round and "load older" lower it, never a moved-in mail. */
     val olderBound: Long? = null,
+    /** IMAP CONDSTORE: the change number of the folder at the last run that took its marks over. */
+    val highestModSeq: Long? = null,
+    /** IMAP CONDSTORE: when all marks of the folder were last compared in full. */
+    val flagsFullAt: Long? = null,
 ) {
     override fun toString() = "FolderEntity(redacted)"
 }

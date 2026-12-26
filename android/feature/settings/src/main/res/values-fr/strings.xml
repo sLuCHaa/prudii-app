@@ -287,4 +287,25 @@
         <item quantity="many">%d comptes enregistrés</item>
         <item quantity="other">%d comptes enregistrés</item>
     </plurals>
+    <string name="battery_title">Relève et batterie</string>
+    <string name="battery_folders">Relever avec le push et en arrière-plan</string>
+    <string name="battery_folders_all">Tous les dossiers</string>
+    <string name="battery_folders_core">Réception, spam</string>
+    <string name="battery_folders_all_hint">Prudii vérifie tous les dossiers à chaque fois.</string>
+    <string name="battery_folders_core_hint">Les autres dossiers arrivent quand vous les touchez. À l’ouverture de l’app, Prudii vérifie toujours tout.</string>
+    <string name="battery_rest">Relever quand même les autres dossiers, toutes les</string>
+    <string name="battery_hours">%1$d h</string>
+    <string name="battery_rest_hint">Ainsi la recherche sur le téléphone y trouve aussi tout.</string>
+    <string name="battery_extra">Vérifier en plus pour « Instantané », toutes les</string>
+    <string name="battery_minutes">%1$d min</string>
+    <string name="battery_extra_hint">Les nouveaux e-mails se signalent d’eux-mêmes. Ce n’est que la sécurité si une alerte manque.</string>
+    <string name="battery_return">Relever au retour dans l’app</string>
+    <string name="battery_return_always">Toujours</string>
+    <string name="battery_return_1">1 fois/min</string>
+    <string name="battery_return_5">Toutes les 5 min</string>
+    <string name="battery_return_always_hint">Chaque fois que vous ramenez l’app au premier plan.</string>
+    <string name="battery_return_1_hint">Au plus une fois par minute. Après un redémarrage de l’app, toujours.</string>
+    <string name="battery_return_5_hint">Au plus toutes les 5 minutes. Après un redémarrage de l’app, toujours.</string>
+    <string name="battery_saver">Relever moins souvent en mode économie d’énergie</string>
+    <string name="battery_saver_text">Alors au plus toutes les 30 minutes, même pour « Instantané ». Le push est coupé en mode économie d’énergie et se reconnecte ensuite.</string>
 </resources>

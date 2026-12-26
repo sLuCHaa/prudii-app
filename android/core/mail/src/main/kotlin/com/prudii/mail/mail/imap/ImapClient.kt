@@ -44,7 +44,8 @@ fun interface ImapConfigLookup {
     suspend fun config(accountId: String): ImapConfig?
 }
 
-data class FolderState(val uidValidity: Long, val uidNext: Long, val messages: Int)
+/** [highestModSeq]: the change number (CONDSTORE) of the folder; null if the server does not keep one for it. */
+data class FolderState(val uidValidity: Long, val uidNext: Long, val messages: Int, val highestModSeq: Long? = null)
 
 /** Messages never contain server replies, because those may hold addresses. */
 sealed class ImapException(message: String) : IOException(message)

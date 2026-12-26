@@ -77,7 +77,21 @@ class PendingOpRunnerTest {
         assertEquals(0, again.attempts)
     }
 
-    @Test fun aMoveWithoutItsMailStaysVisibleAsFailed() = runBlocking {
+    @Test fun aFailedMarkForgetsTheNumber() = runBlocking {
+    val mail = db.mail("a", inbox, "5")
+    db.folderDao().updateCursorsWithModSeq(inbox, 1, 5, 0, 6, 1, 1, 1, 77, 88)
+    fake.script = { ActionResult.Refused }
+    queue.markRead(setOf(mail), true)
+    repeat(MAX_ATTEMPTS - 1) { runner.run("a") }
+    // not failed yet: the number stays
+    assertEquals(77L, db.folderDao().folder(inbox)!!.highestModSeq)
+    assertEquals(1, runner.run("a").failed)
+    val folder = db.folderDao().folder(inbox)!!
+    assertNull(folder.highestModSeq)
+    assertNull(folder.flagsFullAt)
+}
+
+@Test fun aMoveWithoutItsMailStaysVisibleAsFailed() = runBlocking {
         val mail = db.mail("a", inbox, "5")
         val move = (queue.trash(setOf(mail)) as QueueResult.Queued).opIds.single()
         val read = (queue.markRead(setOf(mail), true) as QueueResult.Queued).opIds.single()

@@ -75,6 +75,35 @@ class MailStoreTest {
         assertEquals(1, db.pendingOpDao().countForMail(id))
     }
 
+    @Test fun changedMarksAndMissingMailsLikeReconcile() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        val ids = store.putPage(folder, (1L..4L).map { newMail(it) })
+        db.accountDao().insertOp(op("a", ids[1], OpType.READ, true))
+        store.applyFlags(folder.id, mapOf(1L to MailFlags(read = true, starred = false), 2L to null, 3L to null))
+        assertTrue(db.mailDao().byRemote(folder.id, "1")!!.read)
+        // marked deleted: the one with a waiting action is detached, the other goes
+        assertNull(db.mailDao().byRemote(folder.id, "2"))
+        assertNull(db.mailDao().byRemote(folder.id, "3"))
+        assertEquals(listOf(ids[1]), db.mailDao().detached(folder.id).map { it.id })
+        store.removeMissing(folder.id, 1, 4, setOf(1L))
+        assertEquals(listOf(1L), db.mailDao().inRange(folder.id, 0, 100).map { it.remoteId!!.toLong() })
+    }
+
+    @Test fun reloadForgetsTheChangeNumber() = runBlocking {
+        db.account("a")
+        val folder = store.folder(db, "a")
+        db.folderDao().updateCursorsWithModSeq(folder.id, 1, 5, 0, 6, 5, 1, 1, 77, 88)
+        assertEquals(77L, db.folderDao().folder(folder.id)!!.highestModSeq)
+        // a normal save keeps the number it is given
+        store.putPage(db.folderDao().folder(folder.id)!!, listOf(newMail(1)))
+        assertEquals(88L, db.folderDao().folder(folder.id)!!.flagsFullAt)
+        store.startReload(folder.id, 9)
+        val after = db.folderDao().folder(folder.id)!!
+        assertNull(after.highestModSeq)
+        assertNull(after.flagsFullAt)
+    }
+
     @Test fun reloadDoesNotGuess() = runBlocking {
         db.account("a")
         val folder = store.folder(db, "a")

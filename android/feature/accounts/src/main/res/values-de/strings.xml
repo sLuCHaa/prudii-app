@@ -168,6 +168,7 @@
     <string name="fetch_reason_idle">Dieser Server meldet neue Mails nicht von selbst, darum fragt Prudii in diesem Takt nach.</string>
     <string name="fetch_reason_outlook">Ohne IMAP ruft Prudii dieses Konto über Microsoft in diesem Takt ab.</string>
     <string name="fetch_reason_pop3">POP3 kennt kein Sofort.</string>
+    <string name="fetch_reason_power_save">Der Energiesparmodus ist an. Push ist getrennt, Prudii ruft höchstens alle 30 Minuten ab.</string>
     <string name="fetch_how">So geht es</string>
     <string name="fetch_how_outlook">Öffne in Outlook im Web: Einstellungen → E-Mail → Weiterleitung und IMAP. Erlaube dort IMAP und tippe hier auf „IMAP erlauben“.</string>
     <string name="fetch_ask_imap">IMAP erlauben</string>

@@ -3,6 +3,7 @@ package com.prudii.mail.mail.pop3
 import android.database.sqlite.SQLiteException
 import androidx.room.withTransaction
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.OlderResult
 import com.prudii.mail.data.SyncEvents
@@ -58,10 +59,10 @@ class Pop3Syncer(
     /** [loaded]: how many OLDER mails this run took in. [deleted]: how many mails the server was told to delete. */
     private class Outcome(val result: SyncResult, val loaded: Int = 0, val deleted: List<String> = emptyList())
 
-    override suspend fun sync(accountId: String): SyncResult = run(accountId, false).result
+    override suspend fun sync(accountId: String, scope: FetchScope): SyncResult = run(accountId, false).result
 
     /** The three folders only exist here: opening one needs no more than a normal run. */
-    override suspend fun syncFolder(accountId: String, folderId: Long): SyncResult = sync(accountId)
+    override suspend fun syncFolder(accountId: String, folderId: Long): SyncResult = sync(accountId, FetchScope.ALL)
 
     override suspend fun loadOlder(accountId: String, folderId: Long): OlderResult {
         val folder = db.folderDao().folder(folderId)?.takeIf { it.accountId == accountId } ?: return OlderResult.FAILED

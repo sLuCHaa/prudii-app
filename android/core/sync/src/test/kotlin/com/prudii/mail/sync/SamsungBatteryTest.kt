@@ -1,5 +1,6 @@
 package com.prudii.mail.sync
 
+import android.os.PowerManager
 import android.provider.Settings
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
@@ -11,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SamsungBatteryTest : SyncTestBase() {
@@ -73,5 +75,22 @@ class SamsungBatteryTest : SyncTestBase() {
         assertNull(core.pausedSince(0))
         advanceTimeBy(60 * MIN)
         assertEquals("since the end of the own break", START + 60 * MIN, core.pausedSince(0))
+    }
+
+    private fun powerSave(on: Boolean) =
+        shadowOf(app.getSystemService(PowerManager::class.java)).setIsPowerSaveMode(on)
+
+    @Test
+    fun noPauseIsToldAfterPowerSave() = testScope.runTest {
+        core.settings.slowerInPowerSave = true
+        store.put("a", SyncMode.EVERY_5, lastRunAt = START - 100 * MIN)
+        powerSave(true)
+        assertNull("slowed on purpose", core.pausedSince(0))
+        powerSave(false)
+        assertNull("the slow time does not count", core.pausedSince(0))
+        advanceTimeBy(30 * MIN)
+        assertNull(core.pausedSince(0))
+        advanceTimeBy(40 * MIN)
+        assertEquals("a real gap after it does", START, core.pausedSince(0))
     }
 }

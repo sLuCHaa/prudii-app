@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailFlags
 import com.prudii.mail.data.MailStore
@@ -29,6 +30,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -40,13 +43,21 @@ private val TODAY = LocalDate.ofInstant(Instant.ofEpochMilli(NOW), ZoneOffset.UT
 
 /** A server that lives in memory: it knows UIDs, days of age and flags, nothing else. */
 private class FakeServer {
-    class Entry(val uid: Long, val day: LocalDate, var read: Boolean, var starred: Boolean, val messageId: String?)
-    class Box(var uidValidity: Long = 1, var next: Long = 1, val entries: TreeMap<Long, Entry> = TreeMap(), var role: FolderRole? = null)
+    class Entry(
+        val uid: Long, val day: LocalDate, var read: Boolean, var starred: Boolean, val messageId: String?,
+        /** The change number of the last change of this entry (CONDSTORE). */
+        var modSeq: Long = 0, var deleted: Boolean = false,
+    )
+    class Box(var uidValidity: Long = 1, var next: Long = 1, val entries: TreeMap<Long, Entry> = TreeMap(), var role: FolderRole? = null, var modSeq: Long = 100)
+
+    /** The server knows CONDSTORE. Off: old tests walk the old way. */
+    var condstore = false
 
     val boxes = linkedMapOf<String, Box>()
     var gmail = false
     val mailCalls = mutableListOf<List<Long>>()
     val log = mutableListOf<String>()
+    val statusPaths = mutableListOf<String>()
     var hook: (String) -> Unit = {}
 
     fun box(path: String) = boxes.getOrPut(path) { Box() }
@@ -54,16 +65,23 @@ private class FakeServer {
     fun add(path: String, daysOld: Int, read: Boolean = false, messageId: String? = null): Long {
         val b = box(path)
         val uid = b.next++
-        b.entries[uid] = Entry(uid, TODAY.minusDays(daysOld.toLong()), read, false, messageId ?: "<m$uid@$path>")
+        b.entries[uid] = Entry(uid, TODAY.minusDays(daysOld.toLong()), read, false, messageId ?: "<m$uid@$path>", modSeq = ++b.modSeq)
         return uid
     }
+
+    fun setRead(path: String, uid: Long, read: Boolean) = box(path).let { b -> b.entries.getValue(uid).let { it.read = read; it.modSeq = ++b.modSeq } }
+
+    fun markDeleted(path: String, uid: Long) = box(path).let { b -> b.entries.getValue(uid).let { it.deleted = true; it.modSeq = ++b.modSeq } }
+
+    /** Gone for good; the change number does not move. */
+    fun expunge(path: String, uid: Long) { box(path).entries.remove(uid) }
 
     /** The server renumbers: new validity, every mail gets a UID from [first] up. */
     fun renumber(path: String, validity: Long, first: Long) {
         val b = box(path)
         val old = b.entries.values.toList()
         b.entries.clear()
-        old.forEachIndexed { i, e -> b.entries[first + i] = Entry(first + i, e.day, e.read, e.starred, e.messageId) }
+        old.forEachIndexed { i, e -> b.entries[first + i] = Entry(first + i, e.day, e.read, e.starred, e.messageId, modSeq = ++b.modSeq) }
         b.uidValidity = validity
         b.next = first + old.size
     }
@@ -88,8 +106,8 @@ private class FakeMailbox(val server: FakeServer) : ImapMailbox {
             RemoteFolder(path, path, b.role ?: if (path == "INBOX") FolderRole.INBOX else FolderRole.CUSTOM, true)
         }
     }
-    private fun state(path: String) = server.box(path).let { FolderState(it.uidValidity, it.next, it.entries.size) }
-    override suspend fun status(path: String): FolderState { call("status"); return state(path) }
+    private fun state(path: String) = server.box(path).let { FolderState(it.uidValidity, it.next, it.entries.size, if (server.condstore) it.modSeq else null) }
+    override suspend fun status(path: String): FolderState { call("status"); server.statusPaths += path; return state(path) }
     override suspend fun open(path: String, writable: Boolean): FolderState { call("open"); current = path; return state(path) }
     override suspend fun uidsSince(day: LocalDate): List<Long> { call("since"); return box.entries.values.filter { it.day >= day }.map { it.uid } }
     override suspend fun uidsAbove(uid: Long): List<Long> { call("above"); return box.entries.keys.filter { it > uid } }
@@ -100,7 +118,16 @@ private class FakeMailbox(val server: FakeServer) : ImapMailbox {
     }
     override suspend fun flags(fromUid: Long, toUid: Long): Map<Long, MailFlags> {
         call("flags")
-        return box.entries.subMap(fromUid, true, toUid, true).mapValues { MailFlags(it.value.read, it.value.starred) }
+        return box.entries.subMap(fromUid, true, toUid, true).filterValues { !it.deleted }.mapValues { MailFlags(it.value.read, it.value.starred) }
+    }
+    override suspend fun changedFlags(fromUid: Long, toUid: Long, since: Long): Map<Long, MailFlags?> {
+        call("changed")
+        return box.entries.subMap(fromUid, true, toUid, true).filterValues { it.modSeq > since }
+            .mapValues { if (it.value.deleted) null else MailFlags(it.value.read, it.value.starred) }
+    }
+    override suspend fun uidsBetween(fromUid: Long, toUid: Long): Set<Long> {
+        call("between")
+        return box.entries.subMap(fromUid, true, toUid, true).filterValues { !it.deleted }.keys.toSet()
     }
     override suspend fun setFlag(uid: Long, flag: MailFlag, on: Boolean) = TODO()
     override suspend fun move(uid: Long, targetPath: String) = TODO()
@@ -156,6 +183,7 @@ class ImapSyncerTest {
     private fun older(path: String = "INBOX") = runBlocking { syncer.loadOlder("a", folder(path).id) }
     /** A fetch as the account syncer ends it: what was reported is announced. */
     private fun sync() = runBlocking { syncer.sync("a").also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }
+    private fun syncCore() = runBlocking { syncer.sync("a", FetchScope.CORE).also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }
     private fun syncKeepingMarks() = runBlocking { syncer.sync("a") }
     private fun marked() = runBlocking { store.unannounced("a") }
 
@@ -174,6 +202,102 @@ class ImapSyncerTest {
     }
 
     private fun counted() = steps.map { it.loaded to it.total }
+
+    private val hour = 60 * 60 * 1000L
+    private fun threeOnTheServer() { server.condstore = true; repeat(3) { server.add("INBOX", 1) }; sync(); server.log.clear() }
+    private fun asked() = server.log.filter { it in setOf("flags", "changed", "between") }
+
+    @Test fun nothingChangedAsksForNoFlags() {
+        threeOnTheServer()
+        now += hour
+        sync()
+        assertEquals(emptyList<String>(), asked())
+        assertEquals(103L, folder().highestModSeq)
+    }
+
+    @Test fun aChangedMarkArrives() {
+        threeOnTheServer()
+        server.setRead("INBOX", 2, true)
+        sync()
+        assertEquals(listOf("changed"), asked())
+        assertTrue(runBlocking { db.mailDao().byRemote(folder().id, "2")!!.read })
+        assertFalse(runBlocking { db.mailDao().byRemote(folder().id, "1")!!.read })
+        assertEquals(104L, folder().highestModSeq)
+    }
+
+    @Test fun aRemovedMailGoes() {
+        threeOnTheServer()
+        server.expunge("INBOX", 2)
+        sync()
+        assertEquals(listOf("between"), asked())
+        assertEquals(listOf(1L, 3L), uids())
+    }
+
+    @Test fun arrivalAndRemovalTogether() {
+        threeOnTheServer()
+        server.expunge("INBOX", 2)
+        server.add("INBOX", 0)
+        sync()
+        // as many as before, and still the removed one goes
+        assertEquals(listOf(1L, 3L, 4L), uids())
+        assertTrue("between" in asked())
+    }
+
+    @Test fun markedDeletedGoes() {
+        threeOnTheServer()
+        server.markDeleted("INBOX", 2)
+        sync()
+        assertEquals(listOf("changed"), asked())
+        assertEquals(listOf(1L, 3L), uids())
+    }
+
+    @Test fun onceADayEverythingIsCompared() {
+        threeOnTheServer()
+        now += 23 * hour
+        sync()
+        assertEquals(emptyList<String>(), asked())
+        now += 2 * hour
+        sync()
+        assertEquals(listOf("flags"), asked())
+        assertEquals(now, folder().flagsFullAt)
+        // a clock set back: the last full round lies ahead, so it counts as unknown
+        server.log.clear()
+        now -= 5 * 24 * hour
+        sync()
+        assertEquals(listOf("flags"), asked())
+    }
+
+    @Test fun abortedRunKeepsTheOldNumber() {
+        threeOnTheServer()
+        server.setRead("INBOX", 2, true)
+        server.hook = { if (it == "changed") throw ImapUnavailableException("cut") }
+        assertEquals(SyncResult.Failed, sync())
+        assertEquals(103L, folder().highestModSeq)
+        server.hook = {}
+        sync()
+        assertTrue(runBlocking { db.mailDao().byRemote(folder().id, "2")!!.read })
+        assertEquals(104L, folder().highestModSeq)
+    }
+
+    @Test fun newUidValidityComparesEverything() {
+        threeOnTheServer()
+        server.renumber("INBOX", validity = 2, first = 50)
+        sync()
+        assertFalse("changed" in asked() || "between" in asked())
+        assertEquals(now, folder().flagsFullAt)
+        assertEquals(listOf(50L, 51L, 52L), uids())
+        assertEquals(106L, folder().highestModSeq)
+    }
+
+    @Test fun withoutCondstoreAsToday() {
+        repeat(3) { server.add("INBOX", 1) }
+        sync()
+        server.log.clear()
+        sync()
+        assertEquals(listOf("flags"), asked())
+        assertNull(folder().highestModSeq)
+        assertNull(folder().flagsFullAt)
+    }
 
     @Test fun firstFetchReportsEachPackage() {
         repeat(250) { server.add("INBOX", 3) }
@@ -565,5 +689,47 @@ class ImapSyncerTest {
         server.box("INBOX").entries[uid]!!.read = true
         assertEquals(SyncResult.Ok(0), syncKeepingMarks())
         assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun coreAsksOnlyInboxAndSpam() {
+        server.add("INBOX", 1)
+        server.add("Other", 1)
+        server.box("Spam").role = FolderRole.SPAM
+        sync()
+        server.add("Other", 0)
+        server.statusPaths.clear()
+        syncCore()
+        assertTrue("Other" !in server.statusPaths)
+        assertEquals(listOf(1L), uids("Other"))
+    }
+
+    @Test fun coreGoesOnWithAnUnfinishedFolder() {
+        server.add("INBOX", 1)
+        server.add("Other", 1)
+        syncCore()
+        assertEquals(listOf(1L), uids("Other"))
+    }
+
+    @Test fun allAfterCoreCatchesUp() {
+        server.add("INBOX", 1)
+        server.add("Other", 1)
+        sync()
+        server.add("Other", 0)
+        syncCore()
+        assertEquals(listOf(1L), uids("Other"))
+        sync()
+        assertEquals(listOf(1L, 2L), uids("Other"))
+    }
+
+    @Test fun spamIsStillAskedForItsStatusFirst() {
+        server.add("INBOX", 1)
+        server.box("Spam").role = FolderRole.SPAM
+        server.add("Spam", 1)
+        sync()
+        server.add("Spam", 0)
+        server.statusPaths.clear()
+        syncCore()
+        assertTrue("Spam" in server.statusPaths)
+        assertEquals(listOf(1L, 2L), uids("Spam"))
     }
 }

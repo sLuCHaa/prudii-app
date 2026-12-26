@@ -50,7 +50,7 @@ import com.prudii.mail.ui.SettingsPane
 
 /**
  * Page "Notifications and fetching": the permission, one switch above all accounts and one for each, what the lock screen shows,
- * the fetch state of each account and, from [device] and [footer], what the app adds (the settings of this device and the log
+ * the fetch state of each account, the card "Fetching and battery" and, from [device] and [footer], what the app adds (the settings of this device and the log
  * of the test version).
  */
 @Composable
@@ -66,13 +66,14 @@ fun NotificationsRoute(
     val sync by model.sync.collectAsStateWithLifecycle()
     val shown = state ?: return
     val prefs by model.preferences.collectAsStateWithLifecycle()
+    val battery by model.battery.collectAsStateWithLifecycle()
     NotificationsPage(
         shown, onBack,
         allOff = prefs.allNotificationsOff, onAllOff = model::setAllNotificationsOff,
         onNotify = model::setNotify, onLockScreen = model::setLockScreenDetails,
         onOpenChannel = model::openChannel, onAllow = model::askForNotifications, modifier = modifier,
         sync = sync, now = System.currentTimeMillis(), onFetchAll = model::fetchAll, onOpenFetch = onOpenFetch,
-        device = device, footer = footer,
+        battery = battery, onBattery = model::setBattery, device = device, footer = footer,
     )
 }
 
@@ -91,6 +92,8 @@ internal fun NotificationsPage(
     now: Long = 0L,
     onFetchAll: () -> Unit = {},
     onOpenFetch: (String) -> Unit = {},
+    battery: BatteryChoices = BatteryChoices(),
+    onBattery: (BatteryChoices) -> Unit = {},
     device: @Composable () -> Unit = {},
     footer: (@Composable () -> Unit)? = null,
 ) {
@@ -135,6 +138,7 @@ internal fun NotificationsPage(
         SectionLabel(stringResource(R.string.notif_lock_title))
         RowCard { block { LockTiles(state.lockScreenDetails, onLockScreen) } }
         if (!sync.isNullOrEmpty()) SyncSection(sync, now, onFetchAll, onOpenFetch)
+        if (state.accounts.isNotEmpty()) BatterySection(battery, onBattery)
         device()
         footer?.invoke()
     }

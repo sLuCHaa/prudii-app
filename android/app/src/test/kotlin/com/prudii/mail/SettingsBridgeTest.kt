@@ -205,4 +205,31 @@ class SettingsBridgeTest : ProtoTestBase() {
         pass(20)
         assertEquals(chosen, bridge.accounts.first().single().color)
     }
+
+    private fun watchdogMinutes(): Long? =
+        androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork("sync-watchdog").get()
+            .firstOrNull { !it.state.isFinished }?.periodicityInfo?.repeatIntervalMillis?.let { it / 60_000 }
+
+    @Test
+    fun batteryChoicesAreSavedAndPlanTheFetchesAnew() = runBlocking {
+        exempt(true)
+        fetched("a")
+        sync.setIdle("a", com.prudii.mail.data.IdleSupport.YES)
+        sync.setMode("a", com.prudii.mail.data.SyncMode.INSTANT)
+        val host = bridge
+        assertEquals(com.prudii.mail.settings.BatteryChoices(), host.battery.first())
+        assertEquals(15L, watchdogMinutes())
+
+        val sparing = com.prudii.mail.settings.BatteryChoices(
+            coreFoldersOnly = true, restHours = 12, extraMinutes = 60, returnMinutes = 5, slowerInPowerSave = true,
+        )
+        host.setBattery(sparing)
+        assertEquals(sparing, host.battery.first())
+        assertEquals(sparing, host.now().battery)
+        assertEquals(60, sync.core.settings.extraMinutes)
+        assertEquals(60L, watchdogMinutes())
+
+        host.setBattery(sparing.copy(extraMinutes = 30))
+        assertEquals(30L, watchdogMinutes())
+    }
 }

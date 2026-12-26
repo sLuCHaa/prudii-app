@@ -7,6 +7,7 @@ import com.prudii.mail.data.AccountLocks
 import com.prudii.mail.data.CredentialsUnavailableException
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.ScamStore
@@ -117,20 +118,20 @@ class AccountSyncer(
     private fun count(accountId: String, change: (FetchCount) -> FetchCount) =
         counts.update { it + (accountId to change(it[accountId] ?: FetchCount())) }
 
-    override suspend fun sync(accountId: String): SyncResult {
+    override suspend fun sync(accountId: String, scope: FetchScope): SyncResult {
         val server = accounts.find(accountId)?.server ?: return SyncResult.Failed
         var told: FetchOutcome? = null
         firstFetches?.let { tracker -> tellTracker { tracker.consider(accountId) } }
         count(accountId) { it.copy(active = it.active + 1) }
         try {
-            return fetch(accountId, server) { told = it }
+            return fetch(accountId, server, scope) { told = it }
         } finally {
             count(accountId) { it.after(told) }
         }
     }
 
     /** [tell] gets the outcome unless there is none, or it is about another login. */
-    private suspend fun fetch(accountId: String, server: ServerSettings, tell: (FetchOutcome) -> Unit): SyncResult {
+    private suspend fun fetch(accountId: String, server: ServerSettings, scope: FetchScope, tell: (FetchOutcome) -> Unit): SyncResult {
         val loginVersion = pauses.loginVersion(accountId)
         if (server.kind == AccountKind.OUTLOOK) tryTheBellAgain(accountId)
         // Null if there is nothing to tell.
@@ -142,9 +143,9 @@ class AccountSyncer(
         try {
             val trouble = TroubleSink()
             val result = when (server.kind) {
-                AccountKind.POP3 -> pop3(accountId, trouble)
-                AccountKind.OUTLOOK -> outlook(accountId, trouble)
-                else -> imap(accountId, server.kind, trouble)
+                AccountKind.POP3 -> pop3(accountId, scope, trouble)
+                AccountKind.OUTLOOK -> outlook(accountId, scope, trouble)
+                else -> imap(accountId, server.kind, scope, trouble)
             }
             outcome = when (result) {
                 null -> FetchOutcome.PasswordMissing
@@ -249,7 +250,7 @@ class AccountSyncer(
     }
 
     /** Null without a readable password, as for [pop3]. Sends the waiting actions before it fetches. */
-    private suspend fun imap(accountId: String, kind: AccountKind, trouble: TroubleSink): SyncResult? =
+    private suspend fun imap(accountId: String, kind: AccountKind, scope: FetchScope, trouble: TroubleSink): SyncResult? =
         locks.withAccount(accountId) {
             val config = logins.imap(accountId) ?: return@withAccount null
             val syncer = syncers(kind) ?: return@withAccount SyncResult.Failed
@@ -258,7 +259,7 @@ class AccountSyncer(
             if (sent.needsLogin) return@withAccount SyncResult.NeedsLogin
             // The server asked for a break: no fetch now either.
             sent.notBefore?.let { return@withAccount SyncResult.RetryLater(it) }
-            withContext(trouble) { syncer.sync(accountId) }
+            withContext(trouble) { syncer.sync(accountId, scope) }
         }
 
     /** A break the server asked for lands in the pause store, so that nothing is sent or fetched before its end. */
@@ -333,25 +334,25 @@ class AccountSyncer(
     }
 
     /** Sends the waiting actions first (they only change the device, so a hold does not stop them), then fetches. */
-    private suspend fun pop3(accountId: String, trouble: TroubleSink): SyncResult? =
+    private suspend fun pop3(accountId: String, scope: FetchScope, trouble: TroubleSink): SyncResult? =
         locks.withAccount(accountId) {
             val syncer = syncers(AccountKind.POP3) ?: return@withAccount SyncResult.Failed
             gate.ensure(accountId)
             sendActions(accountId, AccountKind.POP3, pop3Actions)
             logins.pop3(accountId) ?: return@withAccount null
-            val result = withContext(trouble) { syncer.sync(accountId) }
+            val result = withContext(trouble) { syncer.sync(accountId, scope) }
             sweep(accountId)
             result
         }
 
-    private suspend fun outlook(accountId: String, trouble: TroubleSink): SyncResult? =
+    private suspend fun outlook(accountId: String, scope: FetchScope, trouble: TroubleSink): SyncResult? =
         locks.withAccount(accountId) {
             val syncer = syncers(AccountKind.OUTLOOK) ?: return@withAccount SyncResult.Failed
             gate.ensure(accountId)
             val sent = sendActions(accountId, AccountKind.OUTLOOK, graphActions)
             if (sent.needsLogin) return@withAccount SyncResult.NeedsLogin
             sent.notBefore?.let { return@withAccount SyncResult.RetryLater(it) }
-            withContext(trouble) { syncer.sync(accountId) }
+            withContext(trouble) { syncer.sync(accountId, scope) }
         }
 
     /** Removes source files of mails that are gone. */
