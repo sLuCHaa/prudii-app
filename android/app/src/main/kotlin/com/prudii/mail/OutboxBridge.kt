@@ -4,6 +4,7 @@ import com.prudii.mail.account.MailAccount
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.OutboxItem
 import com.prudii.mail.data.SIGNATURE_FILE
+import com.prudii.mail.rules.addSignatureDivider
 import com.prudii.mail.rules.signatureText
 import com.prudii.mail.data.OutboxStore
 import com.prudii.mail.data.QueueMail
@@ -62,8 +63,8 @@ internal class OutboxMails(
         val dir = File(draftsRoot, draft.id.toString())
         val signature = signatureOf(dir)
         val inlineFiles = ArrayList<ComposedFile>()
-        val signatureHtml = signature?.let { cidImages(it, dir, inlineFiles) }
-        val head = if (signature == null) draft.text else draft.text + "\r\n\r\n" + signatureText(signature)
+        val signatureHtml = signature?.let { addSignatureDivider(cidImages(it, dir, inlineFiles)) }
+        val head = if (signature == null) draft.text else draft.text + "\r\n\r\n-- \r\n" + signatureText(signature)
         val text = if (draft.quoteText.isNullOrEmpty()) head else head + "\r\n\r\n" + draft.quoteText
         val quote = draft.quoteHtml?.takeIf { it.isNotBlank() }
             ?: if (signatureHtml != null && !draft.quoteText.isNullOrBlank()) {

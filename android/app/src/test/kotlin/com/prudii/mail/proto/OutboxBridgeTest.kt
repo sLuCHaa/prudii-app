@@ -321,7 +321,7 @@ class OutboxBridgeTest : ProtoTestBase() {
         assertTrue(runBlocking { sync.outbox.queue(draftId) } is QueueMail.Queued)
         app.now += UNDO_MILLIS + 1_000
         run()
-        return app.server.sources.last().replace("=\r\n", "").replace("=3D", "=")
+        return app.server.sources.last().replace("=\r\n", "").replace("=3D", "=").replace("=20\r\n", " \r\n")
     }
 
     @Test
@@ -384,5 +384,40 @@ class OutboxBridgeTest : ProtoTestBase() {
         // "Left out for this mail" is the same as none.
         val left = sent(draftWith(null, null, ""))
         assertFalse(left.contains("text/html"))
+    }
+
+    @Test
+    fun signatureHasTheDividerOfTheDesktop() {
+        val raw = sent(draftWith(null, null, "<p>Sig-Zeile</p>"))
+        val html = raw.substringAfter("text/html")
+        assertTrue(html.contains("data-prudii-divider"))
+        assertTrue(html.contains("width=\"48\" height=\"2\" bgcolor=\"#B4522E\""))
+        assertTrue(html.indexOf("data-prudii-divider") < html.indexOf("Sig-Zeile"))
+        assertTrue(html.indexOf("Hallo") < html.indexOf("data-prudii-divider"))
+    }
+
+    @Test
+    fun noSecondDivider() {
+        val own = "<table data-prudii-divider><tr><td>&nbsp;</td></tr></table><p>Sig-Zeile</p>"
+        val html = sent(draftWith(null, null, own)).substringAfter("text/html")
+        assertEquals(1, Regex("data-prudii-divider").findAll(html).count())
+    }
+
+    @Test
+    fun textPartHasTheDelimiter() {
+        val raw = sent(draftWith("Zitat-Text", null, "<p>Sig-Zeile</p>"))
+        val text = raw.substringAfter("text/plain").substringBefore("text/html")
+        assertTrue(text.contains("Hallo\r\n\r\n-- \r\nSig-Zeile"))
+        assertTrue(text.indexOf("-- ") < text.indexOf("Zitat-Text"))
+    }
+
+    @Test
+    fun noSignatureNoDivider() {
+        val none = sent(draftWith(null, null, null))
+        assertFalse(none.contains("-- "))
+        assertFalse(none.contains("data-prudii-divider"))
+        val left = sent(draftWith("Zitat-Text", null, ""))
+        assertFalse(left.contains("data-prudii-divider"))
+        assertFalse(left.contains("\r\n-- \r\n"))
     }
 }
