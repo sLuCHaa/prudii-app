@@ -4,6 +4,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
 import java.io.IOException
@@ -38,6 +39,39 @@ class SyncRunnerTest : SyncTestBase() {
         assertEquals(mapOf("a" to SyncResult.Ok(1)), first.await())
         assertEquals(emptyMap<String, SyncResult>(), second.await())
         assertEquals(listOf("a"), syncer.calls)
+    }
+
+    @Test
+    fun aFullRunThatSucceededRemembersItsStart() = testScope.runTest {
+        store.put("a")
+        val before = now
+        core.runner.runAccounts(setOf("a"), SyncTrigger.ALARM)
+        assertEquals(before, core.pauses.fullRunAt("a"))
+        assertEquals(listOf(FetchScope.ALL), syncer.scopes)
+    }
+
+    @Test
+    fun aFailedRunAndACoreRunDoNotRememberAFullOne() = testScope.runTest {
+        store.put("a")
+        syncer.onSync = { SyncResult.Failed }
+        core.runner.runAccounts(setOf("a"), SyncTrigger.ALARM)
+        assertEquals(null, core.pauses.fullRunAt("a"))
+
+        core.pauses.markFullRun("a", now - 1_000)
+        core.settings.coreFoldersOnly = true
+        syncer.onSync = { SyncResult.Ok(0) }
+        core.runner.runAccounts(setOf("a"), SyncTrigger.ALARM)
+        assertEquals(FetchScope.CORE, syncer.scopes.last())
+        assertEquals(now - 1_000, core.pauses.fullRunAt("a"))
+    }
+
+    @Test
+    fun anOldFullRunTurnsTheNextBackgroundRunIntoAFullOne() = testScope.runTest {
+        store.put("a")
+        core.settings.coreFoldersOnly = true
+        core.pauses.markFullRun("a", now - 7 * 3_600_000L)
+        core.runner.runAccounts(setOf("a"), SyncTrigger.ALARM)
+        assertEquals(listOf(FetchScope.ALL), syncer.scopes)
     }
 
     @Test

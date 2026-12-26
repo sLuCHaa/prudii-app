@@ -73,14 +73,16 @@ Ein unbekannter Wert ergibt den Standard, beim Lesen und beim Schreiben (wie `Ap
 
 | Etappe | Inhalt | Stand |
 |---|---|---|
-| 1 | Einstellungen speichern, Umfang des Abrufs | offen |
+| 1 | Einstellungen speichern, Umfang des Abrufs | fertig, lokal committet, `testDebugUnitTest lintDebug assembleDebug` grün |
 | 2 | Takte, Energiesparmodus, Zurückkehren | offen |
 | 3 | CONDSTORE | offen |
 | 4 | Einstellungsseite, Texte, Handprüfung | offen |
 
-**Nächster Schritt:** Etappe 1 (Mockup und Fragen sind freigegeben, siehe unten). Etappe 3 hängt von keiner anderen ab.
+**Nächster Schritt:** Etappe 2 (oder 3, unabhängig). Branch ist `sLuCHaa/akku-sync`, nichts gepusht. Etappe 3 hängt von keiner anderen ab.
 
 **Schon geprüft, nicht neu suchen:**
+
+- Etappe 1 gebaut: `FetchScope` in `data/MailSyncer.kt`, `sync/FetchScopes.kt` (`scopeFor`), `SyncSettings` (Werte, Listen im `companion`), `SyncPauseStore.fullRunAt/markFullRun` (Merker fällt mit `loginChanged`). Die Überspringregel steht in `ImapSyncer.syncAccount` und `GraphSyncer.syncAccount` (Graph zählt auch `reloadSince != null` als unfertig). Der Parameter in `AppSync.fetchSyncer` heißt `scope` und verdeckt das `CoroutineScope` des Feldes: dort `this@AppSync.scope`. Der Graph-Projektname ist der Pfad des Worktrees ohne `\android`.
 
 - Zusatzabruf und Takte: `sync/SyncPlanner.kt`, `effectivePace` und `planSync`. Einziger Leser der Akku-Lage: `SyncSnapshotReader.deviceState` in `sync/SyncSnapshot.kt`.
 - Alle Läufe gehen durch `SyncRunner.attempt`; dort steht der Auslöser. `MailSyncer` implementieren: `app/account/AccountSyncer.kt` (ruft `syncer.sync` in `imap`, `pop3`, `outlook`), `fetchSyncer` in `app/AppSync.kt`, `ImapSyncer`, `GraphSyncer`, `Pop3Syncer`, dazu je ein `FakeSyncer` in den Tests von `app` und `core/sync`.

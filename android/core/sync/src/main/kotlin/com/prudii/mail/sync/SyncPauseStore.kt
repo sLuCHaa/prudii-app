@@ -31,6 +31,7 @@ class SyncPauseStore(
             remove(holdKey(accountId))
             remove(heldAtKey(accountId))
             remove(missedKey(accountId))
+            remove(fullKey(accountId))
         }
         announce(accountId, false)
     }
@@ -111,6 +112,14 @@ class SyncPauseStore(
     /** End of the last hold, epoch millis; 0 if there was none. */
     internal fun heldUntil(accountId: String): Long = prefs.getLong(holdKey(accountId), 0)
 
+    /** When the last complete fetch of the account began; null if unknown. */
+    fun fullRunAt(accountId: String): Long? = prefs.getLong(fullKey(accountId), 0).takeIf { it > 0 }
+
+    @Synchronized
+    fun markFullRun(accountId: String, at: Long) {
+        save { putLong(fullKey(accountId), at) }
+    }
+
     // commit, not apply: a pause must be on disk before the process may end.
     @SuppressLint("ApplySharedPref")
     private fun save(change: SharedPreferences.Editor.() -> Unit) {
@@ -122,4 +131,5 @@ class SyncPauseStore(
     private fun holdKey(id: String) = "hold:$id"
     private fun heldAtKey(id: String) = "heldAt:$id"
     private fun missedKey(id: String) = "missed:$id"
+    private fun fullKey(id: String) = "full:$id"
 }

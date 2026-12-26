@@ -17,6 +17,7 @@ import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.AccountSchedule
 import com.prudii.mail.data.AccountStore
 import com.prudii.mail.data.IdleSupport
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
@@ -71,10 +72,12 @@ class FakeAccountStore : AccountStore {
 
 class FakeSyncer : MailSyncer {
     val calls = mutableListOf<String>()
+    val scopes = mutableListOf<FetchScope>()
     var onSync: suspend (String) -> SyncResult = { SyncResult.Ok(0) }
 
-    override suspend fun sync(accountId: String): SyncResult {
+    override suspend fun sync(accountId: String, scope: FetchScope): SyncResult {
         calls += accountId
+        scopes += scope
         return onSync(accountId)
     }
 }

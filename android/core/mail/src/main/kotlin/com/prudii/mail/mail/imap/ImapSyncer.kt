@@ -3,6 +3,7 @@ package com.prudii.mail.mail.imap
 import android.database.sqlite.SQLiteException
 import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.NewMail
 import com.prudii.mail.data.OlderResult
@@ -39,8 +40,8 @@ class ImapSyncer(
     private val onTrouble: (ConnectionTrouble) -> Unit,
     private val onStep: (FolderStep) -> Unit = {},
 ) : MailboxSyncer {
-    override suspend fun sync(accountId: String): SyncResult =
-        guarded(accountId, { SyncResult.NeedsLogin }, SyncResult.Failed) { syncAccount(accountId) }
+    override suspend fun sync(accountId: String, scope: FetchScope): SyncResult =
+        guarded(accountId, { SyncResult.NeedsLogin }, SyncResult.Failed) { syncAccount(accountId, scope) }
 
     /** A folder the user has just opened. */
     override suspend fun syncFolder(accountId: String, folderId: Long): SyncResult =
@@ -98,11 +99,14 @@ class ImapSyncer(
         }
     }
 
-    private suspend fun ImapMailbox.syncAccount(accountId: String): SyncResult {
+    private suspend fun ImapMailbox.syncAccount(accountId: String, scope: FetchScope): SyncResult {
         val folders = store.putFolders(accountId, folders())
         // The inbox always goes first; the sort is stable.
         for (folder in folders.filter { it.selectable }.sortedBy { if (it.role == FolderRole.INBOX) 0 else 1 }) {
             if (isGmail && folder.role in GMAIL_COPIES) continue
+            if (scope == FetchScope.CORE && folder.role != FolderRole.INBOX && folder.role != FolderRole.SPAM &&
+                folder.syncedUpTo != null && folder.backfillTo == 0L
+            ) continue
             if (folder.role != FolderRole.INBOX && !isDue(folder)) continue
             syncFolder(folder)
         }

@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailFlags
 import com.prudii.mail.data.MailStore
@@ -47,6 +48,7 @@ private class FakeServer {
     var gmail = false
     val mailCalls = mutableListOf<List<Long>>()
     val log = mutableListOf<String>()
+    val statusPaths = mutableListOf<String>()
     var hook: (String) -> Unit = {}
 
     fun box(path: String) = boxes.getOrPut(path) { Box() }
@@ -89,7 +91,7 @@ private class FakeMailbox(val server: FakeServer) : ImapMailbox {
         }
     }
     private fun state(path: String) = server.box(path).let { FolderState(it.uidValidity, it.next, it.entries.size) }
-    override suspend fun status(path: String): FolderState { call("status"); return state(path) }
+    override suspend fun status(path: String): FolderState { call("status"); server.statusPaths += path; return state(path) }
     override suspend fun open(path: String, writable: Boolean): FolderState { call("open"); current = path; return state(path) }
     override suspend fun uidsSince(day: LocalDate): List<Long> { call("since"); return box.entries.values.filter { it.day >= day }.map { it.uid } }
     override suspend fun uidsAbove(uid: Long): List<Long> { call("above"); return box.entries.keys.filter { it > uid } }
@@ -156,6 +158,7 @@ class ImapSyncerTest {
     private fun older(path: String = "INBOX") = runBlocking { syncer.loadOlder("a", folder(path).id) }
     /** A fetch as the account syncer ends it: what was reported is announced. */
     private fun sync() = runBlocking { syncer.sync("a").also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }
+    private fun syncCore() = runBlocking { syncer.sync("a", FetchScope.CORE).also { if (it is SyncResult.Ok) store.announced(store.unannounced("a")) } }
     private fun syncKeepingMarks() = runBlocking { syncer.sync("a") }
     private fun marked() = runBlocking { store.unannounced("a") }
 
@@ -565,5 +568,47 @@ class ImapSyncerTest {
         server.box("INBOX").entries[uid]!!.read = true
         assertEquals(SyncResult.Ok(0), syncKeepingMarks())
         assertEquals(emptyList<Long>(), marked())
+    }
+
+    @Test fun coreAsksOnlyInboxAndSpam() {
+        server.add("INBOX", 1)
+        server.add("Other", 1)
+        server.box("Spam").role = FolderRole.SPAM
+        sync()
+        server.add("Other", 0)
+        server.statusPaths.clear()
+        syncCore()
+        assertTrue("Other" !in server.statusPaths)
+        assertEquals(listOf(1L), uids("Other"))
+    }
+
+    @Test fun coreGoesOnWithAnUnfinishedFolder() {
+        server.add("INBOX", 1)
+        server.add("Other", 1)
+        syncCore()
+        assertEquals(listOf(1L), uids("Other"))
+    }
+
+    @Test fun allAfterCoreCatchesUp() {
+        server.add("INBOX", 1)
+        server.add("Other", 1)
+        sync()
+        server.add("Other", 0)
+        syncCore()
+        assertEquals(listOf(1L), uids("Other"))
+        sync()
+        assertEquals(listOf(1L, 2L), uids("Other"))
+    }
+
+    @Test fun spamIsStillAskedForItsStatusFirst() {
+        server.add("INBOX", 1)
+        server.box("Spam").role = FolderRole.SPAM
+        server.add("Spam", 1)
+        sync()
+        server.add("Spam", 0)
+        server.statusPaths.clear()
+        syncCore()
+        assertTrue("Spam" in server.statusPaths)
+        assertEquals(listOf(1L, 2L), uids("Spam"))
     }
 }

@@ -42,7 +42,7 @@ class SyncCore(
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     val scheduler = SyncScheduler(appContext, snapshots, instantService, clock)
-    val runner = SyncRunner(appContext, accounts, syncer, scheduler, pauses, log, clock)
+    val runner = SyncRunner(appContext, accounts, syncer, scheduler, pauses, log, clock, settings)
 
     fun deviceState(): DeviceState = snapshots.deviceState()
 

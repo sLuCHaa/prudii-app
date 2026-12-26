@@ -24,6 +24,7 @@ import com.prudii.mail.data.DraftStore
 import com.prudii.mail.data.IdleSupport
 import com.prudii.mail.data.MailRepository
 import com.prudii.mail.data.MailStore
+import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.OutboxItem
@@ -440,10 +441,10 @@ class AppSync(
 
     /** Every fetch ends with a look at the outbox. */
     private val fetchSyncer = object : MailSyncer {
-        override suspend fun sync(accountId: String): SyncResult = syncer.sync(accountId).also {
+        override suspend fun sync(accountId: String, scope: FetchScope): SyncResult = syncer.sync(accountId, scope).also {
             wakeOutboxIfDue()
             // Time passes without a change of rows: an unclear mail is asked about after 15 minutes.
-            scope.launch { tellAboutOutboxNow() }
+            this@AppSync.scope.launch { tellAboutOutboxNow() }
         }
     }
 
