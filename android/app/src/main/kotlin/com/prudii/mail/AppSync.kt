@@ -331,7 +331,6 @@ class AppSync(
                 (mine + states.first().accounts.flatMap { listOf(it.account.address, it.account.server.user) }).map { it.lowercase() }.toSet()
             },
             scope = scope,
-            signature = { accountId, kind -> settings.sender(accountId).signatureFor(kind) },
         )
     }
     private val outboxStore = OutboxStore(database, outboxRoot, draftsRoot, clock, UUID.randomUUID().toString())

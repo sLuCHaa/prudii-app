@@ -59,6 +59,34 @@ fun signatureText(html: String): String {
     return textOf(body.body())
 }
 
+/** A plain-text signature as HTML: the text is escaped and every line break becomes `<br>`. Nothing of it is cleaned or cut. */
+fun plainSignatureHtml(text: String): String =
+    escape(text.replace("\r\n", "\n").replace('\r', '\n').trim()).replace("\n", "<br>")
+
+/** Marks the divider that the desktop app (and this one) puts in front of a signature; a signature that has it gets no second one. */
+const val SIGNATURE_DIVIDER_MARK = "data-prudii-divider"
+
+/** The light accent of the divider in a sent mail, whatever the design of the phone. */
+const val SIGNATURE_DIVIDER_COLOR = "#B4522E"
+
+fun hasSignatureDivider(html: String): Boolean = html.contains(SIGNATURE_DIVIDER_MARK)
+
+/**
+ * The signature with a short line in front, as a table (Outlook on Windows ignores the width of a div): 20 px above, 48 x 2 px
+ * in [color], 14 px below. The same as `addSignatureDivider` on the desktop. A signature that has one, or shows nothing, stays as it is.
+ */
+fun addSignatureDivider(html: String, color: String = SIGNATURE_DIVIDER_COLOR): String {
+    if (hasSignatureDivider(html)) return html
+    val shows = html.contains(Regex("<img\\b", RegexOption.IGNORE_CASE)) || html.replace(Regex("<[^>]*>"), "").replace("&nbsp;", "").isNotBlank()
+    if (!shows) return html
+    fun spacer(px: Int) =
+        "<tr><td height=\"$px\" style=\"height:${px}px;font-size:${px}px;line-height:${px}px;mso-line-height-rule:exactly\">&nbsp;</td></tr>"
+    val line = "<tr><td width=\"48\" height=\"2\" bgcolor=\"$color\" style=\"width:48px;height:2px;background-color:$color;" +
+        "font-size:2px;line-height:2px;mso-line-height-rule:exactly\">&nbsp;</td></tr>"
+    return "<table $SIGNATURE_DIVIDER_MARK role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" " +
+        "style=\"border-collapse:collapse\">${spacer(20)}$line${spacer(14)}</table>" + html
+}
+
 private fun decodeSignature(bytes: ByteArray): String {
     fun bom(n: Int) = bytes.size >= n
     if (bom(3) && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {

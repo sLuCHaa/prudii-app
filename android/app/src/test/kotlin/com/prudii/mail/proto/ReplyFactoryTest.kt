@@ -269,12 +269,20 @@ class ReplyFactoryTest : ProtoTestBase() {
         assertTrue(sync.drafts.save(d.copy(text = own + d.text)))
     }
 
+    /** What opening the compose screen does: the account's signature becomes the block of the draft. */
+    private fun open(draftId: Long): String? = runBlocking {
+        val bridge = ComposeBridge(app, sync)
+        val d = sync.drafts.draft(draftId).first()!!.draft
+        bridge.accountSignatureHtml(d.accountId, d.kind)?.also { bridge.setDraftSignature(draftId, it) }
+    }
+
     private fun plain(raw: String) = partsOf(raw).first { it.headers.contains("text/plain", ignoreCase = true) }.text
 
-    @Test fun placement() {
+    @Test fun replyHasAnEmptyTextAndTheSignatureAsBlock() {
         for (kind in listOf(DraftKind.REPLY, DraftKind.REPLY_ALL, DraftKind.FORWARD)) {
             val draft = withSignature(kind)
-            assertEquals("\n\nGruß\nAlex", draftOf(draft).draft.text)
+            assertEquals("", draftOf(draft).draft.text)
+            assertEquals("Gruß<br>Alex", open(draft))
             typed(draft, "Meine Antwort")
             val text = plain(send(draft)).replace("\r\n", "\n")
             val own = text.indexOf("Meine Antwort")
@@ -282,13 +290,14 @@ class ReplyFactoryTest : ProtoTestBase() {
             val quote = text.indexOf("Frage")
             assertTrue("$kind", own in 0 until sig)
             assertTrue("$kind", sig in 0 until quote)
-            assertTrue("$kind", text.substring(own, sig).endsWith("\n\n"))
+            assertTrue("$kind", text.substring(own, sig).endsWith("\n\n-- \n"))
         }
     }
 
-    @Test fun placementOff() {
+    @Test fun switchOffGivesNoBlock() {
         val draft = withSignature(DraftKind.REPLY, onReply = false)
         assertEquals("", draftOf(draft).draft.text)
+        assertNull(open(draft))
         typed(draft, "Meine Antwort")
         assertFalse(plain(send(draft)).contains("Alex"))
     }
@@ -303,21 +312,31 @@ class ReplyFactoryTest : ProtoTestBase() {
         assertEquals("Übung, Alex", String(java.util.Base64.getDecoder().decode(word!!.groupValues[1]), Charsets.UTF_8))
     }
 
-    @Test fun newMailPlacement() {
+    @Test fun newDraftHasAnEmptyTextAndTheSignatureAsBlock() {
         mail()
         sync.settings.setSender("a", SenderSettings(signature = "Gruß\nAlex"))
         val id = runBlocking { ComposeBridge(app, sync).newDraft("a")!! }
-        assertEquals("\n\nGruß\nAlex", draftOf(id).draft.text)
+        assertEquals("", draftOf(id).draft.text)
+        assertEquals("Gruß<br>Alex", open(id))
         sync.settings.setSender("a", SenderSettings(signature = "Gruß\nAlex", onNew = false))
         val off = runBlocking { ComposeBridge(app, sync).newDraft("a")!! }
         assertEquals("", draftOf(off).draft.text)
+        assertNull(open(off))
+    }
+
+    @Test fun theHtmlSignatureBeatsTheTextOne() {
+        mail()
+        sync.settings.setSender("a", SenderSettings(signature = "Text"))
+        sync.signatures.set("a", "<p>Html</p>")
+        val id = runBlocking { ComposeBridge(app, sync).newDraft("a")!! }
+        assertEquals("<p>Html</p>", open(id))
     }
 
     @Test fun signatureEdgeSpaces() {
         mail()
         sync.settings.setSender("a", SenderSettings(signature = "  \n Gruß\nAlex \n\n "))
         val id = runBlocking { ComposeBridge(app, sync).newDraft("a")!! }
-        assertEquals("\n\nGruß\nAlex", draftOf(id).draft.text)
+        assertEquals("Gruß<br>Alex", open(id))
     }
 
     @Test fun longSenderNameIsFolded() {

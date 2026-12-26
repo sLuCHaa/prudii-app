@@ -81,4 +81,10 @@ class SignatureHtmlTest {
         val big = "<p>" + "a".repeat(600 * 1024) + "</p>"
         assertEquals(SignatureResult.TooLarge, importSignature(big.toByteArray()))
     }
+
+    @Test
+    fun plainSignatureIsEscapedAndKeepsItsLines() {
+        assertEquals("A &lt;b&gt;<br>C", plainSignatureHtml("A <b>\nC"))
+        assertEquals("A<br>C", plainSignatureHtml("  A\r\nC \n"))
+    }
 }
