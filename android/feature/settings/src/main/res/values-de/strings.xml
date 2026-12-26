@@ -95,6 +95,18 @@
     <string name="import_stop_text">Konten, die schon übernommen sind, bleiben. Der Rest wird nicht übernommen.</string>
     <string name="import_stop">Abbrechen</string>
     <string name="import_go_on">Weitermachen</string>
+    <string name="import_signatures_only">Nur Signaturen übernehmen</string>
+    <string name="import_signatures_title">Nur Signaturen</string>
+    <string name="import_signatures_text">Es werden nur die Signaturen der Sicherung übernommen. Jede geht an das Konto auf diesem Handy mit derselben Adresse. Es wird kein Konto angelegt, und keine andere Einstellung und kein Passwort ändert sich.</string>
+    <string name="import_signatures_accounts">Konten, die eine Signatur bekommen</string>
+    <string name="import_signatures_replaces">Hat schon eine Signatur: zum Ersetzen anhaken</string>
+    <string name="import_signatures_none">Kein Konto auf diesem Handy hat eine Adresse, die mit Signatur in der Sicherung steht.</string>
+    <string name="import_signatures_unmatched">Kein Konto auf diesem Handy für: %1$s</string>
+    <string name="import_signatures_apply">Signaturen übernehmen</string>
+    <plurals name="import_signatures_done">
+        <item quantity="one">Signatur für %d Konto gesetzt</item>
+        <item quantity="other">Signaturen für %d Konten gesetzt</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="one">%d Mail</item>
         <item quantity="other">%d Mails</item>
@@ -248,4 +260,24 @@
     <string name="sidebar_folder_trash">Papierkorb</string>
     <string name="sidebar_folder_important">Wichtig</string>
     <string name="sidebar_folder_all">Alle Mails</string>
+    <string name="export_section">Sicherung</string>
+    <string name="settings_export_text">Konten und Passwörter als Datei für die PC-App</string>
+    <string name="export_title">Sicherung erstellen</string>
+    <string name="export_intro">Die Sicherung enthält deine IMAP- und POP3-Konten mit Servereinstellungen, Passwörtern und Signaturen. Sie wird mit einer Passphrase deiner Wahl verschlüsselt. Prudii am PC und am Handy kann sie lesen. Mails gehören nicht dazu.</string>
+    <string name="export_included">In der Sicherung</string>
+    <string name="export_left">Nicht in der Sicherung: %1$s. Gmail- und Microsoft-Anmeldungen lassen sich nicht speichern. Melde dich nach dem Einspielen neu an.</string>
+    <string name="export_none">Kein Konto kann in einer Sicherung gespeichert werden.</string>
+    <string name="export_pass_label">Passphrase</string>
+    <string name="export_pass_again">Passphrase wiederholen</string>
+    <string name="export_pass_short">Mindestens %1$d Zeichen</string>
+    <string name="export_pass_mismatch">Die beiden Passphrasen sind verschieden.</string>
+    <string name="export_create">Sicherung erstellen</string>
+    <string name="export_writing">Sicherung wird erstellt</string>
+    <string name="export_done">Sicherung gespeichert</string>
+    <string name="export_hint">Bewahre die Datei und die Passphrase sicher auf. Ohne die Passphrase lassen sich die Passwörter nicht wiederherstellen.</string>
+    <string name="export_failed">Die Sicherung konnte nicht gespeichert werden.</string>
+    <plurals name="export_done_accounts">
+        <item quantity="one">%d Konto gespeichert</item>
+        <item quantity="other">%d Konten gespeichert</item>
+    </plurals>
 </resources>

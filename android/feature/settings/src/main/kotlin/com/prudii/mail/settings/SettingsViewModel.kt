@@ -10,6 +10,7 @@ import com.prudii.mail.data.backup.ImportPreview
 import com.prudii.mail.data.backup.ImportProgress
 import com.prudii.mail.data.backup.ImportResult
 import com.prudii.mail.data.backup.ImportSelection
+import com.prudii.mail.data.backup.SignaturePlan
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -39,8 +40,23 @@ sealed interface ImportUi {
     data object Applying : ImportUi
     data class Done(val result: ImportResult) : ImportUi
 
+    /** "Signatures only": which accounts would get one, to confirm. */
+    data class Signatures(val plan: SignaturePlan) : ImportUi
+
+    /** [count] accounts got a signature. */
+    data class SignaturesDone(val count: Int) : ImportUi
+
     /** [kind] is null if the file could not be copied or read at all. */
     data class Failed(val kind: BackupException.Kind?) : ImportUi
+}
+
+/** Where the screen "Create backup" stands. */
+sealed interface ExportUi {
+    /** [plan] is null while it is worked out. */
+    data class Start(val plan: ExportPlan?) : ExportUi
+    data object Writing : ExportUi
+    data class Done(val count: Int) : ExportUi
+    data object Failed : ExportUi
 }
 
 data class SettingsState(
@@ -119,6 +135,55 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
     fun setLockScreenDetails(on: Boolean) = host.setLockScreenDetails(on)
     fun openChannel(accountId: String) = host.openChannel(accountId)
     fun askForNotifications() = host.askForNotifications()
+
+    // --- Create a backup. The passphrase lives only as long as the writing; the file is written encrypted, straight to the target. ---
+
+    val exportAvailable: Boolean get() = host.exporter != null
+
+    private val exportUi = MutableStateFlow<ExportUi>(ExportUi.Start(null))
+    val export: StateFlow<ExportUi> = exportUi
+    private var exportJob: Job? = null
+
+    /** Works out which accounts a backup would hold and which not. */
+    fun loadExport() {
+        val exporter = host.exporter ?: return
+        if (exportUi.value is ExportUi.Writing) return
+        exportJob = viewModelScope.launch {
+            exportUi.value = ExportUi.Start(null)
+            exportUi.value = ExportUi.Start(exporter.plan())
+        }
+    }
+
+    /** Writes the backup into the stream [open] gives; [passphrase] is overwritten here. */
+    fun createBackup(passphrase: CharArray, open: () -> java.io.OutputStream?) {
+        val exporter = host.exporter
+        if (exporter == null) {
+            Arrays.fill(passphrase, '\u0000')
+            return
+        }
+        exportJob = viewModelScope.launch {
+            exportUi.value = ExportUi.Writing
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    val out = open() ?: throw IOException("no file")
+                    out.use { exporter.write(it, passphrase) }
+                }
+                exportUi.value = ExportUi.Done(count)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                exportUi.value = ExportUi.Failed
+            } finally {
+                Arrays.fill(passphrase, '\u0000')
+            }
+        }
+    }
+
+    /** Back to the start; a writing that runs is stopped. */
+    fun closeExport() {
+        exportJob?.cancel()
+        exportUi.value = ExportUi.Start(null)
+    }
 
     // --- Updates of the app. ---
 
@@ -201,6 +266,39 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
             importUi.value = ImportUi.Applying
             try {
                 importUi.value = ImportUi.Done(importer.apply(selection))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                importUi.value = ImportUi.Failed(null)
+            } finally {
+                deleteCopy()
+            }
+        }
+    }
+
+    /** From the preview: look which accounts on the phone would get a signature of the backup. Nothing changes yet. */
+    fun chooseSignatures() {
+        val importer = host.importer ?: return
+        importJob = viewModelScope.launch {
+            importUi.value = ImportUi.Reading
+            try {
+                importUi.value = ImportUi.Signatures(importer.signaturePlan())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                importer.cancel()
+                deleteCopy()
+                importUi.value = ImportUi.Failed(null)
+            }
+        }
+    }
+
+    fun applySignatures(accountIds: Set<String>) {
+        val importer = host.importer ?: return
+        importJob = viewModelScope.launch {
+            importUi.value = ImportUi.Applying
+            try {
+                importUi.value = ImportUi.SignaturesDone(importer.applySignatures(accountIds))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

@@ -35,6 +35,7 @@ import com.prudii.mail.data.backup.ImportProgress
 import com.prudii.mail.data.backup.ImportResult
 import com.prudii.mail.data.backup.ImportSelection
 import com.prudii.mail.data.backup.Note
+import com.prudii.mail.data.backup.SignaturePlan
 import com.prudii.mail.data.backup.Skipped
 import com.prudii.mail.ui.AccountCircle
 import com.prudii.mail.ui.MainButton
@@ -77,6 +78,7 @@ fun ImportRoute(model: SettingsViewModel, onBack: () -> Unit, modifier: Modifier
         ui = ui, progress = progress, titles = titles,
         onChoose = { picker.launch(arrayOf("application/zip", "application/octet-stream")) },
         onPassphrase = model::submitPassphrase, onApply = model::applyImport, onSignIn = model::signInImported,
+        onSignatures = model::chooseSignatures, onApplySignatures = model::applySignatures,
         onBack = { if (ui is ImportUi.Applying) asking = true else leave() },
         onClose = { model.cancelImport() },
         modifier = modifier,
@@ -105,6 +107,8 @@ internal fun ImportPage(
     onBack: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onSignatures: () -> Unit = {},
+    onApplySignatures: (Set<String>) -> Unit = {},
 ) {
     SettingsPane(stringResource(R.string.import_title), onBack, stringResource(R.string.settings_back), modifier) {
         when (ui) {
@@ -120,7 +124,16 @@ internal fun ImportPage(
                 }
             }
             is ImportUi.Password -> PassphraseStep(ui.wrong, onPassphrase)
-            is ImportUi.Preview -> PreviewStep(ui.preview, onApply)
+            is ImportUi.Preview -> PreviewStep(ui.preview, onApply, onSignatures)
+            is ImportUi.Signatures -> SignaturesStep(ui.plan, onApplySignatures, onClose)
+            is ImportUi.SignaturesDone -> {
+                NoteCard(
+                    NoteKind.GOOD, PrudiiIcons.Protected, stringResource(R.string.import_done),
+                    pluralStringResource(R.plurals.import_signatures_done, ui.count, ui.count),
+                )
+                Spacer(Modifier.height(18.dp))
+                QuietButton(stringResource(R.string.import_close), onClose)
+            }
             ImportUi.Applying -> RowCard {
                 block {
                     val shown = progress
@@ -178,7 +191,7 @@ private fun PassphraseStep(wrong: Boolean, onPassphrase: (CharArray) -> Unit) {
 }
 
 @Composable
-private fun PreviewStep(preview: ImportPreview, onApply: (ImportSelection) -> Unit) {
+private fun PreviewStep(preview: ImportPreview, onApply: (ImportSelection) -> Unit, onSignatures: () -> Unit) {
     var chosen by remember(preview) { mutableStateOf(preview.accounts.filter { !it.alreadyHere }.map { it.id }.toSet()) }
     val anyPop3 = preview.accounts.any { it.pop3Mails > 0 }
     var withMails by remember(preview) { mutableStateOf(anyPop3) }
@@ -221,6 +234,43 @@ private fun PreviewStep(preview: ImportPreview, onApply: (ImportSelection) -> Un
     }
     Spacer(Modifier.height(18.dp))
     MainButton(stringResource(R.string.import_start), { onApply(ImportSelection(chosen, withMails && anyPop3)) }, enabled = chosen.isNotEmpty())
+    if (preview.signaturesFound) {
+        Spacer(Modifier.height(10.dp))
+        QuietButton(stringResource(R.string.import_signatures_only), onSignatures)
+    }
+}
+
+/** "Signatures only": the accounts that would get one. A signature that is there already is replaced only if ticked. */
+@Composable
+private fun SignaturesStep(plan: SignaturePlan, onApply: (Set<String>) -> Unit, onClose: () -> Unit) {
+    var chosen by remember(plan) { mutableStateOf(plan.targets.filter { !it.replaces }.map { it.accountId }.toSet()) }
+    Hint(stringResource(R.string.import_signatures_text), Modifier.padding(bottom = 4.dp))
+    if (plan.targets.isEmpty()) {
+        NoteCard(NoteKind.NEUTRAL, PrudiiIcons.Warning, null, stringResource(R.string.import_signatures_none))
+    } else {
+        SectionLabel(stringResource(R.string.import_signatures_accounts))
+        RowCard {
+            for (target in plan.targets) {
+                val name = target.title
+                checkRow(
+                    name, if (name != target.address) target.address else null, target.accountId in chosen,
+                    leading = { AccountCircle(name, MaterialTheme.colorScheme.primary.toArgb(), 40.dp) },
+                    tag = if (target.replaces) stringResource(R.string.import_signatures_replaces) else null,
+                ) { chosen = if (it) chosen + target.accountId else chosen - target.accountId }
+            }
+        }
+    }
+    if (plan.unmatched.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        NoteCard(
+            NoteKind.NEUTRAL, PrudiiIcons.Warning, null,
+            stringResource(R.string.import_signatures_unmatched, plan.unmatched.joinToString(", ")),
+        )
+    }
+    Spacer(Modifier.height(18.dp))
+    MainButton(stringResource(R.string.import_signatures_apply), { onApply(chosen) }, enabled = chosen.isNotEmpty())
+    Spacer(Modifier.height(10.dp))
+    QuietButton(stringResource(R.string.import_stop), onClose)
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package com.prudii.mail.data.backup
 
+import java.security.SecureRandom
 import java.util.Arrays
 import java.util.Base64
 import javax.crypto.AEADBadTagException
@@ -19,6 +20,17 @@ private const val MAX_ITERATIONS = 10_000_000
 private const val KEY_BITS = 256
 private const val TAG_BITS = 128
 private const val NONCE_BYTES = 12
+private const val SALT_BYTES = 16
+
+/** Iterations the desktop writes (`KDF_ITERATIONS` in `crypto.rs`). */
+private const val WRITE_ITERATIONS = 600_000
+
+/** Shortest passphrase the desktop accepts (`MIN_PASSPHRASE_LEN`), counted in characters, not UTF-16 units. */
+const val MIN_PASSPHRASE_LENGTH = 8
+
+/** True if [passphrase] is long enough for a backup. */
+fun isLongEnough(passphrase: CharArray): Boolean =
+    String(passphrase).let { it.codePointCount(0, it.length) >= MIN_PASSPHRASE_LENGTH }
 
 /** One password from `credentials.enc`. Never printed. */
 class StoredSecret(val accountId: String, val email: String, val secret: CharArray, val kind: String?) {
@@ -80,6 +92,43 @@ object BackupCrypto {
             throw e
         } catch (_: java.security.GeneralSecurityException) {
             throw BackupException(BackupException.Kind.WRONG_PASSPHRASE, "wrong passphrase or damaged credentials")
+        } finally {
+            spec.clearPassword()
+            keyBytes?.let { Arrays.fill(it, 0) }
+            plain?.let { Arrays.fill(it, 0) }
+        }
+    }
+
+    /**
+     * The envelope of `credentials.enc` as `encrypt_with_passphrase` writes it (`crypto.rs`): PBKDF2-HMAC-SHA256, AES-256-GCM,
+     * the header as additional data. Nothing here is logged or written anywhere.
+     * @throws IllegalArgumentException if [passphrase] is shorter than [MIN_PASSPHRASE_LENGTH].
+     */
+    fun encrypt(secrets: List<StoredSecret>, passphrase: CharArray): String {
+        require(isLongEnough(passphrase)) { "passphrase too short" }
+        val array = JSONArray()
+        for (s in secrets) {
+            array.put(JSONObject().put("account_id", s.accountId).put("email", s.email).put("secret", String(s.secret)))
+        }
+        val random = SecureRandom()
+        val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
+        val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
+        val b64 = Base64.getEncoder()
+        val saltB64 = b64.encodeToString(salt)
+        val spec = PBEKeySpec(passphrase, salt, WRITE_ITERATIONS, KEY_BITS)
+        var keyBytes: ByteArray? = null
+        var plain: ByteArray? = null
+        try {
+            keyBytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(TAG_BITS, nonce))
+            cipher.updateAAD("$ENVELOPE_VERSION|$KDF_NAME|$WRITE_ITERATIONS|$saltB64".toByteArray(Charsets.UTF_8))
+            plain = array.toString().toByteArray(Charsets.UTF_8)
+            val sealed = cipher.doFinal(plain)
+            return JSONObject()
+                .put("v", ENVELOPE_VERSION).put("kdf", KDF_NAME).put("iterations", WRITE_ITERATIONS)
+                .put("salt", saltB64).put("nonce", b64.encodeToString(nonce)).put("ciphertext", b64.encodeToString(sealed))
+                .toString()
         } finally {
             spec.clearPassword()
             keyBytes?.let { Arrays.fill(it, 0) }

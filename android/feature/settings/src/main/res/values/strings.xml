@@ -95,6 +95,18 @@
     <string name="import_stop_text">Accounts that are taken over already stay. The rest is not taken over.</string>
     <string name="import_stop">Stop</string>
     <string name="import_go_on">Go on</string>
+    <string name="import_signatures_only">Take over signatures only</string>
+    <string name="import_signatures_title">Signatures only</string>
+    <string name="import_signatures_text">Only the signatures of the backup are taken over. Each goes to the account on this phone with the same address. No account is added, and no other setting or password changes.</string>
+    <string name="import_signatures_accounts">Accounts that get a signature</string>
+    <string name="import_signatures_replaces">Has a signature: tick to replace it</string>
+    <string name="import_signatures_none">No account on this phone has an address that is in the backup with a signature.</string>
+    <string name="import_signatures_unmatched">No account on this phone for: %1$s</string>
+    <string name="import_signatures_apply">Take over signatures</string>
+    <plurals name="import_signatures_done">
+        <item quantity="one">Signature set for %d account</item>
+        <item quantity="other">Signatures set for %d accounts</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="one">%d mail</item>
         <item quantity="other">%d mails</item>
@@ -248,4 +260,24 @@
     <string name="sidebar_folder_trash">Trash</string>
     <string name="sidebar_folder_important">Important</string>
     <string name="sidebar_folder_all">All mail</string>
+    <string name="export_section">Backup</string>
+    <string name="settings_export_text">Accounts and passwords as a file for the PC app</string>
+    <string name="export_title">Create backup</string>
+    <string name="export_intro">The backup holds your IMAP and POP3 accounts with server settings, passwords and signatures. It is encrypted with a passphrase of your choice. Prudii on the PC and on the phone can read it. Mails are not part of it.</string>
+    <string name="export_included">Saved in the backup</string>
+    <string name="export_left">Not in the backup: %1$s. Gmail and Microsoft sign-ins cannot be saved. Sign in again after restoring.</string>
+    <string name="export_none">No account can be saved in a backup.</string>
+    <string name="export_pass_label">Passphrase</string>
+    <string name="export_pass_again">Repeat the passphrase</string>
+    <string name="export_pass_short">At least %1$d characters</string>
+    <string name="export_pass_mismatch">The two passphrases differ.</string>
+    <string name="export_create">Create backup</string>
+    <string name="export_writing">Creating the backup</string>
+    <string name="export_done">Backup saved</string>
+    <string name="export_hint">Keep the file and the passphrase in a safe place. Without the passphrase the passwords cannot be restored.</string>
+    <string name="export_failed">The backup could not be saved.</string>
+    <plurals name="export_done_accounts">
+        <item quantity="one">%d account saved</item>
+        <item quantity="other">%d accounts saved</item>
+    </plurals>
 </resources>

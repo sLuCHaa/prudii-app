@@ -47,11 +47,7 @@ private const val GMAIL_IMAP_HOST = "imap.gmail.com"
  * already, or that came earlier in the backup, is [MappedAccount.alreadyHere]; the first one of two wins.
  */
 fun mapAccounts(accounts: JSONArray, existing: List<MailAccount>, signatures: JSONArray?): List<MappedAccount> {
-    val bySignature = HashMap<String, JSONObject>()
-    for (i in 0 until (signatures?.length() ?: 0)) {
-        val s = signatures?.optJSONObject(i) ?: continue
-        bySignature[s.optString("id")] = s
-    }
+    val bySignature = signaturesById(signatures)
     val taken = existing.mapTo(HashSet()) { it.id }
     val seen = existing.mapTo(HashSet()) { key(it.address.ifBlank { it.server.user }, it.server.host) }
     val ids = HashSet<String>()
@@ -66,6 +62,40 @@ fun mapAccounts(accounts: JSONArray, existing: List<MailAccount>, signatures: JS
         result += if (duplicate) MappedAccount(
             mapped.backupId, mapped.account, mapped.sender, mapped.pop3Source, true, mapped.smtpDropped, mapped.signatureHtml,
         ) else mapped
+    }
+    return result
+}
+
+private fun signaturesById(signatures: JSONArray?): Map<String, JSONObject> {
+    val bySignature = HashMap<String, JSONObject>()
+    for (i in 0 until (signatures?.length() ?: 0)) {
+        val s = signatures?.optJSONObject(i) ?: continue
+        bySignature[s.optString("id")] = s
+    }
+    return bySignature
+}
+
+/** The signature one backup account carries: [html] cleaned (null: none), otherwise the plain [text]. */
+class BackupSignature(val address: String, val html: String?, val text: String) {
+    override fun toString() = "BackupSignature(redacted)"
+}
+
+/**
+ * The accounts of `accounts.json` that carry a signature, one per address (the first wins). Nothing else of the
+ * account is read: this is for "signatures only", which creates no account.
+ */
+fun backupSignatures(accounts: JSONArray, signatures: JSONArray?): List<BackupSignature> {
+    val bySignature = signaturesById(signatures)
+    val seen = HashSet<String>()
+    val result = ArrayList<BackupSignature>()
+    for (i in 0 until accounts.length()) {
+        val json = accounts.optJSONObject(i) ?: continue
+        if (json.optString("id").isEmpty() || json.optString("email").isEmpty()) continue
+        val address = json.getString("email").trim()
+        if (!seen.add(address.lowercase())) continue
+        val html = signatureHtmlOf(json, bySignature)
+        val text = if (html != null) "" else signatureOf(json, bySignature)
+        if (html != null || text.isNotBlank()) result += BackupSignature(address, html, text)
     }
     return result
 }

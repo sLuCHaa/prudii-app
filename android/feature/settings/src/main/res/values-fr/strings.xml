@@ -95,6 +95,19 @@
     <string name="import_stop_text">Les comptes déjà repris restent. Le reste n\'est pas repris.</string>
     <string name="import_stop">Arrêter</string>
     <string name="import_go_on">Continuer</string>
+    <string name="import_signatures_only">Reprendre seulement les signatures</string>
+    <string name="import_signatures_title">Signatures seulement</string>
+    <string name="import_signatures_text">Seules les signatures de la sauvegarde sont reprises. Chacune va au compte de ce téléphone qui a la même adresse. Aucun compte n\'est ajouté, et aucun autre réglage ni mot de passe ne change.</string>
+    <string name="import_signatures_accounts">Comptes qui reçoivent une signature</string>
+    <string name="import_signatures_replaces">A déjà une signature : cochez pour la remplacer</string>
+    <string name="import_signatures_none">Aucun compte de ce téléphone n\'a une adresse présente avec une signature dans la sauvegarde.</string>
+    <string name="import_signatures_unmatched">Pas de compte sur ce téléphone pour : %1$s</string>
+    <string name="import_signatures_apply">Reprendre les signatures</string>
+    <plurals name="import_signatures_done">
+        <item quantity="one">Signature définie pour %d compte</item>
+        <item quantity="many">Signatures définies pour %d comptes</item>
+        <item quantity="other">Signatures définies pour %d comptes</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="one">%d mail</item>
         <item quantity="many">%d mails</item>
@@ -253,4 +266,25 @@
     <string name="sidebar_folder_trash">Corbeille</string>
     <string name="sidebar_folder_important">Importants</string>
     <string name="sidebar_folder_all">Tous les e-mails</string>
+    <string name="export_section">Sauvegarde</string>
+    <string name="settings_export_text">Comptes et mots de passe dans un fichier pour l\'application PC</string>
+    <string name="export_title">Créer une sauvegarde</string>
+    <string name="export_intro">La sauvegarde contient vos comptes IMAP et POP3 avec les réglages du serveur, les mots de passe et les signatures. Elle est chiffrée avec une phrase secrète de votre choix. Prudii sur PC et sur mobile peut la lire. Les mails n\'en font pas partie.</string>
+    <string name="export_included">Dans la sauvegarde</string>
+    <string name="export_left">Pas dans la sauvegarde : %1$s. Les connexions Gmail et Microsoft ne peuvent pas être enregistrées. Reconnectez-vous après la restauration.</string>
+    <string name="export_none">Aucun compte ne peut être enregistré dans une sauvegarde.</string>
+    <string name="export_pass_label">Phrase secrète</string>
+    <string name="export_pass_again">Répétez la phrase secrète</string>
+    <string name="export_pass_short">Au moins %1$d caractères</string>
+    <string name="export_pass_mismatch">Les deux phrases secrètes sont différentes.</string>
+    <string name="export_create">Créer la sauvegarde</string>
+    <string name="export_writing">Création de la sauvegarde</string>
+    <string name="export_done">Sauvegarde enregistrée</string>
+    <string name="export_hint">Conservez le fichier et la phrase secrète en lieu sûr. Sans la phrase, les mots de passe ne peuvent pas être restaurés.</string>
+    <string name="export_failed">La sauvegarde n\'a pas pu être enregistrée.</string>
+    <plurals name="export_done_accounts">
+        <item quantity="one">%d compte enregistré</item>
+        <item quantity="many">%d comptes enregistrés</item>
+        <item quantity="other">%d comptes enregistrés</item>
+    </plurals>
 </resources>

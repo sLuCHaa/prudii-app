@@ -57,5 +57,14 @@ data class ImportResult(
     val skipped: Int = 0,
 )
 
+/**
+ * "Signatures only": which accounts on the phone would get a signature from the backup ([targets], matched by address),
+ * and which addresses of the backup have a signature but no account here ([unmatched]).
+ */
+data class SignaturePlan(val targets: List<SignatureTarget>, val unmatched: List<String>)
+
+/** [replaces]: the account has a signature already; it is replaced only if the user confirms. */
+data class SignatureTarget(val accountId: String, val title: String, val address: String, val replaces: Boolean)
+
 /** How far `apply` is: [done] of [total] accounts and POP3 mails. */
 data class ImportProgress(val done: Int, val total: Int)

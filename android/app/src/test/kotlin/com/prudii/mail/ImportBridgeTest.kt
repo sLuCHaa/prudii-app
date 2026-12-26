@@ -80,6 +80,51 @@ class ImportBridgeTest : ProtoTestBase() {
         assertEquals("Anna", sync.settings.sender("acc-imap").name)
     }
 
+    /** The backup of the fixture, with a signature on `acc-imap` and one more account that is not on the phone. */
+    private fun signedBackup(html: String): File {
+        val zip = ZipFile(File(dir, "desktop-min.zip"))
+        val accounts = zip.use { z -> JSONArray(String(z.getInputStream(z.getEntry("accounts.json")).readBytes())) }
+        accounts.getJSONObject(0).put("signature_id", "sig-1")
+        accounts.put(JSONObject(accounts.getJSONObject(0).toString()).put("id", "acc-x").put("email", "fremd@studio-halde.example"))
+        val sigs = JSONArray().put(JSONObject().put("id", "sig-1").put("name", "S").put("html", html).put("text", "Neu"))
+        return backup(mapOf("accounts.json" to accounts.toString().toByteArray(), "signatures.json" to sigs.toString().toByteArray()))
+    }
+
+    @Test fun signaturesOnlyTouchesNothingElse() {
+        applyAll(pop3 = false)
+        val accountsBefore = sync.currentState().accounts.map { it.account.id }
+        val passwordBefore = runBlocking { sync.logins.password("acc-imap") }
+        val plan = runBlocking { bridge.read(signedBackup("<div>Neu</div>"), phrase); bridge.signaturePlan() }
+        // Matched by address: only acc-imap; the other address is named, no account is made for it.
+        assertEquals(listOf("acc-imap"), plan.targets.map { it.accountId })
+        assertFalse(plan.targets.single().replaces)
+        assertEquals(listOf("fremd@studio-halde.example"), plan.unmatched)
+        assertNull(sync.signatures.html("acc-imap")) // the plan changes nothing
+        assertEquals(1, runBlocking { bridge.applySignatures(setOf("acc-imap")) })
+        assertTrue(sync.signatures.html("acc-imap")!!.contains("Neu"))
+        assertNull(sync.signatures.html("acc-pop3"))
+        assertEquals(accountsBefore, sync.currentState().accounts.map { it.account.id })
+        assertEquals(passwordBefore, runBlocking { sync.logins.password("acc-imap") })
+        val sender = sync.settings.sender("acc-imap")
+        assertEquals("Anna", sender.name)
+        assertEquals(false, sender.onReply)
+        assertEquals("", sender.signature)
+    }
+
+    @Test fun signaturesOnlyReplacesOnlyWhatIsChosen() {
+        applyAll(pop3 = false)
+        sync.signatures.set("acc-imap", "<div>Alt</div>")
+        val plan = runBlocking { bridge.read(signedBackup("<div>Neu</div>"), phrase); bridge.signaturePlan() }
+        assertTrue(plan.targets.single().replaces)
+        // Nothing is chosen: the old signature stays.
+        assertEquals(0, runBlocking { bridge.applySignatures(emptySet()) })
+        assertEquals("<div>Alt</div>", sync.signatures.html("acc-imap"))
+        // Confirmed: it is replaced.
+        runBlocking { bridge.read(signedBackup("<div>Neu</div>"), phrase) }
+        assertEquals(1, runBlocking { bridge.applySignatures(setOf("acc-imap")) })
+        assertTrue(sync.signatures.html("acc-imap")!!.contains("Neu"))
+    }
+
     @Test fun failureInStoreRollsBack() {
         sync.logins.stepDone = { if (it == "password") throw IOException("full") }
         val r = try { applyAll(pop3 = false) } finally { sync.logins.stepDone = {} }

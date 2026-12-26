@@ -95,6 +95,20 @@
     <string name="import_stop_text">Уже перенесённые учётные записи останутся. Остальное не переносится.</string>
     <string name="import_stop">Остановить</string>
     <string name="import_go_on">Продолжить</string>
+    <string name="import_signatures_only">Перенести только подписи</string>
+    <string name="import_signatures_title">Только подписи</string>
+    <string name="import_signatures_text">Переносятся только подписи из резервной копии. Каждая попадает в учётную запись на этом телефоне с тем же адресом. Учётные записи не добавляются, другие настройки и пароли не меняются.</string>
+    <string name="import_signatures_accounts">Учётные записи, которые получат подпись</string>
+    <string name="import_signatures_replaces">Подпись уже есть: отметьте, чтобы заменить</string>
+    <string name="import_signatures_none">Ни у одной учётной записи на этом телефоне нет адреса, который есть в копии с подписью.</string>
+    <string name="import_signatures_unmatched">Нет учётной записи на этом телефоне для: %1$s</string>
+    <string name="import_signatures_apply">Перенести подписи</string>
+    <plurals name="import_signatures_done">
+        <item quantity="one">Подпись задана для %d учётной записи</item>
+        <item quantity="few">Подписи заданы для %d учётных записей</item>
+        <item quantity="many">Подписи заданы для %d учётных записей</item>
+        <item quantity="other">Подписи заданы для %d учётной записи</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="one">%d письмо</item>
         <item quantity="few">%d письма</item>
@@ -262,4 +276,26 @@
     <string name="sidebar_folder_trash">Корзина</string>
     <string name="sidebar_folder_important">Важные</string>
     <string name="sidebar_folder_all">Вся почта</string>
+    <string name="export_section">Резервная копия</string>
+    <string name="settings_export_text">Учётные записи и пароли в файле для приложения на ПК</string>
+    <string name="export_title">Создать резервную копию</string>
+    <string name="export_intro">Копия содержит ваши учётные записи IMAP и POP3 с настройками сервера, паролями и подписями. Она шифруется парольной фразой, которую вы выберете. Prudii на ПК и на телефоне может её прочитать. Письма в неё не входят.</string>
+    <string name="export_included">В копии</string>
+    <string name="export_left">Не в копии: %1$s. Входы Gmail и Microsoft сохранить нельзя. После восстановления войдите снова.</string>
+    <string name="export_none">Ни одну учётную запись нельзя сохранить в копии.</string>
+    <string name="export_pass_label">Парольная фраза</string>
+    <string name="export_pass_again">Повторите парольную фразу</string>
+    <string name="export_pass_short">Не менее %1$d символов</string>
+    <string name="export_pass_mismatch">Парольные фразы не совпадают.</string>
+    <string name="export_create">Создать копию</string>
+    <string name="export_writing">Создание копии</string>
+    <string name="export_done">Копия сохранена</string>
+    <string name="export_hint">Храните файл и парольную фразу в надёжном месте. Без фразы пароли восстановить нельзя.</string>
+    <string name="export_failed">Не удалось сохранить копию.</string>
+    <plurals name="export_done_accounts">
+        <item quantity="one">Сохранена %d учётная запись</item>
+        <item quantity="few">Сохранено %d учётные записи</item>
+        <item quantity="many">Сохранено %d учётных записей</item>
+        <item quantity="other">Сохранено %d учётной записи</item>
+    </plurals>
 </resources>

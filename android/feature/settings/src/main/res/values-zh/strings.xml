@@ -95,6 +95,17 @@
     <string name="import_stop_text">已导入的账户会保留，其余不再导入。</string>
     <string name="import_stop">停止</string>
     <string name="import_go_on">继续导入</string>
+    <string name="import_signatures_only">仅导入签名</string>
+    <string name="import_signatures_title">仅签名</string>
+    <string name="import_signatures_text">只导入备份中的签名。每个签名会放到这部手机上地址相同的账户里。不会添加账户，也不会更改其他设置或密码。</string>
+    <string name="import_signatures_accounts">将获得签名的账户</string>
+    <string name="import_signatures_replaces">已有签名：勾选以替换</string>
+    <string name="import_signatures_none">这部手机上没有账户的地址在备份中带有签名。</string>
+    <string name="import_signatures_unmatched">这部手机上没有以下地址的账户：%1$s</string>
+    <string name="import_signatures_apply">导入签名</string>
+    <plurals name="import_signatures_done">
+        <item quantity="other">已为 %d 个账户设置签名</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="other">%d 封邮件</item>
     </plurals>
@@ -241,4 +252,23 @@
     <string name="sidebar_folder_trash">垃圾箱</string>
     <string name="sidebar_folder_important">重要</string>
     <string name="sidebar_folder_all">所有邮件</string>
+    <string name="export_section">备份</string>
+    <string name="settings_export_text">将账户和密码保存为电脑版可读取的文件</string>
+    <string name="export_title">创建备份</string>
+    <string name="export_intro">备份包含您的 IMAP 和 POP3 账户，以及服务器设置、密码和签名。它使用您选择的密码短语加密。电脑和手机上的 Prudii 都可以读取。邮件不包含在内。</string>
+    <string name="export_included">备份中包含</string>
+    <string name="export_left">不在备份中：%1$s。Gmail 和 Microsoft 的登录无法保存，恢复后请重新登录。</string>
+    <string name="export_none">没有可以保存到备份的账户。</string>
+    <string name="export_pass_label">密码短语</string>
+    <string name="export_pass_again">再次输入密码短语</string>
+    <string name="export_pass_short">至少 %1$d 个字符</string>
+    <string name="export_pass_mismatch">两次输入的密码短语不一致。</string>
+    <string name="export_create">创建备份</string>
+    <string name="export_writing">正在创建备份</string>
+    <string name="export_done">备份已保存</string>
+    <string name="export_hint">请妥善保管文件和密码短语。没有密码短语就无法恢复密码。</string>
+    <string name="export_failed">无法保存备份。</string>
+    <plurals name="export_done_accounts">
+        <item quantity="other">已保存 %d 个账户</item>
+    </plurals>
 </resources>

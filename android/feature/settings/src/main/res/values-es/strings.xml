@@ -95,6 +95,19 @@
     <string name="import_stop_text">Las cuentas ya importadas se quedan. El resto no se importa.</string>
     <string name="import_stop">Detener</string>
     <string name="import_go_on">Seguir</string>
+    <string name="import_signatures_only">Importar solo las firmas</string>
+    <string name="import_signatures_title">Solo firmas</string>
+    <string name="import_signatures_text">Solo se importan las firmas de la copia. Cada una va a la cuenta de este teléfono con la misma dirección. No se añade ninguna cuenta y no cambia ningún otro ajuste ni contraseña.</string>
+    <string name="import_signatures_accounts">Cuentas que reciben una firma</string>
+    <string name="import_signatures_replaces">Ya tiene firma: márcala para reemplazarla</string>
+    <string name="import_signatures_none">Ninguna cuenta de este teléfono tiene una dirección que figure con firma en la copia.</string>
+    <string name="import_signatures_unmatched">Sin cuenta en este teléfono para: %1$s</string>
+    <string name="import_signatures_apply">Importar firmas</string>
+    <plurals name="import_signatures_done">
+        <item quantity="one">Firma establecida en %d cuenta</item>
+        <item quantity="many">Firmas establecidas en %d cuentas</item>
+        <item quantity="other">Firmas establecidas en %d cuentas</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="one">%d correo</item>
         <item quantity="many">%d correos</item>
@@ -253,4 +266,25 @@
     <string name="sidebar_folder_trash">Papelera</string>
     <string name="sidebar_folder_important">Importantes</string>
     <string name="sidebar_folder_all">Todos los correos</string>
+    <string name="export_section">Copia de seguridad</string>
+    <string name="settings_export_text">Cuentas y contraseñas como archivo para la aplicación del PC</string>
+    <string name="export_title">Crear copia de seguridad</string>
+    <string name="export_intro">La copia contiene tus cuentas IMAP y POP3 con la configuración del servidor, las contraseñas y las firmas. Se cifra con una frase de contraseña que tú eliges. Prudii en el PC y en el móvil puede leerla. Los correos no están incluidos.</string>
+    <string name="export_included">En la copia</string>
+    <string name="export_left">No están en la copia: %1$s. Los inicios de sesión de Gmail y Microsoft no se pueden guardar. Inicia sesión de nuevo tras restaurar.</string>
+    <string name="export_none">Ninguna cuenta se puede guardar en una copia.</string>
+    <string name="export_pass_label">Frase de contraseña</string>
+    <string name="export_pass_again">Repite la frase de contraseña</string>
+    <string name="export_pass_short">Al menos %1$d caracteres</string>
+    <string name="export_pass_mismatch">Las dos frases no coinciden.</string>
+    <string name="export_create">Crear copia de seguridad</string>
+    <string name="export_writing">Creando la copia</string>
+    <string name="export_done">Copia guardada</string>
+    <string name="export_hint">Guarda el archivo y la frase de contraseña en un lugar seguro. Sin la frase no se pueden recuperar las contraseñas.</string>
+    <string name="export_failed">No se pudo guardar la copia.</string>
+    <plurals name="export_done_accounts">
+        <item quantity="one">%d cuenta guardada</item>
+        <item quantity="many">%d cuentas guardadas</item>
+        <item quantity="other">%d cuentas guardadas</item>
+    </plurals>
 </resources>

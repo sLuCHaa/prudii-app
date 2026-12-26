@@ -55,7 +55,7 @@ sealed interface HomeChoice {
 
 /** The key of the row that stands for [page]; null: none does. */
 internal fun rowOf(page: String?): String? = when (val key = SettingsPages.canonical(page)) {
-    SettingsPages.IMPORT -> SettingsPages.STORAGE
+    SettingsPages.IMPORT, SettingsPages.EXPORT -> SettingsPages.STORAGE
     else -> key
 }
 

@@ -27,6 +27,8 @@ import com.prudii.mail.data.backup.ImportResult
 import com.prudii.mail.data.backup.ImportSelection
 import com.prudii.mail.data.backup.Note
 import com.prudii.mail.data.backup.ServerLine
+import com.prudii.mail.data.backup.SignaturePlan
+import com.prudii.mail.data.backup.SignatureTarget
 import com.prudii.mail.data.backup.Skipped
 import com.prudii.mail.ui.DarkMode
 import com.prudii.mail.ui.Accent
@@ -78,6 +80,11 @@ private class FakeImporter : ImportHost {
     var cancels = 0
     var result = ImportResult(listOf("n1", "n2"), listOf("n2"), emptyList(), 3)
     var applyFails = false
+    var plan = SignaturePlan(
+        listOf(SignatureTarget("p1", "Anna", "anna@example.org", false), SignatureTarget("p2", "Post", "post@example.org", true)),
+        listOf("old@example.org"),
+    )
+    var signed: Set<String>? = null
 
     override suspend fun read(file: File, passphrase: CharArray?): ImportPreview {
         assertTrue("the copy exists while it is read", file.exists())
@@ -94,6 +101,8 @@ private class FakeImporter : ImportHost {
         return result
     }
 
+    override suspend fun signaturePlan() = plan
+    override suspend fun applySignatures(accountIds: Set<String>): Int { signed = accountIds; return accountIds.size }
     override fun cancel() { cancels++ }
     override fun signIn(accountId: String) {}
 }
@@ -250,10 +259,39 @@ class ImportPageTest {
     }
 
     @Test
+    fun signaturesOnlyAsksBeforeReplacing() {
+        val model = model()
+        choose(model, File(tmp.root, "import.zip"))
+        until("password") { model.import.value is ImportUi.Password }
+        model.submitPassphrase("richtig".toCharArray())
+        until("preview") { model.import.value is ImportUi.Preview }
+        model.chooseSignatures()
+        until("plan") { model.import.value is ImportUi.Signatures }
+        assertEquals(0, importer.applies)
+        var applied: Set<String>? = null
+        val shown = model.import.value
+        rule.setContent {
+            PrudiiTheme { ImportPage(shown, null, emptyMap(), {}, {}, {}, {}, {}, {}, onApplySignatures = { applied = it }) }
+        }
+        rule.onNodeWithText("Anna").assertIsDisplayed()
+        rule.onNodeWithText("Has a signature: tick to replace it").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("No account on this phone for: old@example.org").performScrollTo().assertIsDisplayed()
+        // The account with a signature is not ticked by itself.
+        rule.onNodeWithText("Take over signatures").performScrollTo().performClick()
+        assertEquals(setOf("p1"), applied)
+        model.applySignatures(setOf("p1"))
+        until("done") { model.import.value is ImportUi.SignaturesDone }
+        assertEquals(ImportUi.SignaturesDone(1), model.import.value)
+        assertEquals(setOf("p1"), importer.signed)
+        assertEquals(0, importer.applies)
+    }
+
+    @Test
     fun layoutAt400And700And1280dp() {
         val screens = listOf(
             ImportUi.Start, ImportUi.Password(true), ImportUi.Preview(PREVIEW), ImportUi.Applying,
             ImportUi.Done(importer.result), ImportUi.Failed(BackupException.Kind.DAMAGED),
+            ImportUi.Signatures(importer.plan), ImportUi.SignaturesDone(2),
         )
         for (size in listOf("w400dp-h800dp-port", "w700dp-h1000dp-port", "w1280dp-h800dp-land")) {
             for (ui in screens) {
