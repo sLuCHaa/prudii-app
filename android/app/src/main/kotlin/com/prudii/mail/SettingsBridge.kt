@@ -109,7 +109,7 @@ internal class SettingsBridge(
         return state.accounts.map {
             val account = it.account
             val schedule = account.schedule()
-            val paced = currentMinutes(schedule, device.unrestricted) != null
+            val paced = currentMinutes(schedule, device) != null
             val status = when {
                 it.fetching -> SyncStatus.FETCHING
                 it.needsLogin -> SyncStatus.NEEDS_LOGIN

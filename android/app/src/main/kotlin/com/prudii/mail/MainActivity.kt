@@ -188,7 +188,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Set by a start without a saved state, used up by the first [onStart]: then the lock of "return" does not hold. */
+    private var coldStart = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        coldStart = savedInstanceState == null
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
@@ -580,7 +584,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        sync.enteredApp()
+        val cold = coldStart
+        coldStart = false
+        sync.enteredApp(cold)
     }
 
     override fun onStop() {

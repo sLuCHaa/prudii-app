@@ -105,6 +105,7 @@ private fun RealPaceNote(kind: AccountKind, minutes: Int, reason: SlowReason) {
     val why = when {
         reason == SlowReason.NEEDS_BATTERY_ACCESS -> R.string.fetch_reason_battery
         reason == SlowReason.POP3_HAS_NO_INSTANT -> R.string.fetch_reason_pop3
+        reason == SlowReason.POWER_SAVE -> R.string.fetch_reason_power_save
         kind == AccountKind.OUTLOOK -> R.string.fetch_reason_outlook
         else -> R.string.fetch_reason_idle
     }

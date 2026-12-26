@@ -167,6 +167,7 @@
     <string name="fetch_reason_idle">此服务器不会主动通知新邮件,因此 Prudii 按此间隔查询。</string>
     <string name="fetch_reason_outlook">没有 IMAP 时,Prudii 通过 Microsoft 按此间隔收取此账户的邮件。</string>
     <string name="fetch_reason_pop3">POP3 不支持即时收信。</string>
+    <string name="fetch_reason_power_save">省电模式已开启。推送已断开，Prudii 最多每 30 分钟收取一次。</string>
     <string name="fetch_how">操作方法</string>
     <string name="fetch_how_outlook">在网页版 Outlook 中打开:设置 → 邮件 → 转发和 IMAP。在那里允许 IMAP,然后在此点按“允许 IMAP”。</string>
     <string name="fetch_ask_imap">允许 IMAP</string>

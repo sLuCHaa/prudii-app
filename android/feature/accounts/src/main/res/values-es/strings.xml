@@ -169,6 +169,7 @@
     <string name="fetch_reason_idle">Este servidor no avisa de correos nuevos por sí mismo, por eso Prudii consulta a este ritmo.</string>
     <string name="fetch_reason_outlook">Sin IMAP, Prudii descarga esta cuenta a través de Microsoft a este ritmo.</string>
     <string name="fetch_reason_pop3">POP3 no tiene modo instantáneo.</string>
+    <string name="fetch_reason_power_save">El modo de ahorro de energía está activado. Push está desconectado, Prudii descarga como máximo cada 30 minutos.</string>
     <string name="fetch_how">Cómo hacerlo</string>
     <string name="fetch_how_outlook">En Outlook en la web, abre: Configuración → Correo → Reenvío e IMAP. Permite allí IMAP y toca aquí «Permitir IMAP».</string>
     <string name="fetch_ask_imap">Permitir IMAP</string>

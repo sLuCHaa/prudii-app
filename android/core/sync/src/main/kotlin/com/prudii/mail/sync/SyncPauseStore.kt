@@ -120,10 +120,24 @@ class SyncPauseStore(
         save { putLong(fullKey(accountId), at) }
     }
 
+    /** Until when fetching was slowed on purpose by power save; 0 if never. Moves on while the mode lasts. */
+    internal fun slowUntil(): Long = prefs.getLong(SLOW_KEY, 0)
+
+    /** Power save is on at [now]. */
+    @Synchronized
+    internal fun slowUntil(now: Long) {
+        // The state is read often; a minute of lag does no harm and saves writes to the disk.
+        if (now - slowUntil() >= 60_000L || now < slowUntil()) save { putLong(SLOW_KEY, now) }
+    }
+
     // commit, not apply: a pause must be on disk before the process may end.
     @SuppressLint("ApplySharedPref")
     private fun save(change: SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(change).commit()
+    }
+
+    private companion object {
+        const val SLOW_KEY = "slowUntil"
     }
 
     private fun loginKey(id: String) = "login:$id"

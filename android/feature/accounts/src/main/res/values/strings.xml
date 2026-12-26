@@ -168,6 +168,7 @@
     <string name="fetch_reason_idle">This server does not report new mail by itself, so Prudii asks at this pace.</string>
     <string name="fetch_reason_outlook">Without IMAP, Prudii fetches this account through Microsoft at this pace.</string>
     <string name="fetch_reason_pop3">POP3 has no instant mode.</string>
+    <string name="fetch_reason_power_save">Power save mode is on. Push is disconnected, Prudii fetches at most every 30 minutes.</string>
     <string name="fetch_how">How to</string>
     <string name="fetch_how_outlook">In Outlook on the web, open: Settings → Mail → Forwarding and IMAP. Allow IMAP there, then tap “Allow IMAP” here.</string>
     <string name="fetch_ask_imap">Allow IMAP</string>

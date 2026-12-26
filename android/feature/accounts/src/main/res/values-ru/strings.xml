@@ -170,6 +170,7 @@
     <string name="fetch_reason_idle">Этот сервер сам не сообщает о новой почте, поэтому Prudii проверяет её с таким интервалом.</string>
     <string name="fetch_reason_outlook">Без IMAP Prudii загружает этот аккаунт через Microsoft с таким интервалом.</string>
     <string name="fetch_reason_pop3">В POP3 нет режима «Сразу».</string>
+    <string name="fetch_reason_power_save">Включён режим энергосбережения. Push отключён, Prudii проверяет почту не чаще чем раз в 30 минут.</string>
     <string name="fetch_how">Как это сделать</string>
     <string name="fetch_how_outlook">В Outlook в браузере откройте: Параметры → Почта → Пересылка и IMAP. Разрешите там IMAP и нажмите здесь «Разрешить IMAP».</string>
     <string name="fetch_ask_imap">Разрешить IMAP</string>

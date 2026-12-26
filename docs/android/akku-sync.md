@@ -74,16 +74,17 @@ Ein unbekannter Wert ergibt den Standard, beim Lesen und beim Schreiben (wie `Ap
 | Etappe | Inhalt | Stand |
 |---|---|---|
 | 1 | Einstellungen speichern, Umfang des Abrufs | fertig, lokal committet, `testDebugUnitTest lintDebug assembleDebug` grün |
-| 2 | Takte, Energiesparmodus, Zurückkehren | offen |
+| 2 | Takte, Energiesparmodus, Zurückkehren | fertig, lokal committet, `testDebugUnitTest lintDebug assembleDebug` grün |
 | 3 | CONDSTORE | offen |
 | 4 | Einstellungsseite, Texte, Handprüfung | offen |
 
-**Nächster Schritt:** Etappe 2 (oder 3, unabhängig). Branch ist `sLuCHaa/akku-sync`, nichts gepusht. Etappe 3 hängt von keiner anderen ab.
+**Nächster Schritt:** Etappe 3 (CONDSTORE), danach 4. Branch ist `sLuCHaa/akku-sync`, nichts gepusht.
 
 **Schon geprüft, nicht neu suchen:**
 
 - Etappe 1 gebaut: `FetchScope` in `data/MailSyncer.kt`, `sync/FetchScopes.kt` (`scopeFor`), `SyncSettings` (Werte, Listen im `companion`), `SyncPauseStore.fullRunAt/markFullRun` (Merker fällt mit `loginChanged`). Die Überspringregel steht in `ImapSyncer.syncAccount` und `GraphSyncer.syncAccount` (Graph zählt auch `reloadSince != null` als unfertig). Der Parameter in `AppSync.fetchSyncer` heißt `scope` und verdeckt das `CoroutineScope` des Feldes: dort `this@AppSync.scope`. Der Graph-Projektname ist der Pfad des Worktrees ohne `\android`.
 
+- Etappe 2 gebaut: `DeviceState(extraMinutes, powerSave)` und `effectivePace(account, device)` in `sync/SyncPlanner.kt`; `currentMinutes(account, device)` nimmt jetzt `DeviceState`. `SlowReason.POWER_SAVE` mit Text `fetch_reason_power_save` und Zweig in `FetchCards.kt`/`FetchChoice.kt`. `SyncSnapshotReader.deviceState` liest `isPowerSaveMode` und merkt `SyncPauseStore.slowUntil` (höchstens eine Schreibung je Minute); `pausedSince` zählt ab dort. `AppSync` meldet im `init` einen Empfänger für `ACTION_POWER_SAVE_MODE_CHANGED` an (ruft `reschedule()`). `EnterSync.entered(now, hasNetwork, chosenLockMillis = 0, coldStart = false)`: Kaltstart hält nur die 3-s-Sperre; `AppSync.enteredApp(coldStart)` zählt auch den ersten Aufruf je Prozess als Kaltstart (`freshProcess`); `MainActivity` setzt `coldStart` in `onCreate` ohne `savedInstanceState` und verbraucht es im ersten `onStart`. `returnMinutes` kommt aus `core.settings`. Die Einstellungsseite (Etappe 4) muss nach Änderung von `extraMinutes`/`slowerInPowerSave` `reschedule()` rufen (über `change {}`).
 - Zusatzabruf und Takte: `sync/SyncPlanner.kt`, `effectivePace` und `planSync`. Einziger Leser der Akku-Lage: `SyncSnapshotReader.deviceState` in `sync/SyncSnapshot.kt`.
 - Alle Läufe gehen durch `SyncRunner.attempt`; dort steht der Auslöser. `MailSyncer` implementieren: `app/account/AccountSyncer.kt` (ruft `syncer.sync` in `imap`, `pop3`, `outlook`), `fetchSyncer` in `app/AppSync.kt`, `ImapSyncer`, `GraphSyncer`, `Pop3Syncer`, dazu je ein `FakeSyncer` in den Tests von `app` und `core/sync`.
 - **Genauer als bisher angenommen:** Alle Markierungen holt ein Lauf nur beim Posteingang jedes Mal. Andere Ordner werden nur geöffnet, wenn `STATUS` eine Änderung zeigt oder die letzte Prüfung 6 Stunden her ist (`ImapSyncer.isDue`).

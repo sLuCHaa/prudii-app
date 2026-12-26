@@ -3,14 +3,17 @@ package com.prudii.mail
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.prudii.mail.AccountMirrorGate
 import com.prudii.mail.MailCore
@@ -504,6 +507,20 @@ class AppSync(
         }
     }
 
+    init {
+        // Power save mode comes and goes: plan again, so that push disconnects or comes back. Not possible in the manifest.
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) = reschedule()
+                },
+                IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
+    }
+
     /** Adds accounts: checks first, saves only on success, then starts the first fetch. */
     internal val setup = run {
         val check = AccountCheck(imapClient, pop3Client, smtpClient)
@@ -612,10 +629,19 @@ class AppSync(
 
     private val enterSync = EnterSync()
 
-    /** The app came on the screen: a fresh start or a return from the background fetches all accounts now. */
-    fun enteredApp() {
+    /** True until the first screen of this process came up: a new process is a cold start. */
+    private var freshProcess = true
+
+    /**
+     * The app came on the screen: a fresh start or a return from the background fetches all accounts now, unless
+     * the lock the user chose is still on. A [coldStart] (also a new process) only keeps to the short lock.
+     */
+    fun enteredApp(coldStart: Boolean = false) {
+        val cold = coldStart || freshProcess
+        freshProcess = false
         val network = appContext.getSystemService(ConnectivityManager::class.java).activeNetwork != null
-        if (!enterSync.entered(clock(), network)) return
+        val lock = core.settings.returnMinutes * 60_000L
+        if (!enterSync.entered(clock(), network, lock, cold)) return
         accounts.accounts.value.map { it.id }
             .filter { !pauses.needsLogin(it) }
             .forEach { startFetch(it, replace = false, trigger = SyncTrigger.OPEN) }
