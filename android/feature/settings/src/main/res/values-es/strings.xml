@@ -288,6 +288,7 @@
         <item quantity="other">%d cuentas guardadas</item>
     </plurals>
     <string name="battery_title">Descarga y batería</string>
+    <string name="battery_intro">La frecuencia de descarga se ajusta en cada cuenta. Aquí decides, para todas las cuentas, qué se descarga en segundo plano y cuándo Prudii descarga además o con menos frecuencia.</string>
     <string name="battery_folders">Descargar con push y en segundo plano</string>
     <string name="battery_folders_all">Todas las carpetas</string>
     <string name="battery_folders_core">Entrada, spam</string>

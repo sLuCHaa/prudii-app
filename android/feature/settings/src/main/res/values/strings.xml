@@ -281,6 +281,7 @@
         <item quantity="other">%d accounts saved</item>
     </plurals>
     <string name="battery_title">Fetching and battery</string>
+    <string name="battery_intro">How often to fetch is set per account. Here you decide for all accounts what is fetched in the background and when Prudii fetches additionally or less often.</string>
     <string name="battery_folders">Fetch on push and in the background</string>
     <string name="battery_folders_all">All folders</string>
     <string name="battery_folders_core">Inbox, spam</string>

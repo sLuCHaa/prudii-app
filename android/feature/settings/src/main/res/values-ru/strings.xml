@@ -299,6 +299,7 @@
         <item quantity="other">Сохранено %d учётной записи</item>
     </plurals>
     <string name="battery_title">Загрузка и батарея</string>
+    <string name="battery_intro">Как часто загружать почту, настраивается для каждого аккаунта. Здесь для всех аккаунтов задаётся, что загружается в фоне и когда Prudii загружает дополнительно или реже.</string>
     <string name="battery_folders">Загружать при push и в фоне</string>
     <string name="battery_folders_all">Все папки</string>
     <string name="battery_folders_core">Входящие, спам</string>
