@@ -44,7 +44,7 @@
 
 **Nebenbefund:** `backupSignatures` (`app/account/AccountMapper.kt:95`) merkt sich die Adresse, bevor klar ist, ob das Konto eine Signatur hat. Steht dieselbe Adresse zweimal im Backup und das erste Konto hat keine, geht die Signatur des zweiten verloren.
 
-**Felder:** `Field` (`ComposeScreen.kt:264`) macht Grund und Linie durchsichtig; nur unter „Von“ steht eine Linie. Betreff und Nachricht sehen darum gleich aus.
+**Felder:** `Field` (`ComposeScreen.kt:270`) macht Grund und Linie durchsichtig; nur unter „Von“ steht eine Linie. Betreff und Nachricht sehen darum gleich aus.
 
 **Abruf:** Das Intervall je Konto (`SyncMode`) gilt weiter. Die Karte ist aber nicht nur für „was“ da: Sie bestimmt auch den Zusatzabruf bei „Sofort“, das Abrufen beim Zurückkehren und den Takt im Energiesparmodus (`core/sync/.../SyncPlanner.kt:58`, `effectivePace`; `FetchScopes.kt`). „Hier legst du fest, was dabei geholt wird“ allein wäre falsch.
 
