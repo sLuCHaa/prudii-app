@@ -256,6 +256,10 @@ class PendingOpRunner(
     private suspend fun fail(kind: AccountKind, op: PendingOpEntity, reason: OpReason = OpReason.NOT_FOUND): Boolean {
         // Nothing changed if the action was no longer waiting.
         if (db.pendingOpDao().fail(op.id, reason) == 0) return false
+        // The mail shows the mark the user chose, but the server never got it and will not say anything: compare the folder in full.
+        if (op.type == OpType.READ || op.type == OpType.STAR) {
+            db.mailDao().byId(op.mailId)?.let { db.folderDao().forgetModSeq(it.folderId) }
+        }
         events.record(kind, SyncWord.OP_FAILED)
         return true
     }

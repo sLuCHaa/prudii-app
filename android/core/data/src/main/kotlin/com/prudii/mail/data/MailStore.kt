@@ -230,6 +230,36 @@ open class MailStore(private val db: AppDatabase) {
         }
     }
 
+    /**
+     * The marks that changed on the server (CONDSTORE), by UID. Null as value: the mail is marked \Deleted and goes. A row with a
+     * waiting action is detached instead of deleted, like in [reconcile].
+     */
+    suspend fun applyFlags(folderId: Long, changed: Map<Long, MailFlags?>) {
+        db.withTransaction {
+            val dao = db.mailDao()
+            for ((uid, flags) in changed) {
+                val mail = dao.byRemote(folderId, uid.toString()) ?: continue
+                when {
+                    flags != null -> if (flags.read != mail.read || flags.starred != mail.starred) setFlags(mail, flags.read, flags.starred)
+                    db.pendingOpDao().countForMail(mail.id) > 0 -> dao.detach(mail.id)
+                    else -> dao.delete(mail.id)
+                }
+            }
+        }
+    }
+
+    /** [present]: the UIDs the server has from [fromUid] to [toUid]. Rows with a UID missing there go, like in [reconcile]. */
+    suspend fun removeMissing(folderId: Long, fromUid: Long, toUid: Long, present: Set<Long>) {
+        db.withTransaction {
+            val dao = db.mailDao()
+            for (mail in dao.inRange(folderId, fromUid, toUid)) {
+                val uid = mail.remoteId?.toLongOrNull() ?: continue
+                if (uid in present) continue
+                if (db.pendingOpDao().countForMail(mail.id) > 0) dao.detach(mail.id) else dao.delete(mail.id)
+            }
+        }
+    }
+
     /** Every row loses its remote id and the folder its cursors; the rows are matched again by [putPage]. */
     suspend fun startReload(folderId: Long, uidValidity: Long) {
         db.withTransaction {
