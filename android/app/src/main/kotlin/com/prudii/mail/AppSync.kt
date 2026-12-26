@@ -102,6 +102,7 @@ import com.prudii.mail.sync.MailActions
 import com.prudii.mail.sync.OutboxRunner
 import com.prudii.mail.sync.OutboxScheduler
 import com.prudii.mail.sync.SamsungBattery
+import com.prudii.mail.settings.BatteryChoices
 import com.prudii.mail.sync.SlowReason
 import com.prudii.mail.sync.SyncCore
 import com.prudii.mail.sync.SyncLog
@@ -943,6 +944,22 @@ class AppSync(
     }
 
     fun setKeepAlive(on: Boolean) = change { core.settings.keepAlive = on }
+
+    /** Saved at once, so the page reads the new values; the plan is made anew after it (the pace and the push depend on them). */
+    fun setBattery(choices: BatteryChoices) {
+        core.settings.run {
+            coreFoldersOnly = choices.coreFoldersOnly
+            restHours = choices.restHours
+            extraMinutes = choices.extraMinutes
+            returnMinutes = choices.returnMinutes
+            slowerInPowerSave = choices.slowerInPowerSave
+        }
+        change { }
+    }
+
+    fun batteryChoices() = core.settings.let {
+        BatteryChoices(it.coreFoldersOnly, it.restHours, it.extraMinutes, it.returnMinutes, it.slowerInPowerSave)
+    }
 
     /** The user says so; Prudii cannot check it. */
     fun samsungStepDone() = change {

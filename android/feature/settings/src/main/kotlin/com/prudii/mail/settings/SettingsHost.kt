@@ -176,6 +176,15 @@ data class SidebarUi(
     val changed: Boolean = false,
 )
 
+/** The choices of the card "Fetching and battery". The values are those of `SyncSettings`; the defaults are what the app did before. */
+data class BatteryChoices(
+    val coreFoldersOnly: Boolean = false,
+    val restHours: Int = 6,
+    val extraMinutes: Int = 15,
+    val returnMinutes: Int = 0,
+    val slowerInPowerSave: Boolean = false,
+)
+
 /** What the first page shows from its first frame on, before the flows of [SettingsHost] have said anything. */
 class SettingsNow(
     val accounts: List<SettingsAccount>,
@@ -183,6 +192,7 @@ class SettingsNow(
     val lockScreenDetails: Boolean,
     val sync: List<SyncAccount>,
     val preferences: Preferences,
+    val battery: BatteryChoices = BatteryChoices(),
 )
 
 /** What the settings pages need from the app. Extended in tasks 17 to 19. */
@@ -204,6 +214,11 @@ interface SettingsHost {
     val lockScreenDetails: Flow<Boolean>
     val syncAccounts: Flow<List<SyncAccount>>
     val preferences: Flow<Preferences>
+
+    val battery: Flow<BatteryChoices> get() = kotlinx.coroutines.flow.flowOf(BatteryChoices())
+
+    /** Saves the choices and plans the fetches anew. */
+    fun setBattery(choices: BatteryChoices) = Unit
 
     /** The signature of each account by ID; an account that is not in it has none. */
     val signatures: Flow<Map<String, SignatureHint>> get() = kotlinx.coroutines.flow.flowOf(emptyMap())

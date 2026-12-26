@@ -280,4 +280,25 @@
         <item quantity="one">%d account saved</item>
         <item quantity="other">%d accounts saved</item>
     </plurals>
+    <string name="battery_title">Fetching and battery</string>
+    <string name="battery_folders">Fetch on push and in the background</string>
+    <string name="battery_folders_all">All folders</string>
+    <string name="battery_folders_core">Inbox, spam</string>
+    <string name="battery_folders_all_hint">Prudii checks all folders every time.</string>
+    <string name="battery_folders_core_hint">Other folders come when you tap them. When you open the app, Prudii still checks everything.</string>
+    <string name="battery_rest">Still fetch other folders, every</string>
+    <string name="battery_hours">%1$d h</string>
+    <string name="battery_rest_hint">So search on the phone finds everything there too.</string>
+    <string name="battery_extra">Also check for “Instant” accounts, every</string>
+    <string name="battery_minutes">%1$d min</string>
+    <string name="battery_extra_hint">New mail announces itself. This is only the backup in case a message does not arrive.</string>
+    <string name="battery_return">Fetch when coming back to the app</string>
+    <string name="battery_return_always">Always</string>
+    <string name="battery_return_1">Once a min.</string>
+    <string name="battery_return_5">Every 5 min.</string>
+    <string name="battery_return_always_hint">Every time you bring the app to the front.</string>
+    <string name="battery_return_1_hint">At most once a minute. After the app restarts, always.</string>
+    <string name="battery_return_5_hint">At most every 5 minutes. After the app restarts, always.</string>
+    <string name="battery_saver">Fetch less often in power saving mode</string>
+    <string name="battery_saver_text">Then at most every 30 minutes, even for “Instant”. Push is disconnected in power saving mode and connects again afterwards.</string>
 </resources>

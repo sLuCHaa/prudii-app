@@ -271,4 +271,25 @@
     <plurals name="export_done_accounts">
         <item quantity="other">已保存 %d 个账户</item>
     </plurals>
+    <string name="battery_title">收信与电量</string>
+    <string name="battery_folders">推送和后台时收取</string>
+    <string name="battery_folders_all">所有文件夹</string>
+    <string name="battery_folders_core">收件箱、垃圾邮件</string>
+    <string name="battery_folders_all_hint">Prudii 每次都检查所有文件夹。</string>
+    <string name="battery_folders_core_hint">其他文件夹在你点开时收取。打开应用时，Prudii 仍会检查全部。</string>
+    <string name="battery_rest">仍然收取其他文件夹，每隔</string>
+    <string name="battery_hours">%1$d 小时</string>
+    <string name="battery_rest_hint">这样手机上的搜索在那里也能找到全部。</string>
+    <string name="battery_extra">对“即时”账户额外检查，每隔</string>
+    <string name="battery_minutes">%1$d 分钟</string>
+    <string name="battery_extra_hint">新邮件会自行提醒。这只是通知没到时的保险。</string>
+    <string name="battery_return">回到应用时收取</string>
+    <string name="battery_return_always">每次</string>
+    <string name="battery_return_1">每分钟一次</string>
+    <string name="battery_return_5">每 5 分钟</string>
+    <string name="battery_return_always_hint">每次你把应用切到前台。</string>
+    <string name="battery_return_1_hint">每分钟最多一次。应用重启后总是收取。</string>
+    <string name="battery_return_5_hint">最多每 5 分钟一次。应用重启后总是收取。</string>
+    <string name="battery_saver">节电模式下降低收取频率</string>
+    <string name="battery_saver_text">此时最多每 30 分钟一次，“即时”也一样。节电模式下推送会断开，之后重新连接。</string>
 </resources>

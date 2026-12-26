@@ -287,4 +287,25 @@
         <item quantity="many">%d contas guardadas</item>
         <item quantity="other">%d contas guardadas</item>
     </plurals>
+    <string name="battery_title">Obtenção e bateria</string>
+    <string name="battery_folders">Obter com push e em segundo plano</string>
+    <string name="battery_folders_all">Todas as pastas</string>
+    <string name="battery_folders_core">Caixa de entrada, spam</string>
+    <string name="battery_folders_all_hint">O Prudii verifica todas as pastas de cada vez.</string>
+    <string name="battery_folders_core_hint">As outras pastas chegam ao tocar nelas. Ao abrir a app, o Prudii continua a verificar tudo.</string>
+    <string name="battery_rest">Obter mesmo assim as outras pastas, a cada</string>
+    <string name="battery_hours">%1$d h</string>
+    <string name="battery_rest_hint">Assim a pesquisa no telemóvel também encontra tudo aí.</string>
+    <string name="battery_extra">Verificar também com «Instantâneo», a cada</string>
+    <string name="battery_minutes">%1$d min</string>
+    <string name="battery_extra_hint">O correio novo avisa sozinho. É só a salvaguarda caso um aviso falhe.</string>
+    <string name="battery_return">Obter ao voltar à app</string>
+    <string name="battery_return_always">Sempre</string>
+    <string name="battery_return_1">1× por min</string>
+    <string name="battery_return_5">A cada 5 min</string>
+    <string name="battery_return_always_hint">Sempre que trazes a app para a frente.</string>
+    <string name="battery_return_1_hint">No máximo uma vez por minuto. Depois de reiniciar a app, sempre.</string>
+    <string name="battery_return_5_hint">No máximo a cada 5 minutos. Depois de reiniciar a app, sempre.</string>
+    <string name="battery_saver">Obter com menos frequência na poupança de energia</string>
+    <string name="battery_saver_text">Então no máximo a cada 30 minutos, também com «Instantâneo». O push fica desligado na poupança de energia e volta a ligar depois.</string>
 </resources>

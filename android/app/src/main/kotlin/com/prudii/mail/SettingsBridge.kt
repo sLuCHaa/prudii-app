@@ -15,6 +15,7 @@ import com.prudii.mail.settings.SidebarUi
 import com.prudii.mail.data.MailSort
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SwipeAction
+import com.prudii.mail.settings.BatteryChoices
 import com.prudii.mail.settings.Preferences
 import com.prudii.mail.settings.StorageUse
 import com.prudii.mail.ui.DarkMode
@@ -72,7 +73,9 @@ internal class SettingsBridge(
     }
 
     override fun now(): SettingsNow = sync.currentState().let {
-        SettingsNow(accountsIn(it), it.notificationsAllowed, sync.settings.lockScreenDetails, syncIn(it), preferencesNow())
+        SettingsNow(
+            accountsIn(it), it.notificationsAllowed, sync.settings.lockScreenDetails, syncIn(it), preferencesNow(), sync.batteryChoices(),
+        )
     }
 
     private val signatureReads = MutableStateFlow(0)
@@ -158,6 +161,13 @@ internal class SettingsBridge(
     }
 
     override val preferences: Flow<Preferences> = sync.settings.changes.map { preferencesNow() }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    override val battery: Flow<BatteryChoices> = changes.map { sync.batteryChoices() }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    override fun setBattery(choices: BatteryChoices) {
+        sync.setBattery(choices)
+        changes.update { it + 1 }
+    }
 
     private fun preferencesNow() =
         Preferences(

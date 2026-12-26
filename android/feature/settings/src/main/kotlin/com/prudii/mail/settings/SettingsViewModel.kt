@@ -82,6 +82,11 @@ class SettingsViewModel(private val host: SettingsHost) : ViewModel() {
     val preferences: StateFlow<Preferences> = host.preferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), now?.preferences ?: Preferences())
 
+    val battery: StateFlow<BatteryChoices> = host.battery
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), now?.battery ?: BatteryChoices())
+
+    fun setBattery(choices: BatteryChoices) = host.setBattery(choices)
+
     /** Null until it is known. */
     val sidebar: StateFlow<SidebarUi?> = host.sidebar
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
