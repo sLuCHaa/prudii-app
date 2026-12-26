@@ -100,10 +100,9 @@ class FolderDrawerTest : LayoutTest() {
         openMenu()
         button("Einstellungen").assertHeightIsAtLeast(48.dp).tap()
         assertEquals(listOf("openSettings"), host.calls)
-        // The accounts keep their own entry.
+        // Accounts and fetching are part of the settings, not an entry of their own.
         openMenu()
-        button("Konten und Abruf").tap()
-        assertEquals(listOf("openSettings", "openAccounts"), host.calls)
+        button("Konten und Abruf").assertDoesNotExist()
     }
 
     @Test
@@ -135,21 +134,11 @@ class FolderDrawerTest : LayoutTest() {
     }
 
     @Test
-    fun theWayToTheAccounts() {
-        seed { twoAccounts() }
-        show()
-        openMenu()
-        button("Konten und Abruf").tap()
-        assertEquals(listOf("openAccounts"), host.calls)
-        button("Konten und Abruf").assertIsNotDisplayed()
-    }
-
-    @Test
     fun withoutAccounts() {
         show()
         openMenu()
-        button("Konten und Abruf").tap()
-        assertEquals(listOf("openAccounts"), host.calls)
+        button("Einstellungen").assertIsDisplayed()
+        button("Konten und Abruf").assertDoesNotExist()
         label("Alle Konten").assertDoesNotExist()
     }
 

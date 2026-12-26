@@ -1,6 +1,7 @@
 package com.prudii.mail
 
 import com.prudii.mail.account.FetchOutcome
+import com.prudii.mail.inbox.FetchPhase
 import com.prudii.mail.proto.*
 import android.content.Context
 import android.net.ConnectivityManager
@@ -40,6 +41,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -264,6 +266,42 @@ class MailCoreTest : ProtoTestBase() {
         assertTrue(account("a", timed).fetching && account("b", timed).fetching)
         scheduler.advanceUntilIdle()
         assertEquals(4_000, mails("a") + mails("b"))
+    }
+
+    @Test
+    fun theFirstFetchOfTwoBigAccountsNeverRunsBothAtOnceAndNeverGoesBack() {
+        app.imap.onConnect = { throw ImapUnavailableException("x") }
+        addAccount("a")
+        addAccount("b", IMAP.copy(host = "other.test"))
+        app.imap.onConnect = {}
+        app.imap.answer = { FolderState(1, 2_001, 2_000) }
+        app.imap.since = (1L..2_000L).toList()
+        app.imap.onMails = { delay(20_000) }
+        val timed = timedSync()
+        timed.returnedToApp()
+        timed.fetch("a")
+        scheduler.advanceTimeBy(1)
+        timed.fetch("b")
+
+        val seen = HashMap<String, Pair<Int, Int>>()
+        var sawBoth = false
+        repeat(60) {
+            scheduler.advanceTimeBy(5_000)
+            val cards = runBlocking { kotlinx.coroutines.withTimeout(10_000) { timed.firstFetches.first() } }
+            assertTrue("at most one runs: $cards", cards.count { it.phase == FetchPhase.RUNNING } <= 1)
+            sawBoth = sawBoth || cards.size == 2
+            for (card in cards) {
+                val before = seen[card.accountId] ?: (0 to 0)
+                assertTrue("mails of ${card.accountId} fell", card.mails >= before.first)
+                assertTrue("folders of ${card.accountId} fell", card.foldersDone >= before.second)
+                seen[card.accountId] = card.mails to card.foldersDone
+            }
+        }
+        scheduler.advanceUntilIdle()
+        val end = runBlocking { kotlinx.coroutines.withTimeout(10_000) { timed.firstFetches.first() } }
+        assertTrue(sawBoth)
+        assertEquals(listOf(FetchPhase.DONE, FetchPhase.DONE), end.map { it.phase })
+        assertEquals(listOf(2_000, 2_000), end.map { it.mails })
     }
 
     @Test

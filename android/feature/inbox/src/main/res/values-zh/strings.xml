@@ -10,7 +10,6 @@
     <string name="folder_starred">已加星标</string>
     <string name="folder_important">重要</string>
     <string name="all_accounts">所有账户</string>
-    <string name="open_accounts">账户与收取</string>
     <string name="compose_new">写邮件</string>
     <string name="fetch_now">立即同步</string>
     <string name="sync_done">%1$s · %2$s 已同步</string>
@@ -45,8 +44,6 @@
     <string name="paused_text">%1$s 至 %2$s 期间没有收取邮件。更改一项设置即可避免。</string>
     <string name="paused_hide">隐藏</string>
     <string name="paused_fix">解决</string>
-    <string name="first_title">正在加载最近 90 天的邮件</string>
-    <string name="first_text">您现在就可以开始阅读。</string>
     <string name="empty_inbox">已全部处理</string>
     <string name="empty_inbox_text">收件箱中没有新邮件</string>
     <string name="empty_folder">此文件夹为空</string>
@@ -196,4 +193,32 @@
     <string name="arrange_up">上移</string>
     <string name="arrange_down">下移</string>
     <string name="arrange_place">第 %1$d 位，共 %2$d 位</string>
+    <string name="empty_trash_action">清空回收站</string>
+    <string name="empty_trash_title">要永久清空回收站吗？</string>
+    <string name="empty_trash_text_server">“%1$s”回收站中的所有邮件都会在服务器上删除,包括此应用尚未加载的邮件。删除后无法恢复。</string>
+    <string name="empty_trash_text_device">“%1$s”回收站中的所有邮件只会在此设备上删除。删除后无法恢复。</string>
+    <string name="empty_trash_text_device_server">“%1$s”回收站中的所有邮件都会在此设备和服务器上删除,包括此应用尚未加载的邮件。删除后无法恢复。</string>
+    <string name="empty_trash_text_shared">这是以下账户的共用回收站：%1$s。其中的所有邮件都会被永久删除,包括服务器上的邮件和此应用尚未加载的邮件。POP3 账户的邮件只会在此设备上删除,除非该账户同时在服务器上删除。删除后无法恢复。</string>
+    <string name="empty_trash_started">正在清空回收站…</string>
+    <string name="empty_trash_waiting">没有网络连接。联网后会清空回收站。</string>
+    <string name="fetch_title">首次同步</string>
+    <string name="fetch_searching">正在查找文件夹</string>
+    <string name="fetch_folder">文件夹 %1$d/%2$d</string>
+    <string name="fetch_mails_folders">%1$s，来自 %2$d 个文件夹</string>
+    <string name="fetch_next">接下来：%1$s</string>
+    <string name="fetch_now_in">当前：%1$s</string>
+    <string name="fetch_now_in_part">当前：%1$s，%2$s/%3$s</string>
+    <string name="fetch_waiting">等待中</string>
+    <string name="fetch_done">已完成</string>
+    <string name="fetch_stopped">已中断</string>
+    <string name="fetch_stopped_title">%1$s 已中断</string>
+    <string name="fetch_stopped_text">点按即可重试。</string>
+    <string name="fetch_stopped_offline">没有网络连接。</string>
+    <string name="fetch_stopped_kept">已加载的邮件会保留。</string>
+    <string name="fetch_window">Prudii 只加载最近 90 天的邮件。更早的邮件保留在服务器上，您可以在列表末尾加载。</string>
+    <string name="fetch_window_done">这些是最近 90 天的邮件。您可以在列表末尾加载更早的邮件。</string>
+    <string name="fetch_window_pop3">Prudii 只加载最新的邮件。您可以在列表末尾加载更早的邮件。</string>
+    <plurals name="fetch_mails">
+        <item quantity="other">已加载 %1$s 封邮件</item>
+    </plurals>
 </resources>

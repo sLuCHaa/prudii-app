@@ -46,6 +46,7 @@ class FakeActions(var script: suspend (Call) -> ActionResult = { ActionResult.Do
     override suspend fun star(accountId: String, mail: RemoteMailRef, starred: Boolean) = go(Call("star", mail, value = starred))
     override suspend fun move(accountId: String, mail: RemoteMailRef, targetPath: String) = go(Call("move", mail, target = targetPath))
     override suspend fun delete(accountId: String, mail: RemoteMailRef) = go(Call("delete", mail))
+    override suspend fun emptyTrash(accountId: String, folderPath: String) = go(Call("empty", RemoteMailRef(folderPath, "", null, 0)))
 }
 
 class RecordedEvents : SyncEvents {

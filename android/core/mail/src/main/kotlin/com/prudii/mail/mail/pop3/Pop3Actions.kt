@@ -24,6 +24,9 @@ class Pop3Actions(private val db: AppDatabase, private val files: Pop3Files) : R
         return if (known) ActionResult.Moved(mail.remoteId) else ActionResult.Refused
     }
 
+    /** The mails of a POP3 trash go one by one through [delete]; there is nothing on a server to empty in one go. */
+    override suspend fun emptyTrash(accountId: String, folderPath: String): ActionResult = ActionResult.Refused
+
     /**
      * The row of the mail becomes the marker DELETED (Message-ID, date, sha256 stay), the source file goes. The marker
      * is written first: a crash in between leaves a file that no row refers to, never a mail that can come back. The

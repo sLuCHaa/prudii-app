@@ -116,6 +116,46 @@ class GraphActionsTest {
         assertEquals(ActionResult.Gone, onWire.delete("a", ref("m1")))
     }
 
+    @Test fun emptyTrashDeletesInBatchesUntilTheFolderIsEmpty() = runBlocking {
+        server.enqueue(reply(200, """{"value":[{"id":"x1"},{"id":"x2"}]}"""))
+        server.enqueue(reply(200, """{"responses":[{"id":"0","status":204},{"id":"1","status":404}]}"""))
+        server.enqueue(reply(200, """{"value":[]}"""))
+        assertEquals(ActionResult.Done, onWire.emptyTrash("a", "TRASHID"))
+        val list = server.takeRequest()
+        assertEquals("GET", list.method)
+        assertTrue(list.url.encodedPath.endsWith("/me/mailFolders/TRASHID/messages"))
+        val batch = server.takeRequest()
+        assertEquals("POST", batch.method)
+        val requests = JSONObject(batch.body!!.utf8()).getJSONArray("requests")
+        assertEquals(2, requests.length())
+        for (i in 0 until requests.length()) {
+            assertEquals("DELETE", requests.getJSONObject(i).getString("method"))
+            assertTrue(requests.getJSONObject(i).getString("url").startsWith("/me/messages/x"))
+        }
+        assertEquals("GET", server.takeRequest().method)
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test fun emptyTrashAnswersLikeEveryOtherAction() = runBlocking {
+        server.enqueue(reply(200, """{"value":[{"id":"x1"}]}"""))
+        server.enqueue(reply(200, """{"responses":[{"id":"0","status":403}]}"""))
+        assertEquals(ActionResult.Refused, onWire.emptyTrash("a", "TRASHID"))
+        server.enqueue(reply(401))
+        server.enqueue(reply(401))
+        assertEquals(ActionResult.NeedsLogin, onWire.emptyTrash("a", "TRASHID"))
+    }
+
+    @Test fun emptyTrashTouchesOnlyTheFolderAsked() = runBlocking {
+        box.folder("INBOX")
+        box.folder("TRASH")
+        val kept = box.add("INBOX", 1)
+        val a = box.add("TRASH", 2)
+        val b = box.add("TRASH", 3)
+        assertEquals(ActionResult.Done, onFake.emptyTrash("a", "TRASH"))
+        assertEquals(setOf(kept), box.msgs.keys)
+        assertTrue(a !in box.msgs && b !in box.msgs)
+    }
+
     @Test fun answers() = runBlocking {
         server.enqueue(reply(429, "{}", "Retry-After" to "30"))
         assertEquals(ActionResult.Pause(NOW + 30_000), onWire.markRead("a", ref("m1"), true))

@@ -174,6 +174,16 @@ class GmailScript(val gmail: Boolean = true, val move: Boolean = true, val uidPl
         return uid
     }
 
+    private fun leaveAllBut(keep: GmailBox, gmailId: String) =
+        boxes.values.filter { it !== keep }.forEach { b -> b.mails.values.removeAll { it.gmailId == gmailId } }
+
+    /** Some other program moves the mail to the trash. */
+    fun trashElsewhere(gmailId: String, trash: String) {
+        val old = boxes.values.firstNotNullOf { b -> b.mails.values.firstOrNull { it.gmailId == gmailId } }
+        add(trash, gmailId, old.read, old.messageId)
+        leaveAllBut(box(trash), gmailId)
+    }
+
     /** Every copy of the mail changes, as on the real server. */
     fun setRead(gmailId: String, read: Boolean) = boxes.values.forEach { b -> b.mails.values.filter { it.gmailId == gmailId }.forEach { it.read = read } }
 
@@ -277,6 +287,8 @@ class GmailScript(val gmail: Boolean = true, val move: Boolean = true, val uidPl
             val to = box(pathOf(target))
             to.mails[to.next] = GmailMail(to.next, m.gmailId, m.read, m.starred, m.messageId).also { to.next++ }
             if (moving) from.mails.remove(m.uid)
+            // One mail with labels, not copies: in the trash it loses all the others.
+            if (gmail && "\\Trash" in to.attributes) leaveAllBut(to, m.gmailId)
         }
         if (dropAfter == if (moving) "UID MOVE" else "UID COPY") {
             dropAfter = null
@@ -294,6 +306,8 @@ class GmailScript(val gmail: Boolean = true, val move: Boolean = true, val uidPl
                 criteria.substringAfter("HEADER Message-ID ").trim().removeSurrounding("\"").let { id ->
                     b.mails.values.filter { it.messageId == id }.map { it.uid }
                 }
+            gmail && criteria.startsWith("X-GM-MSGID ") ->
+                b.mails.values.filter { it.gmailId == criteria.substringAfter(' ').trim() }.map { it.uid }
             criteria.startsWith("UID ") -> {
                 val (from, to) = criteria.substringAfter("UID ").split(':')
                 // Like a real server: "n:*" always includes the last mail.

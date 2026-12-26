@@ -10,7 +10,6 @@
     <string name="folder_starred">Com Estrela</string>
     <string name="folder_important">Importantes</string>
     <string name="all_accounts">Todas as contas</string>
-    <string name="open_accounts">Contas e recebimento</string>
     <string name="compose_new">Escrever</string>
     <string name="fetch_now">Sincronizar agora</string>
     <string name="sync_done">%1$s · sincronizado: %2$s</string>
@@ -45,8 +44,6 @@
     <string name="paused_text">Entre %1$s e %2$s nada foi recebido. Um ajuste evita isso.</string>
     <string name="paused_hide">Ocultar</string>
     <string name="paused_fix">Corrigir</string>
-    <string name="first_title">Carregando os últimos 90 dias</string>
-    <string name="first_text">Você já pode começar a ler.</string>
     <string name="empty_inbox">Tudo em dia</string>
     <string name="empty_inbox_text">Nenhuma nova mensagem na sua caixa de entrada</string>
     <string name="empty_folder">Esta pasta está vazia</string>
@@ -220,4 +217,34 @@
     <string name="arrange_up">Mover para cima</string>
     <string name="arrange_down">Mover para baixo</string>
     <string name="arrange_place">Posição %1$d de %2$d</string>
+    <string name="empty_trash_action">Esvaziar a lixeira</string>
+    <string name="empty_trash_title">Esvaziar a lixeira definitivamente?</string>
+    <string name="empty_trash_text_server">Todos os e-mails da lixeira de “%1$s” são excluídos no servidor, inclusive os que este app não carregou. Depois disso, não é possível recuperá-los.</string>
+    <string name="empty_trash_text_device">Todos os e-mails da lixeira de “%1$s” são excluídos somente neste dispositivo. Depois disso, não é possível recuperá-los.</string>
+    <string name="empty_trash_text_device_server">Todos os e-mails da lixeira de “%1$s” são excluídos neste dispositivo e também no servidor, inclusive os que este app não carregou. Depois disso, não é possível recuperá-los.</string>
+    <string name="empty_trash_text_shared">Esta é a lixeira compartilhada destas contas: %1$s. Todos os e-mails nela são excluídos definitivamente, também no servidor e inclusive os que este app não carregou. Os e-mails de contas POP3 são excluídos somente neste dispositivo, a menos que a conta também exclua no servidor. Depois disso, não é possível recuperá-los.</string>
+    <string name="empty_trash_started">Esvaziando a lixeira…</string>
+    <string name="empty_trash_waiting">Sem conexão. A lixeira será esvaziada quando você estiver online.</string>
+    <string name="fetch_title">Primeira sincronização</string>
+    <string name="fetch_searching">procurando pastas</string>
+    <string name="fetch_folder">Pasta %1$d de %2$d</string>
+    <string name="fetch_mails_folders">%1$s de %2$d pastas</string>
+    <string name="fetch_next">Depois: %1$s</string>
+    <string name="fetch_now_in">Agora: %1$s</string>
+    <string name="fetch_now_in_part">Agora: %1$s, %2$s de %3$s</string>
+    <string name="fetch_waiting">aguardando</string>
+    <string name="fetch_done">concluído</string>
+    <string name="fetch_stopped">interrompido</string>
+    <string name="fetch_stopped_title">%1$s: interrompido</string>
+    <string name="fetch_stopped_text">Toque para tentar novamente.</string>
+    <string name="fetch_stopped_offline">Sem conexão.</string>
+    <string name="fetch_stopped_kept">Os e-mails carregados continuam aqui.</string>
+    <string name="fetch_window">O Prudii só carrega os últimos 90 dias. Os e-mails mais antigos ficam no servidor; você pode carregá-los no fim da lista.</string>
+    <string name="fetch_window_done">Estes são os últimos 90 dias. Você pode carregar e-mails mais antigos no fim da lista.</string>
+    <string name="fetch_window_pop3">O Prudii só carrega os e-mails mais recentes. Você pode carregar os mais antigos no fim da lista.</string>
+    <plurals name="fetch_mails">
+        <item quantity="one">%1$s e-mail carregado</item>
+        <item quantity="many">%1$s e-mails carregados</item>
+        <item quantity="other">%1$s e-mails carregados</item>
+    </plurals>
 </resources>

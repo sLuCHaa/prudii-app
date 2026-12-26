@@ -78,6 +78,9 @@ sealed class Notice(internal val at: Long) {
      */
     internal class Late(val went: Went, val back: Int, val open: Int, val total: Int, at: Long, val local: Boolean = false) : Notice(at)
 
+    /** The trash is being emptied; [waiting]: the device is offline, so it happens once there is a connection. */
+    internal class Emptied(val waiting: Boolean, at: Long) : Notice(at)
+
     /** Nothing was moved; [several]: only some of the accounts lack the folder. */
     internal class NoFolder(val role: FolderRole, val several: Boolean, at: Long) : Notice(at)
 }
@@ -163,6 +166,7 @@ private fun Notice.icon() = when (this) {
     is Notice.Moved -> went.icon
     is Notice.Late -> went.icon
     is Notice.NoFolder -> PrudiiIcons.Warning
+    is Notice.Emptied -> PrudiiIcons.Trash
 }
 
 private val Went.icon
@@ -193,6 +197,7 @@ private fun Notice.text(): String = when (this) {
         else stringResource(if (local) R.string.late_partly_local else R.string.late_partly, back, total, place)
         text.trim()
     }
+    is Notice.Emptied -> stringResource(if (waiting) R.string.empty_trash_waiting else R.string.empty_trash_started)
     is Notice.NoFolder -> stringResource(
         when {
             role == FolderRole.TRASH -> if (several) R.string.no_trash_some else R.string.no_trash

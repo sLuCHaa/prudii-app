@@ -14,6 +14,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 
 /** What the screens need from the app; implemented in `app`. */
 interface InboxHost {
@@ -22,6 +23,12 @@ interface InboxHost {
     fun signInAgain(accountId: String)
     fun fixPause()
     fun openAccounts()
+
+    /** The accounts in their first fetch; the card over the inboxes shows them. Not part of [states]: its numbers change all the time. */
+    val firstFetches: Flow<List<FirstFetch>> get() = flowOf(emptyList())
+
+    /** Fetches the account now, as the card's retry does. */
+    fun fetch(accountId: String) = Unit
 
     /** The pages of the mails that wait to go out and of the drafts on this device. */
     fun openOutbox() = Unit
@@ -91,7 +98,6 @@ sealed interface Banner {
     data object Offline : Banner
     data class LoginExpired(val accountId: String, val name: String, val since: Long?) : Banner
     data class Paused(val from: Long, val to: Long) : Banner
-    data class FirstFetch(val name: String) : Banner
     data class ActionsFailed(val count: Int) : Banner
     data class OutboxTrouble(val count: Int) : Banner
 }
@@ -145,6 +151,9 @@ enum class DeleteKind { SERVER, DEVICE, DEVICE_AND_SERVER, MIXED }
 /** What lies over the list and the mail. */
 sealed interface Overlay {
     data class DeleteForever(val mailIds: Set<Long>, val kind: DeleteKind) : Overlay
+
+    /** [folders]: the trash folders to empty. [accounts]: the names of their accounts; [shared] if the trash is that of several. */
+    data class EmptyTrash(val folders: Set<Long>, val accounts: List<String>, val kind: DeleteKind, val shared: Boolean) : Overlay
     data object FailedActions : Overlay
 }
 

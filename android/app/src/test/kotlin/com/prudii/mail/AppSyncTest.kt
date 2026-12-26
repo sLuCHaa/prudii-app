@@ -1,6 +1,8 @@
 package com.prudii.mail
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.prudii.mail.account.*
 import com.prudii.mail.account.FetchCount
 import com.prudii.mail.data.AccountKind
@@ -51,6 +53,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppSyncTest : ProtoTestBase() {
@@ -281,6 +285,38 @@ class AppSyncTest : ProtoTestBase() {
 
         assertEquals(1, app.pop3.configs.size)
         assertEquals(FetchOutcome.Waiting, account("p").outcome)
+    }
+
+    private fun transport(type: Int) {
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        val capabilities = ShadowNetworkCapabilities.newInstance()
+        shadowOf(capabilities).addTransportType(type)
+        shadowOf(manager).setNetworkCapabilities(manager.activeNetwork, capabilities)
+    }
+
+    @Test
+    fun openingTheAppKeepsToWifiOnlyButPullingDoesNot() {
+        addAccount("a")
+        sync.setWifiOnly("a", true)
+        val before = app.imap.configs.size
+        val outcome = account("a").outcome
+        transport(NetworkCapabilities.TRANSPORT_CELLULAR)
+
+        sync.enteredApp()
+        assertEquals("nothing is fetched on mobile data", before, app.imap.configs.size)
+        assertEquals(setOf("a"), sync.waitingForWifi())
+        assertFalse("the display does not hang", account("a").fetching)
+        assertEquals("and shows no trouble", outcome, account("a").outcome)
+
+        sync.fetch("a")
+        assertTrue("pulling to refresh ignores the setting", app.imap.configs.size > before)
+
+        transport(NetworkCapabilities.TRANSPORT_WIFI)
+        sync.stoppedApp(changingConfiguration = false)
+        pass(1)
+        val onMobile = app.imap.configs.size
+        sync.enteredApp()
+        assertTrue("on Wi-Fi it goes at once", app.imap.configs.size > onMobile)
     }
 
     @Test

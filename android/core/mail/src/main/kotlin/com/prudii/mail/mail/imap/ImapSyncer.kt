@@ -1,6 +1,7 @@
 package com.prudii.mail.mail.imap
 
 import android.database.sqlite.SQLiteException
+import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.NewMail
@@ -36,6 +37,7 @@ class ImapSyncer(
     private val db: AppDatabase,
     private val clock: () -> Long,
     private val onTrouble: (ConnectionTrouble) -> Unit,
+    private val onStep: (FolderStep) -> Unit = {},
 ) : MailboxSyncer {
     override suspend fun sync(accountId: String): SyncResult =
         guarded(accountId, { SyncResult.NeedsLogin }, SyncResult.Failed) { syncAccount(accountId) }
@@ -121,6 +123,8 @@ class ImapSyncer(
     private suspend fun ImapMailbox.syncFolder(start: FolderEntity) {
         val state = open(start.path, writable = false)
         var folder = start
+        val firstFetch = start.syncedUpTo == null || start.backfillTo != 0L
+        if (firstFetch) onStep(FolderStep(start.accountId, start.id))
         if (folder.uidValidity != null && folder.uidValidity != state.uidValidity) {
             store.startReload(folder.id, state.uidValidity)
             folder = db.folderDao().folder(folder.id) ?: return
@@ -149,9 +153,14 @@ class ImapSyncer(
 
         if (folder.backfillTo != 0L) {
             val below = folder.backfillTo ?: (state.uidNext)
-            for (chunk in uidsSince(windowStart()).filter { it < below }.sortedDescending().chunked(CHUNK)) {
+            // The whole window, without what has arrived since the open: it is the count the user sees.
+            val window = uidsSince(windowStart()).filter { it <= syncedUpTo }
+            val step = { loaded: Int -> if (firstFetch) onStep(FolderStep(folder.accountId, folder.id, loaded, window.size)) }
+            step(window.count { it >= below })
+            for (chunk in window.filter { it < below }.sortedDescending().chunked(CHUNK)) {
                 val mails = mails(chunk)
                 folder = save(folder.copy(backfillTo = chunk.last()), mails)
+                step(window.count { it >= chunk.last() })
             }
             folder = save(folder.copy(backfillTo = 0), emptyList())
         }

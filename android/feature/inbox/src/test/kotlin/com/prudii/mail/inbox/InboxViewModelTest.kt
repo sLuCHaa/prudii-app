@@ -85,6 +85,85 @@ class InboxViewModelTest {
         assertNull(state.firstFetch)
     }
 
+    private suspend fun TestScope.cardModel(): InboxViewModel {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        box.folder("a")
+        box.folder("b")
+        val model = model()
+        backgroundScope.launch(dispatcher) { model.firstFetchCard.collect {} }
+        return model
+    }
+
+    @Test
+    fun theCardStandsInTheInboxAndGoesFourSecondsAfterDone() = test {
+        val model = cardModel()
+        assertNull(model.firstFetchCard.value)
+        host.firstFetches.value = listOf(fetch("a", FetchPhase.RUNNING, 5), fetch("b", FetchPhase.WAITING))
+        assertEquals("a", model.firstFetchCard.value!!.head.accountId)
+        assertEquals("b", model.firstFetchCard.value!!.next)
+        host.firstFetches.value = listOf(fetch("a", FetchPhase.DONE, 9), fetch("b", FetchPhase.DONE, 3))
+        assertTrue(model.firstFetchCard.value!!.done)
+        assertEquals(12, model.firstFetchCard.value!!.mails)
+        testScheduler.advanceTimeBy(3_999L)
+        testScheduler.runCurrent()
+        assertTrue("3999 ms: still there", model.firstFetchCard.value != null)
+        testScheduler.advanceTimeBy(1)
+        testScheduler.runCurrent()
+        assertNull(model.firstFetchCard.value)
+    }
+
+    @Test
+    fun aFailureStays() = test {
+        val model = cardModel()
+        host.firstFetches.value = listOf(fetch("a", FetchPhase.FAILED), fetch("b", FetchPhase.DONE))
+        testScheduler.advanceTimeBy(20_000L)
+        testScheduler.runCurrent()
+        assertEquals("a", model.firstFetchCard.value!!.head.accountId)
+    }
+
+    @Test
+    fun anotherFolderHasNoCardAndAFinishedCardDoesNotComeBack() = test {
+        val model = cardModel()
+        val other = box.folder("a", role = FolderRole.ARCHIVE, path = "Archiv")
+        host.firstFetches.value = listOf(fetch("a", FetchPhase.RUNNING), fetch("b", FetchPhase.RUNNING))
+        assertTrue(model.firstFetchCard.value != null)
+        model.open(MailScope.Folder(other.id))
+        assertNull(model.firstFetchCard.value)
+        host.firstFetches.value = listOf(fetch("a", FetchPhase.DONE), fetch("b", FetchPhase.DONE))
+        model.open(MailScope.AllOf(FolderRole.INBOX))
+        assertNull("finished while away: not shown again", model.firstFetchCard.value)
+    }
+
+    @Test
+    fun onlyTheAccountsOfTheViewCount() = test {
+        val model = cardModel()
+        val inboxA = box.folder("a", path = "INBOX2")
+        host.firstFetches.value = listOf(fetch("a", FetchPhase.RUNNING, 4), fetch("b", FetchPhase.RUNNING, 6))
+        assertEquals(10, model.firstFetchCard.value!!.mails)
+        model.open(MailScope.Folder(inboxA.id))
+        assertEquals(listOf("a"), model.firstFetchCard.value!!.accounts.map { it.accountId })
+        assertEquals(4, model.firstFetchCard.value!!.mails)
+    }
+
+    @Test
+    fun newNumbersDoNotTouchTheState() = test {
+        val model = cardModel()
+        val seen = mutableListOf<InboxState?>()
+        backgroundScope.launch(dispatcher) { model.state.collect { seen += it } }
+        host.firstFetches.value = listOf(fetch("a", FetchPhase.RUNNING, 1))
+        val count = seen.size
+        host.firstFetches.value = listOf(fetch("a", FetchPhase.RUNNING, 2))
+        host.firstFetches.value = listOf(fetch("a", FetchPhase.RUNNING, 3))
+        assertEquals(count, seen.size)
+    }
+
+    @Test
+    fun retryFetchesTheAccount() = test {
+        cardModel().retryFetch("b")
+        assertEquals(listOf("fetch b"), host.calls)
+    }
+
     @Test
     fun olderForAllKinds() = test {
         box.account("a", "Arbeit")
@@ -126,6 +205,79 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun emptyingTheTrashAsksFirstAndNamesTheAccount() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        val inbox = box.folder("a").id
+        val trash = box.folder("a", role = FolderRole.TRASH, path = "T").id
+        val other = box.folder("b", role = FolderRole.TRASH, path = "T").id
+        box.mail(db.folderDao().folder(trash)!!, "a")
+        val model = model()
+        // Not in a trash: nothing is asked.
+        model.open(MailScope.Folder(inbox))
+        model.askEmptyTrash()
+        assertNull(model.overlay.value)
+
+        model.open(MailScope.Folder(trash))
+        model.askEmptyTrash()
+        assertEquals(Overlay.EmptyTrash(setOf(trash), listOf("Arbeit"), DeleteKind.SERVER, shared = false), model.overlay.value)
+        // Only asked: nothing is queued, and saying no leaves the trash as it is.
+        assertEquals(0, db.accountDao().opCount("a"))
+        model.closeOverlay()
+        assertEquals(0, db.accountDao().opCount("a"))
+        assertEquals(0, db.accountDao().opCount("b"))
+        assertTrue(other != trash)
+    }
+
+    @Test
+    fun theSharedTrashNamesEveryAccount() = test {
+        box.account("a", "Arbeit")
+        box.account("b", "Privat")
+        box.account("p", "Alt", AccountKind.POP3)
+        val a = box.folder("a", role = FolderRole.TRASH, path = "T").id
+        val b = box.folder("b", role = FolderRole.TRASH, path = "T").id
+        val p = box.folder("p", role = FolderRole.TRASH, path = "T").id
+        host.change { it.copy(localOnly = setOf("p")) }
+        val model = model()
+        model.open(MailScope.AllOf(FolderRole.TRASH))
+        model.askEmptyTrash()
+        val asked = model.overlay.value as Overlay.EmptyTrash
+        assertEquals(setOf(a, b, p), asked.folders)
+        assertEquals(setOf("Arbeit", "Privat", "Alt"), asked.accounts.toSet())
+        assertTrue(asked.shared)
+        assertEquals(DeleteKind.MIXED, asked.kind)
+    }
+
+    @Test
+    fun confirmingEmptiesOnlyTrashFoldersAndTellsIt() = test {
+        box.account("a", "Arbeit")
+        val inbox = box.folder("a").id
+        val trash = box.folder("a", role = FolderRole.TRASH, path = "T").id
+        val model = model()
+        model.open(MailScope.Folder(trash))
+        // A folder that is no trash, asked for by mistake, is never emptied.
+        model.emptyTrash(setOf(inbox))
+        assertEquals(0, db.accountDao().opCount("a"))
+        assertNull(model.notice.value)
+
+        model.emptyTrash(setOf(trash))
+        assertEquals(1, db.accountDao().opCount("a"))
+        assertEquals(false, (model.notice.value as Notice.Emptied).waiting)
+        assertNull(model.overlay.value)
+    }
+
+    @Test
+    fun withoutNetworkTheNoticeSaysItWaits() = test {
+        box.account("a", "Arbeit")
+        val trash = box.folder("a", role = FolderRole.TRASH, path = "T").id
+        host.change { it.copy(online = false) }
+        val model = model()
+        model.emptyTrash(setOf(trash))
+        assertEquals(true, (model.notice.value as Notice.Emptied).waiting)
+        assertEquals(1, db.accountDao().opCount("a"))
+    }
+
+    @Test
     fun aFailingAccountIsNotUpToDateAndNotLoading() = test {
         box.account("a", "Arbeit")
         box.account("b", "Privat")
@@ -157,7 +309,8 @@ class InboxViewModelTest {
         host.change { it.copy(pause = null) }
         assertEquals(Banner.Offline, model.now.banner)
         host.change { it.copy(online = true, fetching = setOf("w")) }
-        assertEquals(Banner.FirstFetch("Werkstatt"), model.now.banner)
+        assertNull("the card tells it", model.now.banner)
+        assertEquals("Werkstatt", model.now.firstFetch)
         box.folder("w")
         assertNull(model.now.banner)
     }
@@ -314,11 +467,11 @@ class InboxViewModelTest {
         box.folder("a", syncedAt = null)
         host.change { it.copy(failing = setOf("a"), fetching = setOf("a")) }
         val model = model()
-        assertEquals(Banner.FirstFetch("Arbeit"), model.now.banner)
+        assertEquals("Arbeit", model.now.firstFetch)
         assertEquals(Older.HIDDEN, model.now.older)
         assertEquals(0, model.now.upToDate)
         host.change { it.copy(fetching = emptySet()) }
-        assertNull(model.now.banner)
+        assertNull(model.now.firstFetch)
     }
 
     @Test

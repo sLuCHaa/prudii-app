@@ -268,15 +268,19 @@ open class MailStore(private val db: AppDatabase) {
         db.withTransaction { db.pendingOpDao().forMail(mailId).forEach { db.pendingOpDao().fail(it.id, OpReason.NOT_FOUND) } }
     }
 
-    /** Drops rows still without remote id; a MOVE keeps its row and fails, other actions are settled. */
+    /**
+     * Drops rows still without remote id; other actions than a MOVE are settled. A waiting MOVE keeps its row and waits on:
+     * the mail may be in its target already, which only the action queue finds out. Without any id it fails.
+     */
     suspend fun finishReload(folderId: Long) {
         db.withTransaction {
             for (mail in db.mailDao().detached(folderId)) {
                 val ops = db.pendingOpDao()
-                // MOVE did not reach its target; READ and STAR are moot, DELETE is reached.
+                // READ and STAR are moot, DELETE is reached.
                 for (op in ops.forMail(mail.id)) {
                     if (op.state == OpState.FAILED) continue
-                    if (op.type == OpType.MOVE) ops.fail(op.id, OpReason.NOT_FOUND) else ops.delete(op.id)
+                    if (op.type != OpType.MOVE) ops.delete(op.id)
+                    else if (mail.messageId.isNullOrBlank() && mail.gmailId == null) ops.fail(op.id, OpReason.NOT_FOUND)
                 }
                 if (ops.countForMail(mail.id) == 0) db.mailDao().delete(mail.id)
             }

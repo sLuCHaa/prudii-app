@@ -16,6 +16,14 @@ interface PendingOpDao {
     @Query("SELECT COUNT(*) FROM pending_ops WHERE targetFolderId = :folderId OR mailId IN (SELECT id FROM mails WHERE folderId = :folderId)")
     suspend fun countForFolder(folderId: Long): Int
 
+    /** Waiting moves of mails that lie in the folder; they go before the folder is emptied. */
+    @Query("SELECT COUNT(*) FROM pending_ops WHERE type = 'MOVE' AND state = 'WAITING' AND mailId IN (SELECT id FROM mails WHERE folderId = :folderId)")
+    suspend fun waitingMovesFrom(folderId: Long): Int
+
+    /** The actions of the mails of a folder whose mails the server has deleted; they have nothing left to do. */
+    @Query("DELETE FROM pending_ops WHERE type <> 'EMPTY_TRASH' AND mailId IN (SELECT id FROM mails WHERE folderId = :folderId)")
+    suspend fun deleteForFolder(folderId: Long)
+
     @Query("SELECT * FROM pending_ops WHERE mailId = :mailId")
     suspend fun forMail(mailId: Long): List<PendingOpEntity>
 
@@ -79,7 +87,7 @@ interface PendingOpDao {
             "CASE o.type WHEN 'READ' THEN m.read WHEN 'STAR' THEN m.starred END AS serverValue, " +
             "s.role AS sourceRole, s.name AS sourceName, t.role AS targetRole, t.name AS targetName " +
             "FROM pending_ops o JOIN accounts a ON a.id = o.accountId LEFT JOIN mails m ON m.id = o.mailId " +
-            "LEFT JOIN folders s ON s.id = m.folderId LEFT JOIN folders t ON t.id = o.targetFolderId " +
+            "LEFT JOIN folders s ON s.id = CASE o.type WHEN 'EMPTY_TRASH' THEN o.targetFolderId ELSE m.folderId END LEFT JOIN folders t ON t.id = o.targetFolderId " +
             "WHERE o.state = 'FAILED' ORDER BY o.createdAt, o.id",
     )
     fun failed(): Flow<List<FailedOp>>

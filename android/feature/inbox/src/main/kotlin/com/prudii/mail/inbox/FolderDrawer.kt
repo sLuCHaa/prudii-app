@@ -81,7 +81,6 @@ internal val EntryShape = RoundedCornerShape(12.dp)
 internal class MenuActions(
     val choose: (String?) -> Unit,
     val open: (MailScope) -> Unit,
-    val openAccounts: () -> Unit,
     val openOutbox: () -> Unit = {},
     val openDrafts: () -> Unit = {},
     val openSettings: () -> Unit = {},
@@ -215,7 +214,6 @@ internal fun FolderList(
         Modifier.graphicsLayer { alpha = lerp(FOOT_PALE, 1f, usual.value) }.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth(),
         Arrangement.spacedBy(4.dp),
     ) {
-        FooterEntry(PrudiiIcons.Mail, stringResource(R.string.open_accounts), !arranging.on, actions.openAccounts, Modifier.weight(1f))
         FooterEntry(PrudiiIcons.Settings, stringResource(R.string.open_settings), !arranging.on, actions.openSettings, Modifier.weight(1f))
     }
 }

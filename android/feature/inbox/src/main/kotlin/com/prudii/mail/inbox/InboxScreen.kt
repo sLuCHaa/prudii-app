@@ -68,8 +68,13 @@ import com.prudii.mail.ui.SyncEdge
 import com.prudii.mail.ui.inert
 import com.prudii.mail.ui.rememberSyncLine
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private const val SKELETONS = 6
+
+/** The key of the card in the list. */
+private const val FIRST_FETCH = "first-fetch"
 
 /** Marks the list for tests, as the mail next to it scrolls too. */
 internal const val MAIL_LIST = "mails"
@@ -97,6 +102,11 @@ fun InboxScreen(
     navigation: @Composable () -> Unit,
 ) {
     val current by viewModel.state.collectAsStateWithLifecycle()
+    // Only whether the card is there: its numbers must not draw the header and the list again.
+    val firstPlace = remember(viewModel) { viewModel.firstFetchCard.value.place }
+    val place by remember(viewModel) { viewModel.firstFetchCard.map { it.place }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(firstPlace)
+    var unfolded by rememberSaveable { mutableStateOf(false) }
     val places = rememberSaveableStateHolder()
     FollowTheDay(viewModel)
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -107,17 +117,33 @@ fun InboxScreen(
         BoxWithConstraints(Modifier.windowInsetsPadding(sides)) {
             // On a low screen or with large text, a fixed banner would leave no room for the list.
             val fixedBanner = maxHeight / LocalDensity.current.fontScale >= 480.dp
+            // The card says itself that there is no connection.
+            val banner = state.banner.takeUnless { it == Banner.Offline && place == CardPlace.OPEN }
+            val look = remember(state.names, state.colors, state.online) { CardLook(state.names, state.colors, state.online) }
+            val most = maxHeight * .45f
             Column {
                 TitleOrSelection(state) { shown, selecting ->
-                    if (selecting) SelectionBar(shown, viewModel) else InboxTopBar(shown, time, line, viewModel::fetchAll, navigation, onSearch)
+                    if (selecting) SelectionBar(shown, viewModel) else InboxTopBar(shown, time, line, viewModel::fetchAll, navigation, onSearch, viewModel::askEmptyTrash)
                 }
                 SyncEdge(line, state.colors.mapValues { Color(it.value) })
-                if (fixedBanner) state.banner?.let { InboxBanner(it, viewModel, time) }
+                if (fixedBanner) {
+                    banner?.let { InboxBanner(it, viewModel, time) }
+                    FirstFetchPlace(viewModel, look, unfolded, most) { unfolded = it }
+                }
                 if (state.hasAccounts) FilterChips(state.filter, viewModel::setFilter)
                 ListOfEach(state) { shown, key, here ->
+                    val above = if (fixedBanner) null else if (here) banner else shown.banner
+                    // A list on its way out keeps the card's place.
+                    val had = remember { booleanArrayOf(false) }
+                    if (here) had[0] = !fixedBanner && place != CardPlace.NONE
+                    val card: (@Composable () -> Unit)? = if (had[0]) {
+                        { FirstFetchPlace(viewModel, look, unfolded, null) { unfolded = it } }
+                    } else {
+                        null
+                    }
                     // Every list keeps its scroll place.
                     places.SaveableStateProvider(key) {
-                        MailList(shown, viewModel, time, if (fixedBanner) null else shown.banner, openMail, onAtTop.takeIf { here }, spaceBelow, onOpen)
+                        MailList(shown, viewModel, time, above, card, openMail, onAtTop.takeIf { here }, spaceBelow, onOpen)
                     }
                 }
             }
@@ -178,6 +204,7 @@ private fun MailList(
     model: InboxViewModel,
     time: MailTime,
     banner: Banner?,
+    card: (@Composable () -> Unit)?,
     openMail: Long?,
     onAtTop: ((Boolean) -> Unit)?,
     spaceBelow: Dp,
@@ -188,7 +215,7 @@ private fun MailList(
     var settled by remember(state.mails) { mutableStateOf(false) }
     if (!settled && mails.loadState.source.refresh is LoadState.NotLoading) SideEffect { settled = true }
     val list = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    KeepTheTop(list, banner?.key ?: if (mails.itemCount > 0) mails.peek(0)?.key else null)
+    KeepTheTop(list, banner?.key ?: if (card != null) FIRST_FETCH else if (mails.itemCount > 0) mails.peek(0)?.key else null)
     if (onAtTop != null) TellAtTop(list, onAtTop)
     val entry = rememberListEntry(model, mails, list)
     val gap = rememberGap(model)
@@ -220,6 +247,7 @@ private fun MailList(
             if (banner != null && (settled || mails.itemCount > 0)) item("banner", "banner") {
                 Box(closesUp(gap)) { InboxBanner(banner, model, time) }
             }
+            if (card != null && (settled || mails.itemCount > 0)) item(FIRST_FETCH, FIRST_FETCH) { Box(closesUp(gap)) { card() } }
             when {
                 mails.itemCount > 0 -> {
                     mails(mails, state, model, time, openMail, entry, gap, onOpen)
@@ -231,7 +259,7 @@ private fun MailList(
                 else -> {
                     item("empty", "empty") {
                         val height = if (state.older == Older.HIDDEN) 0.8f else 0.6f
-                        InboxEmpty(state, model::openAccounts, model::fetchAll, if (banner == null) Modifier.fillParentMaxHeight(height) else Modifier)
+                        InboxEmpty(state, model::openAccounts, model::fetchAll, if (banner == null && card == null) Modifier.fillParentMaxHeight(height) else Modifier)
                     }
                     older(state.older, gap, model::loadOlder)
                 }

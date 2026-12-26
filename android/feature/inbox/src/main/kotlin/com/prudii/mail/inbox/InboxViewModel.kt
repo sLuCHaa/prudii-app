@@ -29,6 +29,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,7 +43,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -105,6 +108,38 @@ class InboxViewModel(
         if (gone) open(Inbox)
         if (unsure) null else inboxState(accounts, folders, failed, app, view, day, zone())
     }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The accounts the card is about: those of the inboxes in view; null in any other list. */
+    private val cardAccounts: Flow<Set<String>?> = combine(view.map { it.scope }.distinctUntilChanged(), repository.accounts(), repository.folders()) { scope, accounts, folders ->
+        when (scope) {
+            is MailScope.AllOf -> accounts.mapTo(mutableSetOf()) { it.id }.takeIf { scope.role == FolderRole.INBOX }
+            is MailScope.Folder -> folders.find { it.id == scope.id }?.takeIf { it.role == FolderRole.INBOX }?.let { setOf(it.accountId) }
+            is MailScope.Starred -> null
+        }
+    }.distinctUntilChanged()
+
+    /** The card before the one now; null if none stands. */
+    private var card: FirstFetchCard? = null
+
+    /**
+     * The first fetch over the inboxes. Kept out of [state]: every new number would draw the header, the chips and the list again.
+     * A finished card stands for 4 seconds and then goes, also when it is unfolded.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val firstFetchCard: StateFlow<FirstFetchCard?> = combine(host.firstFetches, cardAccounts, ::Pair)
+        .distinctUntilChanged()
+        .onStart { card = null }
+        .transformLatest { (all, ids) ->
+            val shown = if (ids == null) null else firstFetchCard(card, all.filter { it.accountId in ids })
+            card = shown
+            emit(shown)
+            if (shown?.done == true) {
+                delay(CARD_LINGER_MILLIS)
+                card = null
+                emit(null)
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val shownNotice = MutableStateFlow<Notice?>(null)
@@ -282,6 +317,36 @@ class InboxViewModel(
         move(mailIds, actions::deleteForever) { Went.DELETED }
     }
 
+    /** Asks before the trash of the open folder, or of all accounts, is emptied. Does nothing outside a trash. */
+    fun askEmptyTrash() {
+        val scope = view.value.scope
+        viewModelScope.launch {
+            val trashes = repository.folders().first().filter {
+                it.role == FolderRole.TRASH && when (scope) {
+                    is MailScope.Folder -> it.id == scope.id
+                    is MailScope.AllOf -> scope.role == FolderRole.TRASH
+                    is MailScope.Starred -> false
+                }
+            }
+            if (trashes.isEmpty()) return@launch
+            val ids = trashes.mapTo(mutableSetOf()) { it.accountId }
+            val names = repository.accounts().first().filter { it.id in ids }.map { it.name }
+            shownOverlay.value = Overlay.EmptyTrash(trashes.mapTo(mutableSetOf()) { it.id }, names, deleteKind(ids, host.states.first()), ids.size > 1)
+        }
+    }
+
+    /** The user has said yes to [Overlay.EmptyTrash]. */
+    fun emptyTrash(folders: Set<Long>) {
+        closeOverlay()
+        makeRoom(back = false)
+        act {
+            val result = actions.emptyTrash(folders)
+            if (result is QueueResult.Queued && result.accounts.isNotEmpty()) {
+                shownNotice.value = Notice.Emptied(waiting = !host.states.first().online, clock())
+            }
+        }
+    }
+
     fun markRead(rows: List<MailRow>, read: Boolean) = act {
         change(rows.filter { it.read != read }) { actions.markRead(it, read) }
         unselect(rows.ids())
@@ -327,6 +392,9 @@ class InboxViewModel(
     fun discard(opId: Long) = act { actions.discard(opId) }
 
     fun fetchAll() = host.fetchAll()
+
+    /** The card's "try again". */
+    fun retryFetch(accountId: String) = host.fetch(accountId)
     fun openAccounts() = host.openAccounts()
     fun openOutbox() = host.openOutbox()
     fun openDrafts() = host.openDrafts()

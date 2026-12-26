@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.prudii.mail.data.AccountKind
+import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailFlags
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.NewMail
@@ -136,6 +137,7 @@ class ImapSyncerTest {
     private val troubles = mutableListOf<ConnectionTrouble>()
     private var config: ImapConfig? = ImapConfig("localhost", 993, "user", ImapAuth.Password("secret"))
     private lateinit var syncer: ImapSyncer
+    private val steps = mutableListOf<FolderStep>()
 
     @Before fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -144,7 +146,7 @@ class ImapSyncerTest {
         store = FullDiskStore(db)
         runBlocking { db.accountDao().insertAccount(AccountEntity("a", AccountKind.IMAP, "a", 0, 0)) }
         server.box("INBOX")
-        syncer = ImapSyncer(FakeClient(server), ImapConfigLookup { config }, store, db, { now }, { troubles += it })
+        syncer = ImapSyncer(FakeClient(server), ImapConfigLookup { config }, store, db, { now }, { troubles += it }, { steps += it })
     }
 
     @After fun tearDown() { db.close() }
@@ -169,6 +171,45 @@ class ImapSyncerTest {
     /** An older mail the user has loaded by hand: stored without the 90 day window. */
     private fun loadByHand(uid: Long) = runBlocking {
         store.putPage(folder(), listOf(server.mail(server.box("INBOX").entries[uid]!!)))
+    }
+
+    private fun counted() = steps.map { it.loaded to it.total }
+
+    @Test fun firstFetchReportsEachPackage() {
+        repeat(250) { server.add("INBOX", 3) }
+        sync()
+        assertEquals(listOf(null to null, 0 to 250, 100 to 250, 200 to 250, 250 to 250), counted())
+        assertTrue(steps.all { it.accountId == "a" && it.folderId == folder().id })
+    }
+
+    @Test fun resumeStartsWhereTheAbortStopped() {
+        repeat(250) { server.add("INBOX", 3) }
+        var calls = 0
+        server.hook = { if (it == "mails" && ++calls == 2) throw ImapUnavailableException("cut") }
+        assertEquals(SyncResult.Failed, sync())
+        steps.clear()
+        server.hook = {}
+        sync()
+        assertEquals(null to null, counted().first())
+        assertEquals(100 to 250, counted().first { it.first != null })
+        assertEquals(250 to 250, counted().last())
+    }
+
+    @Test fun finishedFolderGivesNoStep() {
+        server.add("INBOX", 1)
+        server.add("Other", 1)
+        sync()
+        steps.clear()
+        server.add("INBOX", 0)
+        sync()
+        assertTrue(steps.isEmpty())
+    }
+
+    @Test fun mailThatArrivesDuringTheFetchIsNotCounted() {
+        repeat(150) { server.add("INBOX", 3) }
+        server.hook = { if (it == "since") server.add("INBOX", 0) }
+        sync()
+        assertEquals(listOf(null to null, 0 to 150, 100 to 150, 150 to 150), counted())
     }
 
     @Test fun firstRunLoads90Days() {

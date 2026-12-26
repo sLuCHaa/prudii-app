@@ -122,11 +122,5 @@ private fun Banner.look(model: InboxViewModel, time: MailTime): Look {
             scheme.surfaceVariant, scheme.onSurface, scheme.primary,
             listOf(stringResource(R.string.offline_retry) to { model.fetchAll() }),
         )
-        is Banner.FirstFetch -> Look(
-            PrudiiIcons.Download,
-            stringResource(R.string.first_title),
-            stringResource(R.string.first_text),
-            scheme.surfaceVariant, scheme.onSurface, scheme.primary,
-        )
     }
 }

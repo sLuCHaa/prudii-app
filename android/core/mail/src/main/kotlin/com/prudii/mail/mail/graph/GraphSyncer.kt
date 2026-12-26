@@ -1,6 +1,7 @@
 package com.prudii.mail.mail.graph
 
 import android.database.sqlite.SQLiteException
+import com.prudii.mail.data.FolderStep
 import com.prudii.mail.data.MailStore
 import com.prudii.mail.data.MailboxSyncer
 import com.prudii.mail.data.OlderResult
@@ -52,6 +53,7 @@ class GraphSyncer(
     private val db: AppDatabase,
     private val clock: () -> Long,
     private val onTrouble: (ConnectionTrouble) -> Unit,
+    private val onStep: (FolderStep) -> Unit = {},
 ) : MailboxSyncer {
     private class Layout(val visible: List<GraphFolder>, val roles: Map<String, FolderRole>, val hidden: Set<String>)
     private class Known(val byPath: Map<String, FolderEntity>, val hidden: Set<String>)
@@ -211,6 +213,7 @@ class GraphSyncer(
      */
     private suspend fun syncOne(accountId: String, start: FolderEntity, counted: GraphFolder?, known: suspend () -> Known) {
         var folder = start
+        if (start.syncedUpTo == null || start.backfillTo != 0L) onStep(FolderStep(accountId, start.id))
         val firstRound = start.backfillTo != 0L && start.reloadSince == null
         val announcing = start.role == FolderRole.INBOX && start.backfillTo == 0L
         var link = folder.syncLink

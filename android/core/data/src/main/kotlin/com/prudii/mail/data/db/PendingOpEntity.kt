@@ -5,7 +5,8 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-enum class OpType { READ, STAR, MOVE, DELETE }
+/** [EMPTY_TRASH]: one per trash folder, not per mail: its [PendingOpEntity.targetFolderId] is the folder and its mailId the negative folder id. */
+enum class OpType { READ, STAR, MOVE, DELETE, EMPTY_TRASH }
 enum class OpState { WAITING, FAILED }
 enum class OpReason { REFUSED, NOT_FOUND }
 

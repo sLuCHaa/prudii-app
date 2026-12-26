@@ -71,7 +71,7 @@ class ImapSyncerGreenMailTest {
         val config = ImapConfig("localhost", server.imaps.port, "user", ImapAuth.Password("secret"))
         val client = AngusImapClient(trustingSockets, ImapTimeouts()) { System.nanoTime() / 1_000_000 }
         store = MailStore(db)
-        syncer = ImapSyncer(client, ImapConfigLookup { config }, store, db, { now }) { trouble = it }
+        syncer = ImapSyncer(client, ImapConfigLookup { config }, store, db, { now }, { trouble = it })
     }
 
     @After

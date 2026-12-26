@@ -80,6 +80,36 @@ class MailActions(
         return QueueResult.Queued(queued, accounts = accounts)
     }
 
+    /**
+     * Empties the trash folders [folderIds], after the user has confirmed. Anything that is not a trash folder is skipped,
+     * so no other folder can be emptied by mistake. A server account gets one action per folder, which deletes everything
+     * in it on the server, the mails the device never loaded too; a POP3 account has its mails on the device only, so each
+     * of them is deleted like in [deleteForever]. There is no time to take it back: the question came first.
+     */
+    suspend fun emptyTrash(folderIds: Set<Long>): QueueResult {
+        val queued = mutableListOf<Long>()
+        val accounts = linkedSetOf<String>()
+        db.withTransaction {
+            val kinds = db.accountDao().accounts().associate { it.id to it.kind }
+            for (folderId in folderIds) {
+                val folder = db.folderDao().folder(folderId) ?: continue
+                if (folder.role != FolderRole.TRASH) continue
+                if (kinds[folder.accountId] == AccountKind.POP3) {
+                    for (mail in mails(db.mailDao().idsInFolder(folder.id).toSet())) {
+                        queued += queue(mail, OpType.DELETE, null, null, clock() + UNDO_MILLIS)
+                        accounts += mail.accountId
+                    }
+                } else {
+                    // The mail id of this action is the negative folder id: one action per folder, and no mail has such an id.
+                    queued += queueFor(folder.accountId, -folder.id, OpType.EMPTY_TRASH, null, folder.id, clock())
+                    accounts += folder.accountId
+                }
+            }
+        }
+        accounts.forEach { send(it, 0) }
+        return QueueResult.Queued(queued, setOf(FolderRole.TRASH), accounts)
+    }
+
     /** An action that was sent once stays, even if it waits again or has failed: the server may have done it. */
     suspend fun undo(opIds: List<Long>): Undone = db.withTransaction {
         val back = opIds.count { db.pendingOpDao().deleteUnsent(it) > 0 }
@@ -149,13 +179,16 @@ class MailActions(
     }
 
     /** One action per mail and type: a new tap replaces the value and raises the revision. */
-    private suspend fun queue(mail: MailEntity, type: OpType, value: Boolean?, target: Long?, notBefore: Long): Long {
+    private suspend fun queue(mail: MailEntity, type: OpType, value: Boolean?, target: Long?, notBefore: Long): Long =
+        queueFor(mail.accountId, mail.id, type, value, target, notBefore)
+
+    private suspend fun queueFor(accountId: String, mailId: Long, type: OpType, value: Boolean?, target: Long?, notBefore: Long): Long {
         val dao = db.pendingOpDao()
-        val existing = dao.byMailAndType(mail.id, type)
+        val existing = dao.byMailAndType(mailId, type)
         if (existing == null) {
             return dao.insert(
                 PendingOpEntity(
-                    accountId = mail.accountId, mailId = mail.id, type = type, value = value, targetFolderId = target, revision = 1,
+                    accountId = accountId, mailId = mailId, type = type, value = value, targetFolderId = target, revision = 1,
                     started = false, attempts = 0, state = OpState.WAITING, reason = null, notBefore = notBefore, createdAt = clock(),
                 ),
             )

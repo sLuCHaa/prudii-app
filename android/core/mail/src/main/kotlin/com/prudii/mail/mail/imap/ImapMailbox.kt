@@ -56,6 +56,9 @@ interface ImapMailbox {
 
     suspend fun uidsByMessageId(messageId: String): List<Long>
 
+    /** Only on Gmail: the mail with this id (X-GM-MSGID), which is the same in every label. */
+    suspend fun uidsByGmailId(gmailId: String): List<Long> = throw UnsupportedOperationException("uidsByGmailId")
+
     suspend fun flags(fromUid: Long, toUid: Long): Map<Long, MailFlags>
 
     /**
@@ -74,6 +77,12 @@ interface ImapMailbox {
 
     /** UID EXPUNGE for exactly this mail; without UIDPLUS nothing, as a plain EXPUNGE would hit others. */
     suspend fun expunge(uid: Long)
+
+    /**
+     * Removes every mail of the open folder for good: \Deleted on all of them, then EXPUNGE. Only after [open] with
+     * writable = true, and only for a folder whose whole content may go (the trash).
+     */
+    suspend fun deleteAll(): Unit = throw UnsupportedOperationException("deleteAll")
 
     /**
      * Writes one part, decoded, to [out] in chunks of [PART_CHUNK] bytes; nothing is marked read. The section is
@@ -175,6 +184,11 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
             val args = Argument().writeAtom("HEADER").writeAtom("Message-ID").writeString(messageId)
             searchResult(execute("UID SEARCH", args))
         }
+    }
+
+    override suspend fun uidsByGmailId(gmailId: String): List<Long> {
+        require(gmailId.isNotEmpty() && gmailId.all { it in '0'..'9' }) { "bad id" }
+        return search("$GMAIL_MESSAGE_ID $gmailId")
     }
 
     private suspend fun search(criteria: String): List<Long> =
@@ -294,6 +308,13 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
         session.exchange {
             if (hasCapability("UIDPLUS")) refusable { execute("UID EXPUNGE $uid") }
         }
+    }
+
+    override suspend fun deleteAll() {
+        // Nothing to flag in an empty folder; some servers refuse the range then.
+        if (uidsAbove(0).isEmpty()) return
+        session.exchange { refusable { execute("UID STORE 1:* +FLAGS.SILENT (${MailFlag.DELETED.atom})") } }
+        session.exchange { refusable { execute("EXPUNGE") } }
     }
 
     override suspend fun part(uid: Long, section: String, encoding: String?, out: OutputStream) {

@@ -49,6 +49,11 @@ internal fun testActions(db: AppDatabase) = MailActions(db, { NOW }, { _, _ -> }
 internal class FakeHost : InboxHost {
     override val states = MutableStateFlow(HostState(true, emptySet(), emptyMap(), null))
     val calls = mutableListOf<String>()
+    override val firstFetches = MutableStateFlow<List<FirstFetch>>(emptyList())
+
+    override fun fetch(accountId: String) {
+        calls += "fetch $accountId"
+    }
 
     /** What [loadOlder] says; not completed means it is still loading. */
     var older = CompletableDeferred(OlderResult.LOADED)

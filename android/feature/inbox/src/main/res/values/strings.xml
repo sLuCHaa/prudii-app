@@ -10,7 +10,6 @@
     <string name="folder_starred">Starred</string>
     <string name="folder_important">Important</string>
     <string name="all_accounts">All accounts</string>
-    <string name="open_accounts">Accounts and fetching</string>
     <string name="compose_new">Compose</string>
     <string name="fetch_now">Sync now</string>
     <string name="sync_done">%1$s · synced %2$s</string>
@@ -45,8 +44,6 @@
     <string name="paused_text">Nothing was fetched between %1$s and %2$s. A setting prevents that.</string>
     <string name="paused_hide">Hide</string>
     <string name="paused_fix">Fix</string>
-    <string name="first_title">Loading the last 90 days</string>
-    <string name="first_text">You can start reading.</string>
     <string name="empty_inbox">All caught up</string>
     <string name="empty_inbox_text">No new messages in your inbox</string>
     <string name="empty_folder">This folder is empty</string>
@@ -208,4 +205,33 @@
     <string name="arrange_up">Move up</string>
     <string name="arrange_down">Move down</string>
     <string name="arrange_place">Place %1$d of %2$d</string>
+    <string name="empty_trash_action">Empty trash</string>
+    <string name="empty_trash_title">Empty the trash permanently?</string>
+    <string name="empty_trash_text_server">All emails in the trash of “%1$s” are deleted on the server, including emails this app has not loaded. They cannot be restored after that.</string>
+    <string name="empty_trash_text_device">All emails in the trash of “%1$s” are deleted on this device only. They cannot be restored after that.</string>
+    <string name="empty_trash_text_device_server">All emails in the trash of “%1$s” are deleted on this device and on the server too, including emails this app has not loaded. They cannot be restored after that.</string>
+    <string name="empty_trash_text_shared">This is the shared trash of these accounts: %1$s. All emails in it are deleted permanently, on the server too, including emails this app has not loaded. Emails of POP3 accounts are deleted on this device only, unless the account also deletes on the server. They cannot be restored after that.</string>
+    <string name="empty_trash_started">Emptying the trash…</string>
+    <string name="empty_trash_waiting">No connection. The trash is emptied once you are online.</string>
+    <string name="fetch_title">First sync</string>
+    <string name="fetch_searching">finding folders</string>
+    <string name="fetch_folder">Folder %1$d of %2$d</string>
+    <string name="fetch_mails_folders">%1$s from %2$d folders</string>
+    <string name="fetch_next">Next: %1$s</string>
+    <string name="fetch_now_in">Now: %1$s</string>
+    <string name="fetch_now_in_part">Now: %1$s, %2$s of %3$s</string>
+    <string name="fetch_waiting">waiting</string>
+    <string name="fetch_done">done</string>
+    <string name="fetch_stopped">interrupted</string>
+    <string name="fetch_stopped_title">%1$s interrupted</string>
+    <string name="fetch_stopped_text">Tap to try again.</string>
+    <string name="fetch_stopped_offline">No connection.</string>
+    <string name="fetch_stopped_kept">The loaded mails stay here.</string>
+    <string name="fetch_window">Prudii only loads the last 90 days. Older mails stay on the server; load them at the end of the list.</string>
+    <string name="fetch_window_done">These are the last 90 days. Load older mails at the end of the list.</string>
+    <string name="fetch_window_pop3">Prudii only loads the newest mails. Load older ones at the end of the list.</string>
+    <plurals name="fetch_mails">
+        <item quantity="one">%1$s mail loaded</item>
+        <item quantity="other">%1$s mails loaded</item>
+    </plurals>
 </resources>
