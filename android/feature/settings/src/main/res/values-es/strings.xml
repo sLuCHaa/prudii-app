@@ -95,6 +95,19 @@
     <string name="import_stop_text">Las cuentas ya importadas se quedan. El resto no se importa.</string>
     <string name="import_stop">Detener</string>
     <string name="import_go_on">Seguir</string>
+    <string name="import_signatures_only">Importar solo las firmas</string>
+    <string name="import_signatures_title">Solo firmas</string>
+    <string name="import_signatures_text">Solo se importan las firmas de la copia. Cada una va a la cuenta de este teléfono con la misma dirección. No se añade ninguna cuenta y no cambia ningún otro ajuste ni contraseña.</string>
+    <string name="import_signatures_accounts">Cuentas que reciben una firma</string>
+    <string name="import_signatures_replaces">Ya tiene firma: márcala para reemplazarla</string>
+    <string name="import_signatures_none">Ninguna cuenta de este teléfono tiene una dirección que figure con firma en la copia.</string>
+    <string name="import_signatures_unmatched">Sin cuenta en este teléfono para: %1$s</string>
+    <string name="import_signatures_apply">Importar firmas</string>
+    <plurals name="import_signatures_done">
+        <item quantity="one">Firma establecida en %d cuenta</item>
+        <item quantity="many">Firmas establecidas en %d cuentas</item>
+        <item quantity="other">Firmas establecidas en %d cuentas</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="one">%d correo</item>
         <item quantity="many">%d correos</item>

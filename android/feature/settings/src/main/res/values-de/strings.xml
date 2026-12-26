@@ -95,6 +95,18 @@
     <string name="import_stop_text">Konten, die schon übernommen sind, bleiben. Der Rest wird nicht übernommen.</string>
     <string name="import_stop">Abbrechen</string>
     <string name="import_go_on">Weitermachen</string>
+    <string name="import_signatures_only">Nur Signaturen übernehmen</string>
+    <string name="import_signatures_title">Nur Signaturen</string>
+    <string name="import_signatures_text">Es werden nur die Signaturen der Sicherung übernommen. Jede geht an das Konto auf diesem Handy mit derselben Adresse. Es wird kein Konto angelegt, und keine andere Einstellung und kein Passwort ändert sich.</string>
+    <string name="import_signatures_accounts">Konten, die eine Signatur bekommen</string>
+    <string name="import_signatures_replaces">Hat schon eine Signatur: zum Ersetzen anhaken</string>
+    <string name="import_signatures_none">Kein Konto auf diesem Handy hat eine Adresse, die mit Signatur in der Sicherung steht.</string>
+    <string name="import_signatures_unmatched">Kein Konto auf diesem Handy für: %1$s</string>
+    <string name="import_signatures_apply">Signaturen übernehmen</string>
+    <plurals name="import_signatures_done">
+        <item quantity="one">Signatur für %d Konto gesetzt</item>
+        <item quantity="other">Signaturen für %d Konten gesetzt</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="one">%d Mail</item>
         <item quantity="other">%d Mails</item>

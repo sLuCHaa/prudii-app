@@ -93,6 +93,12 @@ interface ImportHost {
 
     suspend fun apply(selection: ImportSelection): ImportResult
 
+    /** "Signatures only": which accounts on the phone would get a signature of the backup. Changes nothing. */
+    suspend fun signaturePlan(): com.prudii.mail.data.backup.SignaturePlan
+
+    /** Sets the signature of each chosen account (by ID on the phone) from the backup; returns how many. Nothing else changes. */
+    suspend fun applySignatures(accountIds: Set<String>): Int
+
     /** Forgets what [read] kept (the passwords). */
     fun cancel()
 

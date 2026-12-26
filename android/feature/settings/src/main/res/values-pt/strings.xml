@@ -95,6 +95,19 @@
     <string name="import_stop_text">As contas já importadas ficam. O resto não é importado.</string>
     <string name="import_stop">Parar</string>
     <string name="import_go_on">Continuar</string>
+    <string name="import_signatures_only">Importar só as assinaturas</string>
+    <string name="import_signatures_title">Só assinaturas</string>
+    <string name="import_signatures_text">Só as assinaturas da cópia são importadas. Cada uma vai para a conta deste telemóvel com o mesmo endereço. Nenhuma conta é adicionada e nenhuma outra definição ou palavra-passe muda.</string>
+    <string name="import_signatures_accounts">Contas que recebem uma assinatura</string>
+    <string name="import_signatures_replaces">Já tem assinatura: marque para a substituir</string>
+    <string name="import_signatures_none">Nenhuma conta deste telemóvel tem um endereço que conste com assinatura na cópia.</string>
+    <string name="import_signatures_unmatched">Sem conta neste telemóvel para: %1$s</string>
+    <string name="import_signatures_apply">Importar assinaturas</string>
+    <plurals name="import_signatures_done">
+        <item quantity="one">Assinatura definida em %d conta</item>
+        <item quantity="many">Assinaturas definidas em %d contas</item>
+        <item quantity="other">Assinaturas definidas em %d contas</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="one">%d mensagem</item>
         <item quantity="many">%d mensagens</item>

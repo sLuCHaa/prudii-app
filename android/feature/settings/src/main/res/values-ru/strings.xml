@@ -95,6 +95,20 @@
     <string name="import_stop_text">Уже перенесённые учётные записи останутся. Остальное не переносится.</string>
     <string name="import_stop">Остановить</string>
     <string name="import_go_on">Продолжить</string>
+    <string name="import_signatures_only">Перенести только подписи</string>
+    <string name="import_signatures_title">Только подписи</string>
+    <string name="import_signatures_text">Переносятся только подписи из резервной копии. Каждая попадает в учётную запись на этом телефоне с тем же адресом. Учётные записи не добавляются, другие настройки и пароли не меняются.</string>
+    <string name="import_signatures_accounts">Учётные записи, которые получат подпись</string>
+    <string name="import_signatures_replaces">Подпись уже есть: отметьте, чтобы заменить</string>
+    <string name="import_signatures_none">Ни у одной учётной записи на этом телефоне нет адреса, который есть в копии с подписью.</string>
+    <string name="import_signatures_unmatched">Нет учётной записи на этом телефоне для: %1$s</string>
+    <string name="import_signatures_apply">Перенести подписи</string>
+    <plurals name="import_signatures_done">
+        <item quantity="one">Подпись задана для %d учётной записи</item>
+        <item quantity="few">Подписи заданы для %d учётных записей</item>
+        <item quantity="many">Подписи заданы для %d учётных записей</item>
+        <item quantity="other">Подписи заданы для %d учётной записи</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="one">%d письмо</item>
         <item quantity="few">%d письма</item>

@@ -5,7 +5,12 @@ import com.prudii.mail.account.AccountLogins
 import com.prudii.mail.account.MailAccountStore
 import com.prudii.mail.account.MappedAccount
 import com.prudii.mail.account.SaveResult
+import com.prudii.mail.account.BackupSignature
+import com.prudii.mail.account.backupSignatures
 import com.prudii.mail.account.mapAccounts
+import com.prudii.mail.data.backup.SignaturePlan
+import com.prudii.mail.data.backup.SignatureTarget
+import kotlinx.coroutines.Dispatchers
 import com.prudii.mail.data.SignatureStore
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.backup.BackupArchive
@@ -72,6 +77,54 @@ internal class ImportBridge(
     override fun cancel() = importer.cancel()
 
     override fun signIn(accountId: String) = openSignIn(accountId)
+
+    private fun addressOf(account: com.prudii.mail.account.MailAccount) = account.address.ifBlank { account.server.user }.trim()
+
+    /** Signatures of the backup, read once: with the address they belong to. Empty if nothing is pending. */
+    private suspend fun signaturesOfBackup(): List<BackupSignature> =
+        importer.withArchive { archive ->
+            backupSignatures(archive.json("accounts.json") ?: JSONArray(), archive.json("signatures.json"))
+        } ?: emptyList()
+
+    override suspend fun signaturePlan(): SignaturePlan {
+        val found = signaturesOfBackup()
+        val phone = accounts.accounts.value
+        val targets = ArrayList<SignatureTarget>()
+        val unmatched = ArrayList<String>()
+        for (s in found) {
+            val hits = phone.filter { addressOf(it).equals(s.address, true) }
+            if (hits.isEmpty()) unmatched += s.address
+            for (a in hits) {
+                val has = withContext(Dispatchers.IO) { signatures?.html(a.id) != null } || settings.sender(a.id).signature.isNotBlank()
+                targets += SignatureTarget(a.id, a.displayName.ifBlank { addressOf(a) }, addressOf(a), has)
+            }
+        }
+        return SignaturePlan(targets, unmatched)
+    }
+
+    /** Only the signature of each chosen account changes: not the name, the switches, the server or any password. */
+    override suspend fun applySignatures(accountIds: Set<String>): Int {
+        var done = 0
+        try {
+            val found = signaturesOfBackup()
+            val phone = accounts.accounts.value
+            for (a in phone) {
+                if (a.id !in accountIds) continue
+                val s = found.firstOrNull { it.address.equals(addressOf(a), true) } ?: continue
+                currentCoroutineContext().ensureActive()
+                withContext(NonCancellable + Dispatchers.IO) {
+                    signatures?.set(a.id, s.html)
+                    val sender = settings.sender(a.id)
+                    // The HTML signature stands in for the text one; with no HTML the text is the signature.
+                    if (sender.signature != s.text) settings.setSender(a.id, sender.copy(signature = s.text))
+                }
+                done++
+            }
+        } finally {
+            importer.cancel()
+        }
+        return done
+    }
 
     override suspend fun apply(selection: ImportSelection): ImportResult {
         val pending = importer.pending ?: return ImportResult(emptyList(), emptyList(), selection.accountIds.toList(), 0)

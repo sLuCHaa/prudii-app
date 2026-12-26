@@ -95,6 +95,18 @@
     <string name="import_stop_text">Accounts that are taken over already stay. The rest is not taken over.</string>
     <string name="import_stop">Stop</string>
     <string name="import_go_on">Go on</string>
+    <string name="import_signatures_only">Take over signatures only</string>
+    <string name="import_signatures_title">Signatures only</string>
+    <string name="import_signatures_text">Only the signatures of the backup are taken over. Each goes to the account on this phone with the same address. No account is added, and no other setting or password changes.</string>
+    <string name="import_signatures_accounts">Accounts that get a signature</string>
+    <string name="import_signatures_replaces">Has a signature: tick to replace it</string>
+    <string name="import_signatures_none">No account on this phone has an address that is in the backup with a signature.</string>
+    <string name="import_signatures_unmatched">No account on this phone for: %1$s</string>
+    <string name="import_signatures_apply">Take over signatures</string>
+    <plurals name="import_signatures_done">
+        <item quantity="one">Signature set for %d account</item>
+        <item quantity="other">Signatures set for %d accounts</item>
+    </plurals>
     <plurals name="import_mails">
         <item quantity="one">%d mail</item>
         <item quantity="other">%d mails</item>
