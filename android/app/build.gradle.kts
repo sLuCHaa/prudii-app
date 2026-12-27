@@ -65,6 +65,14 @@ android {
     // Only the release app updates itself: the test app has another package name and could
     // never install what the update module finds.
     sourceSets.getByName("release").res.srcDir(releaseRes)
+
+    // The license text in the app is the LICENSE of the repository root, not a second copy to keep up to date.
+    run {
+        val licenseAssets = layout.buildDirectory.dir("generated/license/assets").get().asFile
+        licenseAssets.resolve("licenses").mkdirs()
+        rootProject.file("../LICENSE").copyTo(licenseAssets.resolve("licenses/prudii-license.txt"), overwrite = true)
+        sourceSets.getByName("main").assets.srcDir(licenseAssets)
+    }
     run {
         val template = file("src/main/res/raw/msal_config.json").readText()
         val redirect = "msauth://com.prudii.mail/" + URLEncoder.encode(releaseMsalHash, "UTF-8")

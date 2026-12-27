@@ -322,4 +322,26 @@
     <string name="update_closes_text">O Android instala a atualização. Depois, abra o Prudii de novo.</string>
     <string name="update_check_failed_title">A busca não funcionou</string>
     <string name="update_check_again">Procurar de novo</string>
+    <string name="about_title">Sobre o Prudii</string>
+    <string name="about_summary">Versão %1$s · Licença Source-Available</string>
+    <string name="about_version">Versão %1$s</string>
+    <string name="about_license_section">Licença</string>
+    <string name="about_license_text">Vale como no aplicativo para desktop. Ler o texto completo.</string>
+    <string name="about_more">Mais</string>
+    <string name="about_website_text">Abrir o site no navegador</string>
+    <string name="about_copyright">© 2026 Prudii. Todos os direitos reservados.</string>
+    <string name="license_copy">Copiar o texto</string>
+    <string name="license_apache">Licença Apache 2.0</string>
+    <string name="license_epl">Eclipse Public License 2.0</string>
+    <string name="license_edl">Eclipse Distribution License 1.0 (BSD 3-Clause)</string>
+    <string name="license_mit">Licença MIT</string>
+    <string name="license_google">Termos dos serviços do Google Play</string>
+    <string name="third_title">Licenças de terceiros</string>
+    <string name="third_text">Componentes que fazem parte do aplicativo</string>
+    <string name="third_intro">Estes componentes fazem parte do aplicativo. Toque em um para ver a licença.</string>
+    <string name="third_text_online">Os termos deste componente só estão publicados online.</string>
+    <string name="third_open_online">Abrir no navegador</string>
+    <string name="about_name">Prudii Mail</string>
+    <string name="license_title">Prudii Source-Available License</string>
+    <string name="about_website">prudii.com</string>
 </resources>

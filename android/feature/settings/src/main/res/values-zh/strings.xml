@@ -306,4 +306,26 @@
     <string name="update_closes_text">Android 会安装更新。之后请再次打开 Prudii。</string>
     <string name="update_check_failed_title">检查未成功</string>
     <string name="update_check_again">再次检查</string>
+    <string name="about_title">关于 Prudii</string>
+    <string name="about_summary">版本 %1$s · Source-Available 许可</string>
+    <string name="about_version">版本 %1$s</string>
+    <string name="about_license_section">许可</string>
+    <string name="about_license_text">与桌面应用相同。阅读全文。</string>
+    <string name="about_more">更多</string>
+    <string name="about_website_text">在浏览器中打开网站</string>
+    <string name="about_copyright">© 2026 Prudii。保留所有权利。</string>
+    <string name="license_copy">复制文本</string>
+    <string name="license_apache">Apache 许可证 2.0</string>
+    <string name="license_epl">Eclipse Public License 2.0</string>
+    <string name="license_edl">Eclipse Distribution License 1.0（BSD 3-Clause）</string>
+    <string name="license_mit">MIT 许可证</string>
+    <string name="license_google">Google Play 服务条款</string>
+    <string name="third_title">第三方许可</string>
+    <string name="third_text">应用中包含的组件</string>
+    <string name="third_intro">这些组件包含在应用中。点按其中一项可查看许可文本。</string>
+    <string name="third_text_online">此组件的条款仅在网上发布。</string>
+    <string name="third_open_online">在浏览器中打开</string>
+    <string name="about_name">Prudii Mail</string>
+    <string name="license_title">Prudii Source-Available License</string>
+    <string name="about_website">prudii.com</string>
 </resources>

@@ -56,6 +56,7 @@ sealed interface HomeChoice {
 /** The key of the row that stands for [page]; null: none does. */
 internal fun rowOf(page: String?): String? = when (val key = SettingsPages.canonical(page)) {
     SettingsPages.IMPORT, SettingsPages.EXPORT -> SettingsPages.STORAGE
+    SettingsPages.LICENSE, SettingsPages.LICENSES -> SettingsPages.ABOUT
     else -> key
 }
 
@@ -131,6 +132,7 @@ internal fun SettingsHome(
                 remember(storage, texts, context) { storageSummary(texts, storage) { Formatter.formatShortFileSize(context, it) } }, PrudiiIcons.Storage, actions.onOpen,
             )
             if (update != null) page(SettingsPages.UPDATES, row, R.string.update_title, update, PrudiiIcons.Refresh, actions.onOpen, accent = updateAvailable)
+            page(SettingsPages.ABOUT, row, R.string.about_title, aboutSummary(), PrudiiIcons.Info, actions.onOpen)
         }
     }
 }

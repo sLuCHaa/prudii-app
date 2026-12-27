@@ -204,4 +204,23 @@ class SettingsPagesTest {
         rule.onNodeWithText("Privat").performScrollTo().performClick()
         assertEquals(listOf("sig:a"), opened)
     }
+
+    @Test
+    fun the_license_pages_lie_above_the_about_row() {
+        assertEquals(SettingsPages.ABOUT, rowOf(SettingsPages.LICENSE))
+        assertEquals(SettingsPages.ABOUT, rowOf(SettingsPages.LICENSES))
+        assertEquals(SettingsPages.LICENSES, SettingsPages.canonical(SettingsPages.LICENSES))
+        showRoute(SettingsPages.LICENSES)
+        rule.onNodeWithText("Third-party licenses").assertIsDisplayed()
+        rule.onNodeWithText("jsoup").assertIsDisplayed()
+    }
+
+    @Test
+    fun the_about_page_has_name_license_and_links() {
+        showRoute(SettingsPages.ABOUT)
+        rule.onNodeWithText("Prudii Mail").assertIsDisplayed()
+        rule.onNodeWithText("Prudii Source-Available License").assertIsDisplayed()
+        rule.onNodeWithText("prudii.com").assertIsDisplayed()
+        rule.onNodeWithText("Third-party licenses").assertIsDisplayed()
+    }
 }

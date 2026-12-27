@@ -16,6 +16,13 @@ object SettingsPages {
     const val NOTIFICATIONS = "notifications"
     const val STORAGE = "storage"
     const val UPDATES = "updates"
+    const val ABOUT = "about"
+
+    /** Reached from the about page. */
+    const val LICENSE = "license"
+
+    /** Reached from the about page. */
+    const val LICENSES = "licenses"
 
     /** Reached from the storage page. */
     const val IMPORT = "import"
@@ -36,7 +43,7 @@ object SettingsPages {
         DISPLAY -> APPEARANCE
         SWIPE -> INBOX
         PRIVACY -> READING
-        INBOX, APPEARANCE, SIDEBAR, READING, WRITING, NOTIFICATIONS, STORAGE, UPDATES, IMPORT, EXPORT -> page
+        INBOX, APPEARANCE, SIDEBAR, READING, WRITING, NOTIFICATIONS, STORAGE, UPDATES, ABOUT, LICENSE, LICENSES, IMPORT, EXPORT -> page
         else -> null
     }
 }
@@ -74,6 +81,10 @@ fun SettingsRoute(
         SettingsPages.IMPORT -> if (model.importAvailable) ImportRoute(model, onBack, modifier) else overview()
         SettingsPages.EXPORT -> if (model.exportAvailable) ExportRoute(model, onBack, modifier) else overview()
         SettingsPages.UPDATES -> if (model.updatesAvailable) UpdateRoute(model, back, modifier) else overview()
+        SettingsPages.ABOUT -> AboutRoute(back, onOpen, modifier)
+        // Always with an arrow: they lie above the about page.
+        SettingsPages.LICENSE -> LicenseRoute(onBack, modifier)
+        SettingsPages.LICENSES -> ThirdPartyRoute(onBack, modifier)
         else -> overview()
     }
 }
