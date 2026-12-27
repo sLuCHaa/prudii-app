@@ -73,6 +73,12 @@ Noch nie gelaufen ist der Ablauf selbst: Es gibt weder die `ANDROID_*`-Secrets n
 - **Eigene Versionen**, unabhängig vom Desktop: `0.9.0` und `0.9.1` als echter Probelauf, dann `1.0.0`.
 - **Nichts lädt oder installiert ohne Tipp.** Die Tagesprüfung meldet nur.
 - **Im Play Store** entfiele das Modul (`-PwithoutUpdates`).
+- **Freigaben des Besitzers (27.12.2026):** Die Vorschläge zu den offenen Fragen gelten, mit einer Ausnahme: **jetzt kein Google-Entwicklerkonto.** Installiert wird wie bisher per Bestätigung des Nutzers. Die Eintragung der App bei Google (Android-Client) und Microsoft (Plattform „Android“) bleibt nötig.
+  - Schlüssel liegt als Secret in der geschützten Umgebung; der Besitzer erzeugt ihn selbst; gebaut wird in der CI, jeder Release mit Freigabe.
+  - Versionen ab `1.0.0` mit eigener Zählung; Probelauf `0.9.0` und `0.9.1`.
+  - „Neu in dieser Version“ auf Deutsch und Englisch, andere Sprachen sehen Englisch.
+  - Hinweis im Posteingang zusätzlich zur Benachrichtigung, mit „Später“.
+  - Der Entwurf der Update-Ansicht liegt als Bilder außerhalb des Repos (Ordner `release-mockup` im Chat-Arbeitsverzeichnis des Besitzers).
 
 ## Was der Besitzer selbst tun muss
 
@@ -81,7 +87,7 @@ Vor Etappe 5, die ersten vier Punkte am besten sofort. Details stehen in `plan.m
 1. [ ] Release-Schlüssel erzeugen, zweifach sichern. SHA-1, SHA-256 und Microsoft-Hash dem Koordinator geben (nicht geheim).
 2. [ ] Google Cloud Console, dasselbe Projekt wie bisher: „Clients“ → neuer Android-Client, `com.prudii.mail`, SHA-1 des Release-Schlüssels. „Audience“ ablesen: Bei „Testing“ laufen Anmeldungen nach 7 Tagen ab.
 3. [ ] Microsoft Entra, vorhandene App: „Authentication“ → Plattform „Android“, `com.prudii.mail`, Microsoft-Hash des Release-Schlüssels.
-4. [ ] Android Developer Console: Konto anlegen, `com.prudii.mail` mit SHA-256 eintragen. Google beginnt den weltweiten Start der Entwicklerprüfung im Januar 2027.
+4. [ ] ~~Android Developer Console~~ entfällt vorerst (Entscheidung 27.12.2026). Google beginnt den weltweiten Start der Entwicklerprüfung im Januar 2027; dann neu prüfen.
 5. [ ] GitHub: Umgebung `android-release` mit den vier Secrets, Variable `ANDROID_CERT_SHA256`, sich selbst als Freigeber.
 6. [ ] Nach dem Release: Testapp sichern, Release-App laden, Sicherung übernehmen, bei Google und Microsoft anmelden. In der Testapp Benachrichtigungen und Abruf abschalten, sonst meldet sich jede Mail doppelt.
 
@@ -153,11 +159,9 @@ Vor Etappe 5, die ersten vier Punkte am besten sofort. Details stehen in `plan.m
 
 ## Offene Fragen an den Besitzer
 
-1. Darf der Schlüssel als Secret bei GitHub liegen? *Vorschlag: ja, in der geschützten Umgebung, jeder Release mit deiner Freigabe.*
-2. Entwicklerkonto bei Google: volle Verteilung (25 US-Dollar, Ausweis) oder eingeschränkt auf 50 einzeln freigegebene Geräte? *Vorschlag: voll, weil die Website die App öffentlich anbietet.*
-3. Startversion `1.0.0` mit eigener Zählung, oder die Nummer des Desktops? *Vorschlag: eigene Zählung.*
-4. „Neu in dieser Version“ auf Deutsch und Englisch, andere Sprachen sehen Englisch? *Vorschlag: ja.*
-5. Hinweis im Posteingang zusätzlich zur Benachrichtigung? *Vorschlag: ja, mit „Später“.*
+Alle beantwortet am 27.12.2026 (siehe „Entscheidungen“): 1 ja, 2 **kein Entwicklerkonto jetzt**, 3 eigene Zählung, 4 ja, 5 ja.
+
+Offen bleibt: Ob die Entwicklerprüfung ab Januar 2027 ein Konto für die Verteilung außerhalb des Play Stores verlangt. Neu bewerten, sobald Google die Regeln für Deutschland nennt.
 
 ## Stand
 
