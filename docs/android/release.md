@@ -214,3 +214,8 @@ Fertig:
 4. Bilder bei 400, 700, 1280 dp, hell und dunkel, Schrift 1,0 und 2,0 ansehen (nicht committen), mit den Bildern in `release-mockup` vergleichen.
 5. Commit je Punkt, Stand in diesem Abschnitt abhaken, `worker_done`.
 
+
+**28.12.2026, Etappe 3 gebaut, dann gestoppt** (lokal committet, nicht gepusht). Der Besitzer will die App nur noch über den Play Store verteilen, kein Selbst-Update und keine APK auf GitHub: Etappe 4 und 5 sowie alles zum Selbst-Update sind damit hinfällig; über Weiterverwendung der Seite „Updates“ und der Hinweise entscheidet der Besitzer.
+
+- Fertig, `app`: `UpdateWiring.kt` (beide Varianten) mit `updateOffers`, `laterUpdate`, `noteUpdated`; `UpdateBridge` mit `lastCheck`, `cancel()` und `versionName` im Ladezustand. `InboxBridge` nimmt den Fluss der Angebote und „Später“ an, `AccountTargets.openUpdates()` (`MainViewModel`), `MainActivity` liest `EXTRA_OPEN_UPDATES`, `PrudiiApp` ruft `noteUpdated`. `currentVersionCode` ist öffentlich. Tests: `theOfferReachesTheInboxAndLaterIsPassedOn`, `theUpdateNoteOpensTheUpdatesPage`, `openUpdatesLeadsToThePageUpdates`.
+- Geprüft: `./gradlew testDebugUnitTest lintDebug assembleDebug` grün. **Nicht gelaufen:** `bash scripts/test-android-release.sh` nach dem Stopp, die Bilder (Punkt 4).
