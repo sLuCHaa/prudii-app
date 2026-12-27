@@ -34,6 +34,12 @@ import kotlinx.coroutines.withContext
 private const val MAX_IMAGE = 10L shl 20
 private const val MAX_REDIRECTS = 3
 
+/**
+ * Pictures only. A vector picture (SVG, like the Dependabot score badge) is fine here: the page shows it as an `<img>`
+ * with scripts off and a policy that loads nothing else, so it can neither run code nor reach out.
+ */
+internal fun loadableImageType(mime: String): Boolean = mime.startsWith("image/")
+
 /** To whom a mail went: the user or the first recipient, and how many others. */
 private class Audience(val toMe: Boolean, val first: String, val more: Int)
 
@@ -134,7 +140,7 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
                 }
                 if (code != 200) return@withContext null
                 val mime = connection.contentType?.substringBefore(';')?.trim()?.lowercase() ?: return@withContext null
-                if (!mime.startsWith("image/") || mime == "image/svg+xml") return@withContext null
+                if (!loadableImageType(mime)) return@withContext null
                 if (connection.contentLengthLong > MAX_IMAGE) return@withContext null
                 val out = ByteArrayOutputStream()
                 connection.inputStream.use { input ->

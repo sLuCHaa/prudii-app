@@ -119,6 +119,13 @@ internal fun TrackerLine(
     }
 }
 
+/** The company and where the picture came from; without a known company the address alone, like the desktop list. */
+internal fun trackerLine(tracker: BlockedTracker, unknownCompany: String): String = when {
+    tracker.domain.isEmpty() -> tracker.company ?: unknownCompany
+    tracker.company == null -> tracker.domain
+    else -> "${tracker.company} (${tracker.domain})"
+}
+
 @Composable
 internal fun TrackerSheet(trackers: List<BlockedTracker>, canLoad: Boolean, onLoad: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
@@ -127,7 +134,7 @@ internal fun TrackerSheet(trackers: List<BlockedTracker>, canLoad: Boolean, onLo
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 val unknown = stringResource(R.string.reader_unknown_company)
-                for (company in trackers.map { it.company ?: unknown }.distinct()) Text("• $company", Modifier.padding(vertical = 2.dp))
+                for (line in trackers.map { trackerLine(it, unknown) }.distinct()) Text("• $line", Modifier.padding(vertical = 2.dp))
             }
         },
         confirmButton = {
