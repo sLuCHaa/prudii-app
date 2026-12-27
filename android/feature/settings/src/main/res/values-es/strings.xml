@@ -153,6 +153,7 @@
     <string name="update_failed_network">La descarga falló. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="update_failed_space">No hay espacio libre suficiente para la actualización.</string>
     <string name="update_failed_invalid">El archivo descargado no es la actualización esperada y se eliminó.</string>
+    <string name="update_failed_certificate">La actualización descargada está firmada con una clave distinta a la de esta app, así que Android la rechazaría. Se eliminó. Instala la app desde la página oficial.</string>
     <string name="update_autoblocker_title">Si un teléfono Samsung bloquea la actualización</string>
     <string name="update_autoblocker_steps">Abre Ajustes → Seguridad y privacidad → Auto Blocker y desactívalo; luego vuelve a actualizar. Después puedes volver a activarlo.</string>
     <string name="update_autoblocker_downside">Mientras esté desactivado, el teléfono no bloquea instalaciones de fuera de Play Store y Galaxy Store. Vuelve a activarlo tras la actualización.</string>

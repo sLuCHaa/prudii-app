@@ -84,6 +84,7 @@ class UpdateController internal constructor(
                 is InstallResult.NeedsUserAction -> UpdateState.Action(result.intent)
                 is InstallResult.Blocked -> UpdateState.Blocked(result.autoBlocker)
                 InstallResult.Invalid -> UpdateState.Failed(null)
+                InstallResult.OtherCertificate -> UpdateState.Failed(UpdateException.Kind.OTHER_CERTIFICATE)
             }
         } catch (e: CancellationException) {
             mutable.value = UpdateState.Available(info)

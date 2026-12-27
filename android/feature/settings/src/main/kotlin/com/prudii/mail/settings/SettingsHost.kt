@@ -121,7 +121,7 @@ interface ExportHost {
 }
 
 /** Why an update failed, as far as the user can do something about it. */
-enum class UpdateFailure { NETWORK, SPACE, INVALID }
+enum class UpdateFailure { NETWORK, SPACE, INVALID, CERTIFICATE }
 
 /** Where the check and update stand. */
 sealed interface UpdateUi {

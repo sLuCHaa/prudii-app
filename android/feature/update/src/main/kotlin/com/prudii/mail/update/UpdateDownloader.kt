@@ -1,6 +1,8 @@
 package com.prudii.mail.update
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.content.pm.SigningInfo
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -14,7 +16,7 @@ import okhttp3.Call
 import okhttp3.OkHttpClient
 
 class UpdateException(val kind: Kind, cause: Throwable? = null) : Exception(kind.name, cause) {
-    enum class Kind { NETWORK, OUT_OF_SPACE, STORAGE, TOO_LARGE, BAD_HASH }
+    enum class Kind { NETWORK, OUT_OF_SPACE, STORAGE, TOO_LARGE, BAD_HASH, OTHER_CERTIFICATE }
 }
 
 internal const val APK_NAME = "prudii-update.apk"
@@ -108,28 +110,56 @@ internal fun sha256Of(file: File): String {
     return hex(digest.digest())
 }
 
-/** What the system reads from an APK without installing it. */
-internal class ArchiveInfo(val packageName: String, val versionCode: Long)
+/** What the system reads from an APK without installing it. [signers]: SHA-256 of its certificates, null if unknown. */
+internal class ArchiveInfo(val packageName: String, val versionCode: Long, val signers: Set<String>? = null)
+
+/** How a loaded file came out. */
+enum class Verdict { OK, INVALID, OTHER_CERTIFICATE }
 
 /** Checks a loaded file once more before it goes to the installer. */
 class ApkVerifier internal constructor(
     private val packageName: String,
+    /** The certificates of the installed app; null if they cannot be read (then they are not compared). */
+    private val installedSigners: () -> Set<String>?,
     private val archive: (File) -> ArchiveInfo?,
 ) {
-    constructor(context: Context) : this(context.packageName, { file ->
-        @Suppress("DEPRECATION")
-        context.packageManager.getPackageArchiveInfo(file.path, 0)?.let { ArchiveInfo(it.packageName.orEmpty(), it.longVersionCode) }
-    })
+    internal constructor(packageName: String, archive: (File) -> ArchiveInfo?) : this(packageName, { null }, archive)
 
-    /** True only if the hash matches, the app ID is ours and the version is higher than [installedVersionCode]. */
-    fun verify(file: File, info: UpdateInfo, installedVersionCode: Long): Boolean {
-        if (!file.isFile) return false
+    constructor(context: Context) : this(
+        context.packageName,
+        { signersOf(context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo) },
+        { file ->
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)
+                ?.let { ArchiveInfo(it.packageName.orEmpty(), it.longVersionCode, signersOf(it.signingInfo)) }
+        },
+    )
+
+    fun verify(file: File, info: UpdateInfo, installedVersionCode: Long): Boolean = verdict(file, info, installedVersionCode) == Verdict.OK
+
+    /**
+     * OK only if the hash matches, the app ID is ours, the version is higher than [installedVersionCode] and the file is
+     * signed with a certificate of the installed app (Android would refuse anything else with a message of its own).
+     */
+    fun verdict(file: File, info: UpdateInfo, installedVersionCode: Long): Verdict {
+        if (!file.isFile) return Verdict.INVALID
         return try {
-            if (!sha256Of(file).equals(info.sha256, ignoreCase = true)) return false
-            val found = archive(file) ?: return false
-            found.packageName == packageName && found.versionCode > installedVersionCode
+            if (!sha256Of(file).equals(info.sha256, ignoreCase = true)) return Verdict.INVALID
+            val found = archive(file) ?: return Verdict.INVALID
+            if (found.packageName != packageName || found.versionCode <= installedVersionCode) return Verdict.INVALID
+            val installed = installedSigners()
+            if (installed != null && (found.signers == null || found.signers.none { it in installed })) Verdict.OTHER_CERTIFICATE else Verdict.OK
         } catch (_: IOException) {
-            false
+            Verdict.INVALID
+        } catch (_: RuntimeException) {
+            Verdict.INVALID
         }
     }
+}
+
+/** The certificates (with the older ones of a key rotation) as SHA-256 hex; null if the system names none. */
+private fun signersOf(info: SigningInfo?): Set<String>? {
+    if (info == null) return null
+    val certificates = if (info.hasMultipleSigners()) info.apkContentsSigners else info.signingCertificateHistory
+    return certificates?.map { hex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray())) }?.toSet()
 }

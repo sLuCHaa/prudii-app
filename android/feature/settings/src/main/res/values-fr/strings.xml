@@ -153,6 +153,7 @@
     <string name="update_failed_network">Le téléchargement a échoué. Vérifiez votre connexion et réessayez.</string>
     <string name="update_failed_space">Il n’y a pas assez d’espace libre pour la mise à jour.</string>
     <string name="update_failed_invalid">Le fichier téléchargé n’est pas la mise à jour attendue et a été supprimé.</string>
+    <string name="update_failed_certificate">La mise à jour téléchargée est signée avec une autre clé que cette application ; Android la refuserait. Elle a été supprimée. Installez l’application depuis la page officielle.</string>
     <string name="update_autoblocker_title">Si un téléphone Samsung bloque la mise à jour</string>
     <string name="update_autoblocker_steps">Ouvrez Paramètres → Sécurité et confidentialité → Auto Blocker et désactivez-le, puis relancez la mise à jour. Vous pourrez le réactiver ensuite.</string>
     <string name="update_autoblocker_downside">Tant qu’il est désactivé, le téléphone ne bloque pas les installations hors Play Store et Galaxy Store. Réactivez-le après la mise à jour.</string>

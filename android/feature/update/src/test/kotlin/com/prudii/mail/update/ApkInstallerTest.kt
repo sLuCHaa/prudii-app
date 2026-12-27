@@ -95,6 +95,17 @@ class ApkInstallerTest {
     }
 
     @Test
+    fun otherCertificateNeverReachesSession() = runTest {
+        val sessions = FakeSessions()
+        val f = file()
+        val verifier = ApkVerifier("com.prudii.mail", { setOf("aa") }) { ArchiveInfo("com.prudii.mail", 9, setOf("bb")) }
+        val installer = ApkInstaller(verifier, { 1 }, ready, sessions, "Google")
+        assertEquals(InstallResult.OtherCertificate, installer.install(f, withHash(f)))
+        assertFalse(f.exists())
+        assertEquals(0, sessions.opened)
+    }
+
+    @Test
     fun abortShowsAutoBlockerHint() = runTest {
         for (code in listOf(PackageInstaller.STATUS_FAILURE_ABORTED, PackageInstaller.STATUS_FAILURE_BLOCKED)) {
             val f = file()

@@ -147,6 +147,7 @@
     <string name="update_failed_network">The download failed. Check your connection and try again.</string>
     <string name="update_failed_space">There is not enough free storage for the update.</string>
     <string name="update_failed_invalid">The downloaded file is not the expected update and was deleted.</string>
+    <string name="update_failed_certificate">The downloaded update is signed with a different key than this app, so Android would refuse it. It was deleted. Install the app from the official page.</string>
     <string name="update_autoblocker_title">If a Samsung phone blocks the update</string>
     <string name="update_autoblocker_steps">Open Settings → Security and privacy → Auto Blocker and switch it off, then update again. You can switch it back on afterwards.</string>
     <string name="update_autoblocker_downside">While it is off, your phone does not block installs from outside the Play Store and Galaxy Store. Switch it back on after the update.</string>

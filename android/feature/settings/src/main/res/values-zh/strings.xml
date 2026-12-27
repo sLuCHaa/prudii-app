@@ -141,6 +141,7 @@
     <string name="update_failed_network">下载失败。请检查网络后重试。</string>
     <string name="update_failed_space">可用存储空间不足，无法更新。</string>
     <string name="update_failed_invalid">下载的文件不是预期的更新，已被删除。</string>
+    <string name="update_failed_certificate">下载的更新与本应用使用的签名密钥不同，Android 会拒绝安装。该文件已被删除。请从官方页面安装应用。</string>
     <string name="update_autoblocker_title">如果三星手机阻止更新</string>
     <string name="update_autoblocker_steps">打开 设置 → 安全和隐私 → Auto Blocker 并将其关闭，然后再次更新。之后可以重新打开。</string>
     <string name="update_autoblocker_downside">关闭期间，手机不会阻止来自 Play 商店和 Galaxy Store 之外的安装。更新后请重新打开。</string>

@@ -80,6 +80,7 @@ internal fun UpdatePage(
                         UpdateFailure.NETWORK -> R.string.update_failed_network
                         UpdateFailure.SPACE -> R.string.update_failed_space
                         UpdateFailure.INVALID -> R.string.update_failed_invalid
+                        UpdateFailure.CERTIFICATE -> R.string.update_failed_certificate
                     },
                 ),
             )

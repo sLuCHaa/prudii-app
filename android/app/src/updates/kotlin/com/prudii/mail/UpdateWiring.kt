@@ -68,6 +68,7 @@ private class UpdateBridge(private val context: Context, sync: AppSync) : Update
                 UpdateException.Kind.OUT_OF_SPACE, UpdateException.Kind.STORAGE -> UpdateFailure.SPACE
                 UpdateException.Kind.BAD_HASH, UpdateException.Kind.TOO_LARGE, null -> UpdateFailure.INVALID
                 UpdateException.Kind.NETWORK -> UpdateFailure.NETWORK
+                UpdateException.Kind.OTHER_CERTIFICATE -> UpdateFailure.CERTIFICATE
             },
         )
     }

@@ -27,6 +27,9 @@ sealed interface InstallResult {
     data class Blocked(val autoBlocker: Boolean) : InstallResult
 
     data object Invalid : InstallResult
+
+    /** The file is signed with another key than the installed app: Android would refuse it. */
+    data object OtherCertificate : InstallResult
 }
 
 /** Waits until no mail is being sent: the install ends the process. */
@@ -77,9 +80,16 @@ class ApkInstaller internal constructor(
     val later: SharedFlow<InstallResult> = laterResults
 
     suspend fun install(file: File, info: UpdateInfo): InstallResult {
-        if (!verifier.verify(file, info, installedVersionCode())) {
-            file.delete()
-            return InstallResult.Invalid
+        when (verifier.verdict(file, info, installedVersionCode())) {
+            Verdict.OK -> {}
+            Verdict.INVALID -> {
+                file.delete()
+                return InstallResult.Invalid
+            }
+            Verdict.OTHER_CERTIFICATE -> {
+                file.delete()
+                return InstallResult.OtherCertificate
+            }
         }
         if (!sessions.canRequestInstalls()) return InstallResult.NeedsUserAction(sessions.permissionIntent())
         if (withTimeoutOrNull(waitLimitMs) { outbox.awaitNoSending() } == null) return InstallResult.Blocked(autoBlocker = false)

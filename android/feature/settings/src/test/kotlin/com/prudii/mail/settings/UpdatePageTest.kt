@@ -121,7 +121,7 @@ class UpdatePageTest {
         val screens = listOf(
             UpdateUi.Idle, UpdateUi.Checking, UpdateUi.UpToDate, UpdateUi.CheckFailed, UpdateUi.Available("0.2.0", "Fixes and more fixes"),
             UpdateUi.Downloading(5, 10), UpdateUi.Downloading(5, -1), UpdateUi.Installing,
-            UpdateUi.Action(Intent("x")), UpdateUi.Blocked(true), UpdateUi.Failed(UpdateFailure.SPACE),
+            UpdateUi.Action(Intent("x")), UpdateUi.Blocked(true), UpdateUi.Failed(UpdateFailure.SPACE), UpdateUi.Failed(UpdateFailure.CERTIFICATE),
         )
         for (size in listOf("w400dp-h800dp-port", "w700dp-h1000dp-port", "w1280dp-h800dp-land")) {
             for (ui in screens) {

@@ -159,6 +159,7 @@
     <string name="update_failed_network">Не удалось загрузить. Проверьте соединение и повторите попытку.</string>
     <string name="update_failed_space">Для обновления не хватает свободной памяти.</string>
     <string name="update_failed_invalid">Загруженный файл не является ожидаемым обновлением и был удалён.</string>
+    <string name="update_failed_certificate">Загруженное обновление подписано другим ключом, чем это приложение, поэтому Android его отклонил бы. Файл удалён. Установите приложение с официальной страницы.</string>
     <string name="update_autoblocker_title">Если телефон Samsung блокирует обновление</string>
     <string name="update_autoblocker_steps">Откройте Настройки → Безопасность и конфиденциальность → Auto Blocker и отключите его, затем обновите снова. Потом его можно включить обратно.</string>
     <string name="update_autoblocker_downside">Пока он отключён, телефон не блокирует установку приложений не из Play Store и Galaxy Store. После обновления включите его снова.</string>

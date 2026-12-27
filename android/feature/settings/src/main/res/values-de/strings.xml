@@ -147,6 +147,7 @@
     <string name="update_failed_network">Das Laden ist fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.</string>
     <string name="update_failed_space">Für das Update ist nicht genug freier Speicher da.</string>
     <string name="update_failed_invalid">Die geladene Datei ist nicht das erwartete Update und wurde gelöscht.</string>
+    <string name="update_failed_certificate">Das geladene Update ist mit einem anderen Schlüssel signiert als diese App, Android würde es ablehnen. Es wurde gelöscht. Installiere die App von der offiziellen Seite.</string>
     <string name="update_autoblocker_title">Wenn ein Samsung-Handy das Update blockiert</string>
     <string name="update_autoblocker_steps">Öffne Einstellungen → Sicherheit und Datenschutz → Auto Blocker und schalte ihn aus, dann aktualisiere noch einmal. Danach kannst du ihn wieder einschalten.</string>
     <string name="update_autoblocker_downside">Solange er aus ist, blockt das Handy keine Installationen von außerhalb von Play Store und Galaxy Store. Schalte ihn nach dem Update wieder ein.</string>
