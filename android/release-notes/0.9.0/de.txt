@@ -1,0 +1,3 @@
+Erste Testversion von Prudii Mail für Android.
+- Mail für IMAP, POP3, Gmail und Microsoft
+- Aktualisiert sich nach einem Tipp auf „Aktualisieren“ selbst

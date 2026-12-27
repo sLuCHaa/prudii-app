@@ -8,7 +8,7 @@ if (!repo || !out) {
   process.exit(2)
 }
 
-const INSTALLER = /(-setup\.exe|\.msi|\.AppImage|\.deb|\.rpm|\.dmg)$/
+const INSTALLER = /(-setup\.exe|\.msi|\.AppImage|\.deb|\.rpm|\.dmg|^prudii-mail-(android|\d+\.\d+\.\d+)\.apk)$/
 const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'download-count' }
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
 

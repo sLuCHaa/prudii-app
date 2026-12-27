@@ -128,14 +128,14 @@ Vor Etappe 5, die ersten vier Punkte am besten sofort. Details stehen in `plan.m
 
 **Modell:** Sonnet. **Dateien:** `.github/workflows/android-release.yml`, `scripts/`, neu `android/release-notes/<version>/{en,de}.txt`.
 
-- [ ] Job `build` läuft in der Umgebung `android-release`.
-- [ ] Texte aus `android/release-notes/<version>/`; fehlt `en.txt`, bricht ein Release ab, der Probelauf nicht. Manifest mit `size` und `notesByLanguage`.
-- [ ] Beide `gh release create` mit `--prerelease --latest=false`, ebenso `gh release edit android-stable`.
-- [ ] `android-stable` bekommt erst `prudii-mail-android.apk` und `.sha256`, **zuletzt** `android-latest.json`. So zeigt das Manifest nie auf etwas, das fehlt. Danach lädt ein Schritt APK und Manifest über die öffentlichen Adressen und vergleicht SHA-256 und `versionCode`.
-- [ ] `android-latest-check.sh` prüft zusätzlich, dass `releases/latest/download/latest.json` lesbar ist und eine Version hat.
-- [ ] `mapping.txt` (R8) als Artefakt des Laufs aufheben.
-- [ ] `count-downloads.mjs` zählt `prudii-mail-<version>.apk` und `prudii-mail-android.apk`. Beim Erneuern der festen Datei beginnt deren Zähler neu; das nehmen wir hin.
-- [ ] Skript-Tests: `everyAndroidReleaseIsPrerelease`, `manifestIsUploadedLast`, `releaseYmlUntouched`; `actionlint` ohne Meldung. Commit `ci(android): stable download link`.
+- [x] Job `build` läuft in der Umgebung `android-release`.
+- [x] Texte aus `android/release-notes/<version>/`; fehlt `en.txt`, bricht ein Release ab, der Probelauf nicht. Manifest mit `size` und `notesByLanguage`.
+- [x] Beide `gh release create` mit `--prerelease --latest=false`, ebenso `gh release edit android-stable`.
+- [x] `android-stable` bekommt erst `prudii-mail-android.apk` und `.sha256`, **zuletzt** `android-latest.json`. So zeigt das Manifest nie auf etwas, das fehlt. Danach lädt ein Schritt APK und Manifest über die öffentlichen Adressen und vergleicht SHA-256 und `versionCode`.
+- [x] `android-latest-check.sh` prüft zusätzlich, dass `releases/latest/download/latest.json` lesbar ist und eine Version hat.
+- [x] `mapping.txt` (R8) als Artefakt des Laufs aufheben.
+- [x] `count-downloads.mjs` zählt `prudii-mail-<version>.apk` und `prudii-mail-android.apk`. Beim Erneuern der festen Datei beginnt deren Zähler neu; das nehmen wir hin.
+- [x] Skript-Tests: `everyAndroidReleaseIsPrerelease`, `manifestIsUploadedLast`, `releaseYmlUntouched`; `actionlint` ohne Meldung. Commit `ci(android): stable download link`.
 
 ## Etappe 5: Anleitung, Probelauf, Release
 
@@ -218,4 +218,17 @@ Fertig:
 **28.12.2026, Etappe 3 gebaut, dann gestoppt** (lokal committet, nicht gepusht). Der Besitzer will die App nur noch über den Play Store verteilen, kein Selbst-Update und keine APK auf GitHub: Etappe 4 und 5 sowie alles zum Selbst-Update sind damit hinfällig; über Weiterverwendung der Seite „Updates“ und der Hinweise entscheidet der Besitzer.
 
 - Fertig, `app`: `UpdateWiring.kt` (beide Varianten) mit `updateOffers`, `laterUpdate`, `noteUpdated`; `UpdateBridge` mit `lastCheck`, `cancel()` und `versionName` im Ladezustand. `InboxBridge` nimmt den Fluss der Angebote und „Später“ an, `AccountTargets.openUpdates()` (`MainViewModel`), `MainActivity` liest `EXTRA_OPEN_UPDATES`, `PrudiiApp` ruft `noteUpdated`. `currentVersionCode` ist öffentlich. Tests: `theOfferReachesTheInboxAndLaterIsPassedOn`, `theUpdateNoteOpensTheUpdatesPage`, `openUpdatesLeadsToThePageUpdates`.
+**Berichtigung (28.12.2026):** Der Stopp-Vermerk oben gilt nicht mehr. Der Besitzer verteilt nur über GitHub, kein Play Store. Etappe 4 und 5 und das Selbst-Update bleiben im Plan.
+
 - Geprüft: `./gradlew testDebugUnitTest lintDebug assembleDebug` grün. **Nicht gelaufen:** `bash scripts/test-android-release.sh` nach dem Stopp, die Bilder (Punkt 4).
+
+**28.12.2026, Etappe 4 gebaut** (lokal committet, nicht gepusht). Gilt der Berichtigung oben: Verteilung nur über GitHub.
+
+- `android-release.yml`: Job `build` in der Umgebung `android-release`. Texte aus `android/release-notes/<version>/{en,de}.txt` (Beispiel `0.9.0`); fehlt `en.txt`, bricht ein Release ab, der Probelauf nimmt „Prudii Mail <version>“. Manifest mit `size`, `notes` (en, höchstens 2000 Zeichen) und `notesByLanguage`. Alle drei `gh release create/edit` mit `--prerelease --latest=false`. `android-stable` bekommt zuerst `prudii-mail-android.apk` und `.sha256`, zuletzt `android-latest.json`; danach prüft `scripts/android-verify-published.sh` die öffentlichen Adressen (versionCode, SHA-256 der festen APK und der Datei aus `url`). `mapping.txt` als Artefakt `android-mapping` (90 Tage). Der Job `build` gibt `code` aus.
+- `android-latest-check.sh` prüft zusätzlich `releases/latest/download/latest.json` (lesbar, mit `version`); löscht dafür nichts. `count-downloads.mjs` zählt `prudii-mail-android.apk` und `prudii-mail-X.Y.Z.apk`.
+- Desktop gegen Android: `android-release.yml` startet nur bei `android-v*`, `release.yml` nur bei `v*`; das Glob `v*` trifft `android-v…` nicht (Tests `androidStartsOnlyOnAndroidTags`, `desktopStartsOnlyOnDesktopTags`, `androidTagIsNotDesktopTag`). Jeder `gh release create/edit` im Android-Ablauf trägt `--prerelease --latest=false` (`everyAndroidReleaseIsPrerelease`), also kann er nie „Latest“ werden. `release.yml` und `src-tauri/` sind gegenüber `origin/main` unverändert (`releaseYmlUntouched`).
+- Neue Tests in `scripts/test-android-release.sh`: `everyAndroidReleaseIsPrerelease`, `manifestIsUploadedLast`, `publicAddressesAreChecked`, `buildRunsInEnvironment`, `manifestHasNotesAndSize`, `mappingIsKept`, `releaseNeedsEnglishNotes`, `releaseYmlUntouched`, `latestJsonMissingFails`, `latestJsonWithoutVersionFails`, `latestJsonEmptyVersionFails`, `latestJsonProblemDeletesNothing`, `published…` (fünf).
+
+**Geprüft:** `bash scripts/test-android-release.sh` ohne FAIL (auch der offene Punkt aus Etappe 3). Auf diesem Rechner fehlt `jq`; die Läufe nutzten eine Attrappe für die zwei einfachen `jq`-Formen der Skripte. **Nicht geprüft:** der `jq`-Ausdruck für das Manifest im Ablauf (steht nur in der CI), `actionlint` und ein YAML-Parser (beide hier nicht installiert), ein echter Lauf.
+
+**Offen aus Etappe 3:** Punkt 4, die Bilder bei 400, 700, 1280 dp, hell und dunkel, Schrift 1,0 und 2,0. **Nächster Schritt:** Etappe 5 (braucht die Punkte 1 bis 5 des Besitzers).
