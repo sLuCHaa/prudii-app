@@ -21,6 +21,7 @@ const val UPDATE_MANIFEST_URL = "https://github.com/sLuCHaa/prudii-app/releases/
 private const val PREFS = "prudii_update"
 private const val KEY_ENABLED = "check_daily"
 private const val KEY_TOLD = "told_version"
+private const val KEY_FOUND = "found_manifest"
 private const val WORK_NAME = "prudii-update-check"
 private const val CHANNEL = "updates"
 private const val NOTE_ID = 7001
@@ -37,6 +38,24 @@ class UpdateSettings(context: Context) {
     var toldVersion: Int
         get() = prefs.getInt(KEY_TOLD, 0)
         set(value) = prefs.edit().putInt(KEY_TOLD, value).apply()
+
+    /**
+     * The newest offer the last check found, read with the same checks as the manifest. It lapses as soon as its
+     * version is no longer above [installedVersionCode], so after the update there is no old offer.
+     */
+    fun found(installedVersionCode: Int): UpdateInfo? {
+        val kept = prefs.getString(KEY_FOUND, null) ?: return null
+        val info = parseManifest(kept)
+        if (info == null || info.versionCode <= installedVersionCode) {
+            setFound(null)
+            return null
+        }
+        return info
+    }
+
+    fun setFound(info: UpdateInfo?) {
+        prefs.edit().apply { if (info == null) remove(KEY_FOUND) else putString(KEY_FOUND, info.toManifest()) }.apply()
+    }
 }
 
 object UpdateScheduler {
@@ -62,7 +81,15 @@ internal class DailyCheck(
 ) {
     suspend fun run(): UpdateInfo? {
         if (!settings.checkDaily) return null
-        val info = (checker().check() as? CheckResult.Newer)?.info ?: return null
+        val info = when (val result = checker().check()) {
+            is CheckResult.Newer -> result.info
+            CheckResult.UpToDate -> {
+                settings.setFound(null)
+                return null
+            }
+            CheckResult.Unreachable -> return null
+        }
+        settings.setFound(info)
         if (info.versionCode > settings.toldVersion) {
             tell(info)
             settings.toldVersion = info.versionCode

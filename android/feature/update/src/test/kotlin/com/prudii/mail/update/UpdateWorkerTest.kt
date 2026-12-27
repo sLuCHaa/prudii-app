@@ -92,4 +92,65 @@ class UpdateWorkerTest {
         assertEquals(1, server.requestCount)
         assertEquals(UpdateState.Available(UpdateInfo(2, "0.2.0", "https://github.com/a/b.apk", SHA, "")), controller.state.value)
     }
+
+    private fun controller(settings: UpdateSettings, installed: Int = 1) = UpdateController(
+        ::checker, UpdateDownloader(OkHttpClient(), context.cacheDir.resolve("u"), lenient) { java.io.ByteArrayOutputStream() },
+        ApkInstaller(ApkVerifier("x") { null }, { 1 }, object : OutboxGate { override suspend fun awaitNoSending() {} }, object : InstallSessions {
+            override fun canRequestInstalls() = true
+            override fun permissionIntent() = android.content.Intent()
+            override suspend fun install(file: java.io.File, userActionNotRequired: Boolean, later: (SessionStatus) -> Unit) = SessionStatus.Success
+        }, "x"),
+        { settings.found(installed) }, settings::setFound,
+    )
+
+    @Test
+    fun dailyFindShowsOnThePage() {
+        offer()
+        val settings = UpdateSettings(context)
+        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        // The page opens later: its controller starts with what the daily check found, and asks nothing.
+        val page = controller(settings)
+        assertEquals(UpdateState.Available(UpdateInfo(2, "0.2.0", "https://github.com/a/b.apk", SHA, "")), page.state.value)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun foundIsGoneAfterTheUpdate() {
+        offer()
+        val settings = UpdateSettings(context)
+        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        assertNotNull(settings.found(1))
+        assertNull(settings.found(2))
+        // Gone for good, not only hidden.
+        assertNull(settings.found(1))
+        assertEquals(UpdateState.Idle, controller(settings, installed = 2).state.value)
+    }
+
+    @Test
+    fun upToDateClearsTheKeptOffer() {
+        offer()
+        val settings = UpdateSettings(context)
+        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        server.enqueue(MockResponse.Builder().body("""{"versionCode":1,"versionName":"0.1.0","url":"https://github.com/a/b.apk","sha256":"$SHA","notes":""}""").build())
+        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        assertNull(settings.found(1))
+    }
+
+    @Test
+    fun noAnswerKeepsTheKeptOffer() {
+        offer()
+        val settings = UpdateSettings(context)
+        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        server.enqueue(MockResponse.Builder().code(500).build())
+        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        assertNotNull(settings.found(1))
+    }
+
+    @Test
+    fun manualCheckKeepsTheOfferForTheNextVisit() {
+        offer()
+        val settings = UpdateSettings(context)
+        runBlocking { controller(settings).check() }
+        assertNotNull(settings.found(1))
+    }
 }

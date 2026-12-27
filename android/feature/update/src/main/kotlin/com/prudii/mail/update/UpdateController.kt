@@ -30,16 +30,24 @@ class UpdateController internal constructor(
     private val checker: () -> UpdateChecker,
     private val downloader: UpdateDownloader,
     private val installer: ApkInstaller,
+    /** The offer the daily check left behind (null: none, or it is installed already). */
+    private val loadFound: () -> UpdateInfo? = { null },
+    private val saveFound: (UpdateInfo?) -> Unit = {},
 ) {
     companion object {
-        fun create(context: android.content.Context, outbox: OutboxGate): UpdateController = UpdateController(
-            { UpdateChecker(sharedClient, UPDATE_MANIFEST_URL, currentVersionCode(context)) },
-            UpdateDownloader(sharedClient, File(context.cacheDir, "updates")),
-            ApkInstaller(context, outbox),
-        )
+        fun create(context: android.content.Context, outbox: OutboxGate): UpdateController {
+            val settings = UpdateSettings(context)
+            return UpdateController(
+                { UpdateChecker(sharedClient, UPDATE_MANIFEST_URL, currentVersionCode(context)) },
+                UpdateDownloader(sharedClient, File(context.cacheDir, "updates")),
+                ApkInstaller(context, outbox),
+                { settings.found(currentVersionCode(context)) },
+                settings::setFound,
+            )
+        }
     }
 
-    private val mutable = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    private val mutable = MutableStateFlow<UpdateState>(loadFound()?.let(UpdateState::Available) ?: UpdateState.Idle)
     val state: StateFlow<UpdateState> = mutable
 
     suspend fun check() {
@@ -47,8 +55,14 @@ class UpdateController internal constructor(
         mutable.value = UpdateState.Checking
         try {
             mutable.value = when (val result = checker().check()) {
-                is CheckResult.Newer -> UpdateState.Available(result.info)
-                CheckResult.UpToDate -> UpdateState.UpToDate
+                is CheckResult.Newer -> {
+                    saveFound(result.info)
+                    UpdateState.Available(result.info)
+                }
+                CheckResult.UpToDate -> {
+                    saveFound(null)
+                    UpdateState.UpToDate
+                }
                 CheckResult.Unreachable -> UpdateState.CheckFailed
             }
         } catch (e: CancellationException) {

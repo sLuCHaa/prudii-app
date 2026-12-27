@@ -38,3 +38,14 @@ private fun notesByLanguage(json: JSONObject): Map<String, String> {
     }
     return result
 }
+
+/** The manifest form of [UpdateInfo], for the one kept in the settings; [parseManifest] reads it back with the same checks. */
+internal fun UpdateInfo.toManifest(): String = JSONObject().apply {
+    put("versionCode", versionCode)
+    put("versionName", versionName)
+    put("url", url)
+    put("sha256", sha256)
+    put("notes", notes)
+    size?.let { put("size", it) }
+    if (notesByLanguage.isNotEmpty()) put("notesByLanguage", JSONObject(notesByLanguage))
+}.toString()
