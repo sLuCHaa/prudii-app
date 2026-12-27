@@ -24,7 +24,7 @@
 
 | Teil | Fundstelle |
 |---|---|
-| Release-Ablauf: Tag `android-v*` baut, prüft, signiert, veröffentlicht; Probelauf ohne Release | `.github/workflows/android-release.yml:15-28`, Schlüssel `:85-104`, Zertifikat-Prüfung `:117-122`, Manifest `:128-147`, Release `:178-201` |
+| Release-Ablauf: Tag `android-v*` baut, prüft, signiert, veröffentlicht; Probelauf ohne Release | `.github/workflows/android-release.yml:15-28`, Schlüssel `:85`, Zertifikat-Prüfung `:114`, Manifest `:125`, Release `:175` und `:184` |
 | Release-Schlüssel nur aus der Umgebung, sonst unsignierte APK | `android/app/build.gradle.kts` `signingConfigs` und `release` |
 | `versionCode` = X·10000 + Y·100 + Z, muss steigen | `scripts/android-version.sh` |
 | Signatur und „Latest“ prüfen, Skript-Tests | `scripts/android-verify-apk.sh`, `android-latest-check.sh`, `test-android-release.sh` |
@@ -154,7 +154,7 @@ Vor Etappe 5, die ersten vier Punkte am besten sofort. Details stehen in `plan.m
 ## Offene Fragen an den Besitzer
 
 1. Darf der Schlüssel als Secret bei GitHub liegen? *Vorschlag: ja, in der geschützten Umgebung, jeder Release mit deiner Freigabe.*
-2. Entwicklerkonto bei Google: volle Verteilung (25 US-Dollar, Ausweis) oder eingeschränkt auf wenige Geräte? *Vorschlag: voll, weil die Website die App öffentlich anbietet.*
+2. Entwicklerkonto bei Google: volle Verteilung (25 US-Dollar, Ausweis) oder eingeschränkt auf 50 einzeln freigegebene Geräte? *Vorschlag: voll, weil die Website die App öffentlich anbietet.*
 3. Startversion `1.0.0` mit eigener Zählung, oder die Nummer des Desktops? *Vorschlag: eigene Zählung.*
 4. „Neu in dieser Version“ auf Deutsch und Englisch, andere Sprachen sehen Englisch? *Vorschlag: ja.*
 5. Hinweis im Posteingang zusätzlich zur Benachrichtigung? *Vorschlag: ja, mit „Später“.*
@@ -165,7 +165,7 @@ Vor Etappe 5, die ersten vier Punkte am besten sofort. Details stehen in `plan.m
 
 **Ausgewertet, nicht noch einmal lesen:** beide Release-Abläufe, `android.yml`, alle `scripts/android-*`, `count-downloads.mjs`, `etappe-8.md` ab Aufgabe 8, `plan.md` 4.6 und Abschnitt 5, das ganze Modul `feature/update`, `UpdateWiring.kt`, `UpdatePage.kt`, `ExportBridge.kt`, `InboxBanner.kt`, `SettingsHome.kt`.
 
-**Nicht geprüft:** ein echter Lauf des Release-Ablaufs, die Release-APK mit R8 auf einem Gerät, das Verhalten des Auto Blockers bei Updates, die Einträge in den Konsolen, ob Google für den zweiten Client eine neue Prüfung verlangt. Die Grenze der eingeschränkten Verteilung nennt `plan.md` mit 50 Geräten, neuere Angaben nennen 20; vor der Wahl in der Konsole nachsehen.
+**Nicht geprüft:** ein echter Lauf des Release-Ablaufs, die Release-APK mit R8 auf einem Gerät, das Verhalten des Auto Blockers bei Updates, die Einträge in den Konsolen, ob Google für den zweiten Client eine neue Prüfung verlangt.
 
 **Offen vor Etappe 3:** der Entwurf der Update-Ansicht (außerhalb des Repos) und seine Freigabe. Werte: Farben `core/ui/…/MailColors.kt`, Schrift `PrudiiTheme.kt`, Karten `PrudiiCard.kt` und `Rows.kt`, Seitenrahmen, Hinweise und Knöpfe `Page.kt`, Balken `feature/settings/…/Progress.kt`, Symbole `core/ui/src/main/res/drawable`. Ansichten: Übersicht mit Zeile „Updates“, Seite (aktuell, verfügbar, lädt, blockiert), Posteingang mit Hinweis, Benachrichtigung, je hell und dunkel.
 
