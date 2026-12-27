@@ -6,6 +6,8 @@
 
 <p align="center">
   <strong>Private, tracker-blocking email — native, fast, and entirely yours.</strong>
+  <br />
+  For Windows, macOS and Linux — and for Android, coming soon.
 </p>
 
 <p align="center">
@@ -19,8 +21,8 @@
 <p align="center">
   <a href="https://github.com/sLuCHaa/prudii-app/releases/latest"><img src="https://img.shields.io/github/v/release/sLuCHaa/prudii-app?label=download&color=1a7fd6" alt="Latest release" /></a>
   <a href="https://github.com/sLuCHaa/prudii-app/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FsLuCHaa%2Fprudii-app%2Fbadges%2Fdownloads.json" alt="Downloads" /></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555" alt="Platforms" />
-  <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri%20%2B%20React-1a7fd6" alt="Built with" />
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20(soon)-555" alt="Platforms" />
+  <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri%20%2B%20React%20%7C%20Kotlin-1a7fd6" alt="Built with" />
   <img src="https://img.shields.io/badge/license-source--available-orange" alt="License" />
   <a href="https://github.com/sponsors/sLuCHaa"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?logo=githubsponsors&logoColor=white" alt="Sponsor" /></a>
 </p>
@@ -34,6 +36,10 @@
 > // I looked at every email client on Windows. They all sucked. So I built my own.
 
 **Prudii keeps your mail where it belongs — on your machine.** No cloud, no telemetry, no trackers watching you read. Just you and your inbox.
+
+Prudii Mail is available for **Windows, macOS and Linux**. A native **Android app** lives in this repo too (`android/`); it isn't released yet — [details below](#-android-app).
+
+Everything in the feature list below is the desktop app unless it says otherwise; what the Android app does is in its own section.
 
 ## ✨ Why Prudii
 
@@ -56,9 +62,24 @@
   <img src="screenshots/compose.png" alt="Composing a message in Prudii Mail" width="760" />
 </p>
 
+## 📱 Android app
+
+Prudii Mail for Android is a separate, native app written in Kotlin with Jetpack Compose, built for phones and tablets. **Android release coming soon** — there is no download yet; the link will appear here once the signed APK is on GitHub Releases (with in-app updates).
+
+What it does today, same promise as the desktop app: your mail goes straight between your phone and your provider, there is no server in the middle.
+
+- 📥 **Gmail, Outlook / Microsoft 365, IMAP/SMTP and POP3** — with provider presets, sync per account, and notifications for new mail. IMAP and Gmail can use a standing connection for near-instant delivery; Outlook and POP3 poll (POP3 can't push at all). Battery and sync settings are yours to choose.
+- 🛡️ **Tracker blocker and scam warning** — same idea as on the desktop, checked on the device.
+- 🔑 **Passwords and sign-in tokens** are encrypted with a key held in the Android Keystore.
+- 🔍 **Local full-text search**, signatures, an outbox, dark & light, and the same seven languages.
+- 📦 **Take over your setup from the PC** — import a Prudii desktop backup (accounts, signatures, saved POP3 mail).
+- 🔄 **Updates inside the app** — checked against GitHub Releases, installed only when you tap it.
+
+What it **doesn't** have (yet): calendar and tasks, local AI, and the Team plan are desktop-only today. Google and Microsoft sign-ins aren't part of a backup, so those accounts ask you to sign in again after the import.
+
 ## 🔐 I don't want your data
 
-There's no server for your mail. The only thing that ever talks to `prudii.com` is the license check for the Team plan — and even then your emails never leave your machine.
+There's no server for your mail, on desktop or on Android. The only thing that ever talks to `prudii.com` is the license check for the Team plan (desktop) — and even then your emails never leave your machine.
 
 - No server · no tracking · no telemetry
 - External images blocked, tracking pixels stripped
@@ -73,7 +94,7 @@ Download counts are in the badge at the top; every release is on the [Releases](
 |:--:|:--:|:--:|
 | `.exe` · `.msi` | `.dmg` — Apple Silicon **&** Intel | `.deb` · `.rpm` · `.AppImage` |
 
-Installers are **signed & notarized**, and the app **updates itself**. It's free. An Android app is in the works but not released yet. If you like it, [sponsor me](https://github.com/sponsors/sLuCHaa). If you don't, get something else — no hard feelings.
+Installers are **signed & notarized**, and the app **updates itself**. It's free. The Android app is not released yet — Android release coming soon. If you like it, [sponsor me](https://github.com/sponsors/sLuCHaa). If you don't, get something else — no hard feelings.
 
 ## 🧠 Heads up — it's a hobby project
 
@@ -92,10 +113,21 @@ pnpm bump 1.2.3     # sync the version across package.json, Cargo.toml, tauri.co
 
 > **Gmail OAuth secret** isn't in this repo. It's injected at compile time from `PRUDII_GOOGLE_CLIENT_SECRET` (env var or a git-ignored `src-tauri/.env.local`). Builds without it still compile — Gmail sign-in just won't work in that build.
 
+### Android app
+
+You'll need a JDK 21 and the Android SDK (`ANDROID_HOME`); the Gradle project is in `android/`.
+
+```bash
+cd android
+./gradlew assembleDebug                          # debug APK
+./gradlew testDebugUnitTest lintDebug assembleDebug   # what CI runs
+```
+
 ## 🧩 Under the hood
 
 - **Frontend** — React 19, TypeScript, Vite, Tailwind CSS 4, Zustand, TanStack Query, TipTap, i18next
 - **Backend** — Rust, Tauri 2, SQLite + FTS5, Tokio, Lettre (SMTP), mail-parser
+- **Android** — Kotlin, Jetpack Compose, Room, WorkManager, Angus Mail, OkHttp, MSAL
 - **Updates** — cryptographically signed via the Tauri updater, published straight from GitHub Releases
 
 ## 🌑 Why "Prudii"?
