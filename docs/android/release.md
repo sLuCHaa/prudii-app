@@ -1,0 +1,172 @@
+# Android: Release-Version mit Update-Funktion
+
+> **Für Worker:** Lies nur deine Etappe, „Regeln“, „Entscheidungen“ und „Stand“. Je Etappe ein frischer Worker auf demselben Branch, Test zuerst, eigene Commits, am Ende den „Stand“ ergänzen.
+
+**Ziel:** Prudii Mail für Android erscheint als signierte APK auf GitHub, hat einen festen Download-Link für die Website und aktualisiert sich nach einem Tipp selbst.
+
+**Aufbau:** Das meiste steht seit Etappe 8 (`etappe-8.md`): Release-Ablauf, Skripte, Modul `feature/update`, Seite „Updates“. Dieser Plan schließt die Lücken bis zum ersten echten Release. Ein Branch, ein PR; der Release selbst kommt danach.
+
+**Stack:** Kotlin, Compose, OkHttp, WorkManager, `PackageInstaller`, MSAL, GitHub Actions.
+
+## Regeln
+
+- Das Repo ist öffentlich: keine echten Namen, Adressen oder Mails, keine lokalen Pfade mit Benutzernamen, keine Entwürfe, keine Hinweise auf Werkzeuge in Commits.
+- **Kein Schlüssel, Passwort oder Secret in Repo, Chat, Log oder Bericht.** Fingerabdrücke, Paketnamen und Client-IDs sind nicht geheim.
+- `.github/workflows/release.yml` und `src-tauri/` bleiben unverändert. Tag, Release, Secrets und Repo-Einstellungen nur auf Auftrag des Besitzers.
+- **Kein Android-Release darf „Latest“ sein.** Weder Update-Suche noch Download-Link der App benutzen `releases/latest`.
+- `com.prudii.mail.debug` behält Paketname, Schlüssel und Daten. Nie deinstallieren oder Daten löschen.
+- Neue Texte in en, de, es, fr, pt, ru, zh; `StringsTest` je Modul prüft das. Farben nur aus dem Theme, Tippflächen ab 48 dp, `LocalReducedMotion` beachten.
+- Prüfbefehl in `android/`: `./gradlew testDebugUnitTest lintDebug assembleDebug`; dazu im Repo `bash scripts/test-android-release.sh`.
+
+## Befund
+
+### 1. Was schon da ist
+
+| Teil | Fundstelle |
+|---|---|
+| Release-Ablauf: Tag `android-v*` baut, prüft, signiert, veröffentlicht; Probelauf ohne Release | `.github/workflows/android-release.yml:15-28`, Schlüssel `:85-104`, Zertifikat-Prüfung `:117-122`, Manifest `:128-147`, Release `:178-201` |
+| Release-Schlüssel nur aus der Umgebung, sonst unsignierte APK | `android/app/build.gradle.kts` `signingConfigs` und `release` |
+| `versionCode` = X·10000 + Y·100 + Z, muss steigen | `scripts/android-version.sh` |
+| Signatur und „Latest“ prüfen, Skript-Tests | `scripts/android-verify-apk.sh`, `android-latest-check.sh`, `test-android-release.sh` |
+| Suche, Laden mit SHA-256, App-ID und Version prüfen, Installieren, Tagesprüfung | `android/feature/update/src/main/kotlin/com/prudii/mail/update/` |
+| Seite „Updates“ mit Schalter „Nach Updates suchen“ (ab Werk an) | `android/feature/settings/…/UpdatePage.kt:63` |
+| Anleitung de/en | `docs/android/installieren.md` |
+
+Noch nie gelaufen ist der Ablauf selbst: Es gibt weder die `ANDROID_*`-Secrets noch ein Android-Release.
+
+### 2. Der Desktop-Updater
+
+- Er liest `releases/latest/download/latest.json` (`src-tauri/tauri.conf.json:63-66`). Den Desktop-Ablauf startet nur `v*` (`.github/workflows/release.yml:16-19`); `android-v*` und `android-stable` passen nicht darauf.
+- GitHub nimmt als „Latest“ das neueste Release, das weder Entwurf noch Vorabversion ist, sortiert nach dem Datum des Commits. Ein Android-Release von heute läge damit vor dem Desktop. Heute schützt `--latest=false` und die Prüfung danach.
+- Auch das Abzeichen in der `README.md` folgt „Latest“. Die Download-Zählung (`scripts/count-downloads.mjs`, `INSTALLER`) kennt keine `.apk`.
+
+### 3. und 4. Lücken bis zum Release
+
+1. **Microsoft-Anmeldung geht in der Release-App nicht:** Adresse und Hash der Testapp stehen fest in `android/app/src/main/AndroidManifest.xml:70-72` und `res/raw/msal_config.json:3`.
+2. **Die Testapp würde Release-Updates anbieten**, die sie wegen des anderen Paketnamens nie installieren kann (`UPDATES` gilt für alle Bauarten).
+3. **R8 ist nur in `schnell` an**, `release` ist ungeprüft und größer (`schnell` etwa 11 MB, Debug etwa 60 MB).
+4. **Kein fester APK-Link:** `android-stable` enthält nur `android-latest.json`.
+5. **Offline heißt „Keine neuere Version gefunden“:** `UpdateChecker.check()` gibt bei Netzfehlern `null` zurück.
+6. **Nach „Weiter“ ist der Stand weg:** `UpdateRoute` ruft `settle()`, der Nutzer muss neu suchen und laden. `ApkInstaller.later` zeigt niemand an.
+7. **Der Hinweis führt nicht zum Update:** Die Benachrichtigung öffnet nur die App, das Ergebnis der Tagesprüfung sieht die Seite nicht, im Posteingang steht nichts. Sind Benachrichtigungen aus, gilt die Version trotzdem als gemeldet (`DailyCheck.run`).
+
+**Umzug von der Testapp:** Die Release-App `com.prudii.mail` ist für Android eine zweite App mit leerem Speicher.
+
+| Was | Weg |
+|---|---|
+| IMAP- und POP3-Konten, Gmail mit App-Passwort: Server, Passwort, Signatur, Farbe, Abstand | Testapp „Sicherung erstellen“ (`ExportBridge.kt`), in der Release-App die Datei übernehmen |
+| Gmail- und Microsoft-Anmeldung | neu anmelden |
+| Mails von IMAP, Gmail und Microsoft | kommen vom Server |
+| POP3-Mails, die nur noch auf dem Handy liegen | gehen nicht mit, vorher in der Testapp prüfen |
+| Einstellungen, Entwürfe, Postausgang, Reihenfolge | neu einstellen; Entwürfe und Postausgang vorher leeren |
+| Benachrichtigungen, Akku-Ausnahme, „Unbekannte Apps“ | für die neue App erneut erlauben |
+
+**Anmeldungen:** Google erkennt die App an Paketname und SHA-1 des Zertifikats (im Code steht keine Client-ID, `PlayGoogleAuthApi.kt`). Microsoft braucht eine Android-Plattform mit Paketname und Base64 des SHA-1. Beide brauchen einen **zweiten** Eintrag, die der Testapp bleiben.
+
+## Entscheidungen
+
+- **Schlüssel:** Der Besitzer erzeugt ihn im eigenen Terminal (Befehl in `plan.md`, Abschnitt 5, Teil C) und sichert Datei und Passwort an zwei Orten außerhalb von GitHub. Eigener Schlüssel, nicht der Test-Schlüssel. Verloren heißt: nie wieder ein Update.
+- **Bauen in der CI.** Die vier Secrets liegen in der GitHub-Umgebung `android-release`, erlaubt nur für `main` und `android-v*`, mit Freigabe durch den Besitzer. Lokal wird nur mit dem Test-Schlüssel gebaut.
+- **Alle Android-Releases sind Vorabversion und `--latest=false`.** So können sie auch durch späteres Bearbeiten nicht „Latest“ werden. Der Preis ist das Schild „Pre-release“ auf GitHub; Website und App zeigen es nicht.
+- **Fester Link für die Website:** `https://github.com/sLuCHaa/prudii-app/releases/download/android-stable/prudii-mail-android.apk`, Prüfsumme daneben mit `.sha256`. Er gilt erst ab dem ersten Release.
+- **Die App liest weiter** `releases/download/android-stable/android-latest.json` (`UPDATE_MANIFEST_URL`) und lädt die APK mit Versionsnummer. „Unveränderliche Releases“ müssen im Repo aus bleiben, sonst lässt sich `android-stable` nicht erneuern.
+- **Eigene Versionen**, unabhängig vom Desktop: `0.9.0` und `0.9.1` als echter Probelauf, dann `1.0.0`.
+- **Nichts lädt oder installiert ohne Tipp.** Die Tagesprüfung meldet nur.
+- **Im Play Store** entfiele das Modul (`-PwithoutUpdates`).
+
+## Was der Besitzer selbst tun muss
+
+Vor Etappe 5, die ersten vier Punkte am besten sofort. Details stehen in `plan.md`, Abschnitt 5, Teil C.
+
+1. [ ] Release-Schlüssel erzeugen, zweifach sichern. SHA-1, SHA-256 und Microsoft-Hash dem Koordinator geben (nicht geheim).
+2. [ ] Google Cloud Console, dasselbe Projekt wie bisher: „Clients“ → neuer Android-Client, `com.prudii.mail`, SHA-1 des Release-Schlüssels. „Audience“ ablesen: Bei „Testing“ laufen Anmeldungen nach 7 Tagen ab.
+3. [ ] Microsoft Entra, vorhandene App: „Authentication“ → Plattform „Android“, `com.prudii.mail`, Microsoft-Hash des Release-Schlüssels.
+4. [ ] Android Developer Console: Konto anlegen, `com.prudii.mail` mit SHA-256 eintragen. Google beginnt den weltweiten Start der Entwicklerprüfung im Januar 2027.
+5. [ ] GitHub: Umgebung `android-release` mit den vier Secrets, Variable `ANDROID_CERT_SHA256`, sich selbst als Freigeber.
+6. [ ] Nach dem Release: Testapp sichern, Release-App laden, Sicherung übernehmen, bei Google und Microsoft anmelden. In der Testapp Benachrichtigungen und Abruf abschalten, sonst meldet sich jede Mail doppelt.
+
+## Etappe 1: Bauart „release“
+
+**Modell:** Sonnet. **Dateien:** `android/app/build.gradle.kts`, `android/gradle.properties`, `app/src/main/AndroidManifest.xml`, `app/src/test/…/ManifestTest.kt`, `scripts/android-verify-apk.sh`, `docs/android/fingerabdruecke.md`.
+
+- [ ] Platzhalter `msalHost` und `msalPath` im Manifest. `defaultConfig` trägt die heutigen Testwerte, `release` trägt `com.prudii.mail` und `/<hash>` aus `prudii.releaseSignatureHash` in `android/gradle.properties` (bis zum Schlüssel leer). `schnell` behält die Testwerte.
+- [ ] `release` bekommt eine erzeugte `raw/msal_config.json` nach dem Muster von `lokalRes`: gleicher Inhalt, nur `redirect_uri` = `msauth://com.prudii.mail/<hash, URL-kodiert>`.
+- [ ] `ManifestTest.theMicrosoftRedirectComesBackToTheApp` bleibt grün. `android-verify-apk.sh` vergleicht bei `signed` zusätzlich Paketname und `msauth`-Pfad der APK mit dem SHA-1 des Zertifikats; leerer oder falscher Hash bricht ab. Skript-Tests: `msalHashMatches`, `msalHashMissingFails`, `msalHashOfTestKeyFails`.
+- [ ] R8 wie in `schnell` nach `release` (`isMinifyEnabled = true`, `isShrinkResources = false`, dieselben Regeln).
+- [ ] `UPDATES` nur in `release` wahr; in den anderen Bauarten gibt `updateHost` `null` zurück und `scheduleUpdateCheck` löscht die geplante Arbeit. Test `testAppNeverAsksForUpdates`. `UpdatePageTest` und die Modultests laufen weiter in Debug.
+- [ ] `assembleRelease` und `assembleSchnell` bauen. Commit `build(android): release variant with its own sign-in address`.
+
+## Etappe 2: Suchen, Laden, Installieren
+
+**Modell:** Opus, wegen Installationsweg und Zustände nach Prozessende. **Modul:** `feature/update`, `app/src/updates`.
+
+- [ ] `UpdateChecker.check(): CheckResult` mit `Newer(info)`, `UpToDate`, `Unreachable` (Netz, Status ungleich 200, unlesbar). Neu `UpdateState.CheckFailed`, `UpdateUi.CheckFailed`. Tests: `offlineIsNotUpToDate`, `missingManifestIsUnreachable`, `brokenJsonIsUnreachable`.
+- [ ] `UpdateInfo` bekommt `size: Long?` und Texte je Sprache. Manifest-Felder `size` (Zahl) und `notesByLanguage` (`{"de": "…"}`), beide freiwillig; Reihenfolge Sprache der App, dann `notes`. Tests: `oldManifestStillReads`, `notesFollowTheLanguage`.
+- [ ] `UpdateSettings.found` speichert das zuletzt gefundene Manifest und liest es mit derselben Prüfung. Es verfällt, sobald `versionCode` nicht mehr größer als die installierte Version ist. Controller und Tagesprüfung teilen es. Tests: `dailyFindShowsOnThePage`, `foundIsGoneAfterTheUpdate`.
+- [ ] `ApkVerifier` vergleicht zusätzlich das Zertifikat der Datei mit dem der installierten App (`GET_SIGNING_CERTIFICATES`), damit der Nutzer eine klare Meldung bekommt statt eines Fehlers von Android. Test `otherCertificateIsInvalid`.
+- [ ] Installation fortsetzen: Fehlt „Unbekannte Apps“, bleibt die geprüfte Datei liegen; kommt der Nutzer mit Erlaubnis zurück (`onResume`), geht es ohne neues Laden weiter. `ApkInstaller.later` führt zu `Blocked`, `Failed` oder zurück zu `Available`. `settle()` verwirft das Angebot nicht mehr. Tests: `permissionThenInstallsWithoutSecondDownload`, `returnWithoutPermissionOffersAgain`, `cancelInSystemDialogOffersAgain`.
+- [ ] Commit je Punkt, Prüfbefehl, Stand.
+
+## Etappe 3: Seite und Hinweise
+
+**Modell:** Opus, wegen Stil. **Module:** `feature/settings`, `feature/inbox`, `feature/update`, `app`. Vorlage ist der freigegebene Entwurf (Pfad im Auftrag).
+
+- [ ] **Seite „Updates“** (`UpdatePage.kt`), nur vorhandene Bausteine: Version als `BigValue`; bei neuer Version „Version X ist verfügbar“, „Neu in dieser Version“ mit bis zu 5 Zeilen, Knopf „Aktualisieren · 11 MB“; Laden mit Balken und Prozent; „Prudii schließt sich kurz“ beim Installieren; `CheckFailed` als eigene Meldung mit „Noch einmal suchen“; Zeitpunkt der letzten Suche. Schalter und Auto-Blocker-Hilfe bleiben.
+- [ ] **Übersicht der Einstellungen:** Zeile „Updates“ zeigt „Version X ist verfügbar“ in der Akzentfarbe (`updateSummary`).
+- [ ] **Posteingang:** `Banner.Update(versionName)` im Stil von `InboxBanner`, Grund `primaryContainer`, Symbol `Download`, Knöpfe „Später“ und „Ansehen“. Es steht in `InboxStates.banner()` ganz hinten, nach „Offline“. „Später“ gilt dauerhaft für diese Version. Tests: `updateBannerComesLast`, `laterHidesOnlyThisVersion`, `bannerOpensUpdates`.
+- [ ] **Benachrichtigung:** eigenes einfarbiges Symbol, Tipp öffnet die Seite „Updates“ über ein Intent-Extra wie `openOutboxIntent` in `MainActivity.kt`. Als gemeldet gilt eine Version nur, wenn die Benachrichtigung wirklich erschien. Tests: `noteOpensUpdates`, `mutedVersionIsToldLater`.
+- [ ] **Nach dem Update:** Benachrichtigung „Prudii ist aktualisiert“ mit Version, einmal, Tipp öffnet die App. Test `updatedNoteOnce`.
+- [ ] Bilder bei 400, 700, 1280 dp, hell und dunkel, Schrift 1,0 und 2,0 ansehen, nicht committen. Commit je Punkt.
+
+## Etappe 4: Release-Ablauf und Download-Link
+
+**Modell:** Sonnet. **Dateien:** `.github/workflows/android-release.yml`, `scripts/`, neu `android/release-notes/<version>/{en,de}.txt`.
+
+- [ ] Job `build` läuft in der Umgebung `android-release`.
+- [ ] Texte aus `android/release-notes/<version>/`; fehlt `en.txt`, bricht ein Release ab, der Probelauf nicht. Manifest mit `size` und `notesByLanguage`.
+- [ ] Beide `gh release create` mit `--prerelease --latest=false`, ebenso `gh release edit android-stable`.
+- [ ] `android-stable` bekommt erst `prudii-mail-android.apk` und `.sha256`, **zuletzt** `android-latest.json`. So zeigt das Manifest nie auf etwas, das fehlt. Danach lädt ein Schritt APK und Manifest über die öffentlichen Adressen und vergleicht SHA-256 und `versionCode`.
+- [ ] `android-latest-check.sh` prüft zusätzlich, dass `releases/latest/download/latest.json` lesbar ist und eine Version hat.
+- [ ] `mapping.txt` (R8) als Artefakt des Laufs aufheben.
+- [ ] `count-downloads.mjs` zählt `prudii-mail-<version>.apk` und `prudii-mail-android.apk`. Beim Erneuern der festen Datei beginnt deren Zähler neu; das nehmen wir hin.
+- [ ] Skript-Tests: `everyAndroidReleaseIsPrerelease`, `manifestIsUploadedLast`, `releaseYmlUntouched`; `actionlint` ohne Meldung. Commit `ci(android): stable download link`.
+
+## Etappe 5: Anleitung, Probelauf, Release
+
+**Modell:** Sonnet. Braucht die Punkte 1 bis 5 des Besitzers. Jeder Tag nur auf seinen Auftrag.
+
+- [ ] `prudii.releaseSignatureHash` und `fingerabdruecke.md` mit den Werten des Release-Schlüssels füllen. `installieren.md`: fester Link, Umzug von der Testapp, erneute Erlaubnisse. In `plan.md` Abschnitt 4.6 und Teil C auf dieses Dokument verweisen.
+- [ ] Unabhängige Durchsicht des Branches, Prüfbefehl, Push, PR.
+- [ ] Nach dem Merge: Probelauf von Hand ohne Release (`dry_run`), APK prüfen.
+- [ ] `android-v0.9.0`: Neuinstallation auf Handy und Tablet, Gmail und Microsoft anmelden, Sicherung übernehmen.
+- [ ] `android-v0.9.1`: Update aus der App. Konten, Mails, Entwürfe und Abruf sind danach da. Einmal ohne Erlaubnis, einmal mit eingeschaltetem Auto Blocker, einmal offline.
+- [ ] Der Desktop findet weiter seine Version: `releases/latest` ist ein `v*`-Tag.
+- [ ] `android-v1.0.0`, danach den festen Link an die Website geben.
+
+## Worauf die Durchsicht achtet
+
+1. Der Prozess endet während der Installation: Beim nächsten Start steht die neue Version da, kein altes Angebot.
+2. Update, während eine Mail gesendet wird: Es wartet (`OutboxGate`).
+3. Der Nutzer überspringt Versionen: Es gibt immer nur das neueste Angebot, Migrationen laufen durch.
+4. Netz bricht beim Laden ab: Datei weg, Angebot bleibt.
+5. Release-App und Testapp nebeneinander: Beide laufen, keine nimmt der anderen die Anmeldung weg.
+
+## Offene Fragen an den Besitzer
+
+1. Darf der Schlüssel als Secret bei GitHub liegen? *Vorschlag: ja, in der geschützten Umgebung, jeder Release mit deiner Freigabe.*
+2. Entwicklerkonto bei Google: volle Verteilung (25 US-Dollar, Ausweis) oder eingeschränkt auf wenige Geräte? *Vorschlag: voll, weil die Website die App öffentlich anbietet.*
+3. Startversion `1.0.0` mit eigener Zählung, oder die Nummer des Desktops? *Vorschlag: eigene Zählung.*
+4. „Neu in dieser Version“ auf Deutsch und Englisch, andere Sprachen sehen Englisch? *Vorschlag: ja.*
+5. Hinweis im Posteingang zusätzlich zur Benachrichtigung? *Vorschlag: ja, mit „Später“.*
+
+## Stand
+
+**27.12.2026, Plan geschrieben.** Stand des Codes: `origin/main` (`76debcb2`). Kein App-Code, kein Schlüssel, kein Release, nichts gepusht.
+
+**Ausgewertet, nicht noch einmal lesen:** beide Release-Abläufe, `android.yml`, alle `scripts/android-*`, `count-downloads.mjs`, `etappe-8.md` ab Aufgabe 8, `plan.md` 4.6 und Abschnitt 5, das ganze Modul `feature/update`, `UpdateWiring.kt`, `UpdatePage.kt`, `ExportBridge.kt`, `InboxBanner.kt`, `SettingsHome.kt`.
+
+**Nicht geprüft:** ein echter Lauf des Release-Ablaufs, die Release-APK mit R8 auf einem Gerät, das Verhalten des Auto Blockers bei Updates, die Einträge in den Konsolen, ob Google für den zweiten Client eine neue Prüfung verlangt. Die Grenze der eingeschränkten Verteilung nennt `plan.md` mit 50 Geräten, neuere Angaben nennen 20; vor der Wahl in der Konsole nachsehen.
+
+**Offen vor Etappe 3:** der Entwurf der Update-Ansicht (außerhalb des Repos) und seine Freigabe. Werte: Farben `core/ui/…/MailColors.kt`, Schrift `PrudiiTheme.kt`, Karten `PrudiiCard.kt` und `Rows.kt`, Seitenrahmen, Hinweise und Knöpfe `Page.kt`, Balken `feature/settings/…/Progress.kt`, Symbole `core/ui/src/main/res/drawable`. Ansichten: Übersicht mit Zeile „Updates“, Seite (aktuell, verfügbar, lädt, blockiert), Posteingang mit Hinweis, Benachrichtigung, je hell und dunkel.
+
+**Nächster Schritt:** Entwurf zeichnen und freigeben lassen, dann Etappe 1.
