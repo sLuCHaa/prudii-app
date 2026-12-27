@@ -152,7 +152,7 @@ interface UpdateHost {
     /** Loads and installs; only called after the user tapped "Update". */
     fun update()
 
-    /** The user came back from the system dialog. */
+    /** The user is back on the page (also after the system dialog); an offer is never dropped by this. */
     fun settle()
 }
 

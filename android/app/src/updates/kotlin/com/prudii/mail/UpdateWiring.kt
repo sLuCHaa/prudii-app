@@ -44,6 +44,10 @@ private class UpdateBridge(private val context: Context, sync: AppSync) : Update
 
     private val controller = UpdateController.create(context, gate)
 
+    init {
+        scope.launch { controller.observe() }
+    }
+
     override val versionName: String =
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
@@ -87,5 +91,7 @@ private class UpdateBridge(private val context: Context, sync: AppSync) : Update
         scope.launch { controller.update() }
     }
 
-    override fun settle() = controller.reset()
+    override fun settle() {
+        scope.launch { controller.settle() }
+    }
 }

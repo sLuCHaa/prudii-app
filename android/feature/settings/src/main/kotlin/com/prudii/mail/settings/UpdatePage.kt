@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prudii.mail.ui.MainButton
 import com.prudii.mail.ui.NoteCard
@@ -41,6 +43,8 @@ internal fun UpdateRoute(model: SettingsViewModel, onBack: (() -> Unit)?, modifi
     val state by host.state.collectAsStateWithLifecycle()
     val daily by host.checkDaily.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // Back on the page, also from the system dialog: an offer is kept, or shown (see UpdateHost.settle).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { host.settle() }
     UpdatePage(
         state, daily, host.versionName, onBack, modifier,
         onDaily = host::setCheckDaily, onCheck = host::check, onUpdate = host::update,
@@ -49,7 +53,6 @@ internal fun UpdateRoute(model: SettingsViewModel, onBack: (() -> Unit)?, modifi
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: ActivityNotFoundException) {
             }
-            host.settle()
         },
     )
 }
