@@ -74,6 +74,25 @@ class ApkInstallerTest {
     }
 
     @Test
+    fun sendingThatStartsAfterTheWaitHoldsTheSessionBack() = runTest {
+        val release = CompletableDeferred<Unit>()
+        var asked = 0
+        val gate = object : OutboxGate {
+            // Free the first time; by the second a mail is going out.
+            override suspend fun awaitNoSending() { if (++asked > 1) release.await() }
+        }
+        val sessions = FakeSessions()
+        val f = file()
+        val result = async { installer(sessions, gate).install(f, withHash(f)) }
+        runCurrent()
+        assertEquals(2, asked)
+        assertEquals(0, sessions.opened)
+        release.complete(Unit)
+        assertEquals(InstallResult.Done, result.await())
+        assertEquals(1, sessions.opened)
+    }
+
+    @Test
     fun waitingTooLongBlocksAndKeepsTheFile() = runTest {
         val sessions = FakeSessions()
         val gate = object : OutboxGate { override suspend fun awaitNoSending() = awaitCancellation() }

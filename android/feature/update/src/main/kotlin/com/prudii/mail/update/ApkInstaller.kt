@@ -96,6 +96,8 @@ class ApkInstaller internal constructor(
         }
         if (!sessions.canRequestInstalls()) return InstallResult.NeedsUserAction(sessions.permissionIntent(), permission = true)
         if (withTimeoutOrNull(waitLimitMs) { outbox.awaitNoSending() } == null) return InstallResult.Blocked(autoBlocker = false)
+        // Asked once more right before the session starts: a mail may have gone into sending since the wait ended, and the install ends the process.
+        if (withTimeoutOrNull(waitLimitMs) { outbox.awaitNoSending() } == null) return InstallResult.Blocked(autoBlocker = false)
         val status = try {
             sessions.install(file, userActionNotRequired = true) { laterResults.tryEmit(mapLater(it)) }
         } catch (e: CancellationException) {
