@@ -1,9 +1,10 @@
 name: Android Release
 
 # Baut die signierte Prudii-Mail-APK und legt sie als Release zum Tag android-vX.Y.Z an.
-# Der Release wird NIE "Latest" (das bleibt der Desktop-Release v*), sonst bricht der
-# Auto-Updater der Desktop-App. Das Manifest android-latest.json liegt im Release
-# android-stable.
+# Jeder Android-Release ist eine Vorabversion und wird NIE "Latest" (das bleibt der
+# Desktop-Release v*), sonst bricht der Auto-Updater der Desktop-App. Das Manifest
+# android-latest.json und die APK mit festem Namen liegen im Release android-stable.
+# Texte zur Version: android/release-notes/<version>/{en,de}.txt (en.txt ist beim Release Pflicht).
 #
 # Ausloeser:
 #   - Push eines Tags android-v* (z. B. android-v1.2.3) -> Bau, Pruefung, Release.
@@ -44,6 +45,8 @@ jobs:
     name: Build
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    # Die Secrets liegen in dieser Umgebung (erlaubt fuer main und android-v*, mit Freigabe).
+    environment: android-release
     permissions:
       contents: read
     env:
@@ -51,6 +54,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
     outputs:
       apk: ${{ steps.pack.outputs.apk }}
+      code: ${{ steps.version.outputs.code }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -129,17 +133,44 @@ jobs:
           CODE: ${{ steps.version.outputs.code }}
         run: |
           apk="prudii-mail-$NAME.apk"
+          stable=prudii-mail-android.apk
           cp "$(find android/app/build/outputs/apk/release -name "*.apk" | head -n1)" "$apk"
+          cp "$apk" "$stable"
           sha=$(sha256sum "$apk" | cut -d' ' -f1)
           echo "$sha  $apk" > "$apk.sha256"
-          notes=$(git tag -l --format='%(contents)' "$TAG" | head -c 2000)
-          [ -n "$notes" ] || notes="Prudii Mail $NAME"
+          echo "$sha  $stable" > "$stable.sha256"
+          size=$(stat -c %s "$apk")
+          # Texte zur Version. Ohne en.txt bricht ein Release ab, der Probelauf nimmt einen Ersatz.
+          nd=$(mktemp -d)
+          src="android/release-notes/$NAME"
+          if [ -s "$src/en.txt" ]; then
+            cp "$src/en.txt" "$nd/en.txt"
+          elif [ "$PUBLISH" = "true" ]; then
+            echo "::error::$src/en.txt fehlt. Ohne englischen Text gibt es keinen Release."
+            exit 1
+          else
+            echo "::warning::$src/en.txt fehlt (im Probelauf erlaubt)"
+            echo "Prudii Mail $NAME" > "$nd/en.txt"
+          fi
+          if [ -s "$src/de.txt" ]; then cp "$src/de.txt" "$nd/de.txt"; else : > "$nd/de.txt"; fi
           url="https://github.com/$GH_REPO/releases/download/$TAG/$apk"
-          jq -n --argjson code "$CODE" --arg name "$NAME" --arg url "$url" --arg sha "$sha" --arg notes "$notes" \
-            '{versionCode:$code, versionName:$name, url:$url, sha256:$sha, notes:$notes}' > android-latest.json
+          jq -n --argjson code "$CODE" --argjson size "$size" --arg name "$NAME" --arg url "$url" --arg sha "$sha" \
+            --rawfile en "$nd/en.txt" --rawfile de "$nd/de.txt" \
+            'def t: sub("\\s+$"; "");
+             {versionCode:$code, versionName:$name, url:$url, sha256:$sha, size:$size,
+              notes: (($en|t)[0:2000]),
+              notesByLanguage: ({en:($en|t), de:($de|t)} | with_entries(select(.value != "")))}' > android-latest.json
           cat android-latest.json
-          printf '%s\n' "$notes" > notes.txt
+          { cat "$nd/en.txt"; if [ -s "$nd/de.txt" ]; then printf '\n---\n\n'; cat "$nd/de.txt"; fi; } > notes.txt
           echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: Keep R8 mapping
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-mapping
+          retention-days: 90
+          if-no-files-found: error
+          path: android/app/build/outputs/mapping/release/mapping.txt
 
       - name: Upload build as artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -172,25 +203,32 @@ jobs:
         with:
           name: android-build
 
-      - name: Create release (never Latest)
+      - name: Create release (pre-release, never Latest)
         env:
           APK: ${{ needs.build.outputs.apk }}
         run: |
           # --target: Fehlt der Tag noch (workflow_dispatch), zeigt er auf den gebauten Stand.
-          gh release create "$TAG" --latest=false --target "$GITHUB_SHA" --title "Prudii Mail Android ${TAG#android-v}" \
-            --notes-file notes.txt "$APK" "$APK.sha256"
+          gh release create "$TAG" --prerelease --latest=false --target "$GITHUB_SHA" --title "Prudii Mail Android ${TAG#android-v}" --notes-file notes.txt "$APK" "$APK.sha256"
           DELETE_TAG="$TAG" scripts/android-latest-check.sh
 
-      - name: Update android-stable manifest
+      - name: Update android-stable (APK first, manifest last)
         run: |
           created=
           if ! gh release view android-stable >/dev/null 2>&1; then
             created=android-stable
-            gh release create android-stable --latest=false --title "Android stable" \
-              --notes "Manifest fuer den Update-Check der Android-App. Nicht loeschen." android-latest.json
+            gh release create android-stable --prerelease --latest=false --title "Android stable" --notes "Fester Download-Link und Manifest fuer den Update-Check der Android-App. Nicht loeschen." prudii-mail-android.apk prudii-mail-android.apk.sha256
           else
-            gh release upload android-stable android-latest.json --clobber
-            gh release edit android-stable --latest=false
+            gh release upload android-stable prudii-mail-android.apk prudii-mail-android.apk.sha256 --clobber
+            gh release edit android-stable --prerelease --latest=false
           fi
+          # Das Manifest kommt zuletzt: Es zeigt nie auf etwas, das noch fehlt.
+          gh release upload android-stable android-latest.json --clobber
           # Nur ein eben angelegtes android-stable darf die Pruefung wieder loeschen.
           DELETE_TAG="$created" scripts/android-latest-check.sh
+
+      - name: Check the public addresses
+        env:
+          CODE: ${{ needs.build.outputs.code }}
+        run: |
+          base="https://github.com/$GH_REPO/releases/download/android-stable"
+          scripts/android-verify-published.sh "$base/android-latest.json" "$base/prudii-mail-android.apk" "$CODE"

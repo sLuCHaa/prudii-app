@@ -20,13 +20,19 @@ sealed interface InstallResult {
     /** Only seen if the app is still running after the install. */
     data object Done : InstallResult
 
-    /** The user has to confirm, or has to allow installing from this app first. */
-    data class NeedsUserAction(val intent: Intent) : InstallResult
+    /** The user has to confirm, or (if [permission]) has to allow installing from this app first. */
+    data class NeedsUserAction(val intent: Intent, val permission: Boolean = false) : InstallResult
+
+    /** The user turned the system dialog down: nothing is wrong, the update can be offered again. */
+    data object Cancelled : InstallResult
 
     /** [autoBlocker]: a Samsung phone, where the Auto Blocker is the usual cause. */
     data class Blocked(val autoBlocker: Boolean) : InstallResult
 
     data object Invalid : InstallResult
+
+    /** The file is signed with another key than the installed app: Android would refuse it. */
+    data object OtherCertificate : InstallResult
 }
 
 /** Waits until no mail is being sent: the install ends the process. */
@@ -77,14 +83,23 @@ class ApkInstaller internal constructor(
     val later: SharedFlow<InstallResult> = laterResults
 
     suspend fun install(file: File, info: UpdateInfo): InstallResult {
-        if (!verifier.verify(file, info, installedVersionCode())) {
-            file.delete()
-            return InstallResult.Invalid
+        when (verifier.verdict(file, info, installedVersionCode())) {
+            Verdict.OK -> {}
+            Verdict.INVALID -> {
+                file.delete()
+                return InstallResult.Invalid
+            }
+            Verdict.OTHER_CERTIFICATE -> {
+                file.delete()
+                return InstallResult.OtherCertificate
+            }
         }
-        if (!sessions.canRequestInstalls()) return InstallResult.NeedsUserAction(sessions.permissionIntent())
+        if (!sessions.canRequestInstalls()) return InstallResult.NeedsUserAction(sessions.permissionIntent(), permission = true)
+        if (withTimeoutOrNull(waitLimitMs) { outbox.awaitNoSending() } == null) return InstallResult.Blocked(autoBlocker = false)
+        // Asked once more right before the session starts: a mail may have gone into sending since the wait ended, and the install ends the process.
         if (withTimeoutOrNull(waitLimitMs) { outbox.awaitNoSending() } == null) return InstallResult.Blocked(autoBlocker = false)
         val status = try {
-            sessions.install(file, userActionNotRequired = true) { laterResults.tryEmit(map(it)) }
+            sessions.install(file, userActionNotRequired = true) { laterResults.tryEmit(mapLater(it)) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: RuntimeException) {
@@ -93,6 +108,13 @@ class ApkInstaller internal constructor(
         }
         return map(status)
     }
+
+    /** True if the system would install now; false while "Unknown apps" is still off for this app. */
+    fun canRequestInstalls(): Boolean = sessions.canRequestInstalls()
+
+    /** After the user was asked, an abort is the user's answer, not the Auto Blocker. */
+    private fun mapLater(status: SessionStatus): InstallResult =
+        if (status is SessionStatus.Failed && status.code == PackageInstaller.STATUS_FAILURE_ABORTED) InstallResult.Cancelled else map(status)
 
     private fun map(status: SessionStatus): InstallResult = when (status) {
         SessionStatus.Success -> InstallResult.Done

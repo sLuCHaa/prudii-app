@@ -391,13 +391,13 @@ class ImapActionsTest {
     fun networkTroubleAndLoginRefusalAreNotAttempts() = runBlocking {
         val gone = rig()
         gone.server.close()
-        assertEquals(ActionResult.RetryLater, gone.actions.markRead(ACCOUNT, ref("INBOX", 1), true))
+        assertEquals("server gone", ActionResult.RetryLater, gone.actions.markRead(ACCOUNT, ref("INBOX", 1), true))
 
         val login = rig(loginReply = "NO [AUTHENTICATIONFAILED] bad login")
-        assertEquals(ActionResult.NeedsLogin, login.actions.markRead(ACCOUNT, ref("INBOX", 1), true))
+        assertEquals("login refused", ActionResult.NeedsLogin, login.actions.markRead(ACCOUNT, ref("INBOX", 1), true))
 
         val unknown = ImapActions(client, ImapConfigLookup { null })
-        assertEquals(ActionResult.NeedsLogin, unknown.markRead(ACCOUNT, ref("INBOX", 1), true))
+        assertEquals("unknown account", ActionResult.NeedsLogin, unknown.markRead(ACCOUNT, ref("INBOX", 1), true))
     }
 
     @Test

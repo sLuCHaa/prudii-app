@@ -38,6 +38,8 @@ private class Look(
     val buttonColor: Color,
     /** From left to right. */
     val buttons: List<Pair<String, () -> Unit>> = emptyList(),
+    /** The colour of the writing, if it is not the usual one. */
+    val ink: Color? = null,
 )
 
 @Composable
@@ -47,7 +49,7 @@ internal fun InboxBanner(banner: Banner, model: InboxViewModel, time: MailTime) 
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(18.dp),
         color = look.container,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = look.ink ?: MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 4.dp)) {
             Row(
@@ -60,7 +62,7 @@ internal fun InboxBanner(banner: Banner, model: InboxViewModel, time: MailTime) 
                     if (look.text != null) {
                         Text(
                             look.text,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = look.ink?.copy(alpha = .85f) ?: MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -114,6 +116,17 @@ private fun Banner.look(model: InboxViewModel, time: MailTime): Look {
                 stringResource(R.string.paused_hide) to { model.dismiss(this) },
                 stringResource(R.string.paused_fix) to { model.fixPause() },
             ),
+        )
+        is Banner.Update -> Look(
+            PrudiiIcons.Download,
+            stringResource(R.string.update_banner_title, versionName),
+            summary?.let { stringResource(R.string.update_banner_text, it) },
+            scheme.primaryContainer, scheme.onPrimaryContainer, scheme.onPrimaryContainer,
+            listOf(
+                stringResource(R.string.later) to { model.laterUpdate() },
+                stringResource(R.string.update_banner_see) to { model.openUpdates() },
+            ),
+            ink = scheme.onPrimaryContainer,
         )
         Banner.Offline -> Look(
             PrudiiIcons.Offline,

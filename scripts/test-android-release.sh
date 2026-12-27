@@ -48,9 +48,40 @@ SKIP_RISE_CHECK=1 ./android-version.sh "$default" >/dev/null 2>&1 && ok dryRunDe
 
 unset -f gh
 
-# --- android-latest-check.sh mit Fake-gh
+# --- Jeder Android-Release ist Vorabversion und nie Latest; das Manifest kommt zuletzt.
+flat=$(sed -e ':a' -e '/\\$/N; s/\\\n *//; ta' "$workflow")
+creates=$(grep -E 'gh release (create|edit)' <<<"$flat")
+[[ $(wc -l <<<"$creates") -ge 3 ]] || bad everyAndroidReleaseIsPrerelease
+bare=$(grep -vE -- '--prerelease' <<<"$creates"; grep -vE -- '--latest=false' <<<"$creates")
+[[ -z "$bare" ]] && ok everyAndroidReleaseIsPrerelease || bad everyAndroidReleaseIsPrerelease
+stable=$(grep -E 'gh release (create|upload) android-stable' <<<"$flat")
+[[ $(grep -c 'android-latest.json' <<<"$stable") == 1 && $(tail -n1 <<<"$stable") == *android-latest.json* ]] \
+  && ok manifestIsUploadedLast || bad manifestIsUploadedLast
+grep -q 'android-verify-published.sh' "$workflow" && ok publicAddressesAreChecked || bad publicAddressesAreChecked
+grep -q 'environment: android-release' "$workflow" && ok buildRunsInEnvironment || bad buildRunsInEnvironment
+grep -q 'release-notes/\$NAME' "$workflow" && grep -q 'notesByLanguage' "$workflow" && grep -q -- '--argjson size' "$workflow" \
+  && ok manifestHasNotesAndSize || bad manifestHasNotesAndSize
+grep -q 'mapping.txt' "$workflow" && ok mappingIsKept || bad mappingIsKept
+# Ein Release ohne en.txt bricht ab, der Probelauf nicht.
+awk '/en.txt fehlt. Ohne/{f=1} END{exit !f}' "$workflow" && ok releaseNeedsEnglishNotes || bad releaseNeedsEnglishNotes
+# Desktop-Tags (v*) starten den Android-Ablauf nicht, android-v* startet den Desktop-Ablauf nicht.
+[[ $(grep -A1 '^  push:' "$workflow" | grep -c "tags: \['android-v\*'\]") == 1 ]] && ok androidStartsOnlyOnAndroidTags || bad androidStartsOnlyOnAndroidTags
+grep -A2 '^  push:' ../.github/workflows/release.yml | grep -q "'v\*'" && ok desktopStartsOnlyOnDesktopTags || bad desktopStartsOnlyOnDesktopTags
+case android-v1.2.3 in v*) bad androidTagIsNotDesktopTag ;; *) ok androidTagIsNotDesktopTag ;; esac
+# release.yml und src-tauri bleiben gegenueber main unveraendert (ohne origin/main nicht pruefbar).
+if base=$(git merge-base HEAD origin/main 2>/dev/null); then
+  git diff --quiet "$base" HEAD -- ../.github/workflows/release.yml ../src-tauri && ok releaseYmlUntouched || bad releaseYmlUntouched
+else
+  echo "skip releaseYmlUntouched (origin/main fehlt)"
+fi
+
+# --- android-latest-check.sh mit Fake-gh und Fake-curl ($LATEST_JSON: Inhalt von latest.json, FAIL: Abruf scheitert)
 export GH_REPO=test/test
-export -f 2>/dev/null
+LATEST_JSON='{"version":"1.2.2"}'
+curl() { [[ $LATEST_JSON != FAIL ]] && echo "$LATEST_JSON"; }
+export -f curl
+export LATEST_JSON
+
 fake() { # $1 = tag, das "Latest" meldet
   eval "gh() { if [[ \$1 == api ]]; then echo '$1'; else echo \"gh \$*\" >> \"$deleted\"; fi; }"
   export -f gh
@@ -63,6 +94,11 @@ DELETE_TAG=android-v1.2.3 ./android-latest-check.sh >/dev/null 2>&1 && bad lates
 fake v1.2.2
 ./android-latest-check.sh >/dev/null 2>&1 && ok latestCheckPassesForDesktopTag || bad latestCheckPassesForDesktopTag
 [[ ! -s "$deleted" ]] && ok latestCheckKeepsRelease || bad latestCheckKeepsRelease
+fake v1.2.2
+LATEST_JSON=FAIL ./android-latest-check.sh >/dev/null 2>&1 && bad latestJsonMissingFails || ok latestJsonMissingFails
+LATEST_JSON='{"notes":"x"}' ./android-latest-check.sh >/dev/null 2>&1 && bad latestJsonWithoutVersionFails || ok latestJsonWithoutVersionFails
+LATEST_JSON='{"version":""}' ./android-latest-check.sh >/dev/null 2>&1 && bad latestJsonEmptyVersionFails || ok latestJsonEmptyVersionFails
+[[ ! -s "$deleted" ]] && ok latestJsonProblemDeletesNothing || bad latestJsonProblemDeletesNothing
 # Abfrage schlaegt fehl (Netz): nichts loeschen, trotzdem Fehler
 : > "$deleted"
 gh() { if [[ $1 == api ]]; then return 1; else echo "gh $*" >> "$deleted"; fi; }
@@ -75,4 +111,51 @@ export -f gh
 DELETE_TAG=android-v1.2.3 ./android-latest-check.sh >/dev/null 2>&1 && bad latestCheckFailsOnEmpty || ok latestCheckFailsOnEmpty
 [[ ! -s "$deleted" ]] && ok latestCheckKeepsReleaseOnEmpty || bad latestCheckKeepsReleaseOnEmpty
 rm -f "$deleted"
+unset -f curl gh
+
+# --- android-verify-published.sh mit Dateiadressen
+pub=$(mktemp -d)
+urlpub=$(cygpath -m "$pub" 2>/dev/null || echo "$pub") # curl unter Windows kennt /tmp nicht
+printf 'apk-inhalt' > "$pub/stable.apk"; cp "$pub/stable.apk" "$pub/versioned.apk"
+good=$(sha256sum "$pub/stable.apk" | cut -d' ' -f1)
+manifest() { printf '{"versionCode":%s,"versionName":"1.2.3","url":"file://%s","sha256":"%s"}' "$1" "$urlpub/versioned.apk" "$2" > "$pub/m.json"; }
+check() { RETRIES=0 ./android-verify-published.sh "file://$urlpub/m.json" "file://$urlpub/stable.apk" 10203 >/dev/null 2>&1; }
+manifest 10203 "$good"; check && ok publishedMatches || bad publishedMatches
+manifest 10202 "$good"; check && bad publishedWrongCodeFails || ok publishedWrongCodeFails
+manifest 10203 "$(printf 'x%.0s' {1..64})"; check && bad publishedWrongShaFails || ok publishedWrongShaFails
+manifest 10203 "$good"; printf 'anders' > "$pub/versioned.apk"; check && bad publishedVersionedApkDiffersFails || ok publishedVersionedApkDiffersFails
+rm -f "$pub/m.json"; check && bad publishedNoManifestFails || ok publishedNoManifestFails
+rm -rf "$pub"
+
+# --- android-verify-apk.sh: msauth-Adresse gegen Paketname und SHA-1 des Zertifikats (Fake-apksigner und -aapt2)
+fakes=$(mktemp -d)
+cat > "$fakes/apksigner" <<'EOS'
+#!/usr/bin/env bash
+echo "Signer #1 certificate SHA-256 digest: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+echo "Signer #1 certificate SHA-1 digest: 000102030405060708090a0b0c0d0e0f10111213"
+EOS
+cat > "$fakes/aapt2" <<'EOS'
+#!/usr/bin/env bash
+# $MSAL_HOST und $MSAL_PATH bestimmen den Eintrag mit Schema msauth; PKG ist der Paketname.
+if [[ $2 == packagename ]]; then echo "${PKG:-com.prudii.mail}"; exit 0; fi
+echo "N: android=http://schemas.android.com/apk/res/android"
+echo "  E: manifest (line=2)"
+echo "    E: application (line=5)"
+echo "      E: activity (line=9)"
+echo "        E: intent-filter (line=12)"
+echo "          E: data (line=14)"
+echo "            A: http://schemas.android.com/apk/res/android:scheme(0x01010027)=\"https\" (Raw: \"https\")"
+echo "          E: data (line=20)"
+echo "            A: http://schemas.android.com/apk/res/android:host(0x01010028)=\"$MSAL_HOST\" (Raw: \"$MSAL_HOST\")"
+[[ -z "$MSAL_PATH" ]] || echo "            A: http://schemas.android.com/apk/res/android:path(0x0101002a)=\"$MSAL_PATH\" (Raw: \"$MSAL_PATH\")"
+echo "            A: http://schemas.android.com/apk/res/android:scheme(0x01010027)=\"msauth\" (Raw: \"msauth\")"
+EOS
+chmod +x "$fakes/apksigner" "$fakes/aapt2"
+verify() { APKSIGNER="$fakes/apksigner" AAPT2="$fakes/aapt2" ./android-verify-apk.sh x.apk signed "$@" >/dev/null 2>&1; }
+MSAL_HOST=com.prudii.mail MSAL_PATH=/AAECAwQFBgcICQoLDA0ODxAREhM= verify && ok msalHashMatches || bad msalHashMatches
+MSAL_HOST=com.prudii.mail MSAL_PATH= verify && bad msalHashMissingFails || ok msalHashMissingFails
+MSAL_HOST=com.prudii.mail MSAL_PATH=/ verify && bad msalHashEmptyFails || ok msalHashEmptyFails
+MSAL_HOST=com.prudii.mail MSAL_PATH=/rF4QexrCgLtvcQ28wnVxyX6ZWh0= verify && bad msalHashOfTestKeyFails || ok msalHashOfTestKeyFails
+MSAL_HOST=com.prudii.mail.debug MSAL_PATH=/AAECAwQFBgcICQoLDA0ODxAREhM= verify && bad msalHostOfOtherAppFails || ok msalHostOfOtherAppFails
+rm -rf "$fakes"
 exit $fail

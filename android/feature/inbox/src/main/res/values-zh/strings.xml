@@ -221,4 +221,7 @@
     <plurals name="fetch_mails">
         <item quantity="other">已加载 %1$s 封邮件</item>
     </plurals>
+    <string name="update_banner_title">版本 %1$s 可用</string>
+    <string name="update_banner_text">新增：%1$s</string>
+    <string name="update_banner_see">查看</string>
 </resources>

@@ -74,6 +74,25 @@ class ApkInstallerTest {
     }
 
     @Test
+    fun sendingThatStartsAfterTheWaitHoldsTheSessionBack() = runTest {
+        val release = CompletableDeferred<Unit>()
+        var asked = 0
+        val gate = object : OutboxGate {
+            // Free the first time; by the second a mail is going out.
+            override suspend fun awaitNoSending() { if (++asked > 1) release.await() }
+        }
+        val sessions = FakeSessions()
+        val f = file()
+        val result = async { installer(sessions, gate).install(f, withHash(f)) }
+        runCurrent()
+        assertEquals(2, asked)
+        assertEquals(0, sessions.opened)
+        release.complete(Unit)
+        assertEquals(InstallResult.Done, result.await())
+        assertEquals(1, sessions.opened)
+    }
+
+    @Test
     fun waitingTooLongBlocksAndKeepsTheFile() = runTest {
         val sessions = FakeSessions()
         val gate = object : OutboxGate { override suspend fun awaitNoSending() = awaitCancellation() }
@@ -90,6 +109,17 @@ class ApkInstallerTest {
         val sessions = FakeSessions()
         val f = file()
         assertEquals(InstallResult.Invalid, installer(sessions, valid = false).install(f, withHash(f)))
+        assertFalse(f.exists())
+        assertEquals(0, sessions.opened)
+    }
+
+    @Test
+    fun otherCertificateNeverReachesSession() = runTest {
+        val sessions = FakeSessions()
+        val f = file()
+        val verifier = ApkVerifier("com.prudii.mail", { setOf("aa") }) { ArchiveInfo("com.prudii.mail", 9, setOf("bb")) }
+        val installer = ApkInstaller(verifier, { 1 }, ready, sessions, "Google")
+        assertEquals(InstallResult.OtherCertificate, installer.install(f, withHash(f)))
         assertFalse(f.exists())
         assertEquals(0, sessions.opened)
     }

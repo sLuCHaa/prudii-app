@@ -316,6 +316,35 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun updateBannerComesLast() = test {
+        box.account("a", "Arbeit")
+        box.folder("a")
+        host.change { it.copy(online = false, update = UpdateOffer("0.2.0", "Signatur")) }
+        val model = model()
+        assertEquals("offline is more urgent", Banner.Offline, model.now.banner)
+        host.change { it.copy(online = true) }
+        assertEquals(Banner.Update("0.2.0", "Signatur"), model.now.banner)
+        host.change { it.copy(needsLogin = mapOf("a" to 5L)) }
+        assertEquals(Banner.LoginExpired("a", "Arbeit", 5), model.now.banner)
+        host.change { it.copy(needsLogin = emptyMap(), update = null) }
+        assertNull(model.now.banner)
+    }
+
+    @Test
+    fun laterHidesOnlyThisVersion() = test {
+        box.account("a", "Arbeit")
+        box.folder("a")
+        host.change { it.copy(update = UpdateOffer("0.2.0")) }
+        val model = model()
+        model.laterUpdate()
+        assertEquals(listOf("laterUpdate"), host.calls)
+        assertNull(model.now.banner)
+        // A newer version is a new reason: the host offers it again.
+        host.change { it.copy(update = UpdateOffer("0.3.0")) }
+        assertEquals(Banner.Update("0.3.0"), model.now.banner)
+    }
+
+    @Test
     fun aDismissedBannerComesBackForANewReason() = test {
         box.account("a", "Arbeit")
         box.folder("a")

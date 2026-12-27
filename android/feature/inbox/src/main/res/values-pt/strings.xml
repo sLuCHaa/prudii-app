@@ -247,4 +247,7 @@
         <item quantity="many">%1$s e-mails carregados</item>
         <item quantity="other">%1$s e-mails carregados</item>
     </plurals>
+    <string name="update_banner_title">A versão %1$s está disponível</string>
+    <string name="update_banner_text">Novidade: %1$s</string>
+    <string name="update_banner_see">Ver</string>
 </resources>

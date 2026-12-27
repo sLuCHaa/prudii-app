@@ -1,5 +1,6 @@
 import java.net.URI
 import java.net.URISyntaxException
+import java.net.URLEncoder
 
 plugins {
     alias(libs.plugins.android.application)
@@ -38,6 +39,13 @@ if (lokalGraph != null) {
 val updates = !providers.gradleProperty("withoutUpdates").isPresent
 val lokalRes = layout.buildDirectory.dir("generated/lokal/res").get().asFile
 
+// Sign-in address of the Microsoft login (MSAL): package and Base64 of the certificate's SHA-1.
+// The test app keeps its own pair; the release app takes the hash of the release key from
+// gradle.properties (empty until that key exists; android-verify-apk.sh then refuses the APK).
+val testMsalHash = "rF4QexrCgLtvcQ28wnVxyX6ZWh0="
+val releaseMsalHash = providers.gradleProperty("prudii.releaseSignatureHash").orNull.orEmpty().trim()
+val releaseRes = layout.buildDirectory.dir("generated/release/res").get().asFile
+
 android {
     namespace = "com.prudii.mail"
     compileSdk = 37
@@ -50,7 +58,28 @@ android {
         // The release workflow passes both (scripts/android-version.sh); local builds keep the defaults.
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
         versionName = providers.gradleProperty("versionName").orNull ?: "0.1.0"
-        buildConfigField("boolean", "UPDATES", updates.toString())
+        manifestPlaceholders["msalHost"] = "com.prudii.mail.debug"
+        manifestPlaceholders["msalPath"] = "/$testMsalHash"
+    }
+
+    // Only the release app updates itself: the test app has another package name and could
+    // never install what the update module finds.
+    sourceSets.getByName("release").res.srcDir(releaseRes)
+
+    // The license text in the app is the LICENSE of the repository root, not a second copy to keep up to date.
+    run {
+        val licenseAssets = layout.buildDirectory.dir("generated/license/assets").get().asFile
+        licenseAssets.resolve("licenses").mkdirs()
+        rootProject.file("../LICENSE").copyTo(licenseAssets.resolve("licenses/prudii-license.txt"), overwrite = true)
+        sourceSets.getByName("main").assets.srcDir(licenseAssets)
+    }
+    run {
+        val template = file("src/main/res/raw/msal_config.json").readText()
+        val redirect = "msauth://com.prudii.mail/" + URLEncoder.encode(releaseMsalHash, "UTF-8")
+        val config = template.replace(Regex("\"redirect_uri\": \"[^\"]*\""), "\"redirect_uri\": \"$redirect\"")
+        check(config != template) { "redirect_uri not found in msal_config.json" }
+        releaseRes.resolve("raw").mkdirs()
+        releaseRes.resolve("raw/msal_config.json").writeText(config)
     }
 
     if (lokal) {
@@ -109,6 +138,7 @@ android {
             buildConfigField("String", "LOKAL_GRAPH", "\"${lokalGraph ?: ""}\"")
             // The log of the 24 h test is shared from here; it is not part of the release.
             buildConfigField("boolean", "DIAGNOSTICS", "true")
+            buildConfigField("boolean", "UPDATES", "false")
             if (lokal) {
                 manifestPlaceholders["networkConfig"] =
                     if (lokalCa != null) "@xml/network_security_config_lokal" else "@xml/network_security_config"
@@ -128,11 +158,21 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("String", "LOKAL_GRAPH", "\"\"")
             buildConfigField("boolean", "DIAGNOSTICS", "true")
+            buildConfigField("boolean", "UPDATES", "false")
+            manifestPlaceholders["msalHost"] = "com.prudii.mail.debug"
+            manifestPlaceholders["msalPath"] = "/$testMsalHash"
             signingConfig = signingConfigs.findByName("prudiiTest")
         }
         release {
+            // Same R8 setup as schnell, so what is tested on the device is what ships.
+            isMinifyEnabled = true
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("String", "LOKAL_GRAPH", "\"\"")
             buildConfigField("boolean", "DIAGNOSTICS", "false")
+            buildConfigField("boolean", "UPDATES", updates.toString())
+            manifestPlaceholders["msalHost"] = "com.prudii.mail"
+            manifestPlaceholders["msalPath"] = "/$releaseMsalHash"
             // Without the environment key: no signingConfig, an unsigned APK beats one signed with a debug key.
             signingConfigs.findByName("prudiiRelease")?.let { signingConfig = it }
         }

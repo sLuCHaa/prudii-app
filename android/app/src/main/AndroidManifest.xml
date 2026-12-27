@@ -67,8 +67,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:host="com.prudii.mail.debug"
-                    android:path="/rF4QexrCgLtvcQ28wnVxyX6ZWh0="
+                    android:host="${msalHost}"
+                    android:path="${msalPath}"
                     android:scheme="msauth" />
             </intent-filter>
         </activity>

@@ -8,9 +8,8 @@ Prudii Mail für Android kommt nicht aus dem Play Store, sondern als APK von Git
 
 ### 1. APK laden und prüfen
 
-1. Öffne die Seite „Releases“ des Projekts auf GitHub und wähle den neuesten Eintrag, dessen Name mit `android-v` beginnt (nicht den mit `v`, das ist die PC-Version).
-2. Lade `prudii-mail-<Version>.apk` und die Datei `prudii-mail-<Version>.apk.sha256`.
-3. Prüfe die Prüfsumme: Am PC `sha256sum -c prudii-mail-<Version>.apk.sha256` (Windows: `certutil -hashfile prudii-mail-<Version>.apk SHA256` und mit dem Wert in der `.sha256`-Datei vergleichen). Stimmt sie nicht, installiere die Datei nicht.
+1. Lade die APK über den festen Link: `https://github.com/sLuCHaa/prudii-app/releases/download/android-stable/prudii-mail-android.apk`. Er zeigt immer auf die neueste Version. Die Prüfsumme liegt unter `…/android-stable/prudii-mail-android.apk.sha256`. (Wer eine bestimmte Version will, nimmt auf der Seite „Releases“ einen Eintrag, dessen Name mit `android-v` beginnt; die mit `v` sind die PC-Version.)
+2. Prüfe die Prüfsumme: Am PC `sha256sum -c prudii-mail-android.apk.sha256` (Windows: `certutil -hashfile prudii-mail-android.apk SHA256` und mit dem Wert in der `.sha256`-Datei vergleichen). Stimmt sie nicht, installiere die Datei nicht.
 
 ### 2. „Unbekannte Apps installieren“ erlauben
 
@@ -52,15 +51,20 @@ Google will ab der weltweiten Einführung 2027 nur noch Apps von angemeldeten En
 
 Jede Version wird mit einem Schlüssel des Projekts signiert. Android installiert ein Update nur, wenn der Schlüssel derselbe ist. Geht der Schlüssel verloren, sind keine Updates mehr möglich: Du musst die App löschen und die neue Version frisch installieren (Konten mit Backup vom PC oder neu anlegen). Darum gibt es Sicherungen des Schlüssels außerhalb von GitHub.
 
+### 9. Umzug von der Testapp
+
+Die Testapp (`com.prudii.mail.debug`) und die Release-App (`com.prudii.mail`) sind zwei getrennte Apps mit eigenen Daten und eigenem Schlüssel. Sie laufen nebeneinander; die Release-App ersetzt die Testapp nicht. Konten und Mails kommen mit einer Sicherung vom PC (Abschnitt 5) herüber. Danach kannst du die Testapp selbst deinstallieren.
+
+Weil es eine neue App ist, fragt Android alles noch einmal: „Unbekannte Apps installieren“ für die Quelle der Datei (Abschnitt 2), Benachrichtigungen, Akku-Ausnahme und Anmeldungen bei Google und Microsoft (Abschnitt 6). Prüfe nach dem ersten Start diese Erlaubnisse.
+
 ## English
 
 Prudii Mail for Android is not in the Play Store. It comes as an APK from GitHub, and your phone only installs it if you allow that.
 
 ### 1. Download and verify the APK
 
-1. Open the project's "Releases" page on GitHub and pick the newest entry whose name starts with `android-v` (not the one starting with `v`, that is the desktop version).
-2. Download `prudii-mail-<version>.apk` and `prudii-mail-<version>.apk.sha256`.
-3. Check the checksum: on a PC run `sha256sum -c prudii-mail-<version>.apk.sha256` (Windows: `certutil -hashfile prudii-mail-<version>.apk SHA256` and compare with the value in the `.sha256` file). If it differs, do not install the file.
+1. Download the APK from the fixed link: `https://github.com/sLuCHaa/prudii-app/releases/download/android-stable/prudii-mail-android.apk`. It always points to the newest version. The checksum is at `…/android-stable/prudii-mail-android.apk.sha256`. (For a specific version, pick an entry on the "Releases" page whose name starts with `android-v`; those starting with `v` are the desktop version.)
+2. Check the checksum: on a PC run `sha256sum -c prudii-mail-android.apk.sha256` (Windows: `certutil -hashfile prudii-mail-android.apk SHA256` and compare with the value in the `.sha256` file). If it differs, do not install the file.
 
 ### 2. Allow "Install unknown apps"
 
@@ -101,3 +105,9 @@ From the worldwide rollout in 2027, Google only lets apps from registered develo
 ### 8. What happens if the signing key is lost
 
 Every version is signed with the project's key. Android installs an update only if the key is the same. If the key is lost, no more updates are possible: you must uninstall the app and install the new version fresh (restore accounts from a PC backup or add them again). That is why the key is backed up outside GitHub.
+
+### 9. Moving from the test app
+
+The test app (`com.prudii.mail.debug`) and the release app (`com.prudii.mail`) are two separate apps with their own data and key. They run side by side; the release app does not replace the test app. Accounts and mails come over with a backup from the PC (section 5). Afterwards you can uninstall the test app yourself.
+
+Because it is a new app, Android asks for everything again: "Install unknown apps" for the file's source (section 2), notifications, battery exemption, and Google and Microsoft sign-ins (section 6). Check these permissions after the first start.

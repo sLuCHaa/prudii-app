@@ -15,7 +15,23 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
-data class UpdateInfo(val versionCode: Int, val versionName: String, val url: String, val sha256: String, val notes: String)
+/**
+ * What the manifest says. [size] is the APK size in bytes if the manifest names it; [notes] is the general text and
+ * [notesByLanguage] the texts per language code ("de").
+ */
+data class UpdateInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val url: String,
+    val sha256: String,
+    val notes: String,
+    val size: Long? = null,
+    val notesByLanguage: Map<String, String> = emptyMap(),
+) {
+    /** The text in the language of the app, else the general one. */
+    fun notesFor(language: String): String =
+        notesByLanguage[language.lowercase(Locale.ROOT)]?.takeIf { it.isNotBlank() } ?: notes
+}
 
 /** Which hosts the update may come from, and over which scheme. The default is the only one the app uses. */
 internal class HostPolicy(private val hosts: Set<String>, private val requireHttps: Boolean = true) {

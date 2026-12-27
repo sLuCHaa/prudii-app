@@ -260,4 +260,7 @@
         <item quantity="many">%1$s писем загружено</item>
         <item quantity="other">%1$s письма загружено</item>
     </plurals>
+    <string name="update_banner_title">Доступна версия %1$s</string>
+    <string name="update_banner_text">Новое: %1$s</string>
+    <string name="update_banner_see">Открыть</string>
 </resources>

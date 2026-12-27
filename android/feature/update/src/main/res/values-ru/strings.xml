@@ -3,4 +3,6 @@
     <string name="update_channel">Обновления приложения</string>
     <string name="update_note_title">Доступно обновление</string>
     <string name="update_note_text">Версия %1$s готова. Откройте Prudii, чтобы установить её.</string>
+    <string name="update_done_title">Prudii обновлён</string>
+    <string name="update_done_text">Теперь установлена версия %1$s.</string>
 </resources>

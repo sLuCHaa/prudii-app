@@ -128,7 +128,7 @@ internal fun deleteKind(accounts: Set<String>, app: HostState): DeleteKind {
     return kinds.singleOrNull() ?: if (kinds.isEmpty()) DeleteKind.SERVER else DeleteKind.MIXED
 }
 
-/** Login, failed actions, pause, offline. */
+/** Login, failed actions, pause, offline, new version of the app. */
 private fun banner(
     accounts: List<AccountEntity>,
     failedActions: Int,
@@ -142,6 +142,7 @@ private fun banner(
         ?: app.outboxTrouble.takeIf { it > 0 }?.let { Banner.OutboxTrouble(it) }
         ?: app.pause?.let { Banner.Paused(it.first, it.last) }?.takeIf { it.key !in dismissed }
         ?: Banner.Offline.takeIf { !app.online }
+        ?: app.update?.let { Banner.Update(it.versionName, it.summary) }
 
 /** The list still shows the mail, apart from the folder. */
 internal fun View.shows(row: MailRow): Boolean = (scope !is MailScope.Starred || row.starred) && when (filter) {

@@ -67,4 +67,5 @@ object PrudiiIcons {
     @DrawableRes val Grip = R.drawable.ic_dots_six_vertical
     @DrawableRes val Reset = R.drawable.ic_arrow_counter_clockwise
     @DrawableRes val Upload = R.drawable.ic_upload_simple
+    @DrawableRes val Info = R.drawable.ic_info
 }

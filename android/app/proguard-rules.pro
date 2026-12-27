@@ -1,4 +1,4 @@
-# Rules for the "schnell" build type (R8 on, not debuggable). Libraries bring their own consumer
+# Rules for the "release" and "schnell" build types (R8 on, not debuggable). Libraries bring their own consumer
 # rules (Room, WorkManager, MSAL, Play Services, OkHttp, Compose); only what they do not cover is here.
 
 # Angus Mail / Jakarta Mail: providers and protocols are found by name from META-INF

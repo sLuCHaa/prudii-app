@@ -162,6 +162,24 @@ class UpdateDownloaderTest {
     }
 
     @Test
+    fun otherCertificateIsInvalid() {
+        val file = temp.newFile("c.apk").apply { writeBytes(payload) }
+        fun verifier(file: Set<String>?, installed: Set<String>?) =
+            ApkVerifier("com.prudii.mail", { installed }) { ArchiveInfo("com.prudii.mail", 5, file) }
+        assertEquals(Verdict.OK, verifier(setOf("aa"), setOf("aa")).verdict(file, info(), 4))
+        // A key rotation: the file also carries the old certificate.
+        assertEquals(Verdict.OK, verifier(setOf("bb", "aa"), setOf("aa")).verdict(file, info(), 4))
+        assertEquals(Verdict.OTHER_CERTIFICATE, verifier(setOf("bb"), setOf("aa")).verdict(file, info(), 4))
+        assertEquals(Verdict.OTHER_CERTIFICATE, verifier(emptySet(), setOf("aa")).verdict(file, info(), 4))
+        assertEquals(Verdict.OTHER_CERTIFICATE, verifier(null, setOf("aa")).verdict(file, info(), 4))
+        assertFalse(verifier(setOf("bb"), setOf("aa")).verify(file, info(), 4))
+        // The installed certificate cannot be read: not compared.
+        assertEquals(Verdict.OK, verifier(setOf("bb"), null).verdict(file, info(), 4))
+        // The other checks come first.
+        assertEquals(Verdict.INVALID, verifier(setOf("bb"), setOf("aa")).verdict(file, info(sha = "0".repeat(64)), 4))
+    }
+
+    @Test
     fun cancelAbortsAStalledDownload() {
         server.enqueue(MockResponse.Builder().headersDelay(20, TimeUnit.SECONDS).body(Buffer().write(payload)).build())
         val t0 = System.nanoTime()
