@@ -143,6 +143,7 @@
     <string name="update_action_text">Android needs your OK to go on.</string>
     <string name="update_action_button">Continue</string>
     <string name="update_blocked">The update was not installed. Android or the phone stopped it.</string>
+    <string name="update_check_failed">Could not check for updates. Check your connection and try again.</string>
     <string name="update_failed_network">The download failed. Check your connection and try again.</string>
     <string name="update_failed_space">There is not enough free storage for the update.</string>
     <string name="update_failed_invalid">The downloaded file is not the expected update and was deleted.</string>

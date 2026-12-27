@@ -55,6 +55,7 @@ private class UpdateBridge(private val context: Context, sync: AppSync) : Update
         UpdateState.Idle -> UpdateUi.Idle
         UpdateState.Checking -> UpdateUi.Checking
         UpdateState.UpToDate -> UpdateUi.UpToDate
+        UpdateState.CheckFailed -> UpdateUi.CheckFailed
         is UpdateState.Available -> UpdateUi.Available(state.info.versionName, state.info.notes)
         is UpdateState.Downloading -> UpdateUi.Downloading(state.done, state.total)
         UpdateState.Installing -> UpdateUi.Installing

@@ -11,6 +11,9 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
+
+    /** The manifest could not be had or read: not the same as [UpToDate]. */
+    data object CheckFailed : UpdateState
     data class Available(val info: UpdateInfo) : UpdateState
     data class Downloading(val done: Long, val total: Long) : UpdateState
     data object Installing : UpdateState
@@ -43,7 +46,11 @@ class UpdateController internal constructor(
         if (mutable.value is UpdateState.Checking || mutable.value is UpdateState.Downloading || mutable.value is UpdateState.Installing) return
         mutable.value = UpdateState.Checking
         try {
-            mutable.value = checker().check()?.let(UpdateState::Available) ?: UpdateState.UpToDate
+            mutable.value = when (val result = checker().check()) {
+                is CheckResult.Newer -> UpdateState.Available(result.info)
+                CheckResult.UpToDate -> UpdateState.UpToDate
+                CheckResult.Unreachable -> UpdateState.CheckFailed
+            }
         } catch (e: CancellationException) {
             mutable.value = UpdateState.Idle
             throw e

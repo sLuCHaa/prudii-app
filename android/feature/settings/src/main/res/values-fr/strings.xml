@@ -149,6 +149,7 @@
     <string name="update_action_text">Android a besoin de votre accord pour continuer.</string>
     <string name="update_action_button">Continuer</string>
     <string name="update_blocked">La mise à jour n’a pas été installée. Android ou le téléphone l’a arrêtée.</string>
+    <string name="update_check_failed">La recherche de mises à jour a échoué. Vérifiez votre connexion et réessayez.</string>
     <string name="update_failed_network">Le téléchargement a échoué. Vérifiez votre connexion et réessayez.</string>
     <string name="update_failed_space">Il n’y a pas assez d’espace libre pour la mise à jour.</string>
     <string name="update_failed_invalid">Le fichier téléchargé n’est pas la mise à jour attendue et a été supprimé.</string>

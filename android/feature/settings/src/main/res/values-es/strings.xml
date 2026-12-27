@@ -149,6 +149,7 @@
     <string name="update_action_text">Android necesita tu permiso para continuar.</string>
     <string name="update_action_button">Continuar</string>
     <string name="update_blocked">La actualización no se instaló. Android o el teléfono la detuvo.</string>
+    <string name="update_check_failed">No se pudo buscar actualizaciones. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="update_failed_network">La descarga falló. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="update_failed_space">No hay espacio libre suficiente para la actualización.</string>
     <string name="update_failed_invalid">El archivo descargado no es la actualización esperada y se eliminó.</string>

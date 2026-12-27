@@ -119,7 +119,7 @@ class UpdatePageTest {
     @Test
     fun layoutAt400And700And1280dp() {
         val screens = listOf(
-            UpdateUi.Idle, UpdateUi.Checking, UpdateUi.UpToDate, UpdateUi.Available("0.2.0", "Fixes and more fixes"),
+            UpdateUi.Idle, UpdateUi.Checking, UpdateUi.UpToDate, UpdateUi.CheckFailed, UpdateUi.Available("0.2.0", "Fixes and more fixes"),
             UpdateUi.Downloading(5, 10), UpdateUi.Downloading(5, -1), UpdateUi.Installing,
             UpdateUi.Action(Intent("x")), UpdateUi.Blocked(true), UpdateUi.Failed(UpdateFailure.SPACE),
         )

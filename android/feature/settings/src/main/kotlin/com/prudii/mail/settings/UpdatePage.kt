@@ -83,9 +83,10 @@ internal fun UpdatePage(
                     },
                 ),
             )
+            UpdateUi.CheckFailed -> NoteCard(NoteKind.BAD, PrudiiIcons.Warning, null, stringResource(R.string.update_check_failed))
             else -> {}
         }
-        if (state is UpdateUi.Blocked || state is UpdateUi.Failed) Spacer(Modifier.height(12.dp))
+        if (state is UpdateUi.Blocked || state is UpdateUi.Failed || state == UpdateUi.CheckFailed) Spacer(Modifier.height(12.dp))
         val busy = state is UpdateUi.Checking || state is UpdateUi.Downloading || state is UpdateUi.Installing
         val running = busy || state is UpdateUi.Available || state is UpdateUi.Action
         RowCard {
@@ -93,7 +94,7 @@ internal fun UpdatePage(
                 BigValue(versionName, stringResource(R.string.update_installed))
                 // What the check found; read out when it changes.
                 Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                    if (state != UpdateUi.Idle && state !is UpdateUi.Blocked && state !is UpdateUi.Failed) {
+                    if (state != UpdateUi.Idle && state != UpdateUi.CheckFailed && state !is UpdateUi.Blocked && state !is UpdateUi.Failed) {
                         HorizontalDivider(Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                         Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Status(state, onUpdate, onAction) }
                     }
@@ -135,7 +136,7 @@ internal fun UpdatePage(
 private fun Status(state: UpdateUi, onUpdate: () -> Unit, onAction: (Intent) -> Unit) {
     val style = MaterialTheme.typography.bodyLarge
     when (state) {
-        UpdateUi.Idle, is UpdateUi.Blocked, is UpdateUi.Failed -> {}
+        UpdateUi.Idle, UpdateUi.CheckFailed, is UpdateUi.Blocked, is UpdateUi.Failed -> {}
         UpdateUi.Checking -> Text(stringResource(R.string.update_checking), style = style)
         UpdateUi.UpToDate -> Text(stringResource(R.string.update_up_to_date), style = style)
         is UpdateUi.Available -> {

@@ -62,7 +62,7 @@ internal class DailyCheck(
 ) {
     suspend fun run(): UpdateInfo? {
         if (!settings.checkDaily) return null
-        val info = checker().check() ?: return null
+        val info = (checker().check() as? CheckResult.Newer)?.info ?: return null
         if (info.versionCode > settings.toldVersion) {
             tell(info)
             settings.toldVersion = info.versionCode

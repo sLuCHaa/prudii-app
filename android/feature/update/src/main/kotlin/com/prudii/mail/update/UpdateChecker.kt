@@ -4,12 +4,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import org.json.JSONException
-import org.json.JSONObject
 
 private const val MAX_MANIFEST = 64 * 1024
-private const val MAX_NOTES = 4_000
-private val SHA256 = Regex("[0-9a-fA-F]{64}")
+
+/** What one look at the manifest came to. */
+sealed interface CheckResult {
+    data class Newer(val info: UpdateInfo) : CheckResult
+    data object UpToDate : CheckResult
+
+    /** The answer could not be had or trusted: this is not "up to date". */
+    data object Unreachable : CheckResult
+}
 
 /** Reads `android-latest.json`. It sends nothing about the user: a GET with a fixed User-Agent. */
 class UpdateChecker internal constructor(
@@ -21,15 +26,16 @@ class UpdateChecker internal constructor(
     constructor(client: OkHttpClient, url: String, currentVersionCode: Int) :
         this(client, url, currentVersionCode, HostPolicy.DEFAULT)
 
-    /** Null: nothing newer, or the answer cannot be read or trusted. */
-    suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
+    /** [CheckResult.Unreachable]: no network, a status other than 200, or an answer that cannot be read or trusted. */
+    suspend fun check(): CheckResult = withContext(Dispatchers.IO) {
         try {
-            val text = fetch() ?: return@withContext null
-            parse(text)?.takeIf { it.versionCode > currentVersionCode }
+            val text = fetch() ?: return@withContext CheckResult.Unreachable
+            val info = parseManifest(text) ?: return@withContext CheckResult.Unreachable
+            if (info.versionCode > currentVersionCode) CheckResult.Newer(info) else CheckResult.UpToDate
         } catch (e: CancellationException) {
             throw e
         } catch (_: java.io.IOException) {
-            null
+            CheckResult.Unreachable
         }
     }
 
@@ -37,22 +43,10 @@ class UpdateChecker internal constructor(
         get(client, url, fetchPolicy, started = started).use { response ->
             val source = response.body.source()
             when {
-                !response.isSuccessful -> null
+                response.code != 200 -> null
                 source.request(MAX_MANIFEST + 1L) -> null // more than 64 KiB
                 else -> source.buffer.readUtf8()
             }
         }
-    }
-
-    private fun parse(text: String): UpdateInfo? = try {
-        val json = JSONObject(text)
-        val code = json.get("versionCode") as? Int ?: return null
-        val name = json.getString("versionName")
-        val apk = json.getString("url")
-        val sha = json.getString("sha256")
-        if (name.isBlank() || name.length > 64 || !HostPolicy.DEFAULT.allows(apk) || !SHA256.matches(sha)) return null
-        UpdateInfo(code, name, apk, sha.lowercase(), json.optString("notes").take(MAX_NOTES))
-    } catch (_: JSONException) {
-        null
     }
 }

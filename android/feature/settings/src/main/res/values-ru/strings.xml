@@ -155,6 +155,7 @@
     <string name="update_action_text">Android нужно ваше разрешение, чтобы продолжить.</string>
     <string name="update_action_button">Продолжить</string>
     <string name="update_blocked">Обновление не установлено. Его остановил Android или телефон.</string>
+    <string name="update_check_failed">Не удалось проверить наличие обновлений. Проверьте подключение и попробуйте ещё раз.</string>
     <string name="update_failed_network">Не удалось загрузить. Проверьте соединение и повторите попытку.</string>
     <string name="update_failed_space">Для обновления не хватает свободной памяти.</string>
     <string name="update_failed_invalid">Загруженный файл не является ожидаемым обновлением и был удалён.</string>

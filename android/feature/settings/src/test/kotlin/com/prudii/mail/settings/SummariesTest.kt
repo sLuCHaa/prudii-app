@@ -82,7 +82,7 @@ class SummariesTest {
     @Test
     fun updatesNameTheNewVersionOnlyWhenThereIsOne() {
         assertEquals("Version 2.0 is available.", updateSummary(texts, "1.0", UpdateUi.Available("2.0", "")))
-        for (other in listOf(UpdateUi.Idle, UpdateUi.Checking, UpdateUi.UpToDate, UpdateUi.Failed(UpdateFailure.NETWORK))) {
+        for (other in listOf(UpdateUi.Idle, UpdateUi.Checking, UpdateUi.UpToDate, UpdateUi.CheckFailed, UpdateUi.Failed(UpdateFailure.NETWORK))) {
             assertEquals("Installed version: 1.0", updateSummary(texts, "1.0", other))
         }
     }

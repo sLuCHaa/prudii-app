@@ -10,7 +10,6 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -34,7 +33,7 @@ class UpdateCheckerTest {
     private fun json(code: String = "2", name: String = "\"0.2.0\"", url: String = APK, sha: String = SHA, notes: String = "Fixes") =
         """{"versionCode":$code,"versionName":$name,"url":"$url","sha256":"$sha","notes":"$notes"}"""
 
-    private fun check(body: String, current: Int = 1): UpdateInfo? {
+    private fun check(body: String, current: Int = 1): CheckResult {
         server.enqueue(MockResponse.Builder().body(body).build())
         val checker = UpdateChecker(OkHttpClient(), server.url("/android-latest.json").toString(), current, HostPolicy(setOf("localhost", "127.0.0.1"), requireHttps = false))
         return runBlocking { checker.check() }
@@ -42,59 +41,83 @@ class UpdateCheckerTest {
 
     @Test
     fun newerVersionIsReturned() {
-        assertEquals(UpdateInfo(2, "0.2.0", APK, SHA, "Fixes"), check(json()))
+        assertEquals(CheckResult.Newer(UpdateInfo(2, "0.2.0", APK, SHA, "Fixes")), check(json()))
     }
 
     @Test
     fun sameOrOlderIsNull() {
-        assertNull(check(json(code = "2"), current = 2))
-        assertNull(check(json(code = "1"), current = 2))
+        assertEquals(CheckResult.UpToDate, check(json(code = "2"), current = 2))
+        assertEquals(CheckResult.UpToDate, check(json(code = "1"), current = 2))
     }
 
     @Test
     fun emptyOrBrokenJsonIsNull() {
-        assertNull(check(""))
-        assertNull(check("{"))
-        assertNull(check("[1,2]"))
-        assertNull(check("null"))
+        assertEquals(CheckResult.Unreachable, check(""))
+        assertEquals(CheckResult.Unreachable, check("{"))
+        assertEquals(CheckResult.Unreachable, check("[1,2]"))
+        assertEquals(CheckResult.Unreachable, check("null"))
     }
 
     @Test
     fun missingFieldIsNull() {
-        assertNull(check("""{"versionCode":2,"versionName":"x","url":"$APK"}"""))
-        assertNull(check(json().replace("\"versionName\":\"0.2.0\",", "")))
-        assertNull(check(json(code = "\"two\"")))
+        assertEquals(CheckResult.Unreachable, check("""{"versionCode":2,"versionName":"x","url":"$APK"}"""))
+        assertEquals(CheckResult.Unreachable, check(json().replace("\"versionName\":\"0.2.0\",", "")))
+        assertEquals(CheckResult.Unreachable, check(json(code = "\"two\"")))
     }
 
     @Test
     fun badShaIsNull() {
-        assertNull(check(json(sha = "abc")))
-        assertNull(check(json(sha = "g".repeat(64))))
-        assertNull(check(json(sha = SHA + "0")))
+        assertEquals(CheckResult.Unreachable, check(json(sha = "abc")))
+        assertEquals(CheckResult.Unreachable, check(json(sha = "g".repeat(64))))
+        assertEquals(CheckResult.Unreachable, check(json(sha = SHA + "0")))
     }
 
     @Test
     fun httpUrlIsNull() {
-        assertNull(check(json(url = APK.replace("https", "http"))))
+        assertEquals(CheckResult.Unreachable, check(json(url = APK.replace("https", "http"))))
     }
 
     @Test
     fun foreignHostIsNull() {
-        assertNull(check(json(url = "https://evil.example/prudii.apk")))
-        assertNull(check(json(url = "https://github.com.evil.example/prudii.apk")))
-        assertNotNull(check(json(url = "https://objects.githubusercontent.com/x/prudii.apk")))
+        assertEquals(CheckResult.Unreachable, check(json(url = "https://evil.example/prudii.apk")))
+        assertEquals(CheckResult.Unreachable, check(json(url = "https://github.com.evil.example/prudii.apk")))
+        assertTrue(check(json(url = "https://objects.githubusercontent.com/x/prudii.apk")) is CheckResult.Newer)
     }
 
     @Test
     fun hugeResponseIsNull() {
-        assertNull(check(json(notes = "a".repeat(70_000))))
+        assertEquals(CheckResult.Unreachable, check(json(notes = "a".repeat(70_000))))
     }
 
     @Test
     fun serverErrorIsNull() {
         server.enqueue(MockResponse.Builder().code(500).body(json()).build())
         val checker = UpdateChecker(OkHttpClient(), server.url("/x").toString(), 1, HostPolicy(setOf("localhost", "127.0.0.1"), false))
-        assertNull(runBlocking { checker.check() })
+        assertEquals(CheckResult.Unreachable, runBlocking { checker.check() })
+    }
+
+    @Test
+    fun offlineIsNotUpToDate() {
+        // Nothing listens on this port.
+        val port = server.port
+        server.close()
+        val checker = UpdateChecker(OkHttpClient(), "http://localhost:$port/x", 1, HostPolicy(setOf("localhost"), requireHttps = false))
+        assertEquals(CheckResult.Unreachable, runBlocking { checker.check() })
+    }
+
+    @Test
+    fun missingManifestIsUnreachable() {
+        for (code in listOf(404, 403, 204, 304)) {
+            server.enqueue(MockResponse.Builder().code(code).body(json()).build())
+            val checker = UpdateChecker(OkHttpClient(), server.url("/x").toString(), 1, HostPolicy(setOf("localhost", "127.0.0.1"), false))
+            assertEquals("status $code", CheckResult.Unreachable, runBlocking { checker.check() })
+        }
+    }
+
+    @Test
+    fun brokenJsonIsUnreachable() {
+        assertEquals(CheckResult.Unreachable, check("""{"versionCode":2"""))
+        assertEquals(CheckResult.Unreachable, check("<html>captive portal</html>"))
     }
 
     @Test

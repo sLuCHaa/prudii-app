@@ -143,6 +143,7 @@
     <string name="update_action_text">Android braucht dein OK, um weiterzumachen.</string>
     <string name="update_action_button">Weiter</string>
     <string name="update_blocked">Das Update wurde nicht installiert. Android oder das Handy hat es gestoppt.</string>
+    <string name="update_check_failed">Die Suche nach Updates ist fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.</string>
     <string name="update_failed_network">Das Laden ist fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.</string>
     <string name="update_failed_space">Für das Update ist nicht genug freier Speicher da.</string>
     <string name="update_failed_invalid">Die geladene Datei ist nicht das erwartete Update und wurde gelöscht.</string>
