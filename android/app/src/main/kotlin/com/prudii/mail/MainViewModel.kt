@@ -33,6 +33,9 @@ internal interface AccountTargets {
 
     /** The list of the settings pages. */
     fun openSettings()
+
+    /** The page "Updates" of the settings. */
+    fun openUpdates()
 }
 
 /** The bar at the bottom after sending. [at] is when it appeared. Nothing here holds an address or a subject. */
@@ -239,6 +242,8 @@ internal class MainViewModel(private val saved: SavedStateHandle, startWithSetup
     }
 
     override fun openSettings() = openSettings(null)
+
+    override fun openUpdates() = openSettings(SettingsPages.UPDATES)
 
     override fun openDrafts() {
         if (navigation.top != Screen.Drafts) navigation.push(Screen.Drafts)

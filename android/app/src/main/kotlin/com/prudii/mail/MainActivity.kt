@@ -126,6 +126,9 @@ internal fun openInboxIntent(context: Context, accountId: String): PendingIntent
  */
 const val EXTRA_OPEN_OUTBOX = "openOutbox"
 
+/** The note about a new version asks for the page "Updates"; the update module puts the same word into its intent. */
+const val EXTRA_OPEN_UPDATES = "openUpdates"
+
 internal fun openOutboxIntent(context: Context, accountId: String): PendingIntent {
     val intent = Intent(context, MainActivity::class.java)
         .setData(android.net.Uri.parse("prudii://outbox/$accountId"))
@@ -181,7 +184,7 @@ class MainActivity : ComponentActivity() {
             initializer {
                 // Not on the main thread: every state reads the settings and asks the system.
                 val scope = CoroutineScope(Dispatchers.Default)
-                val bridge = InboxBridge(sync, onlineStates(applicationContext), scope, screens)
+                val bridge = InboxBridge(sync, onlineStates(applicationContext), scope, screens, updateOffers(applicationContext)) { laterUpdate(applicationContext) }
                 InboxViewModel(sync.mail.repository, sync.mail.actions, bridge, createSavedStateHandle())
                     .apply { addCloseable { scope.cancel() } }
             }
@@ -235,6 +238,7 @@ class MainActivity : ComponentActivity() {
             showAccountsIfAsked(intent)
             showMailIfAsked(intent)
             showOutboxIfAsked(intent)
+            showUpdatesIfAsked(intent)
         } catch (_: RuntimeException) {
             // An unreadable extra opens nothing.
         }
@@ -308,6 +312,13 @@ class MainActivity : ComponentActivity() {
         if (intent?.hasExtra(EXTRA_OPEN_OUTBOX) != true) return
         intent.removeExtra(EXTRA_OPEN_OUTBOX)
         screens.openOutbox()
+    }
+
+    /** The note about a new version opens the page "Updates". The extra goes once used. */
+    private fun showUpdatesIfAsked(intent: Intent?) {
+        if (intent?.hasExtra(EXTRA_OPEN_UPDATES) != true) return
+        intent.removeExtra(EXTRA_OPEN_UPDATES)
+        screens.openUpdates()
     }
 
     /** The notification names an account: "Sign in again" of it. An unknown id leads to the list of accounts. */

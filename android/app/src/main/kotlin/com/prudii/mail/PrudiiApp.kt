@@ -40,5 +40,6 @@ open class PrudiiApp : Application(), SyncCoreProvider, OutboxProvider {
         runBlocking { sync.noticePause() }
         sync.reschedule()
         scheduleUpdateCheck(this)
+        noteUpdated(this)
     }
 }

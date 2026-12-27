@@ -140,7 +140,7 @@ internal class DailyCheck(
     }
 }
 
-internal fun currentVersionCode(context: Context): Int =
+fun currentVersionCode(context: Context): Int =
     @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
 
 internal val sharedClient: OkHttpClient by lazy { OkHttpClient() }

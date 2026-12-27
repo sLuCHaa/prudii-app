@@ -78,6 +78,13 @@ class MailNavigationTest {
     }
 
     @Test
+    fun openUpdatesLeadsToThePageUpdates() {
+        val screens = MainViewModel(SavedStateHandle())
+        screens.openUpdates()
+        assertEquals(Screen.Settings("updates"), screens.navigation.top)
+    }
+
+    @Test
     fun backBesideTheOverviewGoesPageByPage() {
         assertEquals(listOf(home, storage), backInRun(listOf(home, storage, import)))
         assertEquals(emptyList<Screen>(), backInRun(listOf(home, storage)))

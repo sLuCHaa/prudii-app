@@ -12,6 +12,7 @@ import com.prudii.mail.data.MailSecurity
 import com.prudii.mail.proto.ProtoTestBase
 import com.prudii.mail.account.ServerSettings
 import kotlinx.coroutines.CoroutineScope
+import com.prudii.mail.inbox.UpdateOffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +61,10 @@ internal class RecordedTargets : AccountTargets {
     override fun openDrafts() {}
     override fun openSettings() {}
 
+    override fun openUpdates() {
+        seen += "updates"
+    }
+
     override fun openAccounts() {
         seen += "list"
     }
@@ -99,6 +104,24 @@ class InboxBridgeTest : ProtoTestBase() {
         online.value = false
         // The shared flow may still replay the old state for a moment: wait for the new one.
         assertEquals(state.copy(online = false), runBlocking { bridge.states.first { !it.online } })
+    }
+
+    @Test
+    fun theOfferReachesTheInboxAndLaterIsPassedOn() {
+        val offers = MutableStateFlow<UpdateOffer?>(null)
+        var later = 0
+        val real = InboxBridge(sync, online, CoroutineScope(Dispatchers.Unconfined), targets, offers) { later++ }
+        assertNull(runBlocking { real.states.first() }.update)
+        offers.value = UpdateOffer("0.2.0", "Signatur")
+        assertEquals(UpdateOffer("0.2.0", "Signatur"), runBlocking { real.states.first { it.update != null } }.update)
+        real.laterUpdate()
+        assertEquals(1, later)
+    }
+
+    @Test
+    fun theUpdateNoteOpensTheUpdatesPage() {
+        bridge.openUpdates()
+        assertEquals(listOf("updates"), targets.seen)
     }
 
     @Test

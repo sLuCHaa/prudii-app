@@ -16,6 +16,7 @@ import com.prudii.mail.data.withShown
 import com.prudii.mail.inbox.FirstFetch
 import com.prudii.mail.inbox.HostState
 import com.prudii.mail.inbox.InboxHost
+import com.prudii.mail.inbox.UpdateOffer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.shareIn
 
 /** Connects the mail list with the fetches. Logins and the battery are settled on the account screen. */
@@ -31,12 +33,15 @@ internal class InboxBridge(
     online: Flow<Boolean>,
     scope: CoroutineScope,
     private val targets: AccountTargets,
+    /** The version on offer for the note in the inbox; none in a build without the update module. */
+    updates: Flow<UpdateOffer?> = flowOf(null),
+    private val later: () -> Unit = {},
 ) : InboxHost {
     /** Worked out once for all who watch, and only while somebody does. */
-    override val states: Flow<HostState> = combine(sync.states, online, sync.settings.changes, sync.boxes.counts()) { state, up, _, counts ->
+    override val states: Flow<HostState> = combine(sync.states, online, sync.settings.changes, sync.boxes.counts(), updates) { state, up, _, counts, offer ->
         hostState(state, up, SwipeSides(sync.settings.swipeRight, sync.settings.swipeLeft), counts, sync.settings.hideStarredInInbox,
             Counts(sync.settings.countAllFolders, sync.settings.countCleanup, sync.settings.countStarred), sync.settings.mailSort,
-            sync.settings.sidebarOrder(state.accounts.map { it.account.id }), sync.accountsReordered)
+            sync.settings.sidebarOrder(state.accounts.map { it.account.id }), sync.accountsReordered, offer)
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
@@ -50,6 +55,8 @@ internal class InboxBridge(
     override fun openOutbox() = targets.openOutbox()
     override fun openDrafts() = targets.openDrafts()
     override fun openSettings() = targets.openSettings()
+    override fun openUpdates() = targets.openUpdates()
+    override fun laterUpdate() = later()
 
     override fun setFolderOrder(shown: List<FolderRole>) {
         sync.settings.folderOrder = sync.settings.folderOrder.withShown(shown)
@@ -71,7 +78,7 @@ internal class InboxBridge(
     override suspend fun loadOlder(scope: MailScope): OlderResult = sync.mail.loadOlder(scope)
 }
 
-internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = SwipeSides(), counts: BoxCounts = BoxCounts(), hideStarred: Boolean = false, shown: Counts = Counts(), sort: MailSort = MailSort.DATE_DESC, order: SidebarOrder = SidebarOrder(), accountsArranged: Boolean = false) = HostState(
+internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = SwipeSides(), counts: BoxCounts = BoxCounts(), hideStarred: Boolean = false, shown: Counts = Counts(), sort: MailSort = MailSort.DATE_DESC, order: SidebarOrder = SidebarOrder(), accountsArranged: Boolean = false, update: UpdateOffer? = null) = HostState(
     online = online,
     fetching = state.accounts.filter { it.fetching }.ids(),
     needsLogin = state.accounts.filter { it.needsLogin }.associate { it.account.id to it.loginSince },
@@ -90,6 +97,7 @@ internal fun hostState(state: AppState, online: Boolean, swipe: SwipeSides = Swi
     sort = sort,
     order = order,
     accountsArranged = accountsArranged,
+    update = update,
 )
 
 private fun List<AccountState>.ids() = mapTo(mutableSetOf()) { it.account.id }
