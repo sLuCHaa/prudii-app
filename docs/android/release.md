@@ -106,12 +106,12 @@ Vor Etappe 5, die ersten vier Punkte am besten sofort. Details stehen in `plan.m
 
 **Modell:** Opus, wegen Installationsweg und Zustände nach Prozessende. **Modul:** `feature/update`, `app/src/updates`.
 
-- [ ] `UpdateChecker.check(): CheckResult` mit `Newer(info)`, `UpToDate`, `Unreachable` (Netz, Status ungleich 200, unlesbar). Neu `UpdateState.CheckFailed`, `UpdateUi.CheckFailed`. Tests: `offlineIsNotUpToDate`, `missingManifestIsUnreachable`, `brokenJsonIsUnreachable`.
-- [ ] `UpdateInfo` bekommt `size: Long?` und Texte je Sprache. Manifest-Felder `size` (Zahl) und `notesByLanguage` (`{"de": "…"}`), beide freiwillig; Reihenfolge Sprache der App, dann `notes`. Tests: `oldManifestStillReads`, `notesFollowTheLanguage`.
-- [ ] `UpdateSettings.found` speichert das zuletzt gefundene Manifest und liest es mit derselben Prüfung. Es verfällt, sobald `versionCode` nicht mehr größer als die installierte Version ist. Controller und Tagesprüfung teilen es. Tests: `dailyFindShowsOnThePage`, `foundIsGoneAfterTheUpdate`.
-- [ ] `ApkVerifier` vergleicht zusätzlich das Zertifikat der Datei mit dem der installierten App (`GET_SIGNING_CERTIFICATES`), damit der Nutzer eine klare Meldung bekommt statt eines Fehlers von Android. Test `otherCertificateIsInvalid`.
-- [ ] Installation fortsetzen: Fehlt „Unbekannte Apps“, bleibt die geprüfte Datei liegen; kommt der Nutzer mit Erlaubnis zurück (`onResume`), geht es ohne neues Laden weiter. `ApkInstaller.later` führt zu `Blocked`, `Failed` oder zurück zu `Available`. `settle()` verwirft das Angebot nicht mehr. Tests: `permissionThenInstallsWithoutSecondDownload`, `returnWithoutPermissionOffersAgain`, `cancelInSystemDialogOffersAgain`.
-- [ ] Commit je Punkt, Prüfbefehl, Stand.
+- [x] `UpdateChecker.check(): CheckResult` mit `Newer(info)`, `UpToDate`, `Unreachable` (Netz, Status ungleich 200, unlesbar). Neu `UpdateState.CheckFailed`, `UpdateUi.CheckFailed`. Tests: `offlineIsNotUpToDate`, `missingManifestIsUnreachable`, `brokenJsonIsUnreachable`.
+- [x] `UpdateInfo` bekommt `size: Long?` und Texte je Sprache. Manifest-Felder `size` (Zahl) und `notesByLanguage` (`{"de": "…"}`), beide freiwillig; Reihenfolge Sprache der App, dann `notes`. Tests: `oldManifestStillReads`, `notesFollowTheLanguage`.
+- [x] `UpdateSettings.found` speichert das zuletzt gefundene Manifest und liest es mit derselben Prüfung. Es verfällt, sobald `versionCode` nicht mehr größer als die installierte Version ist. Controller und Tagesprüfung teilen es. Tests: `dailyFindShowsOnThePage`, `foundIsGoneAfterTheUpdate`.
+- [x] `ApkVerifier` vergleicht zusätzlich das Zertifikat der Datei mit dem der installierten App (`GET_SIGNING_CERTIFICATES`), damit der Nutzer eine klare Meldung bekommt statt eines Fehlers von Android. Test `otherCertificateIsInvalid`.
+- [x] Installation fortsetzen: Fehlt „Unbekannte Apps“, bleibt die geprüfte Datei liegen; kommt der Nutzer mit Erlaubnis zurück (`onResume`), geht es ohne neues Laden weiter. `ApkInstaller.later` führt zu `Blocked`, `Failed` oder zurück zu `Available`. `settle()` verwirft das Angebot nicht mehr. Tests: `permissionThenInstallsWithoutSecondDownload`, `returnWithoutPermissionOffersAgain`, `cancelInSystemDialogOffersAgain`.
+- [x] Commit je Punkt, Prüfbefehl, Stand.
 
 ## Etappe 3: Seite und Hinweise
 
@@ -185,3 +185,16 @@ Offen bleibt: Ob die Entwicklerprüfung ab Januar 2027 ein Konto für die Vertei
 **Geprüft:** `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease assembleSchnell` grün (JDK 21 unter `%LOCALAPPDATA%\Programs\Java`, `ANDROID_HOME` in `%LOCALAPPDATA%\Android\Sdk`); `bash scripts/test-android-release.sh` ohne FAIL. **Nicht geprüft:** Release-APK mit R8 auf einem Gerät, `android-release.yml` ruft die Prüfung unverändert auf (braucht `aapt2` auf dem Runner, nicht ausprobiert).
 
 **Nächster Schritt:** Etappe 2 (Suchen, Laden, Installieren). Etappe 3 braucht erst die Freigabe des Entwurfs (Bilder im Ordner `release-mockup`).
+
+**28.12.2026, Etappe 2 gebaut** (lokal committet, nicht gepusht; fünf Commits `feat(android): …` nach Etappe 1). Der Entwurf der Update-Ansicht ist freigegeben, das gilt auch für Etappe 3.
+
+- `CheckResult` (`Newer`, `UpToDate`, `Unreachable`) in `UpdateChecker.kt`; nur Status 200 und lesbares Manifest zählen. `UpdateState.CheckFailed` und `UpdateUi.CheckFailed` mit Meldung `update_check_failed` (7 Sprachen) und „Jetzt suchen“ auf der Seite.
+- `Manifest.kt` hat `parseManifest` (eine Prüfung für Netz und Speicher) und `toManifest`. `UpdateInfo.size`, `notesByLanguage`, `notesFor(sprache)`; `UpdateUi.Available` trägt `size` (für den Knopf „Aktualisieren · 11 MB“ in Etappe 3). `UpdateWiring.kt` wählt den Text nach der Sprache der App.
+- `UpdateSettings.found(installiert)` / `setFound`; Tagesprüfung und Controller teilen es, der Controller startet mit dem Angebot. Leerer Netzfehler lässt es stehen, „aktuell“ löscht es.
+- `ApkVerifier.verdict` (`OK`, `INVALID`, `OTHER_CERTIFICATE`) vergleicht SHA-256 der Zertifikate (mit Schlüsselwechsel-Verlauf) von Datei und installierter App; `InstallResult.OtherCertificate`, `UpdateFailure.CERTIFICATE`, Meldung `update_failed_certificate` (7 Sprachen).
+- Installation: `UpdateController` hält die geprüfte Datei (`ready`); `settle()` (jetzt `suspend`, von `UpdateRoute` bei `ON_RESUME` statt direkt nach `startActivity`) installiert mit Erlaubnis ohne neues Laden, ohne Erlaubnis zeigt es das Angebot wieder. `observe()` (im `UpdateBridge` gestartet) folgt `ApkInstaller.later`: Abbruch im Systemdialog (`ABORTED` nach der Rückfrage → `InstallResult.Cancelled`) führt zu `Available`, `BLOCKED` zu `Blocked`.
+- Tests neu: `offlineIsNotUpToDate`, `missingManifestIsUnreachable`, `brokenJsonIsUnreachable`, `oldManifestStillReads`, `notesFollowTheLanguage`, `dailyFindShowsOnThePage`, `foundIsGoneAfterTheUpdate`, `otherCertificateIsInvalid`, `permissionThenInstallsWithoutSecondDownload`, `returnWithoutPermissionOffersAgain`, `cancelInSystemDialogOffersAgain` (in `UpdateFlowTest`).
+
+**Geprüft:** `./gradlew testDebugUnitTest lintDebug assembleDebug` grün, `bash scripts/test-android-release.sh` ohne FAIL. **Nicht geprüft:** Installation, Erlaubnis-Rückkehr und Zertifikatsvergleich auf einem echten Gerät (nur mit Attrappen); ob `ON_RESUME` beim ersten Aufbau der Seite die Rückkehr falsch deutet (dann zeigt sie das Angebot nur erneut).
+
+**Nächster Schritt:** Etappe 3 (Seite und Hinweise). Der Zustand `Action` unterscheidet Erlaubnis und Bestätigung nur im Controller (`waitingForPermission`), die Seite sieht beide gleich.
