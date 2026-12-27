@@ -325,6 +325,8 @@ Samsung sagt zu: Seit One UI 6 laufen Vordergrunddienste von Apps mit Ziel Andro
 
 ### 4.6 Verteilung als APK
 
+> Die Umsetzung der Release-Version samt Update-Funktion steht in `docs/android/release.md`; die Schritte für den Besitzer in `docs/android/anleitung-release.md`.
+
 **Ablauf:**
 - Tag `android-vX.Y.Z` startet `.github/workflows/android-release.yml`. Der Desktop-Ablauf reagiert nur auf `v*` (`.github/workflows/release.yml:16-18`) und bleibt unberührt.
 - **Ein Android-Release darf nie „Latest“ sein.** Der Desktop-Updater liest `releases/latest/download/latest.json` (`src-tauri/tauri.conf.json:63-66`). Wäre ein Android-Release „Latest“, fände kein Desktop mehr Updates. Darum immer `gh release create … --latest=false`, und der Ablauf prüft danach, dass „Latest“ noch ein `v*`-Tag ist.
@@ -816,6 +818,8 @@ Die Werte dafür stehen nach Etappe 1 in `docs/android/fingerabdruecke.md`.
 3. [ ] Den Auto Blocker für die Testzeit ausschalten und danach wieder einschalten: „Einstellungen“ → „Sicherheit und Datenschutz“ → „Auto Blocker“.
 
 ### Teil C: Vor der ersten veröffentlichten APK, am besten vor März 2027
+
+> Geändert durch `docs/android/release.md` (Entscheidungen): kein Google-Entwicklerkonto jetzt; Schritt für Schritt in `docs/android/anleitung-release.md`.
 
 1. [ ] **Schlüssel erzeugen**, im eigenen Terminal, mit eigenem Passwort: `keytool -genkeypair -keystore prudii-release.jks -alias prudii -keyalg RSA -keysize 4096 -validity 10000`. Datei und Passwort an zwei getrennten Orten sichern, zum Beispiel Passwort-Manager und USB-Stick im Schrank. **Ohne sie gibt es nie wieder ein Update.**
 2. [ ] Fingerabdrücke ablesen: `keytool -list -v -keystore prudii-release.jks -alias prudii`. Den Microsoft-Hash liefert der Befehl aus Etappe 1, Aufgabe 1, mit dieser Datei.
