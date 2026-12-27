@@ -15,7 +15,7 @@ sealed interface UpdateState {
     /** The manifest could not be had or read: not the same as [UpToDate]. */
     data object CheckFailed : UpdateState
     data class Available(val info: UpdateInfo) : UpdateState
-    data class Downloading(val done: Long, val total: Long) : UpdateState
+    data class Downloading(val done: Long, val total: Long, val versionName: String = "") : UpdateState
     data object Installing : UpdateState
     data class Action(val intent: Intent) : UpdateState
     data class Blocked(val autoBlocker: Boolean) : UpdateState
@@ -33,6 +33,8 @@ class UpdateController internal constructor(
     /** The offer the daily check left behind (null: none, or it is installed already). */
     private val loadFound: () -> UpdateInfo? = { null },
     private val saveFound: (UpdateInfo?) -> Unit = {},
+    /** A check got an answer; the page shows when. */
+    private val checked: () -> Unit = {},
 ) {
     companion object {
         fun create(context: android.content.Context, outbox: OutboxGate): UpdateController {
@@ -43,6 +45,7 @@ class UpdateController internal constructor(
                 ApkInstaller(context, outbox),
                 { settings.found(currentVersionCode(context)) },
                 settings::setFound,
+                settings::checked,
             )
         }
     }
@@ -56,10 +59,12 @@ class UpdateController internal constructor(
         try {
             mutable.value = when (val result = checker().check()) {
                 is CheckResult.Newer -> {
+                    checked()
                     saveFound(result.info)
                     UpdateState.Available(result.info)
                 }
                 CheckResult.UpToDate -> {
+                    checked()
                     saveFound(null)
                     UpdateState.UpToDate
                 }
@@ -87,8 +92,8 @@ class UpdateController internal constructor(
             val kept = ready?.takeIf { it.info.sha256 == info.sha256 && it.file.isFile }
             val file = if (kept != null) kept.file else {
                 ready = null
-                mutable.value = UpdateState.Downloading(0, -1)
-                downloader.download(info) { done, total -> mutable.value = UpdateState.Downloading(done, total) }
+                mutable.value = UpdateState.Downloading(0, -1, info.versionName)
+                downloader.download(info) { done, total -> mutable.value = UpdateState.Downloading(done, total, info.versionName) }
             }
             ready = Ready(file, info)
             install(file, info)

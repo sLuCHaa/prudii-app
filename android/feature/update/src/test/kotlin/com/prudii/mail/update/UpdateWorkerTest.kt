@@ -57,7 +57,7 @@ class UpdateWorkerTest {
         assertEquals(0, planned().size)
 
         var told = 0
-        val result = runBlocking { DailyCheck(settings, ::checker) { told++ }.run() }
+        val result = runBlocking { DailyCheck(settings, ::checker) { told++; true }.run() }
         assertNull(result)
         assertEquals(0, server.requestCount)
         assertEquals(0, told)
@@ -67,7 +67,7 @@ class UpdateWorkerTest {
     fun noInstallWithoutTap() {
         offer()
         val told = mutableListOf<UpdateInfo>()
-        val result = runBlocking { DailyCheck(UpdateSettings(context), ::checker) { told += it }.run() }
+        val result = runBlocking { DailyCheck(UpdateSettings(context), ::checker) { told += it; true }.run() }
         assertNotNull(result)
         // One request: the manifest. The APK is never asked for, only a hint goes out.
         assertEquals(1, server.requestCount)
@@ -75,7 +75,7 @@ class UpdateWorkerTest {
 
         // The same version is not announced twice.
         offer()
-        runBlocking { DailyCheck(UpdateSettings(context), ::checker) { told += it }.run() }
+        runBlocking { DailyCheck(UpdateSettings(context), ::checker) { told += it; true }.run() }
         assertEquals(1, told.size)
     }
 
@@ -107,7 +107,7 @@ class UpdateWorkerTest {
     fun dailyFindShowsOnThePage() {
         offer()
         val settings = UpdateSettings(context)
-        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        runBlocking { DailyCheck(settings, ::checker) { true }.run() }
         // The page opens later: its controller starts with what the daily check found, and asks nothing.
         val page = controller(settings)
         assertEquals(UpdateState.Available(UpdateInfo(2, "0.2.0", "https://github.com/a/b.apk", SHA, "")), page.state.value)
@@ -118,7 +118,7 @@ class UpdateWorkerTest {
     fun foundIsGoneAfterTheUpdate() {
         offer()
         val settings = UpdateSettings(context)
-        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        runBlocking { DailyCheck(settings, ::checker) { true }.run() }
         assertNotNull(settings.found(1))
         assertNull(settings.found(2))
         // Gone for good, not only hidden.
@@ -130,9 +130,9 @@ class UpdateWorkerTest {
     fun upToDateClearsTheKeptOffer() {
         offer()
         val settings = UpdateSettings(context)
-        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        runBlocking { DailyCheck(settings, ::checker) { true }.run() }
         server.enqueue(MockResponse.Builder().body("""{"versionCode":1,"versionName":"0.1.0","url":"https://github.com/a/b.apk","sha256":"$SHA","notes":""}""").build())
-        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        runBlocking { DailyCheck(settings, ::checker) { true }.run() }
         assertNull(settings.found(1))
     }
 
@@ -140,9 +140,9 @@ class UpdateWorkerTest {
     fun noAnswerKeepsTheKeptOffer() {
         offer()
         val settings = UpdateSettings(context)
-        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        runBlocking { DailyCheck(settings, ::checker) { true }.run() }
         server.enqueue(MockResponse.Builder().code(500).build())
-        runBlocking { DailyCheck(settings, ::checker) {}.run() }
+        runBlocking { DailyCheck(settings, ::checker) { true }.run() }
         assertNotNull(settings.found(1))
     }
 
@@ -152,5 +152,83 @@ class UpdateWorkerTest {
         val settings = UpdateSettings(context)
         runBlocking { controller(settings).check() }
         assertNotNull(settings.found(1))
+    }
+
+    @Test
+    fun mutedVersionIsToldLater() {
+        offer()
+        val settings = UpdateSettings(context)
+        // Notifications are off: the hint did not appear, so the version does not count as told.
+        runBlocking { DailyCheck(settings, ::checker) { false }.run() }
+        assertEquals(0, settings.toldVersion)
+        assertNotNull(settings.found(1))
+
+        // Notifications are back: the next check tells it, once.
+        offer()
+        val told = mutableListOf<UpdateInfo>()
+        runBlocking { DailyCheck(settings, ::checker) { told += it; true }.run() }
+        assertEquals(1, told.size)
+        assertEquals(2, settings.toldVersion)
+    }
+
+    @Test
+    fun noteOpensUpdates() {
+        val shadow = org.robolectric.Shadows.shadowOf(context.packageManager)
+        val launcher = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
+        shadow.addResolveInfoForIntent(launcher, android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply { packageName = context.packageName; name = "com.prudii.mail.MainActivity" }
+        })
+        val intent = openUpdatesIntent(context)!!
+        assertEquals(true, intent.getBooleanExtra(EXTRA_OPEN_UPDATES, false))
+        // The word `MainActivity` reads (EXTRA_OPEN_UPDATES there) is this one.
+        assertEquals("openUpdates", EXTRA_OPEN_UPDATES)
+        assertEquals("com.prudii.mail.MainActivity", intent.component?.className)
+    }
+
+    @Test
+    fun updatedNoteOnce() {
+        val settings = UpdateSettings(context)
+        val told = mutableListOf<String>()
+        val note = UpdatedNote(settings) { told += it }
+        note.run(1, "0.1.0")
+        assertEquals("first start: nothing was updated", emptyList<String>(), told)
+        note.run(1, "0.1.0")
+        note.run(2, "0.2.0")
+        assertEquals(listOf("0.2.0"), told)
+        // A second start with the same version, and a start with an older one, say nothing.
+        note.run(2, "0.2.0")
+        note.run(1, "0.1.0")
+        assertEquals(listOf("0.2.0"), told)
+    }
+
+    @Test
+    fun laterHidesOnlyThisVersion() {
+        offer()
+        val settings = UpdateSettings(context)
+        runBlocking { DailyCheck(settings, ::checker) { true }.run() }
+        assertEquals(2, settings.shownOffer(1)?.versionCode)
+        settings.laterVersion = 2
+        assertNull(settings.shownOffer(1))
+        // The offer itself stays for the page "Updates".
+        assertNotNull(settings.found(1))
+        // A newer version is offered again.
+        server.enqueue(MockResponse.Builder().body("""{"versionCode":3,"versionName":"0.3.0","url":"https://github.com/a/b.apk","sha256":"$SHA","notes":""}""").build())
+        runBlocking { DailyCheck(settings, ::checker) { true }.run() }
+        assertEquals(3, settings.shownOffer(1)?.versionCode)
+    }
+
+    @Test
+    fun checkRemembersWhenItGotAnAnswer() {
+        var now = 1_000L
+        val settings = UpdateSettings(context) { now }
+        assertNull(settings.lastCheck)
+        // No answer: no time.
+        server.enqueue(MockResponse.Builder().code(500).build())
+        runBlocking { DailyCheck(settings, ::checker) { true }.run() }
+        assertNull(settings.lastCheck)
+        offer()
+        now = 5_000L
+        runBlocking { DailyCheck(settings, ::checker) { true }.run() }
+        assertEquals(5_000L, settings.lastCheck)
     }
 }

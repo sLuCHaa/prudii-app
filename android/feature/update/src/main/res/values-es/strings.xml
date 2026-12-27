@@ -3,4 +3,6 @@
     <string name="update_channel">Actualizaciones de la app</string>
     <string name="update_note_title">Actualización disponible</string>
     <string name="update_note_text">La versión %1$s está lista. Abre Prudii para instalarla.</string>
+    <string name="update_done_title">Prudii está actualizado</string>
+    <string name="update_done_text">Ahora funciona la versión %1$s.</string>
 </resources>

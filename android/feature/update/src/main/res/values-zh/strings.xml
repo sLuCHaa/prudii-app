@@ -3,4 +3,6 @@
     <string name="update_channel">应用更新</string>
     <string name="update_note_title">有可用更新</string>
     <string name="update_note_text">版本 %1$s 已就绪。打开 Prudii 进行安装。</string>
+    <string name="update_done_title">Prudii 已更新</string>
+    <string name="update_done_text">当前版本为 %1$s。</string>
 </resources>
