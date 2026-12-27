@@ -10,6 +10,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -144,5 +145,41 @@ class UpdateCheckerTest {
             assertTrue(job.isCancelled)
         }
         assertTrue((System.nanoTime() - t0) / 1_000_000 < 8_000)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class ManifestTest {
+    private fun manifest(extra: String = "") =
+        """{"versionCode":2,"versionName":"0.2.0","url":"$APK","sha256":"$SHA","notes":"Fixes"$extra}"""
+
+    @Test
+    fun oldManifestStillReads() {
+        val info = parseManifest(manifest())!!
+        assertEquals(UpdateInfo(2, "0.2.0", APK, SHA, "Fixes"), info)
+        assertNull(info.size)
+        assertEquals(emptyMap<String, String>(), info.notesByLanguage)
+        assertEquals("Fixes", info.notesFor("de"))
+    }
+
+    @Test
+    fun notesFollowTheLanguage() {
+        val info = parseManifest(manifest(""","size":11534336,"notesByLanguage":{"de":"Fehler behoben","en":"Fixes","x_y":"no"}"""))!!
+        assertEquals(11_534_336L, info.size)
+        assertEquals("Fehler behoben", info.notesFor("de"))
+        assertEquals("Fehler behoben", info.notesFor("DE"))
+        // A language without text falls back to the general one.
+        assertEquals("Fixes", info.notesFor("fr"))
+        assertEquals(setOf("de", "en"), info.notesByLanguage.keys)
+    }
+
+    @Test
+    fun badOptionalFieldsAreLeftOutNotFatal() {
+        for (extra in listOf(""","size":"big"""", ""","size":-5""", ""","size":0""", ""","size":1.5""", ""","notesByLanguage":[1]""", ""","notesByLanguage":{"de":5}""")) {
+            val info = parseManifest(manifest(extra))
+            assertNotNull(extra, info)
+            assertNull(extra, info!!.size)
+            assertEquals(emptyMap<String, String>(), info.notesByLanguage)
+        }
     }
 }

@@ -51,12 +51,14 @@ private class UpdateBridge(private val context: Context, sync: AppSync) : Update
 
     override val state: StateFlow<UpdateUi> = controller.state.map(::ui).stateIn(scope, SharingStarted.Eagerly, UpdateUi.Idle)
 
+    private fun language(): String = context.resources.configuration.locales[0].language
+
     private fun ui(state: UpdateState): UpdateUi = when (state) {
         UpdateState.Idle -> UpdateUi.Idle
         UpdateState.Checking -> UpdateUi.Checking
         UpdateState.UpToDate -> UpdateUi.UpToDate
         UpdateState.CheckFailed -> UpdateUi.CheckFailed
-        is UpdateState.Available -> UpdateUi.Available(state.info.versionName, state.info.notes)
+        is UpdateState.Available -> UpdateUi.Available(state.info.versionName, state.info.notesFor(language()), state.info.size)
         is UpdateState.Downloading -> UpdateUi.Downloading(state.done, state.total)
         UpdateState.Installing -> UpdateUi.Installing
         is UpdateState.Action -> UpdateUi.Action(state.intent)

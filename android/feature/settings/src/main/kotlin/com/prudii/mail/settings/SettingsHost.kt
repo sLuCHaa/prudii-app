@@ -131,7 +131,7 @@ sealed interface UpdateUi {
 
     /** The check got no usable answer (offline, no manifest, unreadable). */
     data object CheckFailed : UpdateUi
-    data class Available(val versionName: String, val notes: String) : UpdateUi
+    data class Available(val versionName: String, val notes: String, val size: Long? = null) : UpdateUi
     /** [total] is -1 if the size is not known. */
     data class Downloading(val done: Long, val total: Long) : UpdateUi
     data object Installing : UpdateUi
