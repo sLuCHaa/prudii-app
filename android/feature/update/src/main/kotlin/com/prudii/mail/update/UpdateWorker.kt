@@ -1,5 +1,6 @@
 package com.prudii.mail.update
 
+import java.io.File
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -181,11 +182,17 @@ private fun note(context: Context, id: Int, title: String, text: String, icon: I
  * After an update: once, the note "Prudii is updated" with the new version. Nothing on the first start ever (nothing was
  * updated) and nothing on a start with the same or an older version. A tap opens the app.
  */
-internal class UpdatedNote(private val settings: UpdateSettings, private val tell: (String) -> Unit) {
+internal class UpdatedNote(
+    private val settings: UpdateSettings,
+    /** The loaded file is of no use once the new version runs: it is removed. */
+    private val cleanUp: () -> Unit = {},
+    private val tell: (String) -> Unit,
+) {
     fun run(versionCode: Int, versionName: String) {
         val before = settings.seenVersion
         if (versionCode == before) return
         settings.seenVersion = versionCode
+        if (versionCode > before) cleanUp()
         if (before in 1 until versionCode) tell(versionName)
     }
 }
@@ -193,7 +200,7 @@ internal class UpdatedNote(private val settings: UpdateSettings, private val tel
 /** Called at every start of the release app. */
 fun announceUpdated(context: Context) {
     val info = context.packageManager.getPackageInfo(context.packageName, 0)
-    UpdatedNote(UpdateSettings(context)) { name ->
+    UpdatedNote(UpdateSettings(context), { File(File(context.cacheDir, "updates"), APK_NAME).delete() }) { name ->
         note(context, NOTE_UPDATED_ID, context.getString(R.string.update_done_title), context.getString(R.string.update_done_text, name), R.drawable.ic_stat_update, opens = null)
     }.run(currentVersionCode(context), info.versionName.orEmpty())
 }

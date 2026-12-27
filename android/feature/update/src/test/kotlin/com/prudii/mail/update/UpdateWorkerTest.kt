@@ -202,6 +202,19 @@ class UpdateWorkerTest {
     }
 
     @Test
+    fun updatedRemovesTheLoadedFile() {
+        val settings = UpdateSettings(context)
+        var cleaned = 0
+        val note = UpdatedNote(settings, { cleaned++ }) {}
+        note.run(1, "0.1.0")
+        note.run(1, "0.1.0")
+        note.run(2, "0.2.0")
+        assertEquals("only when the version rose", 2, cleaned)
+        note.run(2, "0.2.0")
+        assertEquals(2, cleaned)
+    }
+
+    @Test
     fun laterHidesOnlyThisVersion() {
         offer()
         val settings = UpdateSettings(context)
