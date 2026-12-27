@@ -141,9 +141,8 @@
     <string name="update_check_now">Rechercher maintenant</string>
     <string name="update_checking">Recherche en cours…</string>
     <string name="update_up_to_date">Aucune version plus récente trouvée.</string>
-    <string name="update_available">La version %1$s est disponible.</string>
+    <string name="update_available">La version %1$s est disponible</string>
     <string name="update_button">Mettre à jour</string>
-    <string name="update_downloading">Téléchargement… %1$d %%</string>
     <string name="update_downloading_unknown">Téléchargement…</string>
     <string name="update_installing">Installation…</string>
     <string name="update_action_text">Android a besoin de votre accord pour continuer.</string>
@@ -311,4 +310,16 @@
     <string name="battery_return_5_hint">Au plus toutes les 5 minutes. Après un redémarrage de l’app, toujours.</string>
     <string name="battery_saver">Relever moins souvent en mode économie d’énergie</string>
     <string name="battery_saver_text">Alors au plus toutes les 30 minutes, même pour « Instantané ». Le push est coupé en mode économie d’énergie et se reconnecte ensuite.</string>
+    <string name="update_checked_at">Dernière recherche : %1$s</string>
+    <string name="update_checked_current">Prudii était alors à jour.</string>
+    <string name="update_whats_new">Nouveautés de cette version</string>
+    <string name="update_button_size">Mettre à jour · %1$s</string>
+    <string name="update_downloading_title">Téléchargement de la version %1$s</string>
+    <string name="update_downloaded_of">%1$s sur %2$s</string>
+    <string name="update_percent">%1$d %%</string>
+    <string name="update_cancel">Annuler</string>
+    <string name="update_closes_title">Prudii se ferme brièvement</string>
+    <string name="update_closes_text">Android installe la mise à jour. Rouvrez ensuite Prudii.</string>
+    <string name="update_check_failed_title">La recherche a échoué</string>
+    <string name="update_check_again">Rechercher à nouveau</string>
 </resources>

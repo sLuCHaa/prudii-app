@@ -147,9 +147,8 @@
     <string name="update_check_now">Проверить сейчас</string>
     <string name="update_checking">Проверка…</string>
     <string name="update_up_to_date">Более новой версии не найдено.</string>
-    <string name="update_available">Доступна версия %1$s.</string>
+    <string name="update_available">Доступна версия %1$s</string>
     <string name="update_button">Обновить</string>
-    <string name="update_downloading">Загрузка… %1$d %%</string>
     <string name="update_downloading_unknown">Загрузка…</string>
     <string name="update_installing">Установка…</string>
     <string name="update_action_text">Android нужно ваше разрешение, чтобы продолжить.</string>
@@ -322,4 +321,16 @@
     <string name="battery_return_5_hint">Не чаще раза в 5 минут. После перезапуска приложения всегда.</string>
     <string name="battery_saver">Реже загружать в режиме энергосбережения</string>
     <string name="battery_saver_text">Тогда не чаще раза в 30 минут, даже при «Мгновенно». В режиме энергосбережения push отключён и потом подключается снова.</string>
+    <string name="update_checked_at">Последняя проверка: %1$s</string>
+    <string name="update_checked_current">Тогда Prudii был актуален.</string>
+    <string name="update_whats_new">Что нового в этой версии</string>
+    <string name="update_button_size">Обновить · %1$s</string>
+    <string name="update_downloading_title">Загрузка версии %1$s</string>
+    <string name="update_downloaded_of">%1$s из %2$s</string>
+    <string name="update_percent">%1$d %%</string>
+    <string name="update_cancel">Отмена</string>
+    <string name="update_closes_title">Prudii ненадолго закроется</string>
+    <string name="update_closes_text">Android установит обновление. После этого откройте Prudii снова.</string>
+    <string name="update_check_failed_title">Проверка не удалась</string>
+    <string name="update_check_again">Проверить ещё раз</string>
 </resources>

@@ -74,8 +74,12 @@ class UpdatePageTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun show(state: UpdateUi, daily: Boolean = true, onDaily: (Boolean) -> Unit = {}, onCheck: () -> Unit = {}, onUpdate: () -> Unit = {}) =
-        rule.setContent { PrudiiTheme { UpdatePage(state, daily, "0.1.0", {}, onDaily = onDaily, onCheck = onCheck, onUpdate = onUpdate) } }
+    private fun show(
+        state: UpdateUi, daily: Boolean = true, onDaily: (Boolean) -> Unit = {}, onCheck: () -> Unit = {}, onUpdate: () -> Unit = {},
+        lastCheck: Long? = null, onCancel: () -> Unit = {},
+    ) = rule.setContent {
+        PrudiiTheme { UpdatePage(state, daily, "0.1.0", {}, onDaily = onDaily, onCheck = onCheck, onUpdate = onUpdate, lastCheck = lastCheck, onCancel = onCancel) }
+    }
 
     @Test
     fun versionSwitchAndCheckButton() {
@@ -94,10 +98,58 @@ class UpdatePageTest {
     fun updateOnlyAfterTapOnTheButton() {
         var updates = 0
         show(UpdateUi.Available("0.2.0", "Fixes"), onUpdate = { updates++ })
-        rule.onNodeWithText("Version 0.2.0 is available.").assertIsDisplayed()
+        rule.onNodeWithText("Version 0.2.0 is available").assertIsDisplayed()
         assertEquals(0, updates)
         rule.onNodeWithText("Update").performClick()
         assertEquals(1, updates)
+    }
+
+    @Test
+    fun availableShowsNotesAndSizeOnTheButton() {
+        var updates = 0
+        show(UpdateUi.Available("0.2.0", "- One\n* Two\n\n• Three\nFour\nFive\nSix", 11_534_336L), onUpdate = { updates++ }, lastCheck = System.currentTimeMillis())
+        rule.onNodeWithText("What’s new in this version").assertIsDisplayed()
+        for (line in listOf("One", "Two", "Three", "Four", "Five")) rule.onNodeWithText(line).assertIsDisplayed()
+        // Five lines at most.
+        rule.onNodeWithText("Six").assertDoesNotExist()
+        rule.onNodeWithText("Last checked:", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Update · ", substring = true).performClick()
+        assertEquals(1, updates)
+    }
+
+    @Test
+    fun noteLinesDropMarksAndBlankLines() {
+        assertEquals(listOf("A", "B", "C"), noteLines("- A\n\n * B \n• C"))
+        assertEquals(5, noteLines("1\n2\n3\n4\n5\n6\n7").size)
+        assertEquals(emptyList<String>(), noteLines("  \n"))
+    }
+
+    @Test
+    fun downloadShowsProgressAndCancels() {
+        var cancels = 0
+        show(UpdateUi.Downloading(5_000_000, 10_000_000, "0.2.0"), onCancel = { cancels++ })
+        rule.onNodeWithText("Version 0.2.0 is downloading").assertIsDisplayed()
+        rule.onNodeWithText("50 %").assertIsDisplayed()
+        rule.onNodeWithText("Prudii closes briefly").assertIsDisplayed()
+        rule.onNodeWithText("Cancel").performClick()
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun failedCheckHasItsOwnNoteWithRetry() {
+        var checks = 0
+        show(UpdateUi.CheckFailed, onCheck = { checks++ }, lastCheck = System.currentTimeMillis())
+        rule.onNodeWithText("The check did not work").assertIsDisplayed()
+        rule.onNodeWithText("Last checked:", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Prudii was up to date then.").assertIsDisplayed()
+        rule.onNodeWithText("Search again").performClick()
+        assertEquals(1, checks)
+    }
+
+    @Test
+    fun stoppedUpdateDoesNotClaimTheAppWasCurrent() {
+        show(UpdateUi.Failed(UpdateFailure.NETWORK), lastCheck = System.currentTimeMillis())
+        rule.onNodeWithText("Prudii was up to date then.").assertDoesNotExist()
     }
 
     @Test
@@ -119,8 +171,8 @@ class UpdatePageTest {
     @Test
     fun layoutAt400And700And1280dp() {
         val screens = listOf(
-            UpdateUi.Idle, UpdateUi.Checking, UpdateUi.UpToDate, UpdateUi.CheckFailed, UpdateUi.Available("0.2.0", "Fixes and more fixes"),
-            UpdateUi.Downloading(5, 10), UpdateUi.Downloading(5, -1), UpdateUi.Installing,
+            UpdateUi.Idle, UpdateUi.Checking, UpdateUi.UpToDate, UpdateUi.CheckFailed, UpdateUi.Available("0.2.0", "Fixes and more fixes\nA second line", 11_000_000), UpdateUi.Available("0.2.0", ""),
+            UpdateUi.Downloading(5, 10, "0.2.0"), UpdateUi.Downloading(5, -1), UpdateUi.Installing,
             UpdateUi.Action(Intent("x")), UpdateUi.Blocked(true), UpdateUi.Failed(UpdateFailure.SPACE), UpdateUi.Failed(UpdateFailure.CERTIFICATE),
         )
         for (size in listOf("w400dp-h800dp-port", "w700dp-h1000dp-port", "w1280dp-h800dp-land")) {
@@ -128,7 +180,7 @@ class UpdatePageTest {
                 RuntimeEnvironment.setQualifiers("+$size")
                 rule.activityRule.scenario.recreate()
                 rule.activityRule.scenario.onActivity {
-                    it.setContent { PrudiiTheme { UpdatePage(ui, true, "0.1.0", {}) } }
+                    it.setContent { PrudiiTheme { UpdatePage(ui, true, "0.1.0", {}, lastCheck = 1_700_000_000_000L) } }
                 }
                 rule.waitForIdle()
                 val root = rule.onRoot().getUnclippedBoundsInRoot()

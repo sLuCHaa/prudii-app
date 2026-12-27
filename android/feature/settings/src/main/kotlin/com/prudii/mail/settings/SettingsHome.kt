@@ -77,15 +77,17 @@ fun SettingsHomeRoute(model: SettingsViewModel, actions: HomeActions, modifier: 
     val sync by model.sync.collectAsStateWithLifecycle()
     val prefs by model.preferences.collectAsStateWithLifecycle()
     val storage by model.storage.collectAsStateWithLifecycle()
+    var updateAvailable = false
     val update = model.updater?.let { host ->
         val now by host.state.collectAsStateWithLifecycle()
+        updateAvailable = now is UpdateUi.Available
         updateSummary(LocalResources.current, host.versionName, now)
     }
     val sidebar by model.sidebar.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.measureStorage() }
     val known = state
     if (known == null) Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-    else SettingsHome(known, sync.orEmpty(), prefs, storage, update, actions, modifier, beside, selected, sidebar?.changed == true)
+    else SettingsHome(known, sync.orEmpty(), prefs, storage, update, actions, modifier, beside, selected, sidebar?.changed == true, updateAvailable)
 }
 
 /** [update] is what the row "Updates" says; null leaves it out. */
@@ -101,6 +103,8 @@ internal fun SettingsHome(
     beside: Boolean = false,
     selected: HomeChoice? = null,
     sidebarChanged: Boolean = false,
+    /** The row "Updates" says that a version waits, in the accent colour. */
+    updateAvailable: Boolean = false,
 ) {
     val texts = LocalResources.current
     val context = LocalContext.current
@@ -126,16 +130,17 @@ internal fun SettingsHome(
                 SettingsPages.STORAGE, row, R.string.page_storage,
                 remember(storage, texts, context) { storageSummary(texts, storage) { Formatter.formatShortFileSize(context, it) } }, PrudiiIcons.Storage, actions.onOpen,
             )
-            if (update != null) page(SettingsPages.UPDATES, row, R.string.update_title, update, PrudiiIcons.Refresh, actions.onOpen)
+            if (update != null) page(SettingsPages.UPDATES, row, R.string.update_title, update, PrudiiIcons.Refresh, actions.onOpen, accent = updateAvailable)
         }
     }
 }
 
 @Composable
 private fun RowCardScope.page(
-    key: String, selected: String?, title: Int, text: String?, icon: Int, onOpen: (String) -> Unit, alarm: Boolean = false,
+    key: String, selected: String?, title: Int, text: String?, icon: Int, onOpen: (String) -> Unit, alarm: Boolean = false, accent: Boolean = false,
 ) = row(
-    stringResource(title), text, icon, textColor = if (alarm) MaterialTheme.colorScheme.error else null, selected = key == selected,
+    stringResource(title), text, icon,
+    textColor = if (alarm) MaterialTheme.colorScheme.error else if (accent) MaterialTheme.colorScheme.primary else null, selected = key == selected,
 ) { onOpen(key) }
 
 /** From this font size on, a name does not fit below a circle: the accounts are rows. */

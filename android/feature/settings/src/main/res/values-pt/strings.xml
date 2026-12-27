@@ -141,9 +141,8 @@
     <string name="update_check_now">Procurar agora</string>
     <string name="update_checking">Procurando…</string>
     <string name="update_up_to_date">Nenhuma versão mais nova encontrada.</string>
-    <string name="update_available">A versão %1$s está disponível.</string>
+    <string name="update_available">A versão %1$s está disponível</string>
     <string name="update_button">Atualizar</string>
-    <string name="update_downloading">Baixando… %1$d %%</string>
     <string name="update_downloading_unknown">Baixando…</string>
     <string name="update_installing">Instalando…</string>
     <string name="update_action_text">O Android precisa da sua permissão para continuar.</string>
@@ -311,4 +310,16 @@
     <string name="battery_return_5_hint">No máximo a cada 5 minutos. Depois de reiniciar a app, sempre.</string>
     <string name="battery_saver">Obter com menos frequência na poupança de energia</string>
     <string name="battery_saver_text">Então no máximo a cada 30 minutos, também com «Instantâneo». O push fica desligado na poupança de energia e volta a ligar depois.</string>
+    <string name="update_checked_at">Última busca: %1$s</string>
+    <string name="update_checked_current">Naquela hora, o Prudii estava atualizado.</string>
+    <string name="update_whats_new">Novidades desta versão</string>
+    <string name="update_button_size">Atualizar · %1$s</string>
+    <string name="update_downloading_title">Baixando a versão %1$s</string>
+    <string name="update_downloaded_of">%1$s de %2$s</string>
+    <string name="update_percent">%1$d %%</string>
+    <string name="update_cancel">Cancelar</string>
+    <string name="update_closes_title">O Prudii fecha por um instante</string>
+    <string name="update_closes_text">O Android instala a atualização. Depois, abra o Prudii de novo.</string>
+    <string name="update_check_failed_title">A busca não funcionou</string>
+    <string name="update_check_again">Procurar de novo</string>
 </resources>

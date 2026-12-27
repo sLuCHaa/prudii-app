@@ -21,6 +21,7 @@ import com.prudii.mail.ui.MailTextSize
 import com.prudii.mail.ui.SyncRun
 import java.io.File
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 data class SettingsAccount(
@@ -132,8 +133,8 @@ sealed interface UpdateUi {
     /** The check got no usable answer (offline, no manifest, unreadable). */
     data object CheckFailed : UpdateUi
     data class Available(val versionName: String, val notes: String, val size: Long? = null) : UpdateUi
-    /** [total] is -1 if the size is not known. */
-    data class Downloading(val done: Long, val total: Long) : UpdateUi
+    /** [total] is -1 if the size is not known; [versionName] is the version that is loaded. */
+    data class Downloading(val done: Long, val total: Long, val versionName: String = "") : UpdateUi
     data object Installing : UpdateUi
     data class Action(val intent: android.content.Intent) : UpdateUi
     /** [autoBlocker]: a Samsung phone, where the Auto Blocker is the likely cause. */
@@ -146,8 +147,14 @@ interface UpdateHost {
     val versionName: String
     val checkDaily: StateFlow<Boolean>
     val state: StateFlow<UpdateUi>
+
+    /** When a check last got an answer (epoch milliseconds); null: never. */
+    val lastCheck: StateFlow<Long?> get() = MutableStateFlow(null)
     fun setCheckDaily(on: Boolean)
     fun check()
+
+    /** Stops a running download; the offer stays. */
+    fun cancel() = Unit
 
     /** Loads and installs; only called after the user tapped "Update". */
     fun update()

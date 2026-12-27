@@ -129,9 +129,8 @@
     <string name="update_check_now">立即检查</string>
     <string name="update_checking">正在检查…</string>
     <string name="update_up_to_date">未发现更新的版本。</string>
-    <string name="update_available">版本 %1$s 可用。</string>
+    <string name="update_available">版本 %1$s 可用</string>
     <string name="update_button">更新</string>
-    <string name="update_downloading">正在下载… %1$d %%</string>
     <string name="update_downloading_unknown">正在下载…</string>
     <string name="update_installing">正在安装…</string>
     <string name="update_action_text">Android 需要你的许可才能继续。</string>
@@ -295,4 +294,16 @@
     <string name="battery_return_5_hint">最多每 5 分钟一次。应用重启后总是收取。</string>
     <string name="battery_saver">节电模式下降低收取频率</string>
     <string name="battery_saver_text">此时最多每 30 分钟一次，“即时”也一样。节电模式下推送会断开，之后重新连接。</string>
+    <string name="update_checked_at">上次检查：%1$s</string>
+    <string name="update_checked_current">当时 Prudii 已是最新版本。</string>
+    <string name="update_whats_new">此版本的新内容</string>
+    <string name="update_button_size">更新 · %1$s</string>
+    <string name="update_downloading_title">正在下载版本 %1$s</string>
+    <string name="update_downloaded_of">%1$s / %2$s</string>
+    <string name="update_percent">%1$d %%</string>
+    <string name="update_cancel">取消</string>
+    <string name="update_closes_title">Prudii 将短暂关闭</string>
+    <string name="update_closes_text">Android 会安装更新。之后请再次打开 Prudii。</string>
+    <string name="update_check_failed_title">检查未成功</string>
+    <string name="update_check_again">再次检查</string>
 </resources>
