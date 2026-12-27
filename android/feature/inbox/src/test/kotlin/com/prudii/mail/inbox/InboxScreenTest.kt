@@ -405,6 +405,19 @@ abstract class InboxScreenTest(private val fontScale: Float = 1f) {
     }
 
     @Test
+    fun bannerOpensUpdates() {
+        seed { arbeit() }
+        host.change { it.copy(update = UpdateOffer("0.2.0", "Signatur pro Konto")) }
+        show()
+        text("Version 0.2.0 ist verfügbar").assertIsDisplayed()
+        text("Neu: Signatur pro Konto").assertExists()
+        bannerButton("Ansehen").performClick()
+        assertEquals(listOf("openUpdates"), host.calls)
+        bannerButton("Später").performClick()
+        text("Version 0.2.0 ist verfügbar").assertDoesNotExist()
+    }
+
+    @Test
     fun paused() {
         seed { arbeit() }
         host.change { it.copy(pause = at("2027-01-15T02:10")..at("2027-01-15T07:45")) }

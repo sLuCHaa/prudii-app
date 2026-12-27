@@ -234,4 +234,7 @@
         <item quantity="one">%1$s Mail geladen</item>
         <item quantity="other">%1$s Mails geladen</item>
     </plurals>
+    <string name="update_banner_title">Version %1$s ist verfügbar</string>
+    <string name="update_banner_text">Neu: %1$s</string>
+    <string name="update_banner_see">Ansehen</string>
 </resources>

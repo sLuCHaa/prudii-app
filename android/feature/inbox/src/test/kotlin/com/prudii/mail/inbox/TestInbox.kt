@@ -89,6 +89,16 @@ internal class FakeHost : InboxHost {
         calls += "openSettings"
     }
 
+    override fun laterUpdate() {
+        calls += "laterUpdate"
+        // As the app does: this version is put off, so the state loses it.
+        change { it.copy(update = null) }
+    }
+
+    override fun openUpdates() {
+        calls += "openUpdates"
+    }
+
     /** Whether [states] get the new order; without it the source stays as it was. */
     var keepsOrder = true
 

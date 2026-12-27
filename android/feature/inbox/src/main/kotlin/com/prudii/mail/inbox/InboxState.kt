@@ -35,6 +35,10 @@ interface InboxHost {
     fun openDrafts() = Unit
     fun openSettings() = Unit
 
+    /** The note in the inbox "Version X is available": "Later" holds for this version, "View" opens the page "Updates". */
+    fun laterUpdate() = Unit
+    fun openUpdates() = Unit
+
     /** The sidebar as it was arranged. [shown]: the fixed folders on the screen, the others keep their places. */
     fun setFolderOrder(shown: List<FolderRole>) = Unit
 
@@ -88,7 +92,12 @@ data class HostState(
     val order: SidebarOrder = SidebarOrder(),
     /** The accounts do not stand in the order they were added. */
     val accountsArranged: Boolean = false,
+    /** A newer version of the app waits and was not put off with "Later"; null: none. */
+    val update: UpdateOffer? = null,
 )
+
+/** [summary]: the first line of what is new, if the manifest names one. */
+data class UpdateOffer(val versionName: String, val summary: String? = null)
 
 /** Which folders show a number: unread in all of them, how many lie in spam and trash, how many are starred. */
 data class Counts(val allFolders: Boolean = false, val cleanup: Boolean = true, val starred: Boolean = false)
@@ -100,6 +109,9 @@ sealed interface Banner {
     data class Paused(val from: Long, val to: Long) : Banner
     data class ActionsFailed(val count: Int) : Banner
     data class OutboxTrouble(val count: Int) : Banner
+
+    /** Last of all: a new version of the app. */
+    data class Update(val versionName: String, val summary: String? = null) : Banner
 }
 
 /** The end of the list. */
