@@ -288,6 +288,7 @@
         <item quantity="other">%d comptes enregistrés</item>
     </plurals>
     <string name="battery_title">Relève et batterie</string>
+    <string name="battery_intro">La fréquence de relève se règle pour chaque compte. Ici, tu décides pour tous les comptes ce qui est relevé en arrière-plan et quand Prudii relève en plus ou moins souvent.</string>
     <string name="battery_folders">Relever avec le push et en arrière-plan</string>
     <string name="battery_folders_all">Tous les dossiers</string>
     <string name="battery_folders_core">Réception, spam</string>

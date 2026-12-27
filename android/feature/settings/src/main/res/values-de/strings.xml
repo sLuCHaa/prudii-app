@@ -281,6 +281,7 @@
         <item quantity="other">%d Konten gespeichert</item>
     </plurals>
     <string name="battery_title">Abruf und Akku</string>
+    <string name="battery_intro">Wie oft abgerufen wird, stellst du je Konto ein. Hier legst du für alle Konten fest, was im Hintergrund geholt wird und wann Prudii zusätzlich oder seltener abruft.</string>
     <string name="battery_folders">Bei Push und im Hintergrund holen</string>
     <string name="battery_folders_all">Alle Ordner</string>
     <string name="battery_folders_core">Posteingang, Spam</string>

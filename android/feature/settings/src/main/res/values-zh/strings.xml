@@ -272,6 +272,7 @@
         <item quantity="other">已保存 %d 个账户</item>
     </plurals>
     <string name="battery_title">收信与电量</string>
+    <string name="battery_intro">收信的频率在每个账户中单独设置。在这里为所有账户统一设置后台收取的内容，以及 Prudii 何时额外收信或降低收信频率。</string>
     <string name="battery_folders">推送和后台时收取</string>
     <string name="battery_folders_all">所有文件夹</string>
     <string name="battery_folders_core">收件箱、垃圾邮件</string>

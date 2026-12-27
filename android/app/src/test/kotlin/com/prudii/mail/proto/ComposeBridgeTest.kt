@@ -199,4 +199,14 @@ class ComposeBridgeTest : ProtoTestBase() {
         assertEquals("file", com.prudii.mail.cleanName(" / "))
         assertEquals(120, com.prudii.mail.cleanName("x".repeat(500)).length)
     }
+
+    /** The reported case: a Gmail account with a signature gets it in a new mail and in a reply, with the default switches. */
+    @Test fun aGmailAccountWithASignatureGetsItInNewMailAndReply() {
+        addAccount("g", GMAIL)
+        sync.signatures.set("g", "<p>Html</p>")
+        assertEquals("<p>Html</p>", runBlocking { bridge.accountSignatureHtml("g", DraftKind.NEW) })
+        assertEquals("<p>Html</p>", runBlocking { bridge.accountSignatureHtml("g", DraftKind.REPLY) })
+        val id = runBlocking { bridge.newDraft("g")!! }
+        assertEquals("g", senderOf(id))
+    }
 }

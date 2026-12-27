@@ -25,9 +25,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The text of a new draft that has a signature: an empty line for the text, a blank line, the signature. */
-fun signatureBlock(signature: String): String = if (signature.isBlank()) "" else "\n\n" + signature.trim()
-
 /** Above this many characters the original is quoted as text only, and cut. */
 const val MAX_QUOTE_CHARS = 200_000
 
@@ -45,8 +42,6 @@ class ReplyFactory(
     private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
     private val completeMillis: Long = 15_000,
-    /** The signature to add to a new draft of this kind; empty: none. */
-    private val signature: (accountId: String, kind: DraftKind) -> String = { _, _ -> "" },
 ) {
     private val loading = ConcurrentHashMap.newKeySet<Long>()
 
@@ -77,7 +72,7 @@ class ReplyFactory(
             references = if (forward) emptyList() else replyReferences(mail.references, mail.inReplyTo, mail.messageId),
             to = people?.to.orEmpty(), cc = people?.cc.orEmpty(), bcc = emptyList(),
             subject = if (forward) forwardSubject(mail.subject) else replySubject(mail.subject),
-            text = signatureBlock(signature(mail.accountId, kind)), quoteText = quoted.first, quoteHtml = quoted.second, createdAt = 0, updatedAt = 0,
+            text = "", quoteText = quoted.first, quoteHtml = quoted.second, createdAt = 0, updatedAt = 0,
         )
         // The draft and its loading rows are made together: a process that ends in between cannot leave a forward without its files.
         val files = if (forward) (mail.attachments + mail.inlineParts).map { part ->

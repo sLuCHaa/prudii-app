@@ -49,6 +49,15 @@ class BatterySectionTest {
     private fun tap(text: String) = rule.onNodeWithText(text).performScrollTo().performClick()
 
     @Test
+    fun introStandsBeforeTheChoices() {
+        show()
+        val intro = rule.onNodeWithText("How often to fetch is set per account.", substring = true)
+        intro.assertIsDisplayed()
+        assertTrue(intro.getBoundsInRoot().top < top("All folders"))
+        assertTrue(top("Fetching and battery") < intro.getBoundsInRoot().top)
+    }
+
+    @Test
     fun defaultsShowToday() {
         show()
         rule.onNodeWithText("Fetching and battery").assertIsDisplayed()

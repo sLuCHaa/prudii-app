@@ -7,6 +7,20 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import com.prudii.mail.rules.MailFit
+import com.prudii.mail.rules.hasSignatureDivider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -210,31 +224,47 @@ private fun TopBar(model: ComposeViewModel, ui: ComposeUi.Editing?) {
 @Composable
 private fun Form(model: ComposeViewModel, ui: ComposeUi.Editing, onOpenAccount: (String) -> Unit) {
     val form = ui.form
+    // The message keeps what is typed in its own state: the IME and the model must not fight over the cursor.
+    val body = remember { mutableStateOf(form.body) }
+    val bodyFocus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = MAX_TEXT_WIDTH).fillMaxWidth().padding(bottom = 72.dp)) {
-                FromRow(ui, model::setAccount)
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(verticalAlignment = Alignment.Top) {
-                    Recipients(ComposeField.TO, stringResource(R.string.compose_to), form.to, ui.focus, model, model::setTo, Modifier.weight(1f), ui.sending)
-                    if (!form.showCopies) {
-                        TextButton(model::showCopies, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.compose_cc_bcc)) }
+                Column(Modifier.fillMaxWidth().testTag("compose_head")) {
+                    FromRow(ui, model::setAccount)
+                    Recipients(
+                        ComposeField.TO, stringResource(R.string.compose_to), form.to, ui.focus, model, model::setTo, Modifier.fillMaxWidth(), ui.sending,
+                        trailing = if (form.showCopies) null else ({
+                            TextButton(model::showCopies) { Text(stringResource(R.string.compose_cc_bcc)) }
+                        }),
+                    )
+                    if (form.showCopies) {
+                        Recipients(ComposeField.CC, stringResource(R.string.compose_cc), form.cc, ui.focus, model, model::setCc, Modifier.fillMaxWidth(), ui.sending)
+                        Recipients(ComposeField.BCC, stringResource(R.string.compose_bcc), form.bcc, ui.focus, model, model::setBcc, Modifier.fillMaxWidth(), ui.sending)
                     }
+                    Field(ComposeField.SUBJECT, stringResource(R.string.compose_subject), form.subject, ui.focus, model, model::setSubject, Modifier.fillMaxWidth(), readOnly = ui.sending)
                 }
-                if (form.showCopies) {
-                    Recipients(ComposeField.CC, stringResource(R.string.compose_cc), form.cc, ui.focus, model, model::setCc, Modifier.fillMaxWidth(), ui.sending)
-                    Recipients(ComposeField.BCC, stringResource(R.string.compose_bcc), form.bcc, ui.focus, model, model::setBcc, Modifier.fillMaxWidth(), ui.sending)
-                }
-                Field(ComposeField.SUBJECT, stringResource(R.string.compose_subject), form.subject, ui.focus, model, model::setSubject, Modifier.fillMaxWidth(), readOnly = ui.sending)
-                Field(
-                    ComposeField.BODY, stringResource(R.string.compose_body), form.body, ui.focus, model, model::setBody,
-                    Modifier.fillMaxWidth().heightIn(min = 240.dp), singleLine = false, readOnly = ui.sending,
+                BodyField(
+                    ComposeField.BODY, stringResource(R.string.compose_body), body, ui.focus, model, model::setBody, bodyFocus, readOnly = ui.sending,
                 )
-                ui.signatureHtml?.let { SignatureBlock(it, model::removeSignature, ui.sending) }
+                ui.signatureHtml?.let { html ->
+                    if (!hasSignatureDivider(html)) SignatureDivider()
+                    SignatureBlock(html, model::removeSignature, ui.sending)
+                }
                 for (file in ui.files) FileRow(file, model)
                 for (file in ui.pending) PendingRow(file, model)
                 if (ui.files.isNotEmpty()) FilesTotal(ui.files)
                 ui.quote?.let { Quote(it) }
+                // The free space under everything: a tap puts the cursor at the end of the message.
+                Box(
+                    Modifier.fillMaxWidth().height(160.dp).testTag("tap_below").clickable(
+                        interactionSource = remember { MutableInteractionSource() }, indication = null,
+                    ) {
+                        body.value = body.value.copy(selection = TextRange(body.value.text.length))
+                        model.setBody(body.value)
+                        runCatching { bodyFocus.requestFocus() }
+                    },
+                )
             }
         }
         val blocker = ui.blocker
@@ -258,12 +288,42 @@ private fun Recipients(
     onChange: (TextFieldValue) -> Unit,
     modifier: Modifier,
     readOnly: Boolean,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     RecipientField(
         label = label, value = value.text, onValueChange = { onChange(TextFieldValue(it)) }, suggest = model::suggest,
         tag = "field-${field.name}", modifier = modifier, focusOnStart = focus == field, onFocused = { model.focused(field) },
-        readOnly = readOnly,
+        readOnly = readOnly, trailing = trailing,
     )
+}
+
+/**
+ * One line of the head: the name on the left (always there, also when the field is filled), the content, and a line underneath.
+ * The line is 1 dp, 16 dp indented; under the [last] line it spans the whole width. With the focus, name and line take the accent
+ * and the line is 2 dp. The lines of the head lie on one ground, the message on the page's.
+ */
+@Composable
+internal fun HeaderLine(
+    label: String,
+    focused: Boolean,
+    last: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().background(colors.surfaceContainerLow)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.Top) {
+            Text(
+                label, Modifier.widthIn(min = 68.dp).padding(top = 16.dp, end = 12.dp), style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium, color = if (focused) colors.primary else colors.onSurfaceVariant,
+            )
+            content()
+        }
+        Box(
+            Modifier.fillMaxWidth().padding(start = if (last) 0.dp else 16.dp).height(if (focused) 2.dp else 1.dp)
+                .background(if (focused) colors.primary else colors.outlineVariant),
+        )
+    }
 }
 
 @Composable
@@ -275,30 +335,69 @@ private fun Field(
     model: ComposeViewModel,
     onChange: (TextFieldValue) -> Unit,
     modifier: Modifier,
-    singleLine: Boolean = true,
-    email: Boolean = false,
     readOnly: Boolean = false,
 ) {
     // The field keeps what is typed in its own state: the IME and the model must not fight over the cursor.
     var local by remember { mutableStateOf(value) }
+    var focused by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
     // After a turn of the screen the field that had the focus gets it back.
     LaunchedEffect(Unit) { if (focus == field) runCatching { requester.requestFocus() } }
-    TextField(
-        value = local,
+    HeaderLine(label, focused, last = true, modifier) {
+        BasicTextField(
+            value = local,
+            onValueChange = {
+                local = it
+                onChange(it)
+            },
+            modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("field-${field.name}").focusRequester(requester)
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (it.isFocused) model.focused(field)
+                }
+                .semantics { if (local.text.isEmpty()) contentDescription = label },
+            readOnly = readOnly,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            decorationBox = { inner -> Box(Modifier.heightIn(min = 52.dp), contentAlignment = Alignment.CenterStart) { inner() } },
+        )
+    }
+}
+
+/** The message: no name above it, only a hint while it is empty (TalkBack still gets the name). */
+@Composable
+private fun BodyField(
+    field: ComposeField,
+    hint: String,
+    state: MutableState<TextFieldValue>,
+    focus: ComposeField?,
+    model: ComposeViewModel,
+    onChange: (TextFieldValue) -> Unit,
+    requester: FocusRequester,
+    readOnly: Boolean = false,
+) {
+    LaunchedEffect(Unit) { if (focus == field) runCatching { requester.requestFocus() } }
+    BasicTextField(
+        value = state.value,
         onValueChange = {
-            local = it
+            state.value = it
             onChange(it)
         },
-        modifier = modifier.testTag("field-${field.name}").focusRequester(requester).onFocusChanged { if (it.isFocused) model.focused(field) },
-        label = { Text(label) },
-        singleLine = singleLine,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).testTag("field-${field.name}").focusRequester(requester)
+            .onFocusChanged { if (it.isFocused) model.focused(field) }
+            .semantics { contentDescription = hint },
         readOnly = readOnly,
-        keyboardOptions = if (email) KeyboardOptions(keyboardType = KeyboardType.Email) else KeyboardOptions.Default,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-        ),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        decorationBox = { inner ->
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                if (state.value.text.isEmpty()) {
+                    Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                }
+                inner()
+            }
+        },
     )
 }
 
@@ -308,21 +407,21 @@ private fun FromRow(ui: ComposeUi.Editing, onPick: (String) -> Unit) {
     val chosen = ui.accounts.firstOrNull { it.id == ui.form.accountId }
     val pick = stringResource(R.string.compose_from_pick)
     Box {
-        Row(
-            Modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = 16.dp, vertical = 12.dp)
+        HeaderLine(
+            stringResource(R.string.compose_from), focused = false, last = false,
+            modifier = Modifier.clickable { open = true }
                 .semantics(mergeDescendants = true) {
                     contentDescription = pick
                     chosen?.let { stateDescription = it.address }
                 },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.compose_from), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            if (chosen != null) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(Color(chosen.color)))
-                Text(chosen.address, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.weight(1f).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (chosen != null) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(chosen.color)))
+                    Text(chosen.address, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(painterResource(PrudiiIcons.CaretDown), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(painterResource(PrudiiIcons.CaretDown), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(open, { open = false }) {
             for (account in ui.accounts) {
@@ -403,18 +502,40 @@ private fun Quote(text: String) {
     }
 }
 
+/** The short line in the accent colour in front of the signature, as in the mail that goes out: 20 dp above, 14 dp below. */
+@Composable
+private fun SignatureDivider() {
+    Column(Modifier.padding(start = 16.dp)) {
+        Spacer(Modifier.height(20.dp))
+        Box(Modifier.width(48.dp).height(2.dp).background(MaterialTheme.colorScheme.primary).testTag("signature_divider"))
+        Spacer(Modifier.height(14.dp))
+    }
+}
+
+/**
+ * The page of the signature: in a dark design the colours go the way they do in the reading view and the ground stays
+ * transparent, in a light one it is as the signature was made.
+ */
+internal fun signaturePage(html: String, dark: Boolean, ground: Int): String {
+    val head = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+    if (!dark) return "<html><head>$head</head><body style=\"margin:8px;color:#000;background:transparent\">$html</body></html>"
+    val hex = "%06x".format(ground and 0xFFFFFF)
+    return "<html style=\"${MailFit.GROUND}:#$hex\"><head>$head</head>" +
+        "<body style=\"margin:8px;color:#e5e5e5;background:transparent\">${MailFit.fit(html).darkHtml}</body></html>"
+}
+
 /** The HTML signature as a finished block below the text; the X leaves it out of this mail. No script, no network, no links. */
 @Composable
 private fun SignatureBlock(html: String, onRemove: () -> Unit, locked: Boolean) {
-    val page = remember(html) {
-        "<html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head>" +
-            "<body style=\"margin:8px;color:#000;background:#fff\">$html</body></html>"
-    }
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.background.luminance() < 0.5f
+    val ground = colors.background.toArgb()
+    val page = remember(html, dark, ground) { signaturePage(html, dark, ground) }
     var view by remember { mutableStateOf<android.webkit.WebView?>(null) }
     DisposableEffect(Unit) { onDispose { view?.destroy() } }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("signature_block"), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("signature_block"), verticalAlignment = Alignment.Top) {
         androidx.compose.ui.viewinterop.AndroidView(
-            modifier = Modifier.weight(1f).heightIn(min = 64.dp, max = 240.dp).background(Color.White).testTag("signature_preview"),
+            modifier = Modifier.weight(1f).heightIn(min = 32.dp, max = 240.dp).testTag("signature_preview"),
             factory = { context ->
                 android.webkit.WebView(context).apply {
                     webViewClient = object : android.webkit.WebViewClient() {
@@ -424,7 +545,7 @@ private fun SignatureBlock(html: String, onRemove: () -> Unit, locked: Boolean) 
                     settings.blockNetworkLoads = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
-                    setBackgroundColor(android.graphics.Color.WHITE)
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     isLongClickable = false
                 }
             },

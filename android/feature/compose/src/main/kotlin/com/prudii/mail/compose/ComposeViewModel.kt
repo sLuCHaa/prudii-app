@@ -97,7 +97,7 @@ class ComposeViewModel(
             current.copy(files = draft.files, accounts = accounts)
         } else {
             val d = draft.draft
-            val html = loadSignature(d.accountId, d.kind)
+            val html = loadSignature(d.accountId, d.kind, d.text)
             ComposeUi.Editing(
                 form = ComposeForm(
                     accountId = account,
@@ -116,9 +116,11 @@ class ComposeViewModel(
     private val signatureLock = Mutex()
 
     /** The signature block of the draft: its own copy if there is one, else the account's, which is copied at once. Never throws. */
-    private suspend fun loadSignature(accountId: String, kind: DraftKind): String? = try {
+    private suspend fun loadSignature(accountId: String, kind: DraftKind, text: String): String? = try {
         val own = host.draftSignature(draftId)
         when {
+            // An old draft carries its text signature in the text: it gets no second one.
+            own == null && endsWithTextSignature(accountId, kind, text) -> null
             own == null -> host.accountSignatureHtml(accountId, kind)?.also { host.setDraftSignature(draftId, it) }
             own.isEmpty() -> null.also { signatureRemoved = true }
             else -> own
@@ -127,6 +129,11 @@ class ComposeViewModel(
         throw e
     } catch (e: Exception) {
         null
+    }
+
+    private fun endsWithTextSignature(accountId: String, kind: DraftKind, text: String): Boolean {
+        val old = signature(accountId, kind).trim()
+        return old.isNotEmpty() && text.trimEnd().endsWith(old)
     }
 
     private fun swapHtmlSignature(accountId: String) {
@@ -227,7 +234,7 @@ class ComposeViewModel(
     fun setAccount(id: String) {
         val kind = (state.value as? ComposeUi.Editing)?.kind ?: DraftKind.NEW
         val before = (state.value as? ComposeUi.Editing)?.form?.accountId
-        edit { it.copy(accountId = id, body = swapSignature(it.body, signature(it.accountId, kind), signature(id, kind))) }
+        edit { it.copy(accountId = id, body = swapSignature(it.body, signature(it.accountId, kind), "")) }
         if (before != null && before != id && (state.value as? ComposeUi.Editing)?.form?.accountId == id) swapHtmlSignature(id)
     }
     fun showCopies() = edit { it.copy(showCopies = true) }

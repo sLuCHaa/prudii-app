@@ -15,6 +15,7 @@ import com.prudii.mail.data.db.ACCOUNT_COLORS
 import com.prudii.mail.data.db.DraftEntity
 import com.prudii.mail.data.db.DraftKind
 import com.prudii.mail.rules.Recipient
+import com.prudii.mail.rules.plainSignatureHtml
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -70,7 +71,9 @@ internal class ComposeBridge(private val context: Context, private val sync: App
     override suspend fun retryDraftFile(fileId: Long) = sync.replies.retry(fileId)
 
     override suspend fun accountSignatureHtml(accountId: String, kind: DraftKind): String? = withContext(Dispatchers.IO) {
-        if (sync.settings.sender(accountId).signatureOn(kind)) sync.signatures.html(accountId) else null
+        val sender = sync.settings.sender(accountId)
+        // The HTML signature goes first; a plain-text one becomes a block just like it. The switch counts for both.
+        if (sender.signatureOn(kind)) sync.signatures.html(accountId) ?: sender.signature.trim().takeIf { it.isNotEmpty() }?.let(::plainSignatureHtml) else null
     }
 
     override suspend fun draftSignature(draftId: Long): String? = withContext(Dispatchers.IO) { sync.drafts.signatureHtml(draftId) }
@@ -200,7 +203,7 @@ internal class ComposeBridge(private val context: Context, private val sync: App
                 DraftEntity(
                     accountId = sender.id, kind = DraftKind.NEW, originalId = null, inReplyTo = null, references = emptyList(),
                     to = emptyList(), cc = emptyList(), bcc = emptyList(), subject = "",
-                    text = signatureBlock(sync.settings.sender(sender.id).signatureFor(DraftKind.NEW)),
+                    text = "",
                     quoteText = null, quoteHtml = null, createdAt = 0, updatedAt = 0,
                 ),
             ),

@@ -166,22 +166,35 @@ class ComposeViewModelTest {
         assertEquals(listOf(ComposeClosed.EMPTY), closed)
     }
 
-    private fun TestScope.signed(text: String, kind: DraftKind = DraftKind.NEW): ComposeViewModel {
-        val h = FakeComposeHost(blankDraft().copy(text = text, kind = kind))
+    private fun TestScope.signed(
+        text: String, kind: DraftKind = DraftKind.NEW, h: FakeComposeHost = FakeComposeHost(blankDraft().copy(text = text, kind = kind)),
+    ): ComposeViewModel {
         val m = ComposeViewModel(h, 1, SavedStateHandle(), signature = { id, _ -> if (id == "a") "Gruß\nAlex" else "Beste Grüße\nAnna" })
         runCurrent()
         return m
     }
 
-    @Test fun switchSender() = runTest(dispatcher) {
-        val m = signed("Hallo\n\nGruß\nAlex")
+    @Test fun changingTheSenderOfAnOldDraftLeavesOneSignature() = runTest(dispatcher) {
+        val h = FakeComposeHost(blankDraft().copy(text = "Hallo\n\nGruß\nAlex"))
+        h.accountHtml["b"] = "<p>Anna</p>"
+        val m = signed("", h = h)
         m.setAccount("b")
-        assertEquals("Hallo\n\nBeste Grüße\nAnna", m.editing().form.body.text)
-        m.setAccount("a")
+        runCurrent()
+        assertEquals("Hallo", m.editing().form.body.text)
+        assertEquals("<p>Anna</p>", m.editing().signatureHtml)
+        assertEquals("<p>Anna</p>", h.draftHtml)
+    }
+
+    @Test fun oldDraftWithTextSignatureGetsNoSecondOne() = runTest(dispatcher) {
+        val h = FakeComposeHost(blankDraft().copy(text = "Hallo\n\nGruß\nAlex"))
+        h.accountHtml["a"] = "<p>Alex</p>"
+        val m = signed("", h = h)
+        assertNull(m.editing().signatureHtml)
+        assertNull(h.draftHtml)
         assertEquals("Hallo\n\nGruß\nAlex", m.editing().form.body.text)
     }
 
-    @Test fun aChangedSignatureStays() = runTest(dispatcher) {
+    @Test fun aSignatureTheUserChangedStaysInTheText() = runTest(dispatcher) {
         val m = signed("Hallo\n\nGruß\nAlex Morgen")
         m.setAccount("b")
         assertEquals("Hallo\n\nGruß\nAlex Morgen", m.editing().form.body.text)
@@ -198,29 +211,17 @@ class ComposeViewModelTest {
         assertEquals("Gruß\nAlex\n\nPS: bis morgen", n.editing().form.body.text)
     }
 
-    @Test fun signatureOfAReplyFollowsTheSender() = runTest(dispatcher) {
-        val m = signed("\n\nGruß\nAlex", DraftKind.REPLY)
-        m.setAccount("b")
-        assertEquals("\n\nBeste Grüße\nAnna", m.editing().form.body.text)
-    }
-
-    @Test fun signatureIsInsertedWhenTheOldSenderHadNone() = runTest(dispatcher) {
+    @Test fun aNewDraftKeepsItsEmptyTextWhenTheSenderChanges() = runTest(dispatcher) {
         val h = FakeComposeHost(blankDraft().copy(text = "", accountId = "a"))
-        val n = ComposeViewModel(h, 1, SavedStateHandle(), signature = { id, _ -> if (id == "a") "" else "Beste Grüße\nAnna" })
+        h.accountHtml["a"] = "<p>A</p>"
+        h.accountHtml["b"] = "<p>B</p>"
+        val n = ComposeViewModel(h, 1, SavedStateHandle(), signature = { id, _ -> if (id == "a") "Gruß\nAlex" else "Anna" })
         runCurrent()
+        assertEquals("<p>A</p>", n.editing().signatureHtml)
         n.setAccount("b")
-        assertEquals("\n\nBeste Grüße\nAnna", n.editing().form.body.text)
-        assertEquals(0, n.editing().form.body.selection.start)
-        n.setAccount("a")
+        runCurrent()
         assertEquals("", n.editing().form.body.text)
-    }
-
-    @Test fun signatureIsNotInsertedIntoOwnText() = runTest(dispatcher) {
-        val h = FakeComposeHost(blankDraft().copy(text = "Hallo", accountId = "a"))
-        val n = ComposeViewModel(h, 1, SavedStateHandle(), signature = { id, _ -> if (id == "a") "" else "Beste Grüße\nAnna" })
-        runCurrent()
-        n.setAccount("b")
-        assertEquals("Hallo", n.editing().form.body.text)
+        assertEquals("<p>B</p>", n.editing().signatureHtml)
     }
 
     @Test fun closedIsKept() = runTest(dispatcher) {

@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
@@ -449,5 +450,72 @@ class ComposeScreenTest {
         compose.waitForIdle()
         compose.onNodeWithTag("signature_block").assertDoesNotExist()
         assertEquals("", host.draftHtml)
+    }
+
+    // ---- the head, the message and the signature ----
+
+    @Test @Config(qualifiers = PHONE) fun labelsStayWhenFieldsAreFilled() {
+        showWith(ready())
+        compose.onNodeWithTag("compose_head").assertIsDisplayed()
+        for (label in listOf("From", "To", "Subject")) compose.onNodeWithText(label).assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun messageHasOnlyAPlaceholder() {
+        show()
+        compose.onNodeWithText("Write your message").assertIsDisplayed()
+        compose.onNodeWithTag("field-BODY").performTextInput("Hallo")
+        compose.waitForIdle()
+        compose.onNodeWithText("Write your message").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun signatureStandsRightBelowTheText() {
+        host.accountHtml["a"] = "<p>Sig A</p>"
+        show()
+        val body = compose.onNodeWithTag("field-BODY").getUnclippedBoundsInRoot()
+        val line = compose.onNodeWithTag("signature_divider").getUnclippedBoundsInRoot()
+        assertTrue("${body.bottom - body.top}", body.bottom - body.top <= 100.dp)
+        assertTrue("${line.top - body.bottom}", line.top - body.bottom <= 24.dp)
+        assertTrue(line.top >= body.bottom)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun signatureStandsAboveTheQuote() {
+        val h = reply()
+        h.accountHtml["a"] = "<p>Sig A</p>"
+        showWith(h)
+        val line = compose.onNodeWithTag("signature_divider").getUnclippedBoundsInRoot()
+        val toggle = compose.onNodeWithTag("quote-toggle").getUnclippedBoundsInRoot()
+        assertTrue(line.bottom <= toggle.top)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun noDividerWithoutSignature() {
+        show()
+        compose.onNodeWithTag("signature_divider").assertDoesNotExist()
+        compose.onNodeWithTag("signature_block").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun importedDividerIsNotDoubled() {
+        host.accountHtml["a"] = "<table data-prudii-divider><tr><td>&nbsp;</td></tr></table><p>Sig A</p>"
+        show()
+        compose.onNodeWithTag("signature_block").assertExists()
+        compose.onNodeWithTag("signature_divider").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = PHONE) fun tapBelowPutsTheCursorIntoTheMessage() {
+        showWith(ready(body = "Hallo"))
+        compose.onNodeWithTag("field-BODY").performTextInputSelection(TextRange(0))
+        compose.onNodeWithTag("tap_below").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(TextRange(5), (model.ui.value as ComposeUi.Editing).form.body.selection)
+        compose.onNodeWithTag("field-BODY").assertIsFocused()
+    }
+
+    @Test fun darkSignatureHasNoWhiteGround() {
+        val page = signaturePage("<div style=\"background:#ffffff;color:#000\"><p>Sig A</p></div>", dark = true, ground = 0x1D1D20)
+        assertTrue(page, page.contains("background:transparent"))
+        assertTrue(page, page.contains("--prudii-ground:#1d1d20"))
+        // The white ground of the signature is overridden by the ground of the page.
+        assertTrue(page, page.contains("background-color:var(--prudii-ground,#1d1d20)!important"))
+        val light = signaturePage("<p>Sig A</p>", dark = false, ground = 0xFFFFFF)
+        assertTrue(light, light.contains("background:transparent") && light.contains("color:#000"))
     }
 }

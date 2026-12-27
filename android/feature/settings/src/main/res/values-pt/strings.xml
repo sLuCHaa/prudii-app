@@ -288,6 +288,7 @@
         <item quantity="other">%d contas guardadas</item>
     </plurals>
     <string name="battery_title">Obtenção e bateria</string>
+    <string name="battery_intro">A frequência de obtenção define-se em cada conta. Aqui defines, para todas as contas, o que é obtido em segundo plano e quando o Prudii obtém além disso ou com menos frequência.</string>
     <string name="battery_folders">Obter com push e em segundo plano</string>
     <string name="battery_folders_all">Todas as pastas</string>
     <string name="battery_folders_core">Caixa de entrada, spam</string>

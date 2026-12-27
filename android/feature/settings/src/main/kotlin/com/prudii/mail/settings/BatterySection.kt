@@ -16,6 +16,7 @@ import com.prudii.mail.ui.Segments
 internal fun ColumnScope.BatterySection(choices: BatteryChoices, onChange: (BatteryChoices) -> Unit) {
     SectionLabel(stringResource(R.string.battery_title))
     RowCard {
+        block { Hint(stringResource(R.string.battery_intro)) }
         block {
             val title = stringResource(R.string.battery_folders)
             Label(title, null)
