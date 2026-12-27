@@ -75,4 +75,36 @@ export -f gh
 DELETE_TAG=android-v1.2.3 ./android-latest-check.sh >/dev/null 2>&1 && bad latestCheckFailsOnEmpty || ok latestCheckFailsOnEmpty
 [[ ! -s "$deleted" ]] && ok latestCheckKeepsReleaseOnEmpty || bad latestCheckKeepsReleaseOnEmpty
 rm -f "$deleted"
+
+# --- android-verify-apk.sh: msauth-Adresse gegen Paketname und SHA-1 des Zertifikats (Fake-apksigner und -aapt2)
+fakes=$(mktemp -d)
+cat > "$fakes/apksigner" <<'EOS'
+#!/usr/bin/env bash
+echo "Signer #1 certificate SHA-256 digest: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+echo "Signer #1 certificate SHA-1 digest: 000102030405060708090a0b0c0d0e0f10111213"
+EOS
+cat > "$fakes/aapt2" <<'EOS'
+#!/usr/bin/env bash
+# $MSAL_HOST und $MSAL_PATH bestimmen den Eintrag mit Schema msauth; PKG ist der Paketname.
+if [[ $2 == packagename ]]; then echo "${PKG:-com.prudii.mail}"; exit 0; fi
+echo "N: android=http://schemas.android.com/apk/res/android"
+echo "  E: manifest (line=2)"
+echo "    E: application (line=5)"
+echo "      E: activity (line=9)"
+echo "        E: intent-filter (line=12)"
+echo "          E: data (line=14)"
+echo "            A: http://schemas.android.com/apk/res/android:scheme(0x01010027)=\"https\" (Raw: \"https\")"
+echo "          E: data (line=20)"
+echo "            A: http://schemas.android.com/apk/res/android:host(0x01010028)=\"$MSAL_HOST\" (Raw: \"$MSAL_HOST\")"
+[[ -z "$MSAL_PATH" ]] || echo "            A: http://schemas.android.com/apk/res/android:path(0x0101002a)=\"$MSAL_PATH\" (Raw: \"$MSAL_PATH\")"
+echo "            A: http://schemas.android.com/apk/res/android:scheme(0x01010027)=\"msauth\" (Raw: \"msauth\")"
+EOS
+chmod +x "$fakes/apksigner" "$fakes/aapt2"
+verify() { APKSIGNER="$fakes/apksigner" AAPT2="$fakes/aapt2" ./android-verify-apk.sh x.apk signed "$@" >/dev/null 2>&1; }
+MSAL_HOST=com.prudii.mail MSAL_PATH=/AAECAwQFBgcICQoLDA0ODxAREhM= verify && ok msalHashMatches || bad msalHashMatches
+MSAL_HOST=com.prudii.mail MSAL_PATH= verify && bad msalHashMissingFails || ok msalHashMissingFails
+MSAL_HOST=com.prudii.mail MSAL_PATH=/ verify && bad msalHashEmptyFails || ok msalHashEmptyFails
+MSAL_HOST=com.prudii.mail MSAL_PATH=/rF4QexrCgLtvcQ28wnVxyX6ZWh0= verify && bad msalHashOfTestKeyFails || ok msalHashOfTestKeyFails
+MSAL_HOST=com.prudii.mail.debug MSAL_PATH=/AAECAwQFBgcICQoLDA0ODxAREhM= verify && bad msalHostOfOtherAppFails || ok msalHostOfOtherAppFails
+rm -rf "$fakes"
 exit $fail

@@ -95,12 +95,12 @@ Vor Etappe 5, die ersten vier Punkte am besten sofort. Details stehen in `plan.m
 
 **Modell:** Sonnet. **Dateien:** `android/app/build.gradle.kts`, `android/gradle.properties`, `app/src/main/AndroidManifest.xml`, `app/src/test/…/ManifestTest.kt`, `scripts/android-verify-apk.sh`, `docs/android/fingerabdruecke.md`.
 
-- [ ] Platzhalter `msalHost` und `msalPath` im Manifest. `defaultConfig` trägt die heutigen Testwerte, `release` trägt `com.prudii.mail` und `/<hash>` aus `prudii.releaseSignatureHash` in `android/gradle.properties` (bis zum Schlüssel leer). `schnell` behält die Testwerte.
-- [ ] `release` bekommt eine erzeugte `raw/msal_config.json` nach dem Muster von `lokalRes`: gleicher Inhalt, nur `redirect_uri` = `msauth://com.prudii.mail/<hash, URL-kodiert>`.
-- [ ] `ManifestTest.theMicrosoftRedirectComesBackToTheApp` bleibt grün. `android-verify-apk.sh` vergleicht bei `signed` zusätzlich Paketname und `msauth`-Pfad der APK mit dem SHA-1 des Zertifikats; leerer oder falscher Hash bricht ab. Skript-Tests: `msalHashMatches`, `msalHashMissingFails`, `msalHashOfTestKeyFails`.
-- [ ] R8 wie in `schnell` nach `release` (`isMinifyEnabled = true`, `isShrinkResources = false`, dieselben Regeln).
-- [ ] `UPDATES` nur in `release` wahr; in den anderen Bauarten gibt `updateHost` `null` zurück und `scheduleUpdateCheck` löscht die geplante Arbeit. Test `testAppNeverAsksForUpdates`. `UpdatePageTest` und die Modultests laufen weiter in Debug.
-- [ ] `assembleRelease` und `assembleSchnell` bauen. Commit `build(android): release variant with its own sign-in address`.
+- [x] Platzhalter `msalHost` und `msalPath` im Manifest. `defaultConfig` trägt die heutigen Testwerte, `release` trägt `com.prudii.mail` und `/<hash>` aus `prudii.releaseSignatureHash` in `android/gradle.properties` (bis zum Schlüssel leer). `schnell` behält die Testwerte.
+- [x] `release` bekommt eine erzeugte `raw/msal_config.json` nach dem Muster von `lokalRes`: gleicher Inhalt, nur `redirect_uri` = `msauth://com.prudii.mail/<hash, URL-kodiert>`.
+- [x] `ManifestTest.theMicrosoftRedirectComesBackToTheApp` bleibt grün. `android-verify-apk.sh` vergleicht bei `signed` zusätzlich Paketname und `msauth`-Pfad der APK mit dem SHA-1 des Zertifikats; leerer oder falscher Hash bricht ab. Skript-Tests: `msalHashMatches`, `msalHashMissingFails`, `msalHashOfTestKeyFails`.
+- [x] R8 wie in `schnell` nach `release` (`isMinifyEnabled = true`, `isShrinkResources = false`, dieselben Regeln).
+- [x] `UPDATES` nur in `release` wahr; in den anderen Bauarten gibt `updateHost` `null` zurück und `scheduleUpdateCheck` löscht die geplante Arbeit. Test `testAppNeverAsksForUpdates`. `UpdatePageTest` und die Modultests laufen weiter in Debug.
+- [x] `assembleRelease` und `assembleSchnell` bauen. Commit `build(android): release variant with its own sign-in address`.
 
 ## Etappe 2: Suchen, Laden, Installieren
 
@@ -173,4 +173,15 @@ Offen bleibt: Ob die Entwicklerprüfung ab Januar 2027 ein Konto für die Vertei
 
 **Offen vor Etappe 3:** der Entwurf der Update-Ansicht (außerhalb des Repos) und seine Freigabe. Werte: Farben `core/ui/…/MailColors.kt`, Schrift `PrudiiTheme.kt`, Karten `PrudiiCard.kt` und `Rows.kt`, Seitenrahmen, Hinweise und Knöpfe `Page.kt`, Balken `feature/settings/…/Progress.kt`, Symbole `core/ui/src/main/res/drawable`. Ansichten: Übersicht mit Zeile „Updates“, Seite (aktuell, verfügbar, lädt, blockiert), Posteingang mit Hinweis, Benachrichtigung, je hell und dunkel.
 
-**Nächster Schritt:** Entwurf zeichnen und freigeben lassen, dann Etappe 1.
+**28.12.2026, Etappe 1 gebaut** (lokal committet, nicht gepusht). Branch heißt jetzt `sLuCHaa/android-release`. Entscheidungen des Besitzers stehen oben; kein Google-Entwicklerkonto jetzt.
+
+- Manifest: `${msalHost}`, `${msalPath}` (`AndroidManifest.xml:70-72`); Werte je Bauart in `android/app/build.gradle.kts` (Testwerte in `defaultConfig` und `schnell`, `com.prudii.mail` und `prudii.releaseSignatureHash` in `release`). `gradle.properties` trägt den Hash noch leer, die Release-APK hat darum vorerst den Pfad `/`; erst der Hash des Besitzers macht sie nutzbar.
+- `release` bekommt `msal_config.json` aus `build/generated/release/res/raw`, abgeleitet von der Datei in `main` (nur `redirect_uri` ändert sich, URL-kodiert).
+- R8 in `release` an. APK `schnell` etwa 10,4 MB, `release` etwa 10,4 MB (beide gemessen: 10903716 und 10924108 Bytes).
+- `BuildConfig.UPDATES` nur in `release` wahr (und nur ohne `-PwithoutUpdates`). `updateHost` gibt sonst `null`, `scheduleUpdateCheck` löscht die geplante Arbeit (`UpdateWiring.kt`, Test `ManifestTest.testAppNeverAsksForUpdates`).
+- `android-verify-apk.sh` prüft bei `signed` Paketname und `msauth`-Adresse gegen den SHA-1 des Zertifikats (braucht `aapt2`, im Ablauf aus den build-tools). Tests mit Attrappen: `msalHashMatches`, `msalHashMissingFails`, `msalHashEmptyFails`, `msalHashOfTestKeyFails`, `msalHostOfOtherAppFails`.
+- `fingerabdruecke.md` beschreibt den Release-Schlüssel (Werte folgen nach dem Erzeugen).
+
+**Geprüft:** `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease assembleSchnell` grün (JDK 21 unter `%LOCALAPPDATA%\Programs\Java`, `ANDROID_HOME` in `%LOCALAPPDATA%\Android\Sdk`); `bash scripts/test-android-release.sh` ohne FAIL. **Nicht geprüft:** Release-APK mit R8 auf einem Gerät, `android-release.yml` ruft die Prüfung unverändert auf (braucht `aapt2` auf dem Runner, nicht ausprobiert).
+
+**Nächster Schritt:** Etappe 2 (Suchen, Laden, Installieren). Etappe 3 braucht erst die Freigabe des Entwurfs (Bilder im Ordner `release-mockup`).

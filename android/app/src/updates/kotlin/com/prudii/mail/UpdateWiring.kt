@@ -21,10 +21,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-internal fun updateHost(context: Context, sync: AppSync): UpdateHost? = UpdateBridge(context.applicationContext, sync)
+internal fun updateHost(context: Context, sync: AppSync): UpdateHost? =
+    if (BuildConfig.UPDATES) UpdateBridge(context.applicationContext, sync) else null
 
-/** Plans the daily check (or removes it) according to the switch; safe on every start. */
-internal fun scheduleUpdateCheck(context: Context) = UpdateScheduler.apply(context, UpdateSettings(context).checkDaily)
+/**
+ * Plans the daily check (or removes it) according to the switch; safe on every start. Only the
+ * release app updates itself: in the other build types an already planned job is deleted.
+ */
+internal fun scheduleUpdateCheck(context: Context) =
+    UpdateScheduler.apply(context, BuildConfig.UPDATES && UpdateSettings(context).checkDaily)
 
 /** Connects the update module with the settings page; it only passes things on. */
 private class UpdateBridge(private val context: Context, sync: AppSync) : UpdateHost {

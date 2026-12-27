@@ -104,6 +104,22 @@ class ManifestTest {
     }
 
     @Test
+    fun testAppNeverAsksForUpdates() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val work = androidx.work.WorkManager.getInstance(context)
+        val tag = "com.prudii.mail.update.UpdateWorker"
+        // A check planned by an earlier version of the test app is removed on the next start.
+        com.prudii.mail.update.UpdateScheduler.apply(context, true)
+        assertTrue(work.getWorkInfosByTag(tag).get().any { !it.state.isFinished })
+
+        scheduleUpdateCheck(context)
+
+        assertFalse(BuildConfig.UPDATES)
+        assertEquals(null, updateHost(context, ApplicationProvider.getApplicationContext<TestPrudiiApp>().sync))
+        assertTrue(work.getWorkInfosByTag(tag).get().all { it.state.isFinished })
+    }
+
+    @Test
     fun writingFromOtherApps() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         fun names(intent: Intent) = context.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.name }
