@@ -133,4 +133,17 @@ class UpdateFlowTest {
         controller.settle()
         assertEquals(UpdateState.Available(offer), controller.state.value)
     }
+
+    @Test
+    fun offerComesBackAfterNetworkFailure() = runTest {
+        val offer = info
+        val controller = controller(FlowSessions(), offer)
+        server.close()
+        controller.update()
+        assertEquals(UpdateState.Failed(UpdateException.Kind.NETWORK), controller.state.value)
+
+        // The user comes back to the page: the offer is there again, to try once more.
+        controller.settle()
+        assertEquals(UpdateState.Available(offer), controller.state.value)
+    }
 }

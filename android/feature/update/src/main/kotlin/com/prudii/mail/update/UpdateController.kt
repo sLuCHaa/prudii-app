@@ -162,7 +162,9 @@ class UpdateController internal constructor(
                     }
                 }
             }
-            now is UpdateState.Idle || now is UpdateState.UpToDate || now is UpdateState.CheckFailed ->
+            // After a failed load only the network is the user's to retry: the offer is shown again.
+            now is UpdateState.Idle || now is UpdateState.UpToDate || now is UpdateState.CheckFailed ||
+                (now is UpdateState.Failed && now.kind == UpdateException.Kind.NETWORK) ->
                 loadFound()?.let { mutable.compareAndSet(now, UpdateState.Available(it)) }
         }
     }
