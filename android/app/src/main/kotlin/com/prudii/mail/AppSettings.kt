@@ -52,7 +52,7 @@ fun SenderSettings.signatureOn(kind: com.prudii.mail.data.db.DraftKind): Boolean
     if (kind == com.prudii.mail.data.db.DraftKind.NEW) onNew else onReply
 
 /** File "app-settings". Unknown values fall back to the default. */
-class AppSettings(context: Context) {
+class AppSettings(context: Context) : SharedPreferences.OnSharedPreferenceChangeListener {
     private val prefs: SharedPreferences = (context.applicationContext ?: context)
         .getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -61,11 +61,15 @@ class AppSettings(context: Context) {
     /** Counts up whenever anything in the file changes, so that screens follow a setting at once. */
     val changes: StateFlow<Int> = counter.asStateFlow()
 
-    // Kept in a field: the preferences hold their listeners only weakly.
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> counter.value++ }
+    // The preferences hold their listeners only weakly, so the listener is this object, which the app keeps. A lambda in a
+    // private field was not enough: R8 deletes a field that is only written, and the lambda was collected after a while,
+    // after which no switch showed a change any more.
+    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
+        counter.value++
+    }
 
     init {
-        prefs.registerOnSharedPreferenceChangeListener(listener)
+        prefs.registerOnSharedPreferenceChangeListener(this)
     }
 
     var darkMode: DarkMode

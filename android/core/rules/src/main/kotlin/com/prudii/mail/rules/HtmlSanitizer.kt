@@ -247,6 +247,11 @@ object HtmlSanitizer {
                 img.remove()
                 return true
             }
+            // A part of the mail itself whose Content-Location is exactly this address is shown from the mail, not fetched.
+            state.pictures?.own(raw.trim(), alt, false)?.let {
+                img.attr("src", it)
+                return false
+            }
             val allowed = remotePicture(raw, state, countTracker = false)
             if (allowed != null) {
                 img.attr("src", state.pictures?.remote(allowed, false) ?: allowed)

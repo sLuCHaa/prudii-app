@@ -27,6 +27,21 @@ class HtmlSanitizerPicturesTest {
         assertTrue(out.missing.isEmpty())
     }
 
+    @Test fun absoluteAddressOfAnEmbeddedPartUsesThePart() {
+        val ref = "https://h.example.test/a.png"
+        val source = Source(mapOf(ref to "https://inline.test/0"))
+        val out = scan("<img src=\"$ref\">", remote = false, source = source)
+        assertEquals("https://inline.test/0", imgs(out.html).single().attr("src"))
+        assertEquals(0, out.heldBack)
+        assertTrue(out.remoteImages.isEmpty())
+        assertTrue(source.asked.single() == ref)
+    }
+
+    @Test fun absoluteAddressWithoutEmbeddedPartStaysRemote() {
+        val out = scan("<img src=\"https://h.example.test/a.png\">", remote = false)
+        assertEquals(1, out.heldBack)
+    }
+
     @Test fun unresolvedBecomesPlaceholderNotBrokenSymbol() {
         val out = scan("<p><img src=\"blob:https://m.test/u\" alt=\"Foto.jpg\"></p>")
         assertTrue(imgs(out.html).isEmpty())

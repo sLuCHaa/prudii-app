@@ -62,6 +62,9 @@ interface ReaderHost {
     /** Fetches the mail's HTML and parts once more, also for a row that is complete (an old row may lack pictures). False: not possible now. */
     suspend fun refresh(mailId: Long): Boolean = false
 
+    /** Whether [refresh] has worked for this mail before: once is enough, a picture the mail does not hold stays missing. */
+    suspend fun refetched(mailId: Long): Boolean = false
+
     /** Checks the mail again once its HTML is known (the link rule). */
     suspend fun recheck(mailId: Long)
     suspend fun part(mailId: Long, part: AttachmentInfo, onBytes: (Long) -> Unit): PartResult

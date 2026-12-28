@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.PowerManager
 import androidx.core.content.FileProvider
 import com.prudii.mail.data.FolderRow
 import com.prudii.mail.data.MailRow
@@ -119,7 +120,10 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
     override fun stripTracking(): Boolean = sync.settings.stripTracking
 
     override suspend fun complete(mailId: Long): Boolean = sync.contentLoader.complete(mailId)
-    override suspend fun refresh(mailId: Long): Boolean = sync.contentLoader.refresh(mailId)
+    override suspend fun refresh(mailId: Long): Boolean = sync.contentLoader.refresh(mailId).also {
+        if (it) withContext(Dispatchers.IO) { sync.parts.markRefetched(mailId) }
+    }
+    override suspend fun refetched(mailId: Long): Boolean = withContext(Dispatchers.IO) { sync.parts.refetched(mailId) }
     override suspend fun recheck(mailId: Long) = sync.scamStore.recheck(mailId)
     override suspend fun allowSender(mailId: Long) = sync.scamStore.allowSender(mailId)
 
@@ -144,7 +148,18 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
     override suspend fun loadsFree(accountId: String): Boolean = withContext(Dispatchers.IO) {
         // A POP3 mail lies on the device whole; its parts are cut out of that file.
         sync.mail.db.accountDao().accounts().find { it.id == accountId }?.kind == com.prudii.mail.data.AccountKind.POP3
-    } || unmetered()
+    } || (unmetered() && !powerSaving() && (!wifiOnly(accountId) || onWifi()))
+
+    /** The user's choice "slower in power saving mode" (Settings > Battery) holds for what loads by itself too. */
+    private fun powerSaving(): Boolean =
+        sync.core.settings.slowerInPowerSave && context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+
+    private suspend fun wifiOnly(accountId: String): Boolean = sync.states.first().accounts.find { it.account.id == accountId }?.account?.wifiOnly == true
+
+    private fun onWifi(): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        return manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    }
 
     /**
      * HTTPS only, no cookies and no referrer, at most 10 MB. A redirect to http is lifted to https, at most [MAX_REDIRECTS] are

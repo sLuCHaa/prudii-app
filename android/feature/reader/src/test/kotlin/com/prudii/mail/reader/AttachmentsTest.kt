@@ -215,6 +215,17 @@ class AttachmentsTest {
         compose.onNodeWithText("This picture can not be shown").assertExists()
     }
 
+    @Test fun the_preview_shows_the_whole_page_up_to_one_and_a_half_times_its_width() {
+        // A4: the whole page, not a strip of its head.
+        assertEquals(1415, previewHeight(595, 842, 1000))
+        // US letter, and a page on its side.
+        assertEquals(1294, previewHeight(612, 792, 1000))
+        assertEquals(707, previewHeight(842, 595, 1000))
+        // A very long page is cut at the limit; the drawing is smaller than the page, so the top is what shows.
+        assertEquals(1500, previewHeight(595, 5000, 1000))
+        assertEquals(1, previewHeight(1000, 0, 1000))
+    }
+
     @Test fun broken_pdf_has_no_preview() {
         val file = tmp.newFile().apply { writeText("%PDF-1.4 kaputt") }
         assertNull(readPage(file, 300))

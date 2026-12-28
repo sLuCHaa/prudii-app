@@ -158,4 +158,28 @@ MSAL_HOST=com.prudii.mail MSAL_PATH=/ verify && bad msalHashEmptyFails || ok msa
 MSAL_HOST=com.prudii.mail MSAL_PATH=/rF4QexrCgLtvcQ28wnVxyX6ZWh0= verify && bad msalHashOfTestKeyFails || ok msalHashOfTestKeyFails
 MSAL_HOST=com.prudii.mail.debug MSAL_PATH=/AAECAwQFBgcICQoLDA0ODxAREhM= verify && bad msalHostOfOtherAppFails || ok msalHostOfOtherAppFails
 rm -rf "$fakes"
+
+# --- android-check-usage.sh: entfernte Felder mit Listener & Co. in com.prudii brechen den Lauf
+usage=$(mktemp)
+cat > "$usage" <<'EOF'
+androidx.foo.Bar:
+    java.lang.Object listener
+com.prudii.mail.Plain:
+    int count
+    12:12:void onReceiver(java.lang.Object)
+com.prudii.mail.RemovedWhole
+EOF
+./android-check-usage.sh "$usage" >/dev/null 2>&1 && ok usageCleanPasses || bad usageCleanPasses
+cat > "$usage" <<'EOF'
+com.prudii.mail.AppSettings:
+    android.content.SharedPreferences$OnSharedPreferenceChangeListener listener
+EOF
+./android-check-usage.sh "$usage" >/dev/null 2>&1 && bad usageRemovedListenerFails || ok usageRemovedListenerFails
+for name in changeCallback netObserver mailReceiver; do
+  printf 'com.prudii.mail.X:\n    java.lang.Object %s\n' "$name" > "$usage"
+  ./android-check-usage.sh "$usage" >/dev/null 2>&1 && bad "usageRemoved $name fails" || ok "usageRemoved $name fails"
+done
+: > "$usage"
+./android-check-usage.sh "$usage" >/dev/null 2>&1 && bad usageEmptyFails || ok usageEmptyFails
+rm -f "$usage"
 exit $fail

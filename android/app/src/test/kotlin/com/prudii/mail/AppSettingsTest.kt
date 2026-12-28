@@ -94,6 +94,19 @@ class AppSettingsTest {
         settings.forget("a")
         assertFalse(settings.remoteImages("a"))
     }
+
+    /**
+     * The preferences hold their listeners only weakly. R8 deletes a private field that is only written, so the listener must be
+     * the settings object itself, which the app keeps; otherwise it is collected after a while and no switch follows a change.
+     */
+    @Test
+    fun theSettingsObjectItselfListensForChanges() {
+        val settings = AppSettings(context)
+        val field = prefs.javaClass.getDeclaredField("mListeners").apply { isAccessible = true }
+        val listeners = (field.get(prefs) as Map<*, *>).keys
+        assertTrue(listeners.any { it === settings })
+    }
+
     @Test
     fun senderRoundTrip() {
         prefs.edit().clear().commit()

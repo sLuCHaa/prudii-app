@@ -539,6 +539,7 @@ class ReaderViewModelTest {
     }
 
     @Test fun missingPictureIsFetchedOnceAndTheMailBuiltAgain() = runTest(dispatcher) {
+        host.free = true
         host.mails.value = mapOf(1L to mail(html = "<p>x</p><img src=\"cid:b@x\" alt=\"b.png\">"))
         val part = attachment("b.png", "image/png").copy(contentId = "<b@x>")
         host.onRefresh = { host.mails.value = mapOf(1L to mail(html = "<p>x</p><img src=\"cid:b@x\" alt=\"b.png\">", inline = listOf(part))) }
@@ -553,11 +554,46 @@ class ReaderViewModelTest {
     }
 
     @Test fun missingPictureThatStaysMissingIsCounted() = runTest(dispatcher) {
+        host.free = true
         host.mails.value = mapOf(1L to mail(html = "<img src=\"cid:b@x\" alt=\"b.png\"><img src=\"cid:c@x\" alt=\"c.png\">"))
         val m = model()
         m.shown()
         assertEquals(1, host.refreshCalls)
         assertEquals(2, (m.ui.value as ReaderUi.Shown).missing)
+    }
+
+    @Test fun missingPictureIsNotFetchedAtEveryOpening() = runTest(dispatcher) {
+        host.free = true
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"cid:b@x\" alt=\"b.png\">"))
+        model().shown()
+        assertEquals(1, host.refreshCalls)
+        // The mail is opened again (a new model): it was fetched before and stays as it is.
+        val again = model().also { it.shown() }
+        assertEquals(1, host.refreshCalls)
+        assertEquals(1, (again.ui.value as ReaderUi.Shown).missing)
+    }
+
+    @Test fun missingPictureWaitsWhereDataCosts() = runTest(dispatcher) {
+        host.free = false
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"cid:b@x\" alt=\"b.png\">"))
+        val waiting = model().also { it.shown() }
+        assertEquals(1, (waiting.ui.value as ReaderUi.Shown).missing)
+        assertEquals(0, host.refreshCalls)
+        // Once it is free, the next opening fetches it.
+        host.free = true
+        model().shown()
+        assertEquals(1, host.refreshCalls)
+    }
+
+    @Test fun theButtonFetchesTheMailAgainEvenIfItWasFetched() = runTest(dispatcher) {
+        host.free = false
+        host.refetchedBefore = true
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"cid:b@x\" alt=\"b.png\">"))
+        val m = model()
+        m.shown()
+        assertEquals(0, host.refreshCalls)
+        m.refetchNow()
+        assertEquals(1, host.refreshCalls)
     }
 
     @Test fun nothingMissingNoRefresh() = runTest(dispatcher) {

@@ -21,3 +21,7 @@
 -dontwarn com.google.crypto.tink.subtle.Ed25519Verify
 -dontwarn com.google.crypto.tink.subtle.X25519
 -dontwarn com.google.crypto.tink.subtle.XChaCha20Poly1305
+
+# The fetch log and many log lines name an unexpected error by its class (javaClass.simpleName). Without this R8 renames
+# the classes and the log reads "error-sp2", which changes from build to build.
+-keepnames class * extends java.lang.Throwable
