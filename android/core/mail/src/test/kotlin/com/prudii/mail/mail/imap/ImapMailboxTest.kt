@@ -249,16 +249,33 @@ class ImapMailboxTest {
         val envelope: String, val structure: String, val parts: Map<String, ByteArray>,
         /** Raw header block, as the server returns it for HEADER.FIELDS. */
         val headers: String = "", val threadId: String? = null,
+        /** The head of a part as the server returns it for BODY[n.MIME]. */
+        val mimes: Map<String, String> = emptyMap(),
     )
 
     /** Answers LIST, SELECT and UID FETCH from [mails]; everything else from the base script. */
-    private fun mailServer(mails: Map<Long, Fake>, hang: Boolean = false, capabilities: String = "IMAP4rev1 IDLE AUTH=PLAIN") = scripted(
+    private fun mailServer(
+        mails: Map<Long, Fake>, hang: Boolean = false, capabilities: String = "IMAP4rev1 IDLE AUTH=PLAIN", refuseMime: Boolean = false,
+    ) = scripted(
         ScriptedImapServer(
             capabilities = capabilities,
             custom = { tag, line ->
                 val fetch = Regex("UID FETCH ([0-9,]+) \\((.*)\\)").find(line)
                 when {
                     fetch == null -> false
+                    Regex("BODY\\.PEEK\\[[0-9.]+\\.MIME\\]").containsMatchIn(fetch.groupValues[2]) -> {
+                        val uid = fetch.groupValues[1].toLong()
+                        if (refuseMime) {
+                            send("$tag NO no head for you")
+                        } else {
+                            for (m in Regex("BODY\\.PEEK\\[([0-9.]+)\\.MIME\\]").findAll(fetch.groupValues[2])) {
+                                val head = mails.getValue(uid).mimes[m.groupValues[1]] ?: continue
+                                sendLiteral("* $uid FETCH (UID $uid BODY[${m.groupValues[1]}.MIME]", head.toByteArray(), ")")
+                            }
+                            send("$tag OK done")
+                        }
+                        true
+                    }
                     Regex("BODY\\.PEEK\\[[0-9.]+\\]<").containsMatchIn(fetch.groupValues[2]) -> {
                         if (hang) {
                             read() // never answers; returns only when the client is gone
@@ -537,6 +554,94 @@ class ImapMailboxTest {
 
         assertEquals(listOf("2"), mail.attachments.map { it.part })
         assertTrue(mail.inlineParts.isEmpty())
+    }
+
+    private val htmlLeaf = "(\"TEXT\" \"HTML\" (\"CHARSET\" \"UTF-8\") NIL NIL \"7BIT\" 40 1 NIL NIL NIL)"
+    private fun image(id: String?, name: String?, disposition: String = "INLINE") =
+        "(\"IMAGE\" \"PNG\" ${name?.let { "(\"NAME\" \"$it\")" } ?: "NIL"} ${id?.let { "\"<$it>\"" } ?: "NIL"} NIL \"BASE64\" 800 NIL " +
+            (if (name == null && id == null) "NIL" else "(\"$disposition\" NIL)") + " NIL)"
+
+    private fun related(html: String, vararg images: String): Pair<Fake, String> {
+        val structure = "($htmlLeaf${images.joinToString("")} \"RELATED\" (\"BOUNDARY\" \"r\") NIL NIL)"
+        return Fake(envelope(date, "1"), structure, mapOf("1" to html.toByteArray())) to structure
+    }
+
+    private fun load(fake: Fake, refuseMime: Boolean = false): Pair<NewMail, ScriptedImapServer> {
+        val server = mailServer(mapOf(1L to fake), refuseMime = refuseMime)
+        return runBlocking { client.mailbox(server.config()) { mails(listOf(1)) } }.single() to server
+    }
+
+    @Test
+    fun cidIsComparedAsAnAddress() {
+        val (fake, _) = related(
+            "<img src=\"cid:logo%40example.test\"><img src=\"cid:a&amp;b@example.test\"><img src=\"cid:pic10@example.test\">",
+            image("logo@example.test", "l.png"), image("a&b@example.test", "ab.png"), image("pic1@example.test", "p.png"),
+        )
+        val (mail, _) = load(fake)
+        assertEquals(listOf("2", "3"), mail.inlineParts.map { it.part })
+        // cid:pic1 is not cid:pic10.
+        assertEquals(listOf("4"), mail.attachments.map { it.part })
+    }
+
+    @Test
+    fun attachmentPartShownByCidStaysInTheList() {
+        val (fake, _) = related("<img src=\"cid:logo@example.test\">", image("logo@example.test", "l.png", "ATTACHMENT"))
+        val (mail, _) = load(fake)
+        assertEquals(listOf("2"), mail.attachments.map { it.part })
+        assertTrue(mail.inlineParts.isEmpty())
+    }
+
+    @Test
+    fun pictureWithoutNameAndIdIsAPart() {
+        val (fake, _) = related("<p>x</p>", image(null, null))
+        val (mail, _) = load(fake)
+        assertEquals(listOf("attachment.png"), mail.attachments.map { it.name })
+        assertEquals(listOf("2"), mail.attachments.map { it.part })
+    }
+
+    @Test
+    fun contentLocationIsAskedForPicturesThatNobodyShowsByCid() {
+        val (base, _) = related(
+            "<img src=\"https://pics.example.test/logo.png\"><img src=\"cid:c1@example.test\">",
+            image(null, "logo.png"), image("c1@example.test", "c.png"), image(null, "f.png", "ATTACHMENT"),
+        )
+        val fake = Fake(base.envelope, base.structure, base.parts, mimes = mapOf("2" to "Content-Type: image/png\r\nContent-Location: https://pics.example.test/logo.png\r\n\r\n"))
+        val (mail, server) = load(fake)
+        // One command, only for the picture that has no cid in the text and is no attachment.
+        val asked = server.commands.filter { ".MIME]" in it }
+        assertEquals(asked.toString(), 1, asked.size)
+        assertTrue(asked[0], "BODY.PEEK[2.MIME]" in asked[0] && "BODY.PEEK[3.MIME]" !in asked[0] && "BODY.PEEK[4.MIME]" !in asked[0])
+        assertEquals(listOf("2", "3"), mail.inlineParts.map { it.part })
+        assertEquals("https://pics.example.test/logo.png", mail.inlineParts[0].location)
+        assertEquals(listOf("4"), mail.attachments.map { it.part })
+    }
+
+    @Test
+    fun atMostTwentyHeadsInOneCommand() {
+        val images = (1..25).map { image(null, "p$it.png") }.toTypedArray()
+        val (fake, _) = related("<p>x</p>", *images)
+        val (mail, server) = load(fake)
+        val asked = server.commands.filter { ".MIME]" in it }
+        assertEquals(1, asked.size)
+        assertEquals(20, Regex("BODY\\.PEEK").findAll(asked[0]).count())
+        assertEquals(25, mail.attachments.size)
+    }
+
+    @Test
+    fun noPictureNoHeadCommand() {
+        val (fake, _) = related("<img src=\"cid:a@example.test\">", image("a@example.test", "a.png"))
+        val (_, server) = load(fake)
+        assertTrue(server.commands.none { ".MIME]" in it })
+    }
+
+    @Test
+    fun aRefusedHeadIsIgnored() {
+        val (fake, _) = related("<img src=\"https://pics.example.test/logo.png\">", image(null, "logo.png"))
+        val (mail, server) = load(fake, refuseMime = true)
+        assertTrue(server.commands.any { ".MIME]" in it })
+        assertEquals("<img src=\"https://pics.example.test/logo.png\">", mail.html)
+        assertEquals(listOf("2"), mail.attachments.map { it.part })
+        assertNull(mail.attachments.single().location)
     }
 
     @Test

@@ -8,9 +8,11 @@ import com.prudii.mail.mail.imap.MAX_PART_BYTES
 import com.prudii.mail.mail.imap.THREAD_HEADERS
 import com.prudii.mail.mail.imap.TextPart
 import com.prudii.mail.mail.imap.attachmentName
+import com.prudii.mail.mail.imap.contentLocationOf
 import com.prudii.mail.mail.imap.decodeText
 import com.prudii.mail.mail.imap.htmlToText
 import com.prudii.mail.mail.imap.parseHeaderFields
+import com.prudii.mail.mail.imap.shownIn
 import jakarta.mail.Message
 import jakarta.mail.Part
 import jakarta.mail.Session
@@ -110,11 +112,9 @@ private fun build(message: MimeMessage, empty: NewMail, now: Long): NewMail {
     )
 }
 
-/** A picture the HTML shows by cid: is inline; every other part is an attachment. */
-private fun shows(html: String?, candidate: Candidate): Boolean {
-    val id = candidate.info.contentId ?: return false
-    return !candidate.attached && html != null && html.contains("cid:$id", ignoreCase = true)
-}
+/** A picture the HTML shows by cid: or Content-Location is inline; every other part is an attachment. */
+private fun shows(html: String?, candidate: Candidate): Boolean =
+    !candidate.attached && shownIn(html, candidate.info.contentId, candidate.info.location)
 
 private inline fun <T> guard(block: () -> T): T? = try {
     block()
@@ -152,12 +152,14 @@ private fun walk(part: Part, found: Found, depth: Int) {
     val disposition = guard { part.disposition }.orEmpty()
     val contentId = guard { part.getHeader("Content-ID")?.firstOrNull() }
         ?.trim()?.removePrefix("<")?.removeSuffix(">")?.takeIf { it.isNotEmpty() }
+    val location = guard { part.getHeader("Content-Location")?.firstOrNull() }
+        ?.let { contentLocationOf("Content-Location: $it".toByteArray(Charsets.ISO_8859_1)) }
     val asAttachment = disposition.equals(Part.ATTACHMENT, ignoreCase = true)
-    val isAttachment = asAttachment || (primary != "text" && (name.isNotEmpty() || contentId != null)) || primary == "message"
+    val isAttachment = asAttachment || primary == "image" || (primary != "text" && (name.isNotEmpty() || contentId != null)) || primary == "message"
     if (isSignature(primary, subtype, name)) return
     if (isAttachment) {
         found.attachments += Candidate(
-            AttachmentInfo(attachmentName(name, primary, subtype), maxOf(guard { part.size } ?: 0, 0).toLong(), part = index.toString(), mime = "$primary/$subtype", contentId = contentId),
+            AttachmentInfo(attachmentName(name, primary, subtype), maxOf(guard { part.size } ?: 0, 0).toLong(), part = index.toString(), mime = "$primary/$subtype", contentId = contentId, location = location),
             asAttachment || primary == "message",
         )
     } else if (primary == "text") {

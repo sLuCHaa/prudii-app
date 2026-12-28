@@ -8,7 +8,16 @@ Pfade ohne Angabe liegen unter `android/`. Kürzel: `VM` = `feature/reader/…/R
 
 - Analyse und Entwurf sind fertig. **Etappe 1 ist gebaut und lokal committet** (`core/rules`: `PictureType`, `PictureUrl`, `OwnPictures`, `PictureSource`, `HtmlSanitizer.scan(html, allowRemote, pictures)`, `CleanMail.missing`, `HtmlSanitizer.NOPIC_CLASS`; Tests `PictureTypeTest`, `PictureUrlTest`, `OwnPicturesTest`, `HtmlSanitizerPicturesTest`). `testDebugUnitTest lintDebug assembleDebug assembleSchnell` grün.
 - Noch nicht in Etappe 1: Anruf von `scan` mit `pictures` (kommt in Etappe 3), Anbindung der Aufrufer, CSS für `.prudii-nopic`.
-- Nächster Schritt: Etappe 2.
+- **Etappe 2 ist gebaut und lokal committet.** Geändert (unter `android/core/`):
+  - `data`: `AttachmentInfo.location` (JSON-Feld `l` in `Converters`, keine Migration).
+  - `mail/imap/MailParts.kt`: `layoutOf(root, html, locations)` vergleicht cid und Content-Location über `OwnPictures.refersTo`; `type == "image"` ist immer ein Teil; `MailLayout.locationProbes` (Bildteile ohne `attachment`, deren Content-ID nicht im HTML steht, höchstens 20); `contentLocationOf`, `shownIn`.
+  - `mail/imap/ImapMailbox.kt`: `locations()` holt die Köpfe in einem Befehl `UID FETCH n (BODY.PEEK[2.MIME] …)`; Fehler führen zu keinem Ergebnis, die Bilder bleiben Anhänge.
+  - `mail/pop3/RawMail.kt`: Content-Location aus dem Teilkopf, gleiche Regeln.
+  - `mail/graph/GraphClient.kt`: Teile mit `isInline` kommen immer in `inlineParts`; der Parameter `htmls` von `attachments` entfällt.
+  - `mail/MailContentLoader.kt`: `refresh(mailId)` (Vorgabe `false` im Interface; `DefaultMailContentLoader` teilt sich den Code mit `complete`, schreibt nichts, wenn die Antwort kein HTML hat).
+  - Tests: `ConvertersTest`, `RawMailTest`, `ImapMailboxTest` (Fake mit `mimes`, `refuseMime`), `GraphClientTest`, `MailContentLoaderTest`.
+- Abweichungen: Outlook fragt die Anhänge nun auch ab, wenn der Text ein `<img` enthält (vorher nur bei `hasAttachments` oder `cid:`), weil `hasAttachments` Inline-Bilder nicht zählt. `GraphClient.attachments` nutzt `OwnPictures` nicht mehr, weil `isInline` allein genügt (kein Vergleich der cid nötig). Ein `attachment`-Teil mit cid-Verweis bleibt nur in `attachments`, nicht zusätzlich in `inlineParts`.
+- Nächster Schritt: Etappe 3 (Aufrufer von `refresh` und von `scan` mit `pictures`, `Body.Html.inline` = `inlineParts + attachments`).
 - Alle unten genannten Dateien sind ausgewertet und müssen nicht noch einmal ganz gelesen werden.
 - Graph-Projekt: `C-Users-Admin-orca-workspaces-prudii-app-seabass` (Wurzel des Worktrees, neu indexiert).
 
