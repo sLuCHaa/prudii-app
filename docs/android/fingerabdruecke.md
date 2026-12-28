@@ -20,6 +20,7 @@ Der Microsoft-Hash des Release-Schlüssels (Base64 des SHA-1) gehört in `androi
 
 | Art | Wert |
 |---|---|
-| SHA-1 | noch nicht erzeugt |
-| SHA-256 | noch nicht erzeugt (kommt auch als Variable `ANDROID_CERT_SHA256` in die Umgebung) |
-| Microsoft-Hash (Base64 des SHA-1) | noch nicht erzeugt |
+| SHA-1 | `31:91:4B:4E:0D:71:6F:75:7B:9E:FC:97:70:D1:5A:64:CD:19:F9:76` |
+| SHA-256 | `13:68:90:4B:D4:82:79:25:88:FB:68:51:E3:B6:62:F1:90:8F:B1:19:1E:D9:67:79:3B:B7:84:BE:1E:3D:74:E5` (kommt auch als Variable `ANDROID_CERT_SHA256` in die Umgebung) |
+| Microsoft-Hash (Base64 des SHA-1) | `MZFLTg1xb3V7nvyXcNFaZM0Z+XY=` |
+| Microsoft-Adresse | Manifest: `msauth://com.prudii.mail/MZFLTg1xb3V7nvyXcNFaZM0Z+XY=`; in `msal_config.json` URL-kodiert: `msauth://com.prudii.mail/MZFLTg1xb3V7nvyXcNFaZM0Z%2BXY%3D` |
