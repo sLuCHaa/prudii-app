@@ -989,10 +989,15 @@ class AppSync(
                     var held = false
                     guarded("Fetch") { held = core.runner.holdsForWifi(id, trigger) }
                     if (held) return@launch
-                    guarded("First fetch") { tracker.consider(id) }
-                    fetchNow(id, trigger)
+                    // A fetch that is running should end although the app is left or swiped away.
+                    core.keepAlive {
+                        guarded("First fetch") { tracker.consider(id) }
+                        fetchNow(id, trigger)
+                        guarded("First fetch") { loadRest(id) }
+                    }
+                    return@launch
                 }
-                guarded("First fetch") { loadRest(id) }
+                core.keepAlive { guarded("First fetch") { loadRest(id) } }
             }.also { fetches[id] = it }
         }
         job.invokeOnCompletion { ended(id, job) }
