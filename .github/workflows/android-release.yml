@@ -53,7 +53,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     outputs:
-      apk: ${{ steps.pack.outputs.apk }}
       code: ${{ steps.version.outputs.code }}
     steps:
       - name: Checkout
@@ -162,7 +161,6 @@ jobs:
               notesByLanguage: ({en:($en|t), de:($de|t)} | with_entries(select(.value != "")))}' > android-latest.json
           cat android-latest.json
           { cat "$nd/en.txt"; if [ -s "$nd/de.txt" ]; then printf '\n---\n\n'; cat "$nd/de.txt"; fi; } > notes.txt
-          echo "apk=$apk" >> "$GITHUB_OUTPUT"
 
       - name: Keep R8 mapping
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -204,9 +202,11 @@ jobs:
           name: android-build
 
       - name: Create release (pre-release, never Latest)
-        env:
-          APK: ${{ needs.build.outputs.apk }}
         run: |
+          # Der APK-Name kommt aus dem Tag und dem Artefakt, nicht aus needs.build.outputs:
+          # GitHub verwirft Outputs, die wie Secrets aussehen ("Skip output apk").
+          APK="prudii-mail-${TAG#android-v}.apk"
+          test -f "$APK" -a -f "$APK.sha256" || { echo "::error::$APK fehlt im Artefakt android-build"; ls -la; exit 1; }
           # --target: Fehlt der Tag noch (workflow_dispatch), zeigt er auf den gebauten Stand.
           gh release create "$TAG" --prerelease --latest=false --target "$GITHUB_SHA" --title "Prudii Mail Android ${TAG#android-v}" --notes-file notes.txt "$APK" "$APK.sha256"
           DELETE_TAG="$TAG" scripts/android-latest-check.sh
