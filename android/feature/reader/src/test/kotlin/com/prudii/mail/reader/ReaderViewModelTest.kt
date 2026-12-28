@@ -3,6 +3,7 @@ package com.prudii.mail.reader
 import androidx.lifecycle.SavedStateHandle
 import com.prudii.mail.mail.PartResult
 import com.prudii.mail.rules.ScamLevel
+import com.prudii.mail.rules.TrackerType
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -77,6 +78,46 @@ class ReaderViewModelTest {
         val s = second.shown()
         assertFalse(s.canLoadImages)
         assertEquals(0, s.heldBack)
+    }
+
+    @Test fun trackedPicturesStayHeldUntilChosenForThisMail() = runTest(dispatcher) {
+        host.imagesAllowed.value = true
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"https://img.pics.example.test/a.png\" width=\"200\" height=\"80\"><img src=\"https://pics.example.test/o.gif\" width=\"1\" height=\"1\">"))
+        val m = model()
+        val before = m.shown()
+        assertEquals(1, before.heldTracked)
+        assertTrue((before.body as Body.Html).remote.isEmpty())
+        m.showTracked()
+        val after = m.shown()
+        assertEquals(0, after.heldTracked)
+        assertEquals(1, (after.body as Body.Html).remote.size)
+        assertEquals(listOf(TrackerType.PIXEL), after.trackers.map { it.type })
+        m.fetchRemote("https://img.pics.example.test/a.png")
+        assertEquals(listOf(true), host.trackedAsked)
+    }
+
+    @Test fun trackedChoiceIsOffByDefaultAndKeptWithTheMailState() = runTest(dispatcher) {
+        host.imagesAllowed.value = true
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"https://img.pics.example.test/a.png\" width=\"200\" height=\"80\">"))
+        val saved = SavedStateHandle()
+        val first = model(saved = saved)
+        assertEquals(1, first.shown().heldTracked)
+        first.fetchRemote("https://pics.example.test/x.png")
+        assertEquals(listOf(false), host.trackedAsked)
+        first.showTracked()
+        assertEquals(0, model(saved = saved).shown().heldTracked)
+    }
+
+    @Test fun trackedPicturesNeedPicturesAllowedAndNoWarning() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"https://img.pics.example.test/a.png\" width=\"200\" height=\"80\">"))
+        assertEquals(0, model().shown().heldTracked)
+        host.imagesAllowed.value = true
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"https://img.pics.example.test/a.png\" width=\"200\" height=\"80\">", level = ScamLevel.WARNING))
+        val m = model()
+        m.showTracked()
+        val s = m.shown()
+        assertEquals(0, s.heldTracked)
+        assertTrue((s.body as Body.Html).remote.isEmpty())
     }
 
     @Test fun counts() = runTest(dispatcher) {

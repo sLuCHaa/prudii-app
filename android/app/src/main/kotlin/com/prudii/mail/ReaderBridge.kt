@@ -150,10 +150,10 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
      * HTTPS only, no cookies and no referrer, at most 10 MB. A redirect to http is lifted to https, at most [MAX_REDIRECTS] are
      * followed, and every step is checked for a tracker: one is [RemoteLoad.Blocked], any other failure [RemoteLoad.Failed].
      */
-    override suspend fun remoteImage(url: String): RemoteLoad = withContext(Dispatchers.IO) {
+    override suspend fun remoteImage(url: String, showTracked: Boolean): RemoteLoad = withContext(Dispatchers.IO) {
         var target = url
         repeat(MAX_REDIRECTS + 1) {
-            if (!target.startsWith("https://", ignoreCase = true) || TrackerFilter.isTracker(target)) return@withContext RemoteLoad.Blocked
+            if (!target.startsWith("https://", ignoreCase = true) || (!showTracked && TrackerFilter.isTracker(target))) return@withContext RemoteLoad.Blocked
             val connection = URL(target).openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false

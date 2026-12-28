@@ -102,6 +102,32 @@ class HtmlSanitizerTest {
     }
 
     @Test
+    fun showTrackedLetsOnlyVisiblePicturesThrough() {
+        val html = "<img src=\"https://x.example.test/o.gif\" width=\"1\" height=\"1\">" +
+            "<img src=\"https://x.example.test/h.png\" style=\"display:none\" width=\"10\">" +
+            "<img src=\"https://click.sendgrid.net/img.png\" width=\"200\" height=\"80\">" +
+            "<img src=\"https://img.halde-shop.example/hero.jpg\" width=\"200\" height=\"80\">"
+        val held = HtmlSanitizer.scan(html, true)
+        assertEquals(listOf(TrackerType.PIXEL, TrackerType.HIDDEN, TrackerType.TRACKING_DOMAIN, TrackerType.TRACKING_DOMAIN), held.trackers.map { it.type })
+        assertTrue(held.remoteImages.isEmpty())
+        val shown = HtmlSanitizer.scan(html, true, showTracked = true)
+        assertEquals(listOf(TrackerType.PIXEL, TrackerType.HIDDEN), shown.trackers.map { it.type })
+        assertFalse(shown.html.contains("o.gif"))
+        assertFalse(shown.html.contains("h.png"))
+        assertTrue(shown.html.contains("sendgrid.net/img.png"))
+        assertTrue(shown.html.contains("img.halde-shop.example/hero.jpg"))
+        assertEquals(setOf("https://click.sendgrid.net/img.png", "https://img.halde-shop.example/hero.jpg"), shown.remoteImages.toSet())
+    }
+
+    @Test
+    fun showTrackedDoesNotOpenTheDoorWhenPicturesAreOff() {
+        val res = HtmlSanitizer.scan("<img src=\"https://img.halde-shop.example/hero.jpg\" width=\"200\" height=\"80\">", false, showTracked = true)
+        assertTrue(res.remoteImages.isEmpty())
+        assertFalse(res.html.contains("halde-shop"))
+        assertEquals(1, res.heldBack)
+    }
+
+    @Test
     fun trackersAlways() {
         val html = "<p>Hi</p><img src=\"https://x.example.test/o.gif\" width=\"1\" height=\"1\">" +
             "<img src=\"https://x.example.test/h.png\" style=\"display:none\" width=\"10\">" +

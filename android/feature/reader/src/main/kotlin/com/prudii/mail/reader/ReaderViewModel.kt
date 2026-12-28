@@ -13,6 +13,7 @@ import com.prudii.mail.rules.LinkCheck
 import com.prudii.mail.rules.LinkWarning
 import com.prudii.mail.rules.MailFit
 import com.prudii.mail.rules.ScamLevel
+import com.prudii.mail.rules.TrackerType
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 internal const val IMAGES = "images"
+internal const val TRACKED = "tracked"
 internal const val EXPANDED = "expanded"
 internal const val SHOWN = "shown"
 
@@ -78,6 +80,8 @@ sealed interface ReaderUi {
         val linkTexts: Map<String, String>,
         /** Own pictures of the mail that are not in it (after the mail was fetched again): each stands as a box with its name. */
         val missing: Int = 0,
+        /** Visible pictures held back for their tracker-looking address; the user may show them for this mail. */
+        val heldTracked: Int = 0,
     ) : ReaderUi {
         override fun toString() = "Shown(redacted)"
     }
@@ -126,6 +130,8 @@ class ReaderViewModel(
     private val remoteLimit: Long = REMOTE_CACHE_LIMIT,
 ) : ViewModel() {
     private val images = MutableStateFlow(saved.get<Boolean>(IMAGES) == true)
+    /** Per mail and off at first, like the desktop: only this mail shows its visible pictures from tracker-looking addresses. */
+    private val tracked = MutableStateFlow(saved.get<Boolean>(TRACKED) == true)
     private val offlineHint = MutableStateFlow(false)
     private val trusted = MutableStateFlow(false)
 
@@ -141,23 +147,25 @@ class ReaderViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val ui: StateFlow<ReaderUi> = host.mail(mailId).flatMapLatest { mail ->
         if (mail == null) flowOf(null)
-        else combine(host.remoteImagesAllowed(mail.accountId), images, attempt, refetched) { account, one, tries, _ ->
-            Triple(mail, (account || one) && mail.scamLevel != ScamLevel.WARNING, tries)
+        else combine(host.remoteImagesAllowed(mail.accountId), images, attempt, refetched, tracked) { account, one, tries, _, shownTracked ->
+            Build(mail, (account || one) && mail.scamLevel != ScamLevel.WARNING, tries, shownTracked && mail.scamLevel != ScamLevel.WARNING)
         }
     }
-        .map { triple -> triple?.let { build(it.first, it.second, it.third) } ?: ReaderUi.Gone }
+        .map { b -> b?.let { build(it.mail, it.allowRemote, it.tries, it.tracked) } ?: ReaderUi.Gone }
         .flowOn(dispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReaderUi.Loading)
 
     /** Shown while the missing details of an old mail are fetched, or when that is not possible. */
     val offline: StateFlow<Boolean> = offlineHint
 
-    private fun build(mail: ReaderMail, allowRemote: Boolean, tries: Int): ReaderUi.Shown {
+    private class Build(val mail: ReaderMail, val allowRemote: Boolean, val tries: Int, val tracked: Boolean)
+
+    private fun build(mail: ReaderMail, allowRemote: Boolean, tries: Int, showTracked: Boolean): ReaderUi.Shown {
         val html = mail.html
         if (html.isNullOrBlank()) return ReaderUi.Shown(mail, Body.Plain(mail.text), emptyList(), 0, false, emptyMap())
         val parts = mail.inlineParts + mail.attachments
         val pictures = MailPictures(parts, tries)
-        val scan = HtmlSanitizer.scan(html, allowRemote, pictures)
+        val scan = HtmlSanitizer.scan(html, allowRemote, pictures, showTracked)
         val fitted = MailFit.fit(scan.html)
         val shown = Body.Html(fitted.html, pictures.remoteUrls, parts, fitted.darkHtml)
         val canLoad = scan.heldBack > 0 && !allowRemote && mail.scamLevel != ScamLevel.WARNING
@@ -173,7 +181,8 @@ class ReaderViewModel(
             }
         }
         val missing = if (refetch.get() == 1) 0 else scan.missing.size
-        return ReaderUi.Shown(mail, shown, scan.trackers, scan.heldBack, canLoad, LinkCheck.texts(scan.html), missing)
+        val heldTracked = if (allowRemote) scan.trackers.count { it.type == TrackerType.TRACKING_DOMAIN } else 0
+        return ReaderUi.Shown(mail, shown, scan.trackers, scan.heldBack, canLoad, LinkCheck.texts(scan.html), missing, heldTracked)
     }
 
     // ---- pictures that did not come
@@ -256,6 +265,12 @@ class ReaderViewModel(
         images.value = true
     }
 
+    /** Shows the visible pictures of this mail that come from tracker-looking addresses. Tiny and hidden ones stay out. */
+    fun showTracked() {
+        saved[TRACKED] = true
+        tracked.value = true
+    }
+
     fun allowSender() {
         trusted.value = true
         viewModelScope.launch { host.allowSender(mailId) }
@@ -264,7 +279,7 @@ class ReaderViewModel(
     /** A picture from outside: from memory if it was loaded before, else from the host. Only a failure is remembered as one; a blocked picture is no failure. */
     suspend fun fetchRemote(url: String): RemoteLoad {
         synchronized(lock) { remoteMemory[url] }?.let { return RemoteLoad.Loaded(it) }
-        val load = host.remoteImage(url)
+        val load = host.remoteImage(url, tracked.value)
         synchronized(lock) {
             when (load) {
                 is RemoteLoad.Loaded -> {

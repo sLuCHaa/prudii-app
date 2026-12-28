@@ -18,6 +18,8 @@
     <string name="reader_unknown_company">Unknown company</string>
     <string name="reader_images_held">%1$d external pictures are not loaded</string>
     <string name="reader_load_images">Load external pictures</string>
+    <string name="reader_tracked_held">Some pictures are hidden because their address looks like tracking.</string>
+    <string name="reader_show_tracked">Show anyway</string>
     <string name="reader_images_failed">%1$d pictures could not be loaded</string>
     <string name="reader_retry_images">Try again</string>
     <string name="reader_images_missing">%1$d pictures are not in this mail</string>

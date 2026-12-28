@@ -106,8 +106,10 @@ internal fun TrackerLine(
     failed: Int = 0,
     onRetry: () -> Unit = {},
     missing: Int = 0,
+    heldTracked: Int = 0,
+    onShowTracked: () -> Unit = {},
 ) {
-    if (trackers.isEmpty() && heldBack == 0 && failed == 0 && missing == 0) return
+    if (trackers.isEmpty() && heldBack == 0 && failed == 0 && missing == 0 && heldTracked == 0) return
     Column(modifier.fillMaxWidth().testTag("trackerLine")) {
         if (failed > 0) {
             Text(stringResource(R.string.reader_images_failed, failed), Modifier.testTag("imagesFailed"), style = MaterialTheme.typography.bodyMedium)
@@ -119,6 +121,10 @@ internal fun TrackerLine(
                 Icon(painterResource(PrudiiIcons.AllDone), null, tint = MaterialTheme.colorScheme.tertiary)
                 Text("  " + stringResource(R.string.reader_trackers, trackers.size))
             }
+        }
+        if (heldTracked > 0) {
+            Text(stringResource(R.string.reader_tracked_held), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onShowTracked, Modifier.testTag("showTracked")) { Text(stringResource(R.string.reader_show_tracked)) }
         }
         if (heldBack > 0) {
             Text(stringResource(R.string.reader_images_held, heldBack), style = MaterialTheme.typography.bodyMedium)

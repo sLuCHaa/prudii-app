@@ -38,7 +38,7 @@ class MailLookDeviceTest {
         override suspend fun complete(mailId: Long) = true
         override suspend fun recheck(mailId: Long) = Unit
         override suspend fun part(mailId: Long, part: AttachmentInfo, onBytes: (Long) -> Unit): PartResult = error("no parts")
-        override suspend fun remoteImage(url: String): RemoteLoad = RemoteLoad.Failed
+        override suspend fun remoteImage(url: String, showTracked: Boolean): RemoteLoad = RemoteLoad.Failed
         override suspend fun allowSender(mailId: Long) = Unit
         override fun folders(accountId: String): Flow<List<FolderRow>> = flowOf(emptyList())
         override fun openLink(url: String) = true

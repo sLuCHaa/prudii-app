@@ -96,8 +96,12 @@ object HtmlSanitizer {
 
     fun clean(html: String, allowRemoteImages: Boolean): String = scan(html, allowRemoteImages).html
 
-    fun scan(html: String, allowRemoteImages: Boolean, pictures: PictureSource? = null): CleanMail {
-        val state = State(allowRemoteImages, pictures)
+    /**
+     * [showTracked] lets visible pictures from tracker-looking addresses through, like the desktop's `showTrackedImages`. Tiny and hidden
+     * pictures stay out whatever it says.
+     */
+    fun scan(html: String, allowRemoteImages: Boolean, pictures: PictureSource? = null, showTracked: Boolean = false): CleanMail {
+        val state = State(allowRemoteImages, pictures, showTracked)
         val input = if (html.length > MAX_CHARS) html.substring(0, MAX_CHARS) else html
         val body = Jsoup.parseBodyFragment(input).also { it.outputSettings().prettyPrint(false) }.body()
         keepBody(input, body)
@@ -172,7 +176,7 @@ object HtmlSanitizer {
         body.appendChild(box)
     }
 
-    private class State(val allowRemote: Boolean, val pictures: PictureSource?) {
+    private class State(val allowRemote: Boolean, val pictures: PictureSource?, val showTracked: Boolean) {
         val missing = ArrayList<String>()
         val trackers = ArrayList<BlockedTracker>()
         var heldBack = 0
@@ -211,7 +215,7 @@ object HtmlSanitizer {
         val url = PictureUrl.ascii(toHttps(squeeze(raw, keepSpaces = true)))
         val host = TrackerFilter.hostOf(url)
         if (host.isEmpty() || host.any { !(it.isLetterOrDigit() || it == '.' || it == '-' || it == '_') }) return null
-        if (TrackerFilter.isTrackerHost(host) || TrackerFilter.isTrackerHost(TrackerFilter.hostOf(toHttps(squeeze(raw))))) {
+        if (!state.showTracked && (TrackerFilter.isTrackerHost(host) || TrackerFilter.isTrackerHost(TrackerFilter.hostOf(toHttps(squeeze(raw)))))) {
             if (countTracker) trackerNote(state, TrackerType.TRACKING_DOMAIN, host)
             return null
         }
@@ -235,7 +239,7 @@ object HtmlSanitizer {
             val type = when {
                 isPixel(img) -> TrackerType.PIXEL
                 isHidden(img) -> TrackerType.HIDDEN
-                TrackerFilter.isTrackerHost(host) -> TrackerType.TRACKING_DOMAIN
+                !state.showTracked && TrackerFilter.isTrackerHost(host) -> TrackerType.TRACKING_DOMAIN
                 else -> null
             }
             if (type != null) {

@@ -75,7 +75,8 @@ interface ReaderHost {
     /** Whether loading a part of a mail of this account costs no data: the network is free, or the mail is on the device already. */
     suspend fun loadsFree(accountId: String): Boolean = unmetered()
 
-    suspend fun remoteImage(url: String): RemoteLoad
+    /** [showTracked]: the user chose to show tracker-looking addresses for this mail; the check for them is skipped, all else stays. */
+    suspend fun remoteImage(url: String, showTracked: Boolean = false): RemoteLoad
     suspend fun allowSender(mailId: Long)
     fun folders(accountId: String): Flow<List<FolderRow>>
 

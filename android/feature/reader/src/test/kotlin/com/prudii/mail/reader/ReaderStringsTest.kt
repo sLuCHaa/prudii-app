@@ -34,6 +34,7 @@ class ReaderStringsTest {
                 assertTrue("$dir $key", s[key]?.contains("%1\$d") == true)
             }
             assertTrue("$dir reader_retry_images", s["reader_retry_images"]?.isNotBlank() == true)
+            for (key in listOf("reader_tracked_held", "reader_show_tracked")) assertTrue("$dir $key", s[key]?.isNotBlank() == true)
         }
     }
 

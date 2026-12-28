@@ -61,7 +61,8 @@ class FakeHost : ReaderHost {
     var remoteLoad: (String) -> RemoteLoad = { RemoteLoad.Failed }
     var refreshCalls = 0
     var onRefresh: () -> Unit = {}
-    override suspend fun remoteImage(url: String): RemoteLoad { remoteAsked += url; return remoteLoad(url) }
+    val trackedAsked = mutableListOf<Boolean>()
+    override suspend fun remoteImage(url: String, showTracked: Boolean): RemoteLoad { remoteAsked += url; trackedAsked += showTracked; return remoteLoad(url) }
     override suspend fun refresh(mailId: Long): Boolean { refreshCalls++; onRefresh(); return true }
     override suspend fun allowSender(mailId: Long) { allowed += mailId }
     override fun folders(accountId: String): Flow<List<FolderRow>> = folderList
