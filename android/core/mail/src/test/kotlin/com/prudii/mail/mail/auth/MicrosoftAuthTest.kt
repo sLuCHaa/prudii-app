@@ -1,6 +1,8 @@
 package com.prudii.mail.mail.auth
 
 import android.app.Activity
+import com.prudii.mail.mail.net.TroubleSink
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -207,5 +209,22 @@ class MicrosoftAuthTest {
     fun loginsAreRedacted() {
         assertFalse(MicrosoftLogin("secret-id", "me@x").toString().contains("secret"))
         assertFalse(MicrosoftLogin("secret-id", "me@x").toString().contains("me@x"))
+    }
+
+    @Test
+    fun aFailedTokenNamesWhatMsalSaid(): Unit = runBlocking(TroubleSink()) {
+        val sink = coroutineContext[TroubleSink]!!
+        val api = object : MicrosoftAuthApi {
+            override suspend fun silent(loginId: String, scopes: List<String>, forceRefresh: Boolean): String =
+                throw MicrosoftAuthException(MicrosoftTrouble.TEMPORARY, "No_Tokens found: me@example.test")
+
+            override suspend fun signIn(activity: Activity, scopes: List<String>, alsoAuthorize: List<String>, loginHint: String?) =
+                throw UnsupportedOperationException()
+
+            override suspend fun remove(loginId: String) = Unit
+        }
+        assertEquals(TokenResult.Offline, MicrosoftAuth(api).token("id", TokenUse.GRAPH))
+        // Only a-z, 0-9 and . _ - reach the log, so an address inside a code would be cut into harmless pieces.
+        assertEquals("ms-temporary-no_tokens-found--me-example.test", sink.cause)
     }
 }

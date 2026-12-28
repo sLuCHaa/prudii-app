@@ -6,6 +6,8 @@ import com.prudii.mail.data.AccountStore
 import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.MailSyncer
 import com.prudii.mail.data.SyncResult
+import com.prudii.mail.mail.net.TroubleSink
+import com.prudii.mail.mail.net.cleanCause
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.TimeoutCancellationException
@@ -15,6 +17,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -151,6 +154,9 @@ class SyncRunner internal constructor(
     private suspend fun attempt(account: DueAccount, trigger: String): SyncResult? {
         val startedAt = clock()
         val conditions = context.deviceConditions()
+        // The syncer names the step that failed in it; an exception that gets out of the syncer is named here.
+        val trouble = TroubleSink()
+        var thrown: String? = null
         fun logResult(result: String, newMails: Int? = null) = log.add(
             SyncLogEntry(
                 kind = account.kind,
@@ -163,6 +169,7 @@ class SyncRunner internal constructor(
                 network = conditions.network,
                 result = result,
                 newMails = newMails,
+                cause = if (result == SyncWord.OK) null else thrown ?: trouble.cause,
             ),
         )
 
@@ -180,7 +187,7 @@ class SyncRunner internal constructor(
             accounts.markRun(account.id, startedAt)
             pauses.fetched(account.id)
             val scope = scopeFor(trigger, settings.coreFoldersOnly, settings.restHours, pauses.fullRunAt(account.id), startedAt)
-            syncer.sync(account.id, scope).also {
+            withContext(trouble) { syncer.sync(account.id, scope) }.also {
                 remember(account.id, it, loginVersion)
                 if (scope == FetchScope.ALL && it is SyncResult.Ok) pauses.markFullRun(account.id, startedAt)
             }
@@ -195,6 +202,7 @@ class SyncRunner internal constructor(
         } catch (e: Exception) {
             // Only the type: messages may contain addresses or server replies.
             Log.w(TAG, "Sync failed: ${e.javaClass.simpleName}")
+            thrown = cleanCause("error-" + e.javaClass.simpleName)
             SyncResult.Failed
         }
         logResult(result.word(), (result as? SyncResult.Ok)?.newMails)

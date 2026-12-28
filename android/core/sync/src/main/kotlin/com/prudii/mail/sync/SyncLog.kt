@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.util.Log
 import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.SyncEvents
+import com.prudii.mail.mail.net.cleanCause
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -121,6 +122,11 @@ data class SyncLogEntry(
     val result: String,
     /** Mails the run found; null if unknown or the run did not end with ok. */
     val newMails: Int? = null,
+    /**
+     * Why a run did not end with ok: the first step that went wrong, as a short word (see `cleanCause`). Fixed names,
+     * status numbers and error codes only. Null if the run was fine or nothing named a cause.
+     */
+    val cause: String? = null,
 )
 
 internal data class DeviceConditions(val doze: Boolean, val bucket: Int, val network: String)
@@ -234,7 +240,7 @@ class SyncLog(
     }
 }
 
-private const val CSV_HEADER = "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result,newMails"
+private const val CSV_HEADER = "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result,newMails,cause"
 
 private fun SyncLogEntry.toCsvLine() = listOf(
     kind.name,
@@ -247,13 +253,14 @@ private fun SyncLogEntry.toCsvLine() = listOf(
     network,
     result.takeIf { it in SyncWord.all } ?: SyncWord.OTHER,
     newMails ?: "",
+    cause?.let(::cleanCause) ?: "",
 ).joinToString(",")
 
 /** Null for a damaged line. */
 private fun parseLine(line: String): SyncLogEntry? {
     val fields = line.split(',')
-    // Lines of the old format have no newMails field.
-    if (fields.size != 9 && fields.size != 10) return null
+    // Lines of the old formats have no newMails field, or no cause.
+    if (fields.size !in 9..11) return null
     return SyncLogEntry(
         kind = AccountKind.entries.find { it.name == fields[0] } ?: return null,
         plannedAt = if (fields[1].isEmpty()) null else fields[1].toLongOrNull() ?: return null,
@@ -265,5 +272,6 @@ private fun parseLine(line: String): SyncLogEntry? {
         network = fields[7],
         result = fields[8].takeIf { it in SyncWord.all } ?: return null,
         newMails = fields.getOrNull(9)?.takeIf { it.isNotEmpty() }?.let { it.toIntOrNull() ?: return null },
+        cause = fields.getOrNull(10)?.takeIf { it.isNotEmpty() },
     )
 }

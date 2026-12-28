@@ -13,6 +13,7 @@ import com.prudii.mail.data.db.FolderEntity
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.MailEntity
 import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.net.reportCause
 import com.prudii.mail.mail.net.reportTrouble
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -115,18 +116,23 @@ class GraphSyncer(
             return work()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: GraphLoginException) {
+        } catch (e: GraphLoginException) {
+            reportCause(e.causeWord())
             return onLogin
         } catch (e: GraphBusyException) {
+            reportCause(e.causeWord())
             return onBusy(clock() + (e.retryAfterSeconds ?: 60L).coerceIn(0L, 3600L) * 1000)
         } catch (e: GraphUnavailableException) {
+            reportCause(e.causeWord())
             reportTrouble(e.trouble)
             onTrouble(e.trouble)
             return onFailed
-        } catch (_: GraphException) {
+        } catch (e: GraphException) {
+            reportCause(e.causeWord())
             return onFailed
-        } catch (_: SQLiteException) {
+        } catch (e: SQLiteException) {
             // A full disk or a broken file: the links stand where the last page left them.
+            reportCause("db-" + e.javaClass.simpleName)
             return onFailed
         }
     }
@@ -152,6 +158,7 @@ class GraphSyncer(
             try {
                 syncOne(accountId, folder, counted) { known }
             } catch (e: GraphException) {
+                reportCause((if (folder.role == FolderRole.INBOX) "inbox-" else "folder-") + e.causeWord())
                 // A login or a pause concerns the whole account; anything else only this folder. Once the inbox is
                 // done and has news, the count is handed over now rather than with a retry that may be far off.
                 if ((e is GraphLoginException || e is GraphBusyException) && !(folder.role != FolderRole.INBOX && hasNews(accountId))) throw e
@@ -162,6 +169,7 @@ class GraphSyncer(
                 }
                 if (folder.role == FolderRole.INBOX) inboxFailed = true
             } catch (e: SQLiteException) {
+                reportCause("db-" + e.javaClass.simpleName)
                 if (folder.role == FolderRole.INBOX || !hasNews(accountId)) throw e
                 break
             }
@@ -335,4 +343,15 @@ class GraphSyncer(
             if (done) now else folder.syncedAt,
         )
     }
+}
+
+/** Which kind of answer ended a call, for the fetch log: names and numbers only, never a link or a server text. */
+internal fun GraphException.causeWord(): String = when (this) {
+    is GraphLoginException -> "graph-login"
+    is DeltaExpiredException -> "graph-delta-expired"
+    is GraphBusyException -> "graph-busy"
+    is GraphUnavailableException -> "graph-" + trouble.name + if (reached) "-reached" else ""
+    is GraphGoneException -> "graph-gone"
+    is GraphRefusedException -> "graph-refused-$code"
+    is GraphStatusException -> "graph-status-$code"
 }

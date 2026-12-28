@@ -29,6 +29,7 @@ import com.prudii.mail.sync.isTimeLimit
 import com.prudii.mail.ui.SyncEnd
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,7 +142,8 @@ class AccountSyncer(
         var ok = false
         var stuck = false
         try {
-            val trouble = TroubleSink()
+            // The runner's sink if there is one, so that the fetch log gets the cause too.
+            val trouble = currentCoroutineContext()[TroubleSink] ?: TroubleSink()
             val result = when (server.kind) {
                 AccountKind.POP3 -> pop3(accountId, scope, trouble)
                 AccountKind.OUTLOOK -> outlook(accountId, scope, trouble)

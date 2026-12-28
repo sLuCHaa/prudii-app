@@ -35,8 +35,8 @@ class SyncLogTest : SyncTestBase() {
         val log = SyncLog(app)
         log.add(entry(7))
         assertEquals(
-            "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result,newMails\n" +
-                "POP3,,7,12,alarm,true,10,wifi,ok,\n",
+            "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result,newMails,cause\n" +
+                "POP3,,7,12,alarm,true,10,wifi,ok,,\n",
             log.csv(),
         )
     }
@@ -83,5 +83,25 @@ class SyncLogTest : SyncTestBase() {
         val log = SyncLog(app)
         (0 until 4).map { t -> thread { repeat(50) { log.add(entry(t * 100L + it)) } } }.forEach { it.join() }
         assertEquals(200, log.entries().map { it.startedAt }.toSet().size)
+    }
+
+    @Test
+    fun causeSurvivesAndOldLinesStillRead() {
+        file.writeText("POP3,,7,12,alarm,true,10,wifi,ok,3\nPOP3,,8,12,alarm,true,10,wifi,failed,\n")
+        val log = SyncLog(app)
+        log.add(entry(9).copy(result = SyncWord.FAILED, cause = "inbox-graph-refused-403"))
+        assertEquals(listOf(null, null, "inbox-graph-refused-403"), log.entries().map { it.cause })
+        assertEquals(3, log.entries()[0].newMails)
+        assertTrue(log.csv().trimEnd().endsWith(",failed,,inbox-graph-refused-403"))
+    }
+
+    @Test
+    fun aCauseCannotCarryAnythingButHarmlessCharacters() {
+        val log = SyncLog(app)
+        log.add(entry(1).copy(result = SyncWord.FAILED, cause = "me@example.test, https://x/y?z=1"))
+        val line = file.readLines().single()
+        assertEquals(11, line.split(',').size)
+        assertFalse(line, "@" in line || "/" in line || "?" in line || ":" in line)
+        assertEquals("me-example.test--https---x-y-z-1", log.entries().single().cause)
     }
 }
