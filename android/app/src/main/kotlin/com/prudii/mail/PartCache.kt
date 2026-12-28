@@ -47,6 +47,14 @@ class PartCache(
     fun cached(mailId: Long, part: AttachmentInfo): File? =
         fileOf(mailId, part).takeIf { it.isFile && it.length() > 0 }?.also { it.setLastModified(clock()) }
 
+    /** Whether the mail was fetched again for its missing pictures (and that worked): this is kept with its parts, so it is asked once, not at every opening. */
+    fun refetched(mailId: Long): Boolean = File(File(root, mailId.toString()), REFETCHED).isFile
+
+    fun markRefetched(mailId: Long) {
+        val dir = File(root, mailId.toString())
+        if (dir.isDirectory || dir.mkdirs()) runCatching { File(dir, REFETCHED).createNewFile() }
+    }
+
     fun size(): Long = root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     fun clear() {
@@ -61,7 +69,7 @@ class PartCache(
     private fun fileOf(mailId: Long, part: AttachmentInfo): File = File(File(root, mailId.toString()), numberOf(part))
 
     private fun trim(except: File) {
-        val files = root.walkTopDown().filter { it.isFile && !it.name.endsWith(".part") }.toMutableList()
+        val files = root.walkTopDown().filter { it.isFile && !it.name.endsWith(".part") && it.name != REFETCHED }.toMutableList()
         var total = files.sumOf { it.length() }
         if (total <= limitBytes) return
         for (file in files.sortedBy { it.lastModified() }) {
@@ -79,6 +87,9 @@ class PartCache(
         return digest.take(8).joinToString("") { "%02x".format(it) }
     }
 }
+
+/** An empty file beside the parts of a mail; the other names are 16 hex digits. */
+private const val REFETCHED = "refetched"
 
 private val ENDINGS = mapOf(
     "application/pdf" to "pdf", "image/jpeg" to "jpg", "image/png" to "png", "image/gif" to "gif", "image/webp" to "webp",

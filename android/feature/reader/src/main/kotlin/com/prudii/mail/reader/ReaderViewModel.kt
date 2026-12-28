@@ -170,10 +170,11 @@ class ReaderViewModel(
         val shown = Body.Html(fitted.html, pictures.remoteUrls, parts, fitted.darkHtml)
         val canLoad = scan.heldBack > 0 && !allowRemote && mail.scamLevel != ScamLevel.WARNING
         // A picture the mail names but does not hold may be one an old row lacks: the mail is fetched once more, then built again.
+        // Once per mail, not per opening, and by itself only where data costs nothing; the button asks for it besides ([refetchNow]).
         if (scan.missing.isNotEmpty() && refetch.compareAndSet(0, 1)) {
             viewModelScope.launch {
                 try {
-                    host.refresh(mailId)
+                    if (!host.refetched(mailId) && host.loadsFree(mail.accountId)) host.refresh(mailId)
                 } finally {
                     refetch.set(2)
                     refetched.update { it + 1 }
@@ -215,6 +216,21 @@ class ReaderViewModel(
             noteFailures()
         }
         attempt.update { it + 1 }
+    }
+
+    private val refetching = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** The user asks for the mail to be fetched again (pictures it lacks): also where data costs, and also if it was done before. */
+    fun refetchNow() {
+        if (!refetching.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                offlineHint.value = !host.refresh(mailId)
+            } finally {
+                refetching.set(false)
+                refetched.update { it + 1 }
+            }
+        }
     }
 
     /** The folders of the mail's account, for "Move to". */

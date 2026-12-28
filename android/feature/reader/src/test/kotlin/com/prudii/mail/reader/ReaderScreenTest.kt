@@ -333,6 +333,25 @@ class ReaderScreenTest {
 
     private fun box(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot()
 
+    @Test @Config(qualifiers = PHONE) fun the_last_attachment_is_not_under_the_reply_bar() {
+        host.mails.value = mapOf(1L to mail(text = long, attachments = listOf(attachment("a.pdf", part = "2"), attachment("zuletzt.pdf", part = "3"))))
+        show()
+        repeat(20) { scroll(up = false) }
+        compose.onNodeWithTag("reply").assertIsDisplayed()
+        val last = compose.onNodeWithText("zuletzt.pdf").getBoundsInRoot()
+        assertTrue("the end of the mail is free: ${box("replyBar").top} < ${last.bottom}", box("replyBar").top >= last.bottom)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun a_missing_picture_has_a_button_to_fetch_again() {
+        host.mails.value = mapOf(1L to mail(html = "<p>x</p><img src=\"cid:b@x\" alt=\"b.png\">"))
+        host.free = false
+        show()
+        compose.onNodeWithTag("imagesMissing", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("refetchImages", useUnmergedTree = true).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, host.refreshCalls)
+    }
+
     @Test @Config(qualifiers = PHONE) fun details_open_on_tap() {
         host.mails.value = mapOf(1L to mail().copy(recipients = "ich@example.test, bob@example.test", toMe = true, moreRecipients = 1))
         show()

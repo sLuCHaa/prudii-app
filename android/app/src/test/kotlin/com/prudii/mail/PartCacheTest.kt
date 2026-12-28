@@ -93,4 +93,28 @@ class PartCacheTest {
         val long = shareName("n".repeat(300) + ".pdf", "application/pdf")
         assertTrue(long.length <= 100 && long.endsWith(".pdf"))
     }
+
+    @Test fun theMarkOfARefetchedMailStaysAndIsNotTrimmed() = runBlocking {
+        val cache = cache(150)
+        assertFalse(cache.refetched(1))
+        cache.markRefetched(1)
+        assertTrue(cache.refetched(1))
+        // Loading more than the limit takes parts away, not the mark; and the mark counts for no size.
+        cache.get(1, part(1, 100))
+        cache.get(2, part(2, 100))
+        assertTrue(cache.refetched(1))
+        assertTrue(cache.size() <= 150)
+        // A mail that is gone takes its mark along.
+        cache.drop(listOf(1L))
+        assertFalse(cache.refetched(1))
+    }
+
+    @Test fun anOpenedAttachmentIsNotFetchedAgain() = runBlocking {
+        val cache = cache(1000)
+        val pdf = AttachmentInfo("a.pdf", 10, part = "2", mime = "application/pdf")
+        cache.get(5, pdf)
+        // Every later opening of the mail finds it on the device.
+        repeat(3) { assertTrue(cache.cached(5, pdf) != null); cache.get(5, pdf) }
+        assertEquals(1, loads)
+    }
 }
