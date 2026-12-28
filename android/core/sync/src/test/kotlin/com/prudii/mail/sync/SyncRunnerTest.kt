@@ -294,7 +294,7 @@ class SyncRunnerTest : SyncTestBase() {
             }
         }
         core.runner.runDue(SyncTrigger.ALARM)
-        val byResult = core.log.entries().associate { it.startedAt to it }.values.groupBy { it.result }
+        val byResult = core.log.entries().groupBy { it.result }
         assertEquals(setOf("inbox-graph-refused-403", "error-illegalstateexception"), byResult.getValue("failed").map { it.cause }.toSet())
         assertEquals(listOf(null), byResult.getValue("ok").map { it.cause })
         assertFalse(core.log.csv(), "example" in core.log.csv())

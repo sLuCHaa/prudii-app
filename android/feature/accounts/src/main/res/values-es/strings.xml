@@ -229,6 +229,7 @@
     <string name="account_save">Guardar</string>
     <string name="account_needs_login">Inicio de sesión necesario</string>
     <string name="account_failing">La última descarga falló</string>
+    <string name="account_failing_code">Causa: %1$s</string>
     <string name="account_fetching">Descargando …</string>
     <string name="remove_title">¿Eliminar la cuenta?</string>
     <string name="remove_confirm">Eliminar cuenta</string>

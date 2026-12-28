@@ -232,6 +232,7 @@
     <string name="account_save">Enregistrer</string>
     <string name="account_needs_login">Connexion nécessaire</string>
     <string name="account_failing">Le dernier relevé a échoué</string>
+    <string name="account_failing_code">Cause: %1$s</string>
     <string name="account_fetching">Relevé en cours …</string>
     <string name="remove_title">Supprimer le compte ?</string>
     <string name="remove_confirm">Supprimer le compte</string>

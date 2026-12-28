@@ -228,6 +228,7 @@
     <string name="account_save">Save</string>
     <string name="account_needs_login">Sign-in needed</string>
     <string name="account_failing">Last fetch failed</string>
+    <string name="account_failing_code">Cause: %1$s</string>
     <string name="account_fetching">Fetching …</string>
     <string name="remove_title">Delete account?</string>
     <string name="remove_confirm">Delete account</string>

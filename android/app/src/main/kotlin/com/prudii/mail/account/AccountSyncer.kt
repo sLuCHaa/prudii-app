@@ -51,7 +51,7 @@ sealed interface FetchOutcome {
 
     /** A time limit ended it. */
     data object TimedOut : FetchOutcome
-    data class Failed(val trouble: ConnectionTrouble) : FetchOutcome
+    data class Failed(val trouble: ConnectionTrouble, val cause: String? = null) : FetchOutcome
 }
 
 /** How many fetches of an account are on and have ended, and the new mails of all of them. */
@@ -154,7 +154,7 @@ class AccountSyncer(
                 is SyncResult.Ok -> FetchOutcome.Ok(result.newMails)
                 is SyncResult.RetryLater -> FetchOutcome.Waiting
                 SyncResult.NeedsLogin -> FetchOutcome.LoginRejected
-                SyncResult.Failed -> FetchOutcome.Failed(trouble.last)
+                SyncResult.Failed -> FetchOutcome.Failed(trouble.last, trouble.cause)
             }
             ok = result is SyncResult.Ok
             if (result is SyncResult.Ok) checkScam(accountId, server.kind)

@@ -125,7 +125,7 @@ class SignInTest : ProtoTestBase() {
         addSignedIn("o", OUTLOOK)
 
         for (id in listOf("g", "o")) {
-            assertEquals(id, FetchOutcome.Failed(ConnectionTrouble.UNREACHABLE), account(id).outcome)
+            assertEquals(id, FetchOutcome.Failed(ConnectionTrouble.UNREACHABLE, if (id == "o") "ms-temporary-7" else null), account(id).outcome)
             assertFalse(id, account(id).needsLogin)
         }
     }

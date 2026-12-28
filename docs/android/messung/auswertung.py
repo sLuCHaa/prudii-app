@@ -33,15 +33,15 @@ class Summary(NamedTuple):
 
 
 def parse_log(text):
-    """Reads the app's CSV. Header and damaged lines are skipped; old lines have no newMails."""
+    """Reads the app's CSV. Header and damaged lines are skipped; old lines have no newMails, the newest also a cause."""
     entries = []
     for line in text.splitlines():
         fields = line.strip().split(",")
-        if len(fields) not in (9, 10):
+        if len(fields) not in (9, 10, 11):
             continue
         try:
             started, ended = int(fields[2]), int(fields[3])
-            new = int(fields[9]) if len(fields) == 10 and fields[9] else None
+            new = int(fields[9]) if len(fields) >= 10 and fields[9] else None
         except ValueError:
             continue  # also catches the header line
         entries.append(Entry(fields[0], started, ended, fields[4], fields[8], new))

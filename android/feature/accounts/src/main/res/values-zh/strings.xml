@@ -224,6 +224,7 @@
     <string name="account_save">保存</string>
     <string name="account_needs_login">需要登录</string>
     <string name="account_failing">上次收信失败</string>
+    <string name="account_failing_code">原因: %1$s</string>
     <string name="account_fetching">正在收信 …</string>
     <string name="remove_title">删除账户？</string>
     <string name="remove_confirm">删除账户</string>

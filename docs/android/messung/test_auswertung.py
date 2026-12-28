@@ -87,14 +87,15 @@ class SummaryTest(unittest.TestCase):
 class ParseTest(unittest.TestCase):
     def test_parse_log_with_header_and_old_lines(self):
         text = (
-            "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result,newMails\n"
+            "kind,plannedAt,startedAt,endedAt,trigger,doze,bucket,network,result,newMails,cause\n"
             "IMAP,,1000,2000,alarm,false,10,wifi,ok,2\n"
+            "GRAPH,,1000,2000,alarm,false,10,wifi,failed,,inbox-graph-gone\n"
             "GMAIL,,1000,2000,alarm,false,10,wifi,ok\n"
             "damaged\n"
         )
         self.assertEqual(
             parse_log(text),
-            [Entry("IMAP", 1000, 2000, "alarm", "ok", 2), Entry("GMAIL", 1000, 2000, "alarm", "ok", None)],
+            [Entry("IMAP", 1000, 2000, "alarm", "ok", 2), Entry("GRAPH", 1000, 2000, "alarm", "failed", None), Entry("GMAIL", 1000, 2000, "alarm", "ok", None)],
         )
 
 
