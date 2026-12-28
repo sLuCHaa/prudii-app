@@ -17,11 +17,11 @@ class MailWebDeviceTest {
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
         android.util.Base64.DEFAULT,
     )
-    private val remoteAsked = mutableListOf<String>()
+    private val remoteAsked = mutableListOf<Int>()
 
     private fun policy() = WebPolicy(
-        { if (it == "0") ByteArrayInputStream(png) else null },
-        { url -> remoteAsked += url; null },
+        { if (it == 0) ByteArrayInputStream(png) else null },
+        { nr -> remoteAsked += nr; RemoteLoad.Failed },
     )
 
     /** Loads [html], waits for the page to be drawn, then evaluates [js] in it. */
@@ -75,7 +75,7 @@ class MailWebDeviceTest {
     @Test fun outsidePictureStaysBlocked() {
         val width = show("<img id=i src=\"https://pics.example.test/a.png\">", "String(document.getElementById('i').naturalWidth)")
         assertEquals("0", width.trim('"'))
-        // The page may only ask the policy, which asks the (refusing) bridge; nothing goes out by itself.
-        assertTrue(remoteAsked.all { it.startsWith("https://pics.example.test/") })
+        // An address of the outside is never even asked for: only the answers of the reader count.
+        assertTrue(remoteAsked.isEmpty())
     }
 }

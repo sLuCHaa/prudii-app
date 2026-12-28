@@ -54,8 +54,11 @@ internal const val INLINE_HOST = "https://inline.prudii.invalid/"
 sealed interface Body {
     data class Plain(val text: String) : Body
 
-    /** [html] is clean; pictures by cid: point to [INLINE_HOST]. [remote] are the only outside addresses that may be loaded. [darkHtml] is the same for the dark look. */
-    data class Html(val html: String, val remote: Set<String>, val inline: List<AttachmentInfo>, val darkHtml: String = html) : Body {
+    /**
+     * [html] is clean; every picture points to [INLINE_HOST]: `<n>` is the n-th of [inline], `r<n>` the n-th of [remote]
+     * (the only outside addresses that may be loaded). [darkHtml] is the same for the dark look.
+     */
+    data class Html(val html: String, val remote: List<String>, val inline: List<AttachmentInfo>, val darkHtml: String = html) : Body {
         override fun toString() = "Html(redacted)"
     }
 }
@@ -138,9 +141,11 @@ class ReaderViewModel(
     private fun build(mail: ReaderMail, allowRemote: Boolean): ReaderUi.Shown {
         val html = mail.html
         if (html.isNullOrBlank()) return ReaderUi.Shown(mail, Body.Plain(mail.text), emptyList(), 0, false, emptyMap())
-        val scan = HtmlSanitizer.scan(html, allowRemote)
+        val parts = mail.inlineParts + mail.attachments
+        val pictures = MailPictures(parts)
+        val scan = HtmlSanitizer.scan(html, allowRemote, pictures)
         val fitted = MailFit.fit(scan.html)
-        val shown = Body.Html(withInline(fitted.html, mail.inlineParts), scan.remoteImages, mail.inlineParts, withInline(fitted.darkHtml, mail.inlineParts))
+        val shown = Body.Html(fitted.html, pictures.remoteUrls, parts, fitted.darkHtml)
         val canLoad = scan.heldBack > 0 && !allowRemote && mail.scamLevel != ScamLevel.WARNING
         return ReaderUi.Shown(mail, shown, scan.trackers, scan.heldBack, canLoad, LinkCheck.texts(scan.html))
     }
@@ -198,7 +203,7 @@ class ReaderViewModel(
         viewModelScope.launch { host.allowSender(mailId) }
     }
 
-    suspend fun fetchRemote(url: String): RemoteImage? = host.remoteImage(url)
+    suspend fun fetchRemote(url: String): RemoteLoad = host.remoteImage(url)
 
     /** Called from the web view's own thread: a picture that came with the mail. */
     fun inlineStream(mailId: Long, part: AttachmentInfo): java.io.InputStream? = kotlinx.coroutines.runBlocking {
@@ -455,15 +460,8 @@ internal fun isPicture(part: AttachmentInfo) = kindOf(part) == PartKind.PICTURE
 /** The address under which a mail's own picture is answered; the number counts the parts of the mail. */
 internal fun inlineUrl(index: Int) = INLINE_HOST + index
 
-/** `cid:` pictures point to the answer of the reader. */
-internal fun withInline(html: String, inline: List<AttachmentInfo>): String {
-    var out = html
-    inline.forEachIndexed { i, part ->
-        val id = part.contentId?.trim()?.removePrefix("<")?.removeSuffix(">")?.takeIf { it.isNotEmpty() } ?: return@forEachIndexed
-        out = out.replace("cid:$id", inlineUrl(i), ignoreCase = true)
-    }
-    return out
-}
+/** The address under which a picture from outside is answered; the number counts the addresses of the mail. */
+internal fun remoteUrl(index: Int) = INLINE_HOST + "r" + index
 
 private fun rowOf(m: ReaderMail) = MailRow(
     m.id, m.accountId, m.accountColor, m.fromName, m.fromAddress, m.subject, m.text.take(120), m.receivedAt, m.read, m.starred,

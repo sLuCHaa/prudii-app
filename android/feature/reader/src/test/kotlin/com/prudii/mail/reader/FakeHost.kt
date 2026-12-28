@@ -57,7 +57,7 @@ class FakeHost : ReaderHost {
     override suspend fun cachedPart(mailId: Long, part: AttachmentInfo): File? = cached[part.name]
     override fun unmetered() = free
     override suspend fun loadsFree(accountId: String) = onDevice || free
-    override suspend fun remoteImage(url: String): RemoteImage? = null
+    override suspend fun remoteImage(url: String): RemoteLoad = RemoteLoad.Failed
     override suspend fun allowSender(mailId: Long) { allowed += mailId }
     override fun folders(accountId: String): Flow<List<FolderRow>> = folderList
     override fun openLink(url: String): Boolean { opened += url; return linkApp }

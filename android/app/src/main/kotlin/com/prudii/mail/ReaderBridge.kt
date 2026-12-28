@@ -15,6 +15,8 @@ import com.prudii.mail.mail.PartResult
 import com.prudii.mail.reader.ReaderHost
 import com.prudii.mail.reader.ReaderMail
 import com.prudii.mail.reader.RemoteImage
+import com.prudii.mail.reader.RemoteLoad
+import com.prudii.mail.rules.PictureType
 import com.prudii.mail.rules.ScamLevel
 import com.prudii.mail.rules.TrackerFilter
 import com.prudii.mail.rules.parseAddresses
@@ -32,13 +34,36 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 private const val MAX_IMAGE = 10L shl 20
-private const val MAX_REDIRECTS = 3
+private const val MAX_REDIRECTS = 5
 
 /**
  * Pictures only. A vector picture (SVG, like the Dependabot score badge) is fine here: the page shows it as an `<img>`
  * with scripts off and a policy that loads nothing else, so it can neither run code nor reach out.
+ * Pages and documents are turned away before anything is read; a server that does not know its pictures (no type, a plain
+ * byte stream) is heard, and the bytes decide ([pictureMime]).
  */
-internal fun loadableImageType(mime: String): Boolean = mime.startsWith("image/")
+internal fun loadableImageType(mime: String): Boolean =
+    mime.isEmpty() || mime.startsWith("image/") || mime == "application/octet-stream" || mime == "binary/octet-stream"
+
+/** What the bytes are, as a type the reader knows; null: not a picture. */
+internal fun pictureMime(bytes: ByteArray): String? = PictureType.sniff(bytes)?.let { type ->
+    PictureType.mimeOf(type) ?: when (type) {
+        "heic" -> "image/heic"
+        "tiff" -> "image/tiff"
+        else -> null
+    }
+}
+
+/** Where a redirect leads, always with https (an http address is lifted); null for any other scheme or no address. */
+internal fun redirectTarget(current: String, location: String): String? {
+    if (location.isBlank()) return null
+    val next = try { URL(URL(current), location.trim()).toString() } catch (_: Exception) { return null }
+    return when {
+        next.startsWith("https://", ignoreCase = true) -> next
+        next.startsWith("http://", ignoreCase = true) -> "https://" + next.substring(7)
+        else -> null
+    }
+}
 
 /** To whom a mail went: the user or the first recipient, and how many others. */
 private class Audience(val toMe: Boolean, val first: String, val more: Int)
@@ -120,11 +145,14 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
         sync.mail.db.accountDao().accounts().find { it.id == accountId }?.kind == com.prudii.mail.data.AccountKind.POP3
     } || unmetered()
 
-    /** HTTPS only, no cookies and no referrer, at most 10 MB; a redirect to a tracker is refused. */
-    override suspend fun remoteImage(url: String): RemoteImage? = withContext(Dispatchers.IO) {
+    /**
+     * HTTPS only, no cookies and no referrer, at most 10 MB. A redirect to http is lifted to https, at most [MAX_REDIRECTS] are
+     * followed, and every step is checked for a tracker: one is [RemoteLoad.Blocked], any other failure [RemoteLoad.Failed].
+     */
+    override suspend fun remoteImage(url: String): RemoteLoad = withContext(Dispatchers.IO) {
         var target = url
         repeat(MAX_REDIRECTS + 1) {
-            if (!target.startsWith("https://", ignoreCase = true) || TrackerFilter.isTracker(target)) return@withContext null
+            if (!target.startsWith("https://", ignoreCase = true) || TrackerFilter.isTracker(target)) return@withContext RemoteLoad.Blocked
             val connection = URL(target).openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
@@ -134,14 +162,13 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0")
                 val code = connection.responseCode
                 if (code in 300..399) {
-                    val next = connection.getHeaderField("Location") ?: return@withContext null
-                    target = URL(URL(target), next).toString()
+                    target = redirectTarget(target, connection.getHeaderField("Location").orEmpty()) ?: return@withContext RemoteLoad.Blocked
                     return@repeat
                 }
-                if (code != 200) return@withContext null
-                val mime = connection.contentType?.substringBefore(';')?.trim()?.lowercase() ?: return@withContext null
-                if (!loadableImageType(mime)) return@withContext null
-                if (connection.contentLengthLong > MAX_IMAGE) return@withContext null
+                if (code != 200) return@withContext RemoteLoad.Failed
+                val declared = connection.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+                if (!loadableImageType(declared)) return@withContext RemoteLoad.Failed
+                if (connection.contentLengthLong > MAX_IMAGE) return@withContext RemoteLoad.Failed
                 val out = ByteArrayOutputStream()
                 connection.inputStream.use { input ->
                     val buffer = ByteArray(16 * 1024)
@@ -149,17 +176,20 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
                         val n = input.read(buffer)
                         if (n < 0) break
                         out.write(buffer, 0, n)
-                        if (out.size() > MAX_IMAGE) return@withContext null
+                        if (out.size() > MAX_IMAGE) return@withContext RemoteLoad.Failed
                     }
                 }
-                return@withContext RemoteImage(mime, out.toByteArray())
+                val bytes = out.toByteArray()
+                val mime = pictureMime(bytes) ?: return@withContext RemoteLoad.Failed
+                return@withContext RemoteLoad.Loaded(RemoteImage(mime, bytes))
             } catch (_: Exception) {
-                return@withContext null
+                return@withContext RemoteLoad.Failed
             } finally {
                 connection.disconnect()
             }
         }
-        null
+        // Too many redirects.
+        RemoteLoad.Failed
     }
 
     override fun folders(accountId: String): Flow<List<FolderRow>> =

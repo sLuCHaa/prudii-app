@@ -33,6 +33,17 @@ class RemoteImage(val mime: String, val bytes: ByteArray) {
     override fun toString() = "RemoteImage(redacted)"
 }
 
+/** How the fetch of a picture from outside ended. */
+sealed interface RemoteLoad {
+    class Loaded(val image: RemoteImage) : RemoteLoad
+
+    /** Refused on purpose (a tracker, also after a redirect, or no https): the page gets nothing. */
+    data object Blocked : RemoteLoad
+
+    /** Offline, gone, too large, no picture: the page gets a placeholder and may try again. */
+    data object Failed : RemoteLoad
+}
+
 /** What the reader needs from the app. */
 interface ReaderHost {
     /** Null: the mail is gone, or waits to be moved. */
@@ -61,8 +72,7 @@ interface ReaderHost {
     /** Whether loading a part of a mail of this account costs no data: the network is free, or the mail is on the device already. */
     suspend fun loadsFree(accountId: String): Boolean = unmetered()
 
-    /** Null: refused or failed. */
-    suspend fun remoteImage(url: String): RemoteImage?
+    suspend fun remoteImage(url: String): RemoteLoad
     suspend fun allowSender(mailId: Long)
     fun folders(accountId: String): Flow<List<FolderRow>>
 

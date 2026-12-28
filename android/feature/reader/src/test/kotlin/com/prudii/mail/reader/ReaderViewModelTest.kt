@@ -404,8 +404,36 @@ class ReaderViewModelTest {
         assertFalse(LinkAsk("https://x.example.test/a", "x.example.test", emptyList()).toString().contains("example"))
     }
 
-    @Test fun inlineAddress() {
-        val html = withInline("<img src=\"cid:abc@x\">", listOf(attachment("a.png", "image/png").copy(contentId = "<abc@x>")))
-        assertEquals("<img src=\"${inlineUrl(0)}\">", html)
+    @Test fun inlineAddress() = runTest(dispatcher) {
+        val part = attachment("a.png", "image/png").copy(contentId = "<abc@x>")
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"cid:abc@x\" alt=\"a.png\">", inline = listOf(part)))
+        val body = model().shown().body as Body.Html
+        assertTrue(body.html, body.html.contains("src=\"${inlineUrl(0)}\""))
+        assertEquals(listOf(part), body.inline)
+    }
+
+    @Test fun attachmentsAreFoundAfterTheInlineParts() = runTest(dispatcher) {
+        val first = attachment("a.png", "image/png").copy(contentId = "<a@x>")
+        val second = attachment("b.png", "image/png").copy(contentId = "<b@x>")
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"cid:a@x\"><img src=\"cid:b@x\">", inline = listOf(first), attachments = listOf(second)))
+        val body = model().shown().body as Body.Html
+        assertTrue(body.html, body.html.contains("src=\"${inlineUrl(0)}\"") && body.html.contains("src=\"${inlineUrl(1)}\""))
+        assertEquals(listOf(first, second), body.inline)
+    }
+
+    @Test fun outsidePictureGetsANumber() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"https://pics.example.test/a.png\"><img src=\"https://pics.example.test/b.png\">"))
+        host.imagesAllowed.value = true
+        val body = model().shown().body as Body.Html
+        assertEquals(listOf("https://pics.example.test/a.png", "https://pics.example.test/b.png"), body.remote)
+        assertTrue(body.html, body.html.contains("src=\"${remoteUrl(1)}\""))
+        assertFalse(body.html, body.html.contains("pics.example.test"))
+    }
+
+    @Test fun missingPictureIsAPlaceholder() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<p><img src=\"blob:https://m.example.test/u\" alt=\"Foto.jpg\"></p>"))
+        val body = model().shown().body as Body.Html
+        assertTrue(body.html, body.html.contains("prudii-nopic") && body.html.contains("Foto.jpg"))
+        assertFalse(body.html, body.html.contains("<img"))
     }
 }
