@@ -217,6 +217,17 @@ class AppSyncTest : ProtoTestBase() {
         assertEquals(FetchOutcome.Failed(ConnectionTrouble.NO_ENCRYPTION), account("p").outcome)
     }
 
+    @Test
+    fun theFailedFetchMessageGoesAwayWithTheNextGoodFetch() {
+        app.imap.answer = { throw ImapUnavailableException("x", ConnectionTrouble.UNREACHABLE) }
+        addAccount("i", IMAP)
+        assertTrue(account("i").outcome.isTrouble)
+
+        app.imap.answer = { FolderState(1, 5, 4) }
+        sync.fetch("i")
+        assertFalse(account("i").outcome.isTrouble)
+    }
+
     private val scheduler = TestCoroutineScheduler()
 
     /** Runs on virtual time, for time limits. */

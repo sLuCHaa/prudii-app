@@ -7,6 +7,7 @@ import com.prudii.mail.data.AccountKind
 import com.prudii.mail.data.FetchScope
 import com.prudii.mail.data.SyncMode
 import com.prudii.mail.data.SyncResult
+import com.prudii.mail.mail.net.reportCause
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -81,8 +82,8 @@ class SyncRunnerTest : SyncTestBase() {
         syncer.onSync = { if (it == "a") SyncResult.Ok(2) else SyncResult.Failed }
         core.runner.runDue(SyncTrigger.ALARM)
         val lines = core.log.csv().trimEnd().lines().drop(1)
-        assertTrue(lines.any { it.endsWith(",ok,2") })
-        assertTrue(lines.any { it.endsWith(",failed,") })
+        assertTrue(lines.any { it.endsWith(",ok,2,") })
+        assertTrue(lines.any { it.endsWith(",failed,,") })
     }
 
     @Test
@@ -278,5 +279,24 @@ class SyncRunnerTest : SyncTestBase() {
         launch { core.runner.runAccounts(setOf("a"), SyncTrigger.MANUAL) }
         advanceTimeBy(2_001)
         assertEquals(listOf("a", "a"), syncer.calls)
+    }
+
+    @Test
+    fun theLogNamesWhyARunFailed() = testScope.runTest {
+        store.put("a")
+        store.put("b")
+        store.put("c")
+        syncer.onSync = {
+            when (it) {
+                "a" -> { reportCause("inbox-graph-refused-403"); SyncResult.Failed }
+                "b" -> throw IllegalStateException("me@example.test")
+                else -> SyncResult.Ok(0)
+            }
+        }
+        core.runner.runDue(SyncTrigger.ALARM)
+        val byResult = core.log.entries().groupBy { it.result }
+        assertEquals(setOf("inbox-graph-refused-403", "error-illegalstateexception"), byResult.getValue("failed").map { it.cause }.toSet())
+        assertEquals(listOf(null), byResult.getValue("ok").map { it.cause })
+        assertFalse(core.log.csv(), "example" in core.log.csv())
     }
 }

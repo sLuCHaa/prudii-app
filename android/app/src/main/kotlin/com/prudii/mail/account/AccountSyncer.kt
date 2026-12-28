@@ -29,6 +29,7 @@ import com.prudii.mail.sync.isTimeLimit
 import com.prudii.mail.ui.SyncEnd
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,7 +51,7 @@ sealed interface FetchOutcome {
 
     /** A time limit ended it. */
     data object TimedOut : FetchOutcome
-    data class Failed(val trouble: ConnectionTrouble) : FetchOutcome
+    data class Failed(val trouble: ConnectionTrouble, val cause: String? = null) : FetchOutcome
 }
 
 /** How many fetches of an account are on and have ended, and the new mails of all of them. */
@@ -141,7 +142,8 @@ class AccountSyncer(
         var ok = false
         var stuck = false
         try {
-            val trouble = TroubleSink()
+            // The runner's sink if there is one, so that the fetch log gets the cause too.
+            val trouble = currentCoroutineContext()[TroubleSink] ?: TroubleSink()
             val result = when (server.kind) {
                 AccountKind.POP3 -> pop3(accountId, scope, trouble)
                 AccountKind.OUTLOOK -> outlook(accountId, scope, trouble)
@@ -152,7 +154,7 @@ class AccountSyncer(
                 is SyncResult.Ok -> FetchOutcome.Ok(result.newMails)
                 is SyncResult.RetryLater -> FetchOutcome.Waiting
                 SyncResult.NeedsLogin -> FetchOutcome.LoginRejected
-                SyncResult.Failed -> FetchOutcome.Failed(trouble.last)
+                SyncResult.Failed -> FetchOutcome.Failed(trouble.last, trouble.cause)
             }
             ok = result is SyncResult.Ok
             if (result is SyncResult.Ok) checkScam(accountId, server.kind)

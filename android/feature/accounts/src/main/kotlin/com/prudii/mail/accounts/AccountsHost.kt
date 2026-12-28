@@ -94,6 +94,8 @@ data class AccountUi(
     val loginSince: Long?,
     val fetching: Boolean,
     val failing: Boolean,
+    /** A short code naming why the last fetch failed; no account or server data. Null: not known. */
+    val failCause: String? = null,
     val wifiOnly: Boolean = false,
     /** When the last fetch ended; null: none yet. */
     val lastRunAt: Long? = null,

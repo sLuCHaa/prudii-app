@@ -133,7 +133,8 @@ private fun AccountPage(
             Spacer(Modifier.height(12.dp))
         } else if (account.failing) {
             NoteCard(
-                NoteKind.BAD, PrudiiIcons.Warning, null, stringResource(R.string.account_failing),
+                NoteKind.BAD, PrudiiIcons.Warning, null,
+                stringResource(R.string.account_failing) + (account.failCause?.let { "\n" + stringResource(R.string.account_failing_code, it) } ?: ""),
                 action = { DangerButton(stringResource(R.string.account_try_now), { model.fetchNow() }, enabled = !account.fetching, solid = true) },
             )
             Spacer(Modifier.height(12.dp))

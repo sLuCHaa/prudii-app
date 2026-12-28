@@ -2,6 +2,7 @@ package com.prudii.mail
 
 import android.app.Activity
 import android.content.Intent
+import com.prudii.mail.account.FetchOutcome
 import com.prudii.mail.accounts.AccountDraft
 import com.prudii.mail.accounts.AccountUi
 import com.prudii.mail.accounts.AccountsHost
@@ -160,7 +161,7 @@ private fun accountUi(state: AccountState, device: DeviceState, notify: NotifyUi
         smtp = account.smtp?.let { ServerDraft(it.host, it.port, it.security) },
         pop3Rule = server.pop3Rule, appPassword = server.appPassword, mode = account.mode,
         minutesNow = currentMinutes(account.schedule(), device), slower = state.slower, needsLogin = state.needsLogin, loginSince = state.loginSince,
-        fetching = state.fetching, failing = state.outcome.isTrouble, wifiOnly = account.wifiOnly,
+        fetching = state.fetching, failing = state.outcome.isTrouble, failCause = (state.outcome as? FetchOutcome.Failed)?.cause, wifiOnly = account.wifiOnly,
         lastRunAt = account.lastRunAt, notify = notify,
     )
 }

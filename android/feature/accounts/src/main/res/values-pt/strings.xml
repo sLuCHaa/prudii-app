@@ -229,6 +229,7 @@
     <string name="account_save">Guardar</string>
     <string name="account_needs_login">Início de sessão necessário</string>
     <string name="account_failing">A última obtenção falhou</string>
+    <string name="account_failing_code">Causa: %1$s</string>
     <string name="account_fetching">A obter …</string>
     <string name="remove_title">Eliminar a conta?</string>
     <string name="remove_confirm">Eliminar conta</string>

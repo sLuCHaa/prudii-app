@@ -236,6 +236,7 @@
     <string name="account_save">Сохранить</string>
     <string name="account_needs_login">Нужен вход</string>
     <string name="account_failing">Последняя проверка не удалась</string>
+    <string name="account_failing_code">Причина: %1$s</string>
     <string name="account_fetching">Проверка …</string>
     <string name="remove_title">Удалить аккаунт?</string>
     <string name="remove_confirm">Удалить аккаунт</string>

@@ -24,6 +24,7 @@ import com.prudii.mail.mail.auth.TokenProvider
 import com.prudii.mail.mail.auth.TokenResult
 import com.prudii.mail.mail.auth.TokenUse
 import com.prudii.mail.mail.net.ConnectionTrouble
+import com.prudii.mail.mail.net.TroubleSink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -741,5 +742,43 @@ class GraphSyncerTest {
         assertEquals(1, remoteIds("PROJ").size)
         sync()
         assertEquals(2, remoteIds("PROJ").size)
+    }
+
+    /** What the fetch log would say about a run that [prepare] sets up: the cause the run left in its sink. */
+    private fun causeOf(prepare: () -> Unit): Pair<SyncResult, String?> {
+        prepare()
+        val sink = TroubleSink()
+        val result = runBlocking(sink) { syncer.sync("a") }
+        return result to sink.cause
+    }
+
+    @Test fun aRefusedInboxNamesItsStatus() {
+        box.add("INBOX", NOW - DAY)
+        val (result, cause) = causeOf { box.hook = { if (it == "delta:INBOX") throw GraphRefusedException(403) } }
+        assertEquals(SyncResult.Failed, result)
+        assertEquals("inbox-graph-refused-403", cause)
+    }
+
+    @Test fun aDeadTokenAndABusyServerAreToldApart() {
+        assertEquals("graph-unreachable", causeOf { tokens.result = TokenResult.Offline }.second)
+        tokens.result = TokenResult.Ok("token")
+        box.add("INBOX", NOW - DAY)
+        val busy = causeOf { box.hook = { if (it == "delta:INBOX") throw GraphBusyException(30) } }
+        assertEquals(SyncResult.RetryLater(NOW + 30 * SECOND), busy.first)
+        assertEquals("inbox-graph-busy", busy.second)
+    }
+
+    @Test fun aRefusedLoginNamesItself() {
+        box.add("INBOX", NOW - DAY)
+        val (result, cause) = causeOf { box.hook = { if (it == "delta:INBOX") throw GraphLoginException() } }
+        assertEquals(SyncResult.NeedsLogin, result)
+        assertEquals("inbox-graph-login", cause)
+    }
+
+    @Test fun aGoodRunLeavesNoCause() {
+        box.add("INBOX", NOW - DAY)
+        val (result, cause) = causeOf {}
+        assertTrue(result is SyncResult.Ok)
+        assertEquals(null, cause)
     }
 }

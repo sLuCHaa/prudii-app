@@ -1,6 +1,7 @@
 package com.prudii.mail.mail.auth
 
 import android.app.Activity
+import com.prudii.mail.mail.net.reportCause
 import java.util.concurrent.ConcurrentHashMap
 
 val GRAPH_SCOPES = listOf("https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send")
@@ -47,6 +48,8 @@ class MicrosoftAuth(private val api: MicrosoftAuthApi) {
             mustRefresh.remove(key)
             TokenResult.Ok(token)
         } catch (e: MicrosoftAuthException) {
+            // The fetch log names what MSAL said; without it "offline" could be anything from no network to a refused refresh.
+            reportCause("ms-" + e.trouble.name + (e.code?.let { "-$it" } ?: ""))
             when (e.trouble) {
                 MicrosoftTrouble.NEEDS_LOGIN, MicrosoftTrouble.DECLINED, MicrosoftTrouble.ADMIN_CONSENT -> TokenResult.NeedsLogin
                 else -> TokenResult.Offline

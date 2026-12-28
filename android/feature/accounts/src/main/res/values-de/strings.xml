@@ -228,6 +228,7 @@
     <string name="account_save">Speichern</string>
     <string name="account_needs_login">Anmeldung nötig</string>
     <string name="account_failing">Letzter Abruf fehlgeschlagen</string>
+    <string name="account_failing_code">Ursache: %1$s</string>
     <string name="account_fetching">Wird abgerufen …</string>
     <string name="remove_title">Konto löschen?</string>
     <string name="remove_confirm">Konto löschen</string>
