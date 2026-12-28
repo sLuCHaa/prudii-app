@@ -150,14 +150,18 @@ internal fun readPicture(file: File, tile: Pair<Int, Int>? = null): Bitmap? = tr
 
 // ---- PDF
 
-/** The preview shows the head of the first page. */
-internal const val PAGE_RATIO = 344f / 190f
+/** The preview shows the whole first page; one taller than this many times its width (a very long receipt) is cut there. */
+internal const val PAGE_MAX_RATIO = 1.5f
+
+/** The height in pixels of the preview of a page of [pageWidth] x [pageHeight], drawn [width] pixels wide. */
+internal fun previewHeight(pageWidth: Int, pageHeight: Int, width: Int): Int =
+    min(pageHeight * (width / pageWidth.toFloat()), width * PAGE_MAX_RATIO).roundToInt().coerceAtLeast(1)
 
 /** What is left beside a PDF while it is drawn: if it is still there later, drawing it took the app down. */
 internal fun renderMark(file: File) = File(file.path + ".rendering")
 
 /**
- * The head of the first page, [width] pixels wide. Null: a password, a broken file, or a file that has already taken the
+ * The first page, [width] pixels wide. Null: a password, a broken file, or a file that has already taken the
  * app down once: the page is drawn by the system in this process, and a native crash cannot be caught.
  */
 internal fun readPage(file: File, width: Int): Bitmap? {
@@ -172,7 +176,7 @@ internal fun readPage(file: File, width: Int): Bitmap? {
             PdfRenderer(descriptor).use { pdf ->
                 pdf.openPage(0).use { page ->
                     val scale = width / page.width.toFloat()
-                    val height = min(page.height * scale, width / PAGE_RATIO).roundToInt().coerceAtLeast(1)
+                    val height = previewHeight(page.width, page.height, width)
                     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(Color.WHITE)
                     page.render(bitmap, null, Matrix().apply { setScale(scale, scale) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
