@@ -18,6 +18,9 @@
     <string name="reader_unknown_company">Entreprise inconnue</string>
     <string name="reader_images_held">%1$d images externes ne sont pas chargées</string>
     <string name="reader_load_images">Charger les images externes</string>
+    <string name="reader_images_failed">%1$d images n’ont pas pu être chargées</string>
+    <string name="reader_retry_images">Réessayer</string>
+    <string name="reader_images_missing">%1$d images ne figurent pas dans ce message</string>
     <string name="reader_link_title">Ce lien mène à</string>
     <string name="reader_link_cancel">Annuler</string>
     <string name="reader_link_open">Ouvrir quand même</string>

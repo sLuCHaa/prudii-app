@@ -119,6 +119,7 @@ internal class ReaderBridge(private val context: Context, private val sync: AppS
     override fun stripTracking(): Boolean = sync.settings.stripTracking
 
     override suspend fun complete(mailId: Long): Boolean = sync.contentLoader.complete(mailId)
+    override suspend fun refresh(mailId: Long): Boolean = sync.contentLoader.refresh(mailId)
     override suspend fun recheck(mailId: Long) = sync.scamStore.recheck(mailId)
     override suspend fun allowSender(mailId: Long) = sync.scamStore.allowSender(mailId)
 

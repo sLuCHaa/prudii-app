@@ -18,6 +18,9 @@
     <string name="reader_unknown_company">Неизвестная компания</string>
     <string name="reader_images_held">Внешних изображений не загружено: %1$d</string>
     <string name="reader_load_images">Загрузить внешние изображения</string>
+    <string name="reader_images_failed">Не удалось загрузить изображений: %1$d</string>
+    <string name="reader_retry_images">Повторить</string>
+    <string name="reader_images_missing">Изображений нет в этом письме: %1$d</string>
     <string name="reader_link_title">Эта ссылка ведёт на</string>
     <string name="reader_link_cancel">Отмена</string>
     <string name="reader_link_open">Всё равно открыть</string>

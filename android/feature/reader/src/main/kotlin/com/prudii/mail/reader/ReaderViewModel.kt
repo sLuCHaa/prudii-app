@@ -76,6 +76,8 @@ sealed interface ReaderUi {
         val heldBack: Int,
         val canLoadImages: Boolean,
         val linkTexts: Map<String, String>,
+        /** Own pictures of the mail that are not in it (after the mail was fetched again): each stands as a box with its name. */
+        val missing: Int = 0,
     ) : ReaderUi {
         override fun toString() = "Shown(redacted)"
     }
@@ -121,33 +123,89 @@ class ReaderViewModel(
     private val mailId: Long,
     private val saved: SavedStateHandle = SavedStateHandle(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val remoteLimit: Long = REMOTE_CACHE_LIMIT,
 ) : ViewModel() {
     private val images = MutableStateFlow(saved.get<Boolean>(IMAGES) == true)
     private val offlineHint = MutableStateFlow(false)
     private val trusted = MutableStateFlow(false)
 
+    /** Counts the tries: the pictures of a new try have other addresses, so the page asks for them again. */
+    private val attempt = MutableStateFlow(0)
+
+    /** Counts the times the mail was fetched again, to build the page anew. */
+    private val refetched = MutableStateFlow(0)
+
+    /** 0: not asked, 1: the mail is being fetched again, 2: done. Once per opening. */
+    private val refetch = java.util.concurrent.atomic.AtomicInteger(0)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val ui: StateFlow<ReaderUi> = host.mail(mailId).flatMapLatest { mail ->
         if (mail == null) flowOf(null)
-        else combine(host.remoteImagesAllowed(mail.accountId), images) { account, one -> mail to ((account || one) && mail.scamLevel != ScamLevel.WARNING) }
+        else combine(host.remoteImagesAllowed(mail.accountId), images, attempt, refetched) { account, one, tries, _ ->
+            Triple(mail, (account || one) && mail.scamLevel != ScamLevel.WARNING, tries)
+        }
     }
-        .map { pair -> pair?.let { build(it.first, it.second) } ?: ReaderUi.Gone }
+        .map { triple -> triple?.let { build(it.first, it.second, it.third) } ?: ReaderUi.Gone }
         .flowOn(dispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReaderUi.Loading)
 
     /** Shown while the missing details of an old mail are fetched, or when that is not possible. */
     val offline: StateFlow<Boolean> = offlineHint
 
-    private fun build(mail: ReaderMail, allowRemote: Boolean): ReaderUi.Shown {
+    private fun build(mail: ReaderMail, allowRemote: Boolean, tries: Int): ReaderUi.Shown {
         val html = mail.html
         if (html.isNullOrBlank()) return ReaderUi.Shown(mail, Body.Plain(mail.text), emptyList(), 0, false, emptyMap())
         val parts = mail.inlineParts + mail.attachments
-        val pictures = MailPictures(parts)
+        val pictures = MailPictures(parts, tries)
         val scan = HtmlSanitizer.scan(html, allowRemote, pictures)
         val fitted = MailFit.fit(scan.html)
         val shown = Body.Html(fitted.html, pictures.remoteUrls, parts, fitted.darkHtml)
         val canLoad = scan.heldBack > 0 && !allowRemote && mail.scamLevel != ScamLevel.WARNING
-        return ReaderUi.Shown(mail, shown, scan.trackers, scan.heldBack, canLoad, LinkCheck.texts(scan.html))
+        // A picture the mail names but does not hold may be one an old row lacks: the mail is fetched once more, then built again.
+        if (scan.missing.isNotEmpty() && refetch.compareAndSet(0, 1)) {
+            viewModelScope.launch {
+                try {
+                    host.refresh(mailId)
+                } finally {
+                    refetch.set(2)
+                    refetched.update { it + 1 }
+                }
+            }
+        }
+        val missing = if (refetch.get() == 1) 0 else scan.missing.size
+        return ReaderUi.Shown(mail, shown, scan.trackers, scan.heldBack, canLoad, LinkCheck.texts(scan.html), missing)
+    }
+
+    // ---- pictures that did not come
+
+    private val lock = Any()
+    private val failedRemote = HashSet<String>()
+    private val failedOwn = HashSet<String>()
+    private val failures = MutableStateFlow(0)
+
+    /** How many pictures of the page could not be loaded and may be tried again. */
+    val failed: StateFlow<Int> = failures
+
+    private fun noteFailures() {
+        failures.value = failedRemote.size + failedOwn.size
+    }
+
+    /** Pictures from outside that were loaded, newest last; what the page asks for again after a rebuild comes from here. */
+    private val remoteMemory = LinkedHashMap<String, RemoteImage>(16, 0.75f, true)
+    private var remoteBytes = 0L
+
+    /** A new try for the pictures that failed: their files that cannot be read go, and the page asks for all of them anew. */
+    fun retry() {
+        synchronized(lock) {
+            failedRemote.clear()
+            for (key in failedOwn) {
+                stored.value[key]?.delete()
+                stored.update { it - key }
+            }
+            failedOwn.clear()
+            noteFailures()
+        }
+        attempt.update { it + 1 }
     }
 
     /** The folders of the mail's account, for "Move to". */
@@ -203,11 +261,47 @@ class ReaderViewModel(
         viewModelScope.launch { host.allowSender(mailId) }
     }
 
-    suspend fun fetchRemote(url: String): RemoteLoad = host.remoteImage(url)
+    /** A picture from outside: from memory if it was loaded before, else from the host. Only a failure is remembered as one; a blocked picture is no failure. */
+    suspend fun fetchRemote(url: String): RemoteLoad {
+        synchronized(lock) { remoteMemory[url] }?.let { return RemoteLoad.Loaded(it) }
+        val load = host.remoteImage(url)
+        synchronized(lock) {
+            when (load) {
+                is RemoteLoad.Loaded -> {
+                    failedRemote -= url
+                    remember(url, load.image)
+                }
+                RemoteLoad.Failed -> failedRemote += url
+                RemoteLoad.Blocked -> failedRemote -= url
+            }
+            noteFailures()
+        }
+        return load
+    }
+
+    private fun remember(url: String, image: RemoteImage) {
+        if (image.bytes.size > remoteLimit) return
+        remoteMemory.remove(url)?.let { remoteBytes -= it.bytes.size }
+        remoteMemory[url] = image
+        remoteBytes += image.bytes.size
+        val oldest = remoteMemory.entries.iterator()
+        while (remoteBytes > remoteLimit && oldest.hasNext()) {
+            val gone = oldest.next()
+            remoteBytes -= gone.value.bytes.size
+            oldest.remove()
+        }
+    }
 
     /** Called from the web view's own thread: a picture that came with the mail. */
-    fun inlineStream(mailId: Long, part: AttachmentInfo): java.io.InputStream? = kotlinx.coroutines.runBlocking {
-        (host.part(mailId, part) {} as? PartResult.Ready)?.file?.inputStream()
+    fun inlineStream(mailId: Long, part: AttachmentInfo): java.io.InputStream? {
+        val stream = kotlinx.coroutines.runBlocking {
+            (host.part(mailId, part) {} as? PartResult.Ready)?.file?.let { file -> runCatching { file.inputStream() }.getOrNull() }
+        }
+        synchronized(lock) {
+            if (stream == null) failedOwn += keyOf(part) else failedOwn -= keyOf(part)
+            noteFailures()
+        }
+        return stream
     }
 
     // ---- links
@@ -447,6 +541,9 @@ class ReaderViewModel(
         saves.value = null
     }
 }
+
+/** What the reader keeps of the pictures it loaded from outside, so a page built again does not fetch them again. */
+internal const val REMOTE_CACHE_LIMIT = 16L * 1024 * 1024
 
 /** Larger pictures wait for a tap; so do those whose size the server did not tell. */
 internal const val PICTURE_LIMIT = 3_000_000L

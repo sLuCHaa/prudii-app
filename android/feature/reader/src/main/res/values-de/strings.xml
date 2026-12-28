@@ -18,6 +18,9 @@
     <string name="reader_unknown_company">Unbekannte Firma</string>
     <string name="reader_images_held">%1$d externe Bilder sind nicht geladen</string>
     <string name="reader_load_images">Externe Bilder laden</string>
+    <string name="reader_images_failed">%1$d Bilder konnten nicht geladen werden</string>
+    <string name="reader_retry_images">Erneut versuchen</string>
+    <string name="reader_images_missing">%1$d Bilder sind in dieser Mail nicht enthalten</string>
     <string name="reader_link_title">Dieser Link führt zu</string>
     <string name="reader_link_cancel">Abbrechen</string>
     <string name="reader_link_open">Trotzdem öffnen</string>

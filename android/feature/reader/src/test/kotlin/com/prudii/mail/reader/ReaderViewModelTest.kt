@@ -412,7 +412,122 @@ class ReaderViewModelTest {
         assertEquals(listOf(part), body.inline)
     }
 
-    @Test fun attachmentsAreFoundAfterTheInlineParts() = runTest(dispatcher) {
+    private val pic = "https://pics.example.test/a.png"
+    private fun image(size: Int) = RemoteLoad.Loaded(RemoteImage("image/png", ByteArray(size)))
+
+    private fun remoteModel(limit: Long = REMOTE_CACHE_LIMIT, html: String = "<img src=\"$pic\">"): ReaderViewModel {
+        host.mails.value = mapOf(1L to mail(html = html))
+        host.imagesAllowed.value = true
+        return ReaderViewModel(host, 1, SavedStateHandle(), dispatcher, limit)
+    }
+
+    @Test fun loadedPictureIsNotFetchedAgain() = runTest(dispatcher) {
+        host.remoteLoad = { image(4) }
+        val m = remoteModel()
+        m.shown()
+        assertTrue(m.fetchRemote(pic) is RemoteLoad.Loaded)
+        assertTrue(m.fetchRemote(pic) is RemoteLoad.Loaded)
+        assertEquals(listOf(pic), host.remoteAsked)
+    }
+
+    @Test fun memoryHoldsAtMostTheLimit() = runTest(dispatcher) {
+        host.remoteLoad = { image(6) }
+        val m = remoteModel(limit = 10)
+        m.fetchRemote("https://pics.example.test/a")
+        m.fetchRemote("https://pics.example.test/b")
+        m.fetchRemote("https://pics.example.test/b")
+        m.fetchRemote("https://pics.example.test/a")
+        assertEquals(listOf("a", "b", "a").map { "https://pics.example.test/$it" }, host.remoteAsked)
+    }
+
+    @Test fun pictureLargerThanTheMemoryIsNotKept() = runTest(dispatcher) {
+        host.remoteLoad = { image(20) }
+        val m = remoteModel(limit = 10)
+        m.fetchRemote(pic)
+        m.fetchRemote(pic)
+        assertEquals(2, host.remoteAsked.size)
+    }
+
+    @Test fun failuresAreCountedAndForgottenWhenItWorks() = runTest(dispatcher) {
+        val m = remoteModel()
+        m.shown()
+        assertEquals(0, m.failed.value)
+        assertEquals(RemoteLoad.Failed, m.fetchRemote(pic))
+        assertEquals(1, m.failed.value)
+        assertEquals(RemoteLoad.Failed, m.fetchRemote(pic))
+        assertEquals(1, m.failed.value)
+        host.remoteLoad = { image(3) }
+        m.fetchRemote(pic)
+        assertEquals(0, m.failed.value)
+    }
+
+    @Test fun blockedIsNoFailure() = runTest(dispatcher) {
+        host.remoteLoad = { RemoteLoad.Blocked }
+        val m = remoteModel()
+        m.fetchRemote(pic)
+        assertEquals(0, m.failed.value)
+    }
+
+    @Test fun retryBuildsThePageAnew() = runTest(dispatcher) {
+        val m = remoteModel()
+        assertFalse((m.shown().body as Body.Html).html.contains("?t="))
+        m.fetchRemote(pic)
+        m.retry()
+        assertEquals(0, m.failed.value)
+        assertTrue((m.ui.value as ReaderUi.Shown).let { (it.body as Body.Html).html.contains("r0?t=1") })
+        m.retry()
+        assertTrue(((m.ui.value as ReaderUi.Shown).body as Body.Html).html.contains("r0?t=2"))
+    }
+
+    @Test fun retryDeletesAnUnreadableFileAndCountsOwnFailures() = runTest(dispatcher) {
+        val file = File.createTempFile("pic", ".png").also { it.deleteOnExit() }
+        val part = attachment("a.png", "image/png", bytes = 100)
+        host.cached["a.png"] = file
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"cid:a\">", attachments = listOf(part.copy(contentId = "a"))))
+        val m = model()
+        m.shown()
+        m.loadPictures()
+        assertTrue(m.files.value.isNotEmpty())
+        host.partResult = { PartResult.Offline }
+        assertEquals(null, m.inlineStream(1, part.copy(contentId = "a")))
+        assertEquals(1, m.failed.value)
+        m.retry()
+        assertFalse(file.exists())
+        assertTrue(m.files.value.isEmpty())
+        assertEquals(0, m.failed.value)
+    }
+
+    @Test fun missingPictureIsFetchedOnceAndTheMailBuiltAgain() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<p>x</p><img src=\"cid:b@x\" alt=\"b.png\">"))
+        val part = attachment("b.png", "image/png").copy(contentId = "<b@x>")
+        host.onRefresh = { host.mails.value = mapOf(1L to mail(html = "<p>x</p><img src=\"cid:b@x\" alt=\"b.png\">", inline = listOf(part))) }
+        val m = model()
+        m.shown()
+        assertEquals(1, host.refreshCalls)
+        val s = m.ui.value as ReaderUi.Shown
+        assertEquals(0, s.missing)
+        assertTrue((s.body as Body.Html).html.contains("src=\"${inlineUrl(0)}\""))
+        m.retry()
+        assertEquals(1, host.refreshCalls)
+    }
+
+    @Test fun missingPictureThatStaysMissingIsCounted() = runTest(dispatcher) {
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"cid:b@x\" alt=\"b.png\"><img src=\"cid:c@x\" alt=\"c.png\">"))
+        val m = model()
+        m.shown()
+        assertEquals(1, host.refreshCalls)
+        assertEquals(2, (m.ui.value as ReaderUi.Shown).missing)
+    }
+
+    @Test fun nothingMissingNoRefresh() = runTest(dispatcher) {
+        val part = attachment("b.png", "image/png").copy(contentId = "<b@x>")
+        host.mails.value = mapOf(1L to mail(html = "<img src=\"cid:b@x\">", inline = listOf(part)))
+        val s = model().shown()
+        assertEquals(0, host.refreshCalls)
+        assertEquals(0, s.missing)
+    }
+
+    @Test fun attachmentsAreFoundAfterTheInlineParts()= runTest(dispatcher) {
         val first = attachment("a.png", "image/png").copy(contentId = "<a@x>")
         val second = attachment("b.png", "image/png").copy(contentId = "<b@x>")
         host.mails.value = mapOf(1L to mail(html = "<img src=\"cid:a@x\"><img src=\"cid:b@x\">", inline = listOf(first), attachments = listOf(second)))

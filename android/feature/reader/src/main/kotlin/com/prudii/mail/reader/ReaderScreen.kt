@@ -375,7 +375,8 @@ private fun Shown(
                 }
                 ScamBanner(mail.scamLevel, mail.scamReasons, vm::allowSender, actions.onSpam, inner)
                 if (offline) Text(stringResource(R.string.reader_offline), inner.testTag("offline"), color = MaterialTheme.colorScheme.error)
-                TrackerLine(s.trackers, s.heldBack, s.canLoadImages, vm::loadImages, onDetails, inner)
+                val failed by vm.failed.collectAsState()
+                TrackerLine(s.trackers, s.heldBack, s.canLoadImages, vm::loadImages, onDetails, inner, failed, vm::retry, s.missing)
                 when (val body = s.body) {
                     is Body.Plain -> PlainText(body.text, inner, onLink = vm::link)
                     is Body.Html -> if (broken) {

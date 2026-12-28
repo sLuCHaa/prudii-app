@@ -10,7 +10,11 @@ import com.prudii.mail.data.db.DraftKind
 import com.prudii.mail.data.db.FileState
 import com.prudii.mail.mail.MailContentLoader
 import com.prudii.mail.mail.PartResult
+import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.rules.HtmlSanitizer
+import com.prudii.mail.rules.OwnPart
+import com.prudii.mail.rules.OwnPictures
+import com.prudii.mail.rules.PictureSource
 import com.prudii.mail.rules.Recipient
 import com.prudii.mail.rules.forwardSubject
 import com.prudii.mail.rules.replyRecipients
@@ -65,7 +69,9 @@ class ReplyFactory(
         val from = Recipient(mail.fromAddress, mail.fromName)
         val forward = kind == DraftKind.FORWARD
         val people = if (forward) null else replyRecipients(kind == DraftKind.REPLY_ALL, from, mail.replyTo, listOf(mail.recipients), own(mail.accountId))
-        val quoted = quote(forward, mail.fromName.ifBlank { mail.fromAddress }, mail.fromAddress, mail.subject, mail.recipients, mail.receivedAt, text, html, tooBig, cutNote)
+        // The files of a forward, in the order the reader numbers them.
+        val carried = if (forward) mail.attachments + mail.inlineParts else emptyList()
+        val quoted = quote(forward, mail.fromName.ifBlank { mail.fromAddress }, mail.fromAddress, mail.subject, mail.recipients, mail.receivedAt, text, html, tooBig, cutNote, carried)
         val draft = DraftEntity(
             accountId = mail.accountId, kind = kind, originalId = mailId,
             inReplyTo = if (forward) null else mail.messageId,
@@ -75,11 +81,11 @@ class ReplyFactory(
             text = "", quoteText = quoted.first, quoteHtml = quoted.second, createdAt = 0, updatedAt = 0,
         )
         // The draft and its loading rows are made together: a process that ends in between cannot leave a forward without its files.
-        val files = if (forward) (mail.attachments + mail.inlineParts).map { part ->
+        val files = if (forward) carried.mapIndexed { index, part ->
             { draftId: Long ->
                 DraftFileEntity(
                     draftId = draftId, name = part.name, mime = part.mime, bytes = 0, file = null, originalFile = null, originalBytes = null,
-                    useOriginal = false, locationRemoved = false, contentId = part.contentId, state = FileState.LOADING, source = part,
+                    useOriginal = false, locationRemoved = false, contentId = part.contentId ?: quoted.third[index], state = FileState.LOADING, source = part,
                 )
             }
         } else emptyList()
@@ -116,21 +122,45 @@ class ReplyFactory(
         }
     }
 
-    /** Text and HTML of the quote. */
+    /**
+     * Text and HTML of the quote, and the Content-IDs given to the [carried] files of a forward that had none but are shown by the HTML
+     * (by their index). A file nothing refers to gets none, so it stays an ordinary attachment.
+     */
     private fun quote(
         forward: Boolean, name: String, address: String, subject: String, recipients: String, at: Long, text: String, html: String?, tooBig: Boolean, cutNote: Boolean,
-    ): Pair<String, String?> {
+        carried: List<AttachmentInfo>,
+    ): Triple<String, String?, Map<Int, String>> {
         val cut = text.take(MAX_QUOTE_CHARS)
         val note = if (cutNote || text.length > MAX_QUOTE_CHARS) "\n" + context.getString(R.string.quote_truncated) else ""
         val header = header(forward, name, address, subject, recipients, at)
         val plain = if (forward) header.joinToString("\n") + "\n\n" + cut + note
         else header.single() + "\n" + cut.lines().joinToString("\n") { "> $it" } + note
-        if (html == null || tooBig) return plain to null
-        var clean = HtmlSanitizer.clean(html, allowRemoteImages = false)
+        if (html == null || tooBig) return Triple(plain, null, emptyMap())
+        val ids = HashMap<Int, String>()
+        var clean = if (forward) HtmlSanitizer.scan(html, false, CidSource(carried, ids)).html else HtmlSanitizer.clean(html, allowRemoteImages = false)
         if (!forward) clean = clean.replace(Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)) { m -> if (m.value.contains("cid:", ignoreCase = true)) "" else m.value }
+        // A picture whose address was cut away (a `blob:` of the sender's machine) is a broken symbol: only its text goes along.
+        clean = clean.replace(Regex("<img\\b(?![^>]*\\ssrc\\s*=)[^>]*>", RegexOption.IGNORE_CASE)) { m ->
+            Regex("\\salt\\s*=\\s*\"([^\"]*)\"", RegexOption.IGNORE_CASE).find(m.value)?.groupValues?.get(1).orEmpty()
+        }
         val head = header.joinToString("<br>") { esc(it) }
         val htmlOut = if (forward) "<p>$head</p>$clean" else "<p>$head</p><blockquote>$clean</blockquote>"
-        return plain to htmlOut
+        return Triple(plain, htmlOut, ids)
+    }
+
+    /** Points the pictures of a forwarded mail at the `cid:` of the file that carries them. */
+    private class CidSource(carried: List<AttachmentInfo>, private val given: MutableMap<Int, String>) : PictureSource {
+        private val cids = carried.map { it.contentId }
+        private val own = OwnPictures(carried.map { OwnPart(it.name, it.mime, it.contentId, it.location) })
+
+        override fun own(ref: String, alt: String, background: Boolean): String? {
+            if (background) return null
+            val index = own.find(ref, alt) ?: return null
+            val cid = cids[index] ?: given.getOrPut(index) { "forward-$index@prudii.invalid" }
+            return "cid:$cid"
+        }
+
+        override fun remote(url: String, background: Boolean) = url
     }
 
     private fun header(forward: Boolean, name: String, address: String, subject: String, recipients: String, at: Long): List<String> {

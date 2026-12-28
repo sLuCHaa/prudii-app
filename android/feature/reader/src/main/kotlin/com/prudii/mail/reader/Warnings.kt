@@ -103,9 +103,17 @@ internal fun TrackerLine(
     onLoad: () -> Unit,
     onDetails: () -> Unit,
     modifier: Modifier = Modifier,
+    failed: Int = 0,
+    onRetry: () -> Unit = {},
+    missing: Int = 0,
 ) {
-    if (trackers.isEmpty() && heldBack == 0) return
+    if (trackers.isEmpty() && heldBack == 0 && failed == 0 && missing == 0) return
     Column(modifier.fillMaxWidth().testTag("trackerLine")) {
+        if (failed > 0) {
+            Text(stringResource(R.string.reader_images_failed, failed), Modifier.testTag("imagesFailed"), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onRetry, Modifier.testTag("retryImages")) { Text(stringResource(R.string.reader_retry_images)) }
+        }
+        if (missing > 0) Text(stringResource(R.string.reader_images_missing, missing), Modifier.testTag("imagesMissing"), style = MaterialTheme.typography.bodyMedium)
         if (trackers.isNotEmpty()) {
             TextButton(onDetails, Modifier.testTag("trackers")) {
                 Icon(painterResource(PrudiiIcons.AllDone), null, tint = MaterialTheme.colorScheme.tertiary)

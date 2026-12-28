@@ -59,6 +59,9 @@ interface ReaderHost {
     /** Fetches what a row from before schema 4 lacks. False: not possible now (offline or gone). */
     suspend fun complete(mailId: Long): Boolean
 
+    /** Fetches the mail's HTML and parts once more, also for a row that is complete (an old row may lack pictures). False: not possible now. */
+    suspend fun refresh(mailId: Long): Boolean = false
+
     /** Checks the mail again once its HTML is known (the link rule). */
     suspend fun recheck(mailId: Long)
     suspend fun part(mailId: Long, part: AttachmentInfo, onBytes: (Long) -> Unit): PartResult
