@@ -375,7 +375,8 @@ private fun Shown(
                 }
                 ScamBanner(mail.scamLevel, mail.scamReasons, vm::allowSender, actions.onSpam, inner)
                 if (offline) Text(stringResource(R.string.reader_offline), inner.testTag("offline"), color = MaterialTheme.colorScheme.error)
-                TrackerLine(s.trackers, s.heldBack, s.canLoadImages, vm::loadImages, onDetails, inner)
+                val failed by vm.failed.collectAsState()
+                TrackerLine(s.trackers, s.heldBack, s.canLoadImages, vm::loadImages, onDetails, inner, failed, vm::retry, s.missing, s.heldTracked, vm::showTracked)
                 when (val body = s.body) {
                     is Body.Plain -> PlainText(body.text, inner, onLink = vm::link)
                     is Body.Html -> if (broken) {
@@ -386,7 +387,7 @@ private fun Shown(
                         MailWeb(
                             html = if (dark) body.darkHtml else body.html,
                             inline = { nr -> inlineBytes(vm, mail, body, nr) },
-                            remote = { url -> if (url in body.remote) vm.fetchRemote(url) else null },
+                            remote = { nr -> body.remote.getOrNull(nr)?.let { vm.fetchRemote(it) } ?: RemoteLoad.Blocked },
                             onLink = { href, text -> vm.link(href, text) },
                             onBroken = { broken = true },
                             // As high as the mail. The limit is far beyond any mail and keeps the layout within what Compose can measure.
@@ -444,7 +445,7 @@ internal fun WidthToggle(wide: Boolean, whole: Boolean, onToggle: () -> Unit) {
     }
 }
 
-private fun inlineBytes(vm: ReaderViewModel, mail: ReaderMail, body: Body.Html, nr: String): java.io.InputStream? {
-    val part = nr.toIntOrNull()?.let { body.inline.getOrNull(it) } ?: return null
+private fun inlineBytes(vm: ReaderViewModel, mail: ReaderMail, body: Body.Html, nr: Int): java.io.InputStream? {
+    val part = body.inline.getOrNull(nr) ?: return null
     return vm.inlineStream(mail.id, part)
 }

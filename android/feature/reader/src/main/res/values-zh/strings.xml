@@ -18,6 +18,11 @@
     <string name="reader_unknown_company">未知公司</string>
     <string name="reader_images_held">有 %1$d 张外部图片未加载</string>
     <string name="reader_load_images">加载外部图片</string>
+    <string name="reader_tracked_held">部分图片已隐藏，因为其地址看起来像跟踪地址。</string>
+    <string name="reader_show_tracked">仍然显示</string>
+    <string name="reader_images_failed">有 %1$d 张图片无法加载</string>
+    <string name="reader_retry_images">重试</string>
+    <string name="reader_images_missing">此邮件中不包含 %1$d 张图片</string>
     <string name="reader_link_title">此链接指向</string>
     <string name="reader_link_cancel">取消</string>
     <string name="reader_link_open">仍然打开</string>

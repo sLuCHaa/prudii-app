@@ -37,7 +37,7 @@ class Converters {
         list.map {
             // Old rows only know n and b; the rest is written when there is something to say.
             JSONObject().put("n", it.name).put("b", it.bytes).put("m", it.mime)
-                .apply { it.part?.let { p -> put("p", p) }; it.contentId?.let { c -> put("c", c) }; it.encoding?.let { e -> put("e", e) } }
+                .apply { it.part?.let { p -> put("p", p) }; it.contentId?.let { c -> put("c", c) }; it.encoding?.let { e -> put("e", e) }; it.location?.let { l -> put("l", l) } }
         },
     ).toString()
 
@@ -50,6 +50,7 @@ class Converters {
                     o.getString("n"), o.getLong("b"), o.optString("p").takeIf { s -> o.has("p") && !o.isNull("p") && s.isNotEmpty() },
                     if (o.has("m")) o.getString("m") else "application/octet-stream",
                     if (o.has("c")) o.getString("c") else null, if (o.has("e")) o.getString("e") else null,
+                    if (o.has("l")) o.getString("l") else null,
                 )
             }
         }

@@ -1,6 +1,7 @@
 package com.prudii.mail.mail.imap
 
 import com.prudii.mail.data.db.AttachmentInfo
+import com.prudii.mail.rules.OwnPictures
 import jakarta.mail.internet.MimeUtility
 import java.io.ByteArrayInputStream
 import java.nio.charset.Charset
@@ -18,15 +19,28 @@ internal data class MailLayout(
     val plain: TextPart?, val html: TextPart?, val attachments: List<AttachmentInfo>,
     /** Pictures the HTML shows by cid:. Never in [attachments]. */
     val inlineParts: List<AttachmentInfo> = emptyList(),
+    /** Sections of pictures that may be shown by Content-Location: the structure does not tell it, the head of the part does. */
+    val locationProbes: List<String> = emptyList(),
 )
 
-/** [html] is the text of the HTML part, if known: only a part it points to by cid: is inline. */
-internal fun layoutOf(root: BODYSTRUCTURE?, html: String? = null): MailLayout {
+/** The most heads of parts asked for to find a Content-Location. */
+internal const val MAX_LOCATION_PROBES = 20
+
+/** Whether the HTML shows this part, by cid: or by its Content-Location. Both compared as addresses, not as text. */
+internal fun shownIn(html: String?, contentId: String?, location: String?): Boolean =
+    html != null && OwnPictures.refersTo(html, contentId, location)
+
+/**
+ * [html] is the text of the HTML part, if known: only a part it points to by cid: or Content-Location is inline.
+ * [locations]: Content-Location by section, as far as it was asked for.
+ */
+internal fun layoutOf(root: BODYSTRUCTURE?, html: String? = null, locations: Map<String, String> = emptyMap()): MailLayout {
     if (root == null) return MailLayout(null, null, emptyList())
     var plain: TextPart? = null
     var htmlPart: TextPart? = null
     val attachments = mutableListOf<AttachmentInfo>()
     val inline = mutableListOf<AttachmentInfo>()
+    val probes = mutableListOf<String>()
 
     fun leaf(part: BODYSTRUCTURE, section: String) {
         val type = part.type.orEmpty().lowercase(Locale.ROOT)
@@ -34,16 +48,18 @@ internal fun layoutOf(root: BODYSTRUCTURE?, html: String? = null): MailLayout {
         val name = nameOf(part)
         val contentId = part.id?.trim()?.removePrefix("<")?.removeSuffix(">")?.takeIf { it.isNotEmpty() }
         val asAttachment = part.disposition.equals("attachment", ignoreCase = true)
-        val isAttachment = asAttachment || (type != "text" && (name.isNotEmpty() || contentId != null)) || type == "message"
+        val isAttachment = asAttachment || type == "image" || (type != "text" && (name.isNotEmpty() || contentId != null)) || type == "message"
         if (isSignature(type, subtype, name)) return
         if (isAttachment) {
             val info = AttachmentInfo(
                 attachmentName(name, type, subtype), maxOf(part.size, 0).toLong(), part = section, mime = "$type/$subtype",
-                contentId = contentId, encoding = part.encoding,
+                contentId = contentId, encoding = part.encoding, location = locations[section],
             )
-            val shown = !asAttachment && type != "message" && contentId != null && html != null &&
-                html.contains("cid:$contentId", ignoreCase = true)
+            val shown = !asAttachment && type != "message" && shownIn(html, contentId, info.location)
             if (shown) inline += info else attachments += info
+            val askable = !asAttachment && type == "image" && html != null && info.location == null &&
+                !shownIn(html, contentId, null)
+            if (askable) probes += section
         } else if (type == "text") {
             val text = TextPart(section, part.encoding, part.cParams?.get("charset"))
             when (subtype) {
@@ -64,7 +80,15 @@ internal fun layoutOf(root: BODYSTRUCTURE?, html: String? = null): MailLayout {
         }
     }
     walk(root, "")
-    return MailLayout(plain, htmlPart, attachments, inline)
+    return MailLayout(plain, htmlPart, attachments, inline, probes.take(MAX_LOCATION_PROBES))
+}
+
+/** The Content-Location of a part head (folded lines joined, no blanks in the address), or null. */
+internal fun contentLocationOf(head: ByteArray): String? {
+    val lines = String(head, Charsets.ISO_8859_1).replace("\r\n", "\n").replace(Regex("\n[ \t]+"), " ").split('\n')
+    val line = lines.firstOrNull { it.startsWith("content-location:", ignoreCase = true) } ?: return null
+    return line.substringAfter(':').trim().trim('"', '<', '>').filter { !it.isWhitespace() }
+        .takeIf { it.isNotEmpty() && it.length <= 2000 }
 }
 
 /** A part with only a Content-ID has no file name; the list and the save dialog need one. */

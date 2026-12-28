@@ -363,6 +363,24 @@ class GraphClientTest {
     }
 
     @Test
+    fun graphInlineWithoutReferenceIsKept() = runBlocking {
+        // hasAttachments does not count inline pictures: the picture in the text is reason enough to ask.
+        val html = oneMail.replace("<p>Hello</p>", "<img src=\\\"blob:https://example.test/1\\\" alt=\\\"image001.png\\\">")
+        server.enqueue(json("""{"value":[$html],"@odata.deltaLink":"d"}"""))
+        server.enqueue(
+            json(
+                """{"responses":[{"id":"0","status":200,"body":{"value":[
+                {"id":"att-1","name":"image001.png","size":800,"isInline":true,"contentType":"image/png"},
+                {"id":"att-2","name":"b.png","size":9,"isInline":true,"contentType":"image/png","contentId":"<b%40example.test>"},
+                {"id":"att-3","name":"a.pdf","size":10,"isInline":false,"contentType":"application/pdf"}]}}]}""",
+            ),
+        )
+        val mail = client.delta("t", "f1", null, 0).mails[0].mail
+        assertEquals(listOf("att-1", "att-2"), mail.inlineParts.map { it.part })
+        assertEquals(listOf("att-3"), mail.attachments.map { it.part })
+    }
+
+    @Test
     fun graphItemAttachment() = runBlocking {
         server.enqueue(json("""{"value":[${oneMail.replace("\"hasAttachments\":false", "\"hasAttachments\":true")}],"@odata.deltaLink":"d"}"""))
         server.enqueue(

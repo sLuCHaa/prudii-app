@@ -24,8 +24,19 @@ data class CleanMail(
     val heldBack: Int,
     /** The only remote addresses the reader may load. Empty if allowRemoteImages was false. */
     val remoteImages: Set<String>,
+    /** Own pictures that could not be found in the mail: the name shown in the placeholder (may be empty). */
+    val missing: List<String> = emptyList(),
 ) {
     override fun toString(): String = "CleanMail(…(redacted))"
+}
+
+/** Where the reader finds the pictures: addresses it answers itself. */
+interface PictureSource {
+    /** The address of a picture of the mail itself (`cid:`, `blob:`, relative …), or null if the mail has none that fits. */
+    fun own(ref: String, alt: String, background: Boolean): String?
+
+    /** The address the reader uses for an allowed remote picture. */
+    fun remote(url: String, background: Boolean): String
 }
 
 /**
@@ -76,13 +87,25 @@ object HtmlSanitizer {
     /** The box that stands for the `<body>` of the mail. */
     const val BODY_CLASS = "prudii-body"
 
+    /** The class of the box that stands for a picture that could not be shown. */
+    const val NOPIC_CLASS = "prudii-nopic"
+
+    private val DATA_IMG = Regex("^data:image/(png|jpeg|gif|webp|bmp|avif|x-icon|svg\\+xml);base64,", RegexOption.IGNORE_CASE)
+    private val OPEN_IMG = Regex("<img(?:[\\s/][^>]*)?$", RegexOption.IGNORE_CASE)
+    private val IMAGE_SET_FIRST = Regex("url\\s*\\(\\s*(?:\"([^\"]*)\"|'([^']*)'|([^)\\s]*))|\"([^\"]*)\"|'([^']*)'", RegexOption.IGNORE_CASE)
+
     fun clean(html: String, allowRemoteImages: Boolean): String = scan(html, allowRemoteImages).html
 
-    fun scan(html: String, allowRemoteImages: Boolean): CleanMail {
-        val state = State(allowRemoteImages)
+    /**
+     * [showTracked] lets visible pictures from tracker-looking addresses through, like the desktop's `showTrackedImages`. Tiny and hidden
+     * pictures stay out whatever it says.
+     */
+    fun scan(html: String, allowRemoteImages: Boolean, pictures: PictureSource? = null, showTracked: Boolean = false): CleanMail {
+        val state = State(allowRemoteImages, pictures, showTracked)
         val input = if (html.length > MAX_CHARS) html.substring(0, MAX_CHARS) else html
         val body = Jsoup.parseBodyFragment(input).also { it.outputSettings().prettyPrint(false) }.body()
         keepBody(input, body)
+        pictureCandidates(body)
 
         val comments = ArrayList<Node>()
         NodeTraversor.traverse(NodeVisitor { node, _ -> if (node is Comment || node is DocumentType || node is XmlDeclaration) comments += node }, body)
@@ -107,15 +130,36 @@ object HtmlSanitizer {
                 else -> {
                     if (tag == "img" && imageElement(el, state)) {
                         dead.add(el)
-                        el.remove()
                     } else {
                         attributes(el, state)
+                        if (tag == "img" && finishImage(el, state)) dead.add(el)
                     }
                 }
             }
         }
-        return CleanMail(body.html(), state.trackers, state.heldBack, state.remoteImages)
+        if (pictures != null && OPEN_IMG.containsMatchIn(input)) {
+            body.appendChild(placeholder(""))
+            state.missing += ""
+        }
+        return CleanMail(body.html(), state.trackers, state.heldBack, state.remoteImages, state.missing)
     }
+
+    /** An image without `src` takes its first candidate from `srcset` or from a `<source>` of its `<picture>`; it then goes through the same checks. */
+    private fun pictureCandidates(body: Element) {
+        for (img in body.select("img")) {
+            if (img.attr("src").isNotBlank()) continue
+            var candidate = firstCandidate(img.attr("srcset"))
+            if (candidate == null) {
+                val picture = img.parent()?.takeIf { it.normalName() == "picture" }
+                candidate = picture?.children()?.filter { it.normalName() == "source" }?.firstNotNullOfOrNull { firstCandidate(it.attr("srcset")) }
+            }
+            if (candidate != null) img.attr("src", candidate)
+        }
+    }
+
+    private fun firstCandidate(srcset: String): String? = srcset.trim().split(Regex("\\s+")).firstOrNull()?.trimEnd(',')?.takeIf { it.isNotEmpty() }
+
+    private fun placeholder(name: String): Element = Element("span").addClass(NOPIC_CLASS).also { if (name.isNotBlank()) it.text(name.trim()) }
 
     /** The ground and text colour of the mail often stand on its `<body>`, which a fragment loses: a box of our own carries them. */
     private fun keepBody(input: String, body: Element) {
@@ -132,14 +176,16 @@ object HtmlSanitizer {
         body.appendChild(box)
     }
 
-    private class State(val allowRemote: Boolean) {
+    private class State(val allowRemote: Boolean, val pictures: PictureSource?, val showTracked: Boolean) {
+        val missing = ArrayList<String>()
         val trackers = ArrayList<BlockedTracker>()
         var heldBack = 0
         val remoteImages = LinkedHashSet<String>()
     }
 
     /** Characters browsers ignore inside a scheme. */
-    private fun squeeze(value: String) = value.filter { it.code > 0x20 && it.code != 0x7f }
+    private fun squeeze(value: String, keepSpaces: Boolean = false) =
+        value.filter { (it.code > 0x20 || (keepSpaces && it == ' ')) && it.code != 0x7f }
 
     private fun schemeOf(squeezed: String): String? {
         val colon = squeezed.indexOf(':')
@@ -166,10 +212,10 @@ object HtmlSanitizer {
 
     /** Handles a remote address of a picture; returns the address the reader may load, or null if none. */
     private fun remotePicture(raw: String, state: State, countTracker: Boolean = true): String? {
-        val url = toHttps(squeeze(raw))
+        val url = PictureUrl.ascii(toHttps(squeeze(raw, keepSpaces = true)))
         val host = TrackerFilter.hostOf(url)
-        if (host.isEmpty()) return null
-        if (TrackerFilter.isTrackerHost(host)) {
+        if (host.isEmpty() || host.any { !(it.isLetterOrDigit() || it == '.' || it == '-' || it == '_') }) return null
+        if (!state.showTracked && (TrackerFilter.isTrackerHost(host) || TrackerFilter.isTrackerHost(TrackerFilter.hostOf(toHttps(squeeze(raw)))))) {
             if (countTracker) trackerNote(state, TrackerType.TRACKING_DOMAIN, host)
             return null
         }
@@ -181,26 +227,126 @@ object HtmlSanitizer {
         return url
     }
 
-    /** Returns true if the picture is a tracker and has to go. */
+    /** Returns true if the picture is gone (removed or replaced) and needs no more handling. */
     private fun imageElement(img: Element, state: State): Boolean {
         img.removeAttr("srcset")
         img.removeAttr("sizes")
         val raw = img.attr("src")
         val src = squeeze(raw)
-        if (!isRemote(src)) return false
-        val host = TrackerFilter.hostOf(src)
-        val type = when {
-            isPixel(img) -> TrackerType.PIXEL
-            isHidden(img) -> TrackerType.HIDDEN
-            TrackerFilter.isTrackerHost(host) -> TrackerType.TRACKING_DOMAIN
-            else -> null
+        val alt = img.attr("alt")
+        if (isRemote(src)) {
+            val host = TrackerFilter.hostOf(src)
+            val type = when {
+                isPixel(img) -> TrackerType.PIXEL
+                isHidden(img) -> TrackerType.HIDDEN
+                !state.showTracked && TrackerFilter.isTrackerHost(host) -> TrackerType.TRACKING_DOMAIN
+                else -> null
+            }
+            if (type != null) {
+                trackerNote(state, type, host)
+                img.remove()
+                return true
+            }
+            val allowed = remotePicture(raw, state, countTracker = false)
+            if (allowed != null) {
+                img.attr("src", state.pictures?.remote(allowed, false) ?: allowed)
+                return false
+            }
+            img.removeAttr("src")
+            return false
         }
-        if (type != null) {
-            trackerNote(state, type, host)
+        val pictures = state.pictures ?: return dataPicture(img, raw, state)
+        if (src.isEmpty()) return false
+        val scheme = schemeOf(src)
+        if (scheme == "data") return dataPicture(img, raw, state)
+        val own = pictures.own(raw.trim(), alt, false)
+        if (own != null) {
+            img.attr("src", own)
+            return false
+        }
+        unresolved(img, state, alt.ifBlank { nameOf(raw) })
+        return true
+    }
+
+    private fun nameOf(ref: String): String {
+        val last = ref.trim().substringBefore('#').substringBefore('?').substringAfterLast('/')
+        return if (last.contains('.') && last.length < 120) last.substringBefore('@') else ""
+    }
+
+    /** A picture the mail should show but cannot: a box with its name, or nothing if it is tiny or hidden. */
+    private fun unresolved(img: Element, state: State, name: String) {
+        if (isPixel(img) || isHidden(img)) {
+            img.remove()
+            return
+        }
+        state.missing += name
+        img.replaceWith(placeholder(name))
+    }
+
+    /** `data:` on a picture: the real type decides; what cannot be shown becomes a placeholder (or its alt text). */
+    private fun dataPicture(img: Element, raw: String, state: State): Boolean {
+        val src = raw.trim()
+        if (schemeOf(squeeze(src)) != "data") return false
+        val comma = src.indexOf(',')
+        if (!src.startsWith("data:image/", ignoreCase = true) || comma < 0) {
+            img.removeAttr("src")
+            return false
+        }
+        val header = src.substring(0, comma).lowercase()
+        val payload = src.substring(comma + 1)
+        val bytes = try {
+            if (header.contains(";base64")) java.util.Base64.getMimeDecoder().decode(payload)
+            else percentBytes(payload)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        val mime = bytes?.let { PictureType.sniff(it) }?.let { PictureType.mimeOf(it) }
+        if (bytes == null || mime == null) {
+            if (state.pictures != null) {
+                unresolved(img, state, img.attr("alt"))
+                return true
+            }
+            img.removeAttr("src")
+            return false
+        }
+        img.attr("src", "data:$mime;base64," + java.util.Base64.getEncoder().encodeToString(bytes))
+        return false
+    }
+
+    private fun percentBytes(s: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            val code = if (c == '%' && i + 2 < s.length) s.substring(i + 1, i + 3).toIntOrNull(16) else null
+            if (code != null) {
+                out.write(code)
+                i += 3
+            } else {
+                out.write(c.toString().toByteArray(Charsets.UTF_8))
+                i++
+            }
+        }
+        return out.toByteArray()
+    }
+
+    /** After the attributes are clean: a picture without a usable `src` has no broken symbol to show. Returns true if the element is gone. */
+    private fun finishImage(img: Element, state: State): Boolean {
+        val alt = img.attr("alt")
+        if (img.attr("src").isEmpty()) {
+            if (state.pictures != null) {
+                if (alt.isBlank() || isPixel(img) || isHidden(img)) img.remove() else img.replaceWith(placeholder(alt))
+            } else if (alt.isBlank()) {
+                img.remove()
+            } else {
+                img.replaceWith(org.jsoup.nodes.TextNode(alt))
+            }
             return true
         }
-        val allowed = remotePicture(raw, state, countTracker = false)
-        if (allowed != null) img.attr("src", allowed) else img.removeAttr("src")
+        if (state.pictures != null) {
+            if (alt.isNotEmpty()) img.attr("aria-label", alt)
+            img.attr("alt", "")
+        }
         return false
     }
 
@@ -249,7 +395,7 @@ object HtmlSanitizer {
                     else {
                         val s = squeeze(value)
                         val scheme = schemeOf(s)
-                        val ok = scheme == "cid" || (scheme == "data" && DATA_IMAGE.containsMatchIn(s)) || isRemote(s)
+                        val ok = scheme == "cid" || (scheme == "data" && DATA_IMG.containsMatchIn(s)) || isRemote(s)
                         if (!ok) el.removeAttr(attr)
                     }
                 }
@@ -257,10 +403,14 @@ object HtmlSanitizer {
                     val s = squeeze(value)
                     val scheme = schemeOf(s)
                     when {
+                        scheme == "cid" && state.pictures != null -> {
+                            val own = state.pictures.own(value.trim(), "", true)
+                            if (own != null) el.attr(attr, own) else el.removeAttr(attr)
+                        }
                         scheme == "cid" || (scheme == "data" && DATA_IMAGE.containsMatchIn(s)) -> Unit
                         isRemote(s) -> {
                             val allowed = remotePicture(value, state)
-                            if (allowed != null) el.attr(attr, allowed) else el.removeAttr(attr)
+                            if (allowed != null) el.attr(attr, state.pictures?.remote(allowed, true) ?: allowed) else el.removeAttr(attr)
                         }
                         else -> el.removeAttr(attr)
                     }
@@ -300,17 +450,26 @@ object HtmlSanitizer {
         var s = unescapeCss(CSS_COMMENT.replace(raw, ""))
         s = CSS_IMPORT.replace(s, "")
         s = BAD_CSS.replace(s, "x(")
-        s = IMAGE_SET.replace(s, "none")
+        s = IMAGE_SET.replace(s) { m ->
+            val hit = IMAGE_SET_FIRST.find(m.value.substringAfter('('))
+            val first = hit?.groups?.drop(1)?.firstNotNullOfOrNull { it?.value }
+            if (first.isNullOrBlank()) "none" else "url(\"${first.replace("\"", "%22")}\")"
+        }
         s = CSS_URL.replace(s) { m ->
             val target = (m.groups[1] ?: m.groups[2] ?: m.groups[3])?.value.orEmpty().trim()
             val squeezed = squeeze(target)
             val scheme = schemeOf(squeezed)
             when {
                 squeezed.startsWith("#") -> m.value
+                scheme == "cid" && state.pictures != null -> {
+                    val own = state.pictures.own(target, "", true)
+                    if (own != null) "url(\"${own.replace("\"", "%22")}\")" else "none"
+                }
                 scheme == "cid" || (scheme == "data" && DATA_IMAGE.containsMatchIn(squeezed)) -> m.value
                 isRemote(squeezed) -> {
                     val allowed = remotePicture(target, state)
-                    if (allowed != null) "url(\"${allowed.replace("\"", "%22")}\")" else "none"
+                    val shown = allowed?.let { state.pictures?.remote(it, true) ?: it }
+                    if (shown != null) "url(\"${shown.replace("\"", "%22")}\")" else "none"
                 }
                 else -> "none"
             }

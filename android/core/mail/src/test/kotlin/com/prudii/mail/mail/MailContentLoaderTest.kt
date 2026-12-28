@@ -77,15 +77,15 @@ class MailContentLoaderTest {
             "Content-Transfer-Encoding: base64\r\n\r\n$body\r\n--b--\r\n").toByteArray()
     }
 
-    private fun stored(): Pair<Long, AttachmentInfo> = runBlocking {
+    private fun stored(bytes: ByteArray = source()): Pair<Long, AttachmentInfo> = runBlocking {
         pop3.folders("a")
-        val file = files.write("a", "u1.eml") { it.write(source()) }
+        val file = files.write("a", "u1.eml") { it.write(bytes) }
         val mail = parseRawMail(files.file("a", "u1.eml"), "u1", NOW)
         val row = Pop3MailEntity(
             accountId = "a", uidl = "x", mailId = null, messageId = null, date = NOW, source = null, sha256 = null,
             state = Pop3State.OPEN, quiet = false, matched = false, fetchedAt = null,
         )
-        pop3.save(row, file, mail) to mail.attachments.single()
+        pop3.save(row, file, mail) to (mail.attachments + mail.inlineParts).first()
     }
 
     @Test fun pop3WithoutNetwork() = runBlocking {
@@ -147,4 +147,44 @@ class MailContentLoaderTest {
         assertEquals(1, row.attachments.size)
         assertEquals("1", row.attachments.single().part)
     }
+
+    @Test fun refreshAlsoReloadsACompleteRow() = runBlocking {
+        val (id, _) = stored()
+        db.openHelper.writableDatabase.execSQL("UPDATE mails SET attachments = '[]', inlineParts = '[]' WHERE id = $id")
+        assertTrue(db.mailDao().byId(id)!!.complete)
+        // complete() leaves a finished row alone; refresh() does not.
+        assertTrue(loader().complete(id))
+        assertTrue(db.mailDao().byId(id)!!.attachments.isEmpty())
+        assertFalse(loader().refresh(id)) // the stored mail has no HTML: nothing is written
+        assertTrue(db.mailDao().byId(id)!!.attachments.isEmpty())
+    }
+
+    @Test fun refreshWithHtmlWritesTheNewParts() = runBlocking {
+        val (id, _) = stored(htmlMail())
+        db.openHelper.writableDatabase.execSQL("UPDATE mails SET attachments = '[]', inlineParts = '[]' WHERE id = $id")
+        assertTrue(loader().refresh(id))
+        val row = db.mailDao().byId(id)!!
+        assertEquals(listOf("l.png"), row.inlineParts.map { it.name })
+        assertEquals("https://pics.example.test/l.png", row.inlineParts.single().location)
+    }
+
+    @Test fun refreshWithoutHtmlKeepsWhatIsThere() = runBlocking {
+        val (id, _) = stored(htmlMail())
+        val before = db.mailDao().bodyOf(id)!!
+        // The source now gives no HTML: the row stays as it is.
+        files.write("a", "u2.eml") { it.write("From: a@example.test\r\nSubject: s\r\n\r\nplain only\r\n".toByteArray()) }
+        db.openHelper.writableDatabase.execSQL("UPDATE pop3_mails SET source = 'u2.eml' WHERE mailId = $id")
+        assertFalse(loader().refresh(id))
+        assertEquals(before, db.mailDao().bodyOf(id))
+        assertEquals(1, db.mailDao().byId(id)!!.inlineParts.size)
+    }
+
+    @Test fun refreshOfAnUnknownMailIsFalse() = runBlocking {
+        assertFalse(loader().refresh(9999))
+    }
+
+    private fun htmlMail() = ("From: A <a@example.test>\r\nSubject: s\r\nMessage-ID: <2@example.test>\r\nMIME-Version: 1.0\r\n" +
+        "Content-Type: multipart/related; boundary=\"r\"\r\n\r\n--r\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" +
+        "<img src=\"https://pics.example.test/l.png\">\r\n--r\r\nContent-Type: image/png; name=\"l.png\"\r\n" +
+        "Content-Location: https://pics.example.test/l.png\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJD\r\n--r--\r\n").toByteArray()
 }

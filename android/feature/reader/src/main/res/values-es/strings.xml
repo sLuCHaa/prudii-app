@@ -18,6 +18,11 @@
     <string name="reader_unknown_company">Empresa desconocida</string>
     <string name="reader_images_held">%1$d imágenes externas no se han cargado</string>
     <string name="reader_load_images">Cargar imágenes externas</string>
+    <string name="reader_tracked_held">Algunas imágenes están ocultas porque su dirección parece de rastreo.</string>
+    <string name="reader_show_tracked">Mostrar de todos modos</string>
+    <string name="reader_images_failed">No se pudieron cargar %1$d imágenes</string>
+    <string name="reader_retry_images">Reintentar</string>
+    <string name="reader_images_missing">%1$d imágenes no están en este correo</string>
     <string name="reader_link_title">Este enlace lleva a</string>
     <string name="reader_link_cancel">Cancelar</string>
     <string name="reader_link_open">Abrir de todos modos</string>

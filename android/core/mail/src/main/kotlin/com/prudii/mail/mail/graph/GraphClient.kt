@@ -295,14 +295,14 @@ class OkHttpGraphClient internal constructor(
                     continue
                 }
                 val mail = parseMail(item)
-                // A picture shown by cid: can be there although hasAttachments says no.
-                if (item.optBoolean("hasAttachments") || mail.html?.contains("cid:", ignoreCase = true) == true) withFiles += mails.size
+                // A picture of the text can be there although hasAttachments says no.
+                if (item.optBoolean("hasAttachments") || hasPictures(mail.html)) withFiles += mails.size
                 mails += mail
                 parents += item.text("parentFolderId").ifEmpty { folderId }
             }
         }
         if (withFiles.isNotEmpty()) {
-            val found = attachments(token, withFiles.map { mails[it].remoteId }, withFiles.map { mails[it].html })
+            val found = attachments(token, withFiles.map { mails[it].remoteId })
             withFiles.forEachIndexed { n, at ->
                 mails[at] = mails[at].copy(attachments = found[n].first, inlineParts = found[n].second)
             }
@@ -369,18 +369,18 @@ class OkHttpGraphClient internal constructor(
     )
 
     /**
-     * Attachments and inline pictures, one pair per id. A picture is inline only if it is marked so and the HTML ([htmls], same
-     * order) points to it by cid:; a marked one nobody shows is no attachment either.
+     * Attachments and inline pictures, one pair per id. A part marked inline is inline, also when no cid: of the HTML
+     * points to it: the text may name it by file name or not at all. Every other part is an attachment.
      */
     private suspend fun attachments(
-        token: String, ids: List<String>, htmls: List<String?>,
+        token: String, ids: List<String>,
     ): List<Pair<List<AttachmentInfo>, List<AttachmentInfo>>> = guard {
         val select = "id,name,size,isInline,contentType,contentId"
         val parts = batch(token, ids.map { "/me/messages/${segment(it)}/attachments?\$select=$select" })
-        return parts.mapIndexed { n, part ->
+        return parts.map { part ->
             val none = emptyList<AttachmentInfo>() to emptyList<AttachmentInfo>()
-            failure(part.status, part.retryAfter, part.body)?.let { if (it is GraphGoneException) return@mapIndexed none else throw it }
-            val list = part.body?.optJSONArray("value") ?: return@mapIndexed none
+            failure(part.status, part.retryAfter, part.body)?.let { if (it is GraphGoneException) return@map none else throw it }
+            val list = part.body?.optJSONArray("value") ?: return@map none
             val files = mutableListOf<AttachmentInfo>()
             val inline = mutableListOf<AttachmentInfo>()
             for (item in (0 until list.length()).map { list.getJSONObject(it) }) {
@@ -390,8 +390,8 @@ class OkHttpGraphClient internal constructor(
                     mime = item.text("contentType").ifBlank { "application/octet-stream" }, contentId = contentId,
                 )
                 if (item.optBoolean("isInline")) {
-                    val shown = contentId != null && htmls[n]?.contains("cid:$contentId", ignoreCase = true) == true
-                    if (shown) inline += info
+                    // Marked inline, shown by cid: or not: the reader looks for the picture among all parts.
+                    inline += info
                 } else {
                     files += info
                 }
@@ -483,6 +483,9 @@ class OkHttpGraphClient internal constructor(
         gone
     }
 
+    /** Pictures in the text: they may be inline attachments, which hasAttachments does not count. */
+    private fun hasPictures(html: String?): Boolean = html != null && (html.contains("cid:", ignoreCase = true) || html.contains("<img", ignoreCase = true))
+
     override suspend fun message(token: String, id: String): NewMail? = guard {
         val url = messageUrl(id).newBuilder().addQueryParameter("\$select", MAIL_SELECT).build()
         val item = try {
@@ -491,8 +494,8 @@ class OkHttpGraphClient internal constructor(
             return null
         }
         val mail = parseMail(item)
-        if (!item.optBoolean("hasAttachments") && mail.html?.contains("cid:", ignoreCase = true) != true) return mail
-        val found = attachments(token, listOf(mail.remoteId), listOf(mail.html)).single()
+        if (!item.optBoolean("hasAttachments") && !hasPictures(mail.html)) return mail
+        val found = attachments(token, listOf(mail.remoteId)).single()
         mail.copy(attachments = found.first, inlineParts = found.second)
     }
 

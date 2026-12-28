@@ -33,6 +33,17 @@ class RemoteImage(val mime: String, val bytes: ByteArray) {
     override fun toString() = "RemoteImage(redacted)"
 }
 
+/** How the fetch of a picture from outside ended. */
+sealed interface RemoteLoad {
+    class Loaded(val image: RemoteImage) : RemoteLoad
+
+    /** Refused on purpose (a tracker, also after a redirect, or no https): the page gets nothing. */
+    data object Blocked : RemoteLoad
+
+    /** Offline, gone, too large, no picture: the page gets a placeholder and may try again. */
+    data object Failed : RemoteLoad
+}
+
 /** What the reader needs from the app. */
 interface ReaderHost {
     /** Null: the mail is gone, or waits to be moved. */
@@ -48,6 +59,9 @@ interface ReaderHost {
     /** Fetches what a row from before schema 4 lacks. False: not possible now (offline or gone). */
     suspend fun complete(mailId: Long): Boolean
 
+    /** Fetches the mail's HTML and parts once more, also for a row that is complete (an old row may lack pictures). False: not possible now. */
+    suspend fun refresh(mailId: Long): Boolean = false
+
     /** Checks the mail again once its HTML is known (the link rule). */
     suspend fun recheck(mailId: Long)
     suspend fun part(mailId: Long, part: AttachmentInfo, onBytes: (Long) -> Unit): PartResult
@@ -61,8 +75,8 @@ interface ReaderHost {
     /** Whether loading a part of a mail of this account costs no data: the network is free, or the mail is on the device already. */
     suspend fun loadsFree(accountId: String): Boolean = unmetered()
 
-    /** Null: refused or failed. */
-    suspend fun remoteImage(url: String): RemoteImage?
+    /** [showTracked]: the user chose to show tracker-looking addresses for this mail; the check for them is skipped, all else stays. */
+    suspend fun remoteImage(url: String, showTracked: Boolean = false): RemoteLoad
     suspend fun allowSender(mailId: Long)
     fun folders(accountId: String): Flow<List<FolderRow>>
 

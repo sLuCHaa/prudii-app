@@ -48,6 +48,13 @@ interface MailContentLoader {
 
     /** For rows with complete = false: fetches text, HTML and details again. False: not possible now. */
     suspend fun complete(mailId: Long): Boolean
+
+    /**
+     * Like [complete], but also for a row that is complete: the parts of the mail are read again, so a row stored with the
+     * older rules gets the pictures it was missing. Nothing is written when the server's answer has no HTML. False: nothing
+     * changed.
+     */
+    suspend fun refresh(mailId: Long): Boolean = false
 }
 
 /** A write to the target failed (full storage); never a fault of the server. */
@@ -173,9 +180,13 @@ class DefaultMailContentLoader(
         return if (extractRawPart(file, index, out)) null else PartResult.Gone
     }
 
-    override suspend fun complete(mailId: Long): Boolean = withContext(io) {
+    override suspend fun complete(mailId: Long): Boolean = reload(mailId, force = false)
+
+    override suspend fun refresh(mailId: Long): Boolean = reload(mailId, force = true)
+
+    private suspend fun reload(mailId: Long, force: Boolean): Boolean = withContext(io) {
         val mail = db.mailDao().byId(mailId) ?: return@withContext false
-        if (mail.complete) return@withContext true
+        if (mail.complete && !force) return@withContext true
         val kind = db.accountDao().accounts().find { it.id == mail.accountId }?.kind ?: return@withContext false
         try {
             locks.withAccount(mail.accountId) {
@@ -184,7 +195,7 @@ class DefaultMailContentLoader(
                     AccountKind.OUTLOOK -> mail.remoteId?.let { id -> graph.call(mail.accountId) { token -> message(token, id) } }
                     AccountKind.POP3 -> pop3Mail(mail.accountId, mailId)
                 }
-                if (fresh == null) {
+                if (fresh == null || (force && fresh.html == null)) {
                     false
                 } else {
                     store.completeMail(mailId, fresh)

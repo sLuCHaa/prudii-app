@@ -23,10 +23,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import com.prudii.mail.rules.HtmlSanitizer
 import com.prudii.mail.rules.MailFit
-import java.io.BufferedInputStream
+import com.prudii.mail.rules.PictureType
 import java.io.ByteArrayInputStream
 import java.io.InputStream
-import java.net.URLConnection
 import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 
@@ -65,7 +64,7 @@ internal fun nextFit(fit: Fit, wide: Boolean, whole: Boolean): Next = when {
     else -> Next.READY
 }
 
-private const val CSP = "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'"
+private const val CSP = "default-src 'none'; img-src https://inline.prudii.invalid data:; style-src 'unsafe-inline'"
 
 /** The edge of the text in the page; the page itself is as wide as the screen. The same as [ReaderEdge]. */
 private const val EDGE = 20
@@ -82,7 +81,9 @@ private const val BASE_CSS =
 // After the mail, so it wins over the mail's own rules. A ground on the mail's body reaches the edge of the screen.
 private const val END_CSS =
     "body{background:transparent!important}body>.${HtmlSanitizer.BODY_CLASS}{margin:0 -${EDGE}px!important;padding:0 ${EDGE}px!important;width:auto!important;max-width:none!important}" +
-        "img{max-width:100%!important}"
+        "img{max-width:100%!important}" +
+        ".${HtmlSanitizer.NOPIC_CLASS}{display:inline-block;max-width:100%;padding:6px 10px;border:1px dashed currentColor;border-radius:6px;" +
+        "color:currentColor;opacity:.65;font-size:13px;line-height:1.3;overflow-wrap:anywhere}"
 
 private fun zoomed(zoom: Float) = "%.3f".format(java.util.Locale.ROOT, zoom)
 
@@ -106,13 +107,44 @@ private fun darkCss(ground: Color): String {
     return "html{${MailFit.GROUND}:#$hex}body{color:#e5e5e5}hr{opacity:.4}blockquote{border-left-color:#52525b}"
 }
 
+/** What the page gets for a picture that cannot be shown: a neutral box that works on a light and on a dark ground. */
+private val PLACEHOLDER = (
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"96\" height=\"64\" viewBox=\"0 0 96 64\">" +
+        "<rect x=\"1\" y=\"1\" width=\"94\" height=\"62\" rx=\"6\" fill=\"#808080\" fill-opacity=\".12\" stroke=\"#808080\" stroke-opacity=\".5\"/>" +
+        "<circle cx=\"34\" cy=\"23\" r=\"6\" fill=\"#808080\" fill-opacity=\".5\"/>" +
+        "<path d=\"M12 52l22-20 14 12 12-10 22 18z\" fill=\"#808080\" fill-opacity=\".5\"/></svg>"
+    ).toByteArray()
+
+/** The longest side of a HEIC picture after it was made smaller for the page. */
+private const val HEIC_SIDE = 2048
+
+/** A HEIC picture as JPEG, at most [HEIC_SIDE] on the long side; null if the device cannot read it. */
+internal fun heicToJpeg(bytes: ByteArray): ByteArray? = try {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= HEIC_SIDE) sample *= 2
+    val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+    val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    bitmap?.let {
+        val out = java.io.ByteArrayOutputStream()
+        val ok = it.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+        it.recycle()
+        if (ok) out.toByteArray() else null
+    }
+} catch (_: Throwable) {
+    null
+}
+
 /**
- * Answers every request of the page itself. Nothing else leaves the device: own pictures come from [inline],
- * outside ones only through [remote] (which refuses what the user has not allowed), and all the rest gets an empty answer.
+ * Answers every request of the page itself. Nothing else leaves the device: own pictures (`<n>`) come from [inline], outside
+ * ones (`r<n>`) only through [remote] (which refuses what the user has not allowed), and every other address gets an empty answer.
+ * A picture that cannot be shown gets a neutral placeholder, never a broken symbol; a background or a refused one gets nothing.
  */
 class WebPolicy(
-    private val inline: (String) -> InputStream?,
-    private val remote: suspend (String) -> RemoteImage?,
+    private val inline: (Int) -> InputStream?,
+    private val remote: suspend (Int) -> RemoteLoad,
+    private val heic: (ByteArray) -> ByteArray? = ::heicToJpeg,
 ) {
     /** Counts the requests that came, for tests. */
     var requests = 0
@@ -121,27 +153,46 @@ class WebPolicy(
     /**
      * The WebView asks for its own page too: [loadMail] hands it over as a data: address. That one must go through
      * (null = the WebView takes it itself); answering it with an error leaves the mail blank on newer WebViews.
-     * Only the main frame gets this; a data: address inside the mail is still refused.
+     * Outside the main frame only a data: picture passes (the sanitizer made it safe); any other data: address is still refused.
      */
-    fun intercept(url: String, mainFrame: Boolean): WebResourceResponse? =
-        if (mainFrame && url.startsWith("data:", ignoreCase = true)) null else answer(url)
+    fun intercept(url: String, mainFrame: Boolean): WebResourceResponse? = when {
+        url.startsWith("data:", ignoreCase = true) && (mainFrame || url.startsWith("data:image/", ignoreCase = true)) -> null
+        else -> answer(url)
+    }
 
     fun answer(url: String): WebResourceResponse {
         requests++
-        if (url.startsWith(INLINE_HOST)) {
-            val stream = try { inline(url.removePrefix(INLINE_HOST).substringBefore('?')) } catch (_: Exception) { null }
-            if (stream != null) {
-                val buffered = BufferedInputStream(stream)
-                val mime = try { URLConnection.guessContentTypeFromStream(buffered) } catch (_: Exception) { null } ?: "image/png"
-                return WebResourceResponse(mime, null, buffered)
-            }
-            return empty()
+        if (!url.startsWith(INLINE_HOST)) return empty()
+        val rest = url.removePrefix(INLINE_HOST)
+        val path = rest.substringBefore('?')
+        val background = rest.substringAfter('?', "").split('&').contains("b")
+        val outside = path.startsWith("r")
+        val number = path.removePrefix("r").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }?.toIntOrNull() ?: return empty()
+        if (!outside) {
+            val bytes = try { inline(number)?.use { it.readBytes() } } catch (_: Exception) { null }
+            return if (bytes == null) failed(background) else picture(bytes, background)
         }
-        if (!url.startsWith("https://", ignoreCase = true)) return empty()
-        val image = try { runBlocking { remote(url) } } catch (_: Exception) { null } ?: return empty()
-        if (!image.mime.startsWith("image/")) return empty()
-        return WebResourceResponse(image.mime, null, ByteArrayInputStream(image.bytes))
+        return when (val load = try { runBlocking { remote(number) } } catch (_: Exception) { RemoteLoad.Failed }) {
+            is RemoteLoad.Loaded -> picture(load.image.bytes, background)
+            RemoteLoad.Blocked -> empty()
+            RemoteLoad.Failed -> failed(background)
+        }
     }
+
+    /** What the bytes really are decides, not what the mail or the server says. */
+    private fun picture(bytes: ByteArray, background: Boolean): WebResourceResponse {
+        val type = PictureType.sniff(bytes) ?: return failed(background)
+        if (type == "heic") {
+            val jpeg = try { heic(bytes) } catch (_: Exception) { null } ?: return failed(background)
+            return ok("image/jpeg", jpeg)
+        }
+        val mime = PictureType.mimeOf(type) ?: return failed(background)
+        return ok(mime, bytes)
+    }
+
+    private fun ok(mime: String, bytes: ByteArray) = WebResourceResponse(mime, null, 200, "OK", emptyMap(), ByteArrayInputStream(bytes))
+
+    private fun failed(background: Boolean) = if (background) empty() else ok("image/svg+xml", PLACEHOLDER)
 
     private fun empty() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 }
@@ -351,8 +402,8 @@ internal fun showWhole(web: WebView, whole: Boolean) = (web as PageView).showWho
 @Composable
 fun MailWeb(
     html: String,
-    inline: (String) -> InputStream?,
-    remote: suspend (String) -> RemoteImage?,
+    inline: (Int) -> InputStream?,
+    remote: suspend (Int) -> RemoteLoad,
     onLink: (href: String, text: String?) -> Unit,
     onBroken: () -> Unit,
     modifier: Modifier = Modifier,

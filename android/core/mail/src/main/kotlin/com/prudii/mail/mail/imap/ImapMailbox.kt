@@ -385,7 +385,11 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
 
     private suspend fun build(uid: Long, head: Head): NewMail {
         val html = layoutOf(head.structure).html?.let { text(uid, it) }
-        val layout = layoutOf(head.structure, html)
+        var layout = layoutOf(head.structure, html)
+        if (html != null && layout.locationProbes.isNotEmpty()) {
+            val found = locations(uid, layout.locationProbes)
+            if (found.isNotEmpty()) layout = layoutOf(head.structure, html, found)
+        }
         val plain = layout.plain?.let { text(uid, it) }
         val envelope = head.envelope
         val from = envelope?.from?.firstOrNull()
@@ -412,6 +416,33 @@ internal class SessionMailbox(private val session: ImapSession) : ImapMailbox {
             headers = fields.headers,
             inlineParts = layout.inlineParts,
         )
+    }
+
+    /**
+     * Content-Location of the parts at [sections], from their heads, in one command. The structure has no field for it. Any
+     * failure of the server gives nothing: the pictures then stay attachments.
+     */
+    private suspend fun locations(uid: Long, sections: List<String>): Map<String, String> {
+        val found = session.exchange {
+            val reply = try {
+                execute("UID FETCH $uid (${sections.joinToString(" ") { "BODY.PEEK[$it.MIME]" }})")
+            } catch (e: ConnectionException) {
+                throw e
+            } catch (_: ProtocolException) {
+                return@exchange null
+            }
+            val result = linkedMapOf<String, String>()
+            for (response in reply.filterIsInstance<FetchResponse>()) {
+                for (i in 0 until response.itemCount) {
+                    val body = response.getItem(i) as? BODY ?: continue
+                    val section = body.section?.removeSuffix(".MIME")?.takeIf { it in sections } ?: continue
+                    val bytes = body.byteArray?.let { it.bytes.copyOfRange(it.start, it.start + it.count) } ?: continue
+                    contentLocationOf(bytes)?.let { result[section] = it }
+                }
+            }
+            result
+        }
+        return found.orEmpty()
     }
 
     /** One text part, at most [MAX_PART_BYTES] of it, or null if the server does not give it. */

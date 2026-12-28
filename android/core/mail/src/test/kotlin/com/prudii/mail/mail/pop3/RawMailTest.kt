@@ -80,6 +80,56 @@ class RawMailTest {
         assertTrue(plain.inlineParts.isEmpty())
     }
 
+    private fun withPictures(html: String, vararg parts: String) =
+        "From: a@example.test\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"r\"\r\n\r\n" +
+            "--r\r\nContent-Type: text/html; charset=utf-8\r\n\r\n$html\r\n" +
+            parts.joinToString("") { "--r\r\n$it\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJD\r\n" } + "--r--\r\n"
+
+    @Test fun cidIsComparedAsAnAddress() {
+        val mail = parse(
+            withPictures(
+                "<img src=\"cid:logo%40example.test\"><img src=\"cid:a&amp;b@example.test\"><img src=\"cid:pic10@example.test\">",
+                "Content-Type: image/png; name=\"l.png\"\r\nContent-ID: <logo@example.test>",
+                "Content-Type: image/png; name=\"ab.png\"\r\nContent-ID: <a&b@example.test>",
+                "Content-Type: image/png; name=\"p.png\"\r\nContent-ID: <pic1@example.test>",
+            ),
+        )
+        assertEquals(listOf("l.png", "ab.png"), mail.inlineParts.map { it.name })
+        // cid:pic1 is not cid:pic10.
+        assertEquals(listOf("p.png"), mail.attachments.map { it.name })
+    }
+
+    @Test fun attachmentPartShownByCidStaysInTheList() {
+        val mail = parse(
+            withPictures(
+                "<img src=\"cid:logo@example.test\">",
+                "Content-Type: image/png; name=\"l.png\"\r\nContent-ID: <logo@example.test>\r\nContent-Disposition: attachment; filename=\"l.png\"",
+            ),
+        )
+        assertEquals(listOf("l.png"), mail.attachments.map { it.name })
+        assertTrue(mail.inlineParts.isEmpty())
+    }
+
+    @Test fun pictureWithoutNameAndIdIsAPart() {
+        val mail = parse(withPictures("<p>x</p>", "Content-Type: image/jpeg"))
+        assertEquals(listOf("attachment.jpeg"), mail.attachments.map { it.name })
+        assertEquals("image/jpeg", mail.attachments.single().mime)
+        assertEquals("1", mail.attachments.single().part)
+    }
+
+    @Test fun contentLocationIsReadFromThePartHead() {
+        val mail = parse(
+            withPictures(
+                "<img src=\"https://pics.example.test/a/logo.png\">",
+                "Content-Type: image/png; name=\"l.png\"\r\nContent-Location: https://pics.example.test/a/logo.png",
+                "Content-Type: image/png; name=\"o.png\"\r\nContent-Location: https://pics.example.test/a/other.png",
+            ),
+        )
+        assertEquals(listOf("l.png"), mail.inlineParts.map { it.name })
+        assertEquals("https://pics.example.test/a/logo.png", mail.inlineParts.single().location)
+        assertEquals("https://pics.example.test/a/other.png", mail.attachments.single().location)
+    }
+
     @Test fun pop3Threads() {
         val mail = parse(
             sectionsMail(

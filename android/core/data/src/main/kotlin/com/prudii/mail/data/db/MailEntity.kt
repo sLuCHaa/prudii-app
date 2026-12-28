@@ -14,6 +14,8 @@ data class AttachmentInfo(
     val contentId: String? = null,
     /** IMAP transfer encoding; the other kinds deliver decoded bytes. */
     val encoding: String? = null,
+    /** Content-Location of the part: the address the HTML may use for this picture. */
+    val location: String? = null,
 )
 
 @Entity(

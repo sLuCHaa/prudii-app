@@ -233,6 +233,39 @@ class ReplyFactoryTest : ProtoTestBase() {
         assertTrue(draftOf(reply).files.isEmpty())
     }
 
+    @Test fun forwardGivesAPictureWithoutContentIdOne() {
+        val files = listOf(AttachmentInfo("plan.pdf", 10, "2", "application/pdf"), AttachmentInfo("foto.png", 4, "3", "image/png"))
+        val id = mail(html = "<p>x<img src=\"blob:https://example.test/1234\" alt=\"foto.png\"></p>", attachments = files)
+        val draftId = runBlocking { factory().create(id, DraftKind.FORWARD)!! }
+        waitFor { draftOf(draftId).files.all { it.state == FileState.READY } }
+        val rows = draftOf(draftId).files
+        val cid = rows.single { it.name == "foto.png" }.contentId
+        assertNotNull(cid)
+        assertNull(rows.single { it.name == "plan.pdf" }.contentId)
+        val q = draftOf(draftId).draft.quoteHtml!!
+        assertTrue(q.contains("src=\"cid:$cid\""))
+        assertFalse(q.contains("blob:"))
+    }
+
+    @Test fun forwardKeepsTheContentIdItHas() {
+        val inline = listOf(AttachmentInfo("i.png", 4, "4", "image/png", contentId = "c1"))
+        val id = mail(html = "<p><img src=\"cid:C1\"></p>", inline = inline)
+        val draftId = runBlocking { factory().create(id, DraftKind.FORWARD)!! }
+        waitFor { draftOf(draftId).files.all { it.state == FileState.READY } }
+        assertEquals("c1", draftOf(draftId).files.single().contentId)
+        assertTrue(draftOf(draftId).draft.quoteHtml!!.contains("src=\"cid:c1\""))
+    }
+
+    @Test fun brokenBlobPictureIsNotTaken() {
+        val html = "<p>Hi</p><img src=\"blob:https://example.test/xyz\"><img alt=\"Foto\" src=\"blob:https://example.test/abc\">"
+        for (kind in listOf(DraftKind.REPLY, DraftKind.FORWARD)) {
+            val q = draftOf(runBlocking { factory().create(mail(html = html), kind)!! }).draft.quoteHtml!!
+            assertFalse("$kind $q", q.contains("blob:"))
+            assertFalse("$kind $q", Regex("<img\\b(?![^>]*\\bsrc=)", RegexOption.IGNORE_CASE).containsMatchIn(q))
+            assertTrue(q.contains("Hi"))
+        }
+    }
+
     @Test fun forwardOffline() {
         loader.online = false
         val id = mail(attachments = listOf(AttachmentInfo("a.pdf", 10, "2", "application/pdf")))
