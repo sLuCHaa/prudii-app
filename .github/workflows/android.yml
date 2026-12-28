@@ -35,6 +35,13 @@ jobs:
       - name: Test, lint and build
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug
 
+      # Der verkleinerte Build (R8) wie im Release, unsigniert. R8 entfernt ein Feld, das nur ein Listener, Callback,
+      # Observer oder Receiver am Leben haelt, ohne Fehler; es faellt erst auf dem Geraet auf.
+      - name: Minified build and R8 check
+        run: |
+          ./gradlew assembleRelease
+          bash ../scripts/android-check-usage.sh app/build/outputs/mapping/release/usage.txt
+
   # Prueft alle Workflows (nicht nur die eigenen). actionlint ist auf Version und Pruefsumme gepinnt.
   actionlint:
     runs-on: ubuntu-22.04
