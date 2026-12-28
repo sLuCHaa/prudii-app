@@ -9,12 +9,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Released early when the work ends; only a safety net otherwise. */
 private const val WAKE_LIMIT_MILLIS = RUN_LIMIT_MILLIS + 10_000L
 
-/** Fetches the due accounts once and stops. Started by [SyncAlarmReceiver]. */
+/** Start action of a service that only keeps the process during a fetch that is running anyway. */
+internal const val ACTION_HOLD = "com.prudii.mail.sync.HOLD"
+
+/**
+ * Fetches the due accounts once and stops. Started by [SyncAlarmReceiver]. With [ACTION_HOLD]
+ * it fetches nothing: it stays up while [SyncCore.keepAlive] runs, and stops right after.
+ */
 class SyncBurstService : Service() {
     private val job = SupervisorJob()
     private val lock = Any()
@@ -43,15 +50,29 @@ class SyncBurstService : Service() {
             wakeLock.acquire(WAKE_LIMIT_MILLIS)
         }
         WakeHandover.release(intent)
+        val hold = intent?.action == ACTION_HOLD
         when {
             core == null -> runEnded()
+            // A refused hold needs no log: the fetch goes on without it, as it always did.
             !inForeground -> {
-                core.scope.launch { core.logRefusedStart(SyncTrigger.ALARM) }
+                if (!hold) core.scope.launch { core.logRefusedStart(SyncTrigger.ALARM) }
                 runEnded()
             }
+            hold -> launchHold(core)
             else -> launchRun(core)
         }
         return START_NOT_STICKY
+    }
+
+    /** Fetches that started on the screen or by hand run on their own; this only keeps the process. */
+    private fun launchHold(core: SyncCore) {
+        CoroutineScope(job + core.dispatcher).launch {
+            try {
+                core.holdCount.first { it == 0 }
+            } finally {
+                runEnded()
+            }
+        }
     }
 
     private fun launchRun(core: SyncCore) {

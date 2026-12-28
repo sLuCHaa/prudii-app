@@ -156,6 +156,68 @@ class AlarmChainTest : SyncTestBase() {
         assertFalse(wakeLockHeld())
     }
 
+    @Test
+    fun heldFetchKeepsAShortServiceUntilItEnds() = testScope.runTest {
+        store.put("a") // due, but a hold fetches nothing itself
+        var done = false
+        launch { core.keepAlive { delay(60_000); done = true } }
+        runCurrent()
+        val start = startedService
+        assertEquals(ACTION_HOLD, start?.action)
+        assertEquals(SyncBurstService::class.java.name, start?.component?.className)
+
+        val service = startService(start).get()
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE, service.foregroundServiceType)
+        runCurrent()
+        assertTrue(syncer.calls.isEmpty())
+        assertFalse(shadowOf(service).isStoppedBySelf)
+
+        advanceTimeBy(60_001)
+        assertTrue(done)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertFalse(wakeLockHeld())
+    }
+
+    @Test
+    fun heldFetchThatEndedBeforeTheServiceStartedStopsItAtOnce() = testScope.runTest {
+        core.keepAlive { }
+        val service = startService(startedService).get()
+        runCurrent()
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertFalse(wakeLockHeld())
+    }
+
+    @Test
+    fun refusedHoldLeavesTheFetchAsItWas() = testScope.runTest {
+        var ran = false
+        val refusing = newCore(context = RefusingApp(app))
+        assertEquals("result", refusing.keepAlive { ran = true; "result" })
+        assertTrue(ran)
+        assertEquals(0, refusing.holdCount.value)
+        assertTrue(loggedResults.isEmpty())
+    }
+
+    @Test
+    fun heldFetchThatFailsStillLetsTheServiceGo() = testScope.runTest {
+        try {
+            core.keepAlive { error("broken") }
+        } catch (_: IllegalStateException) {
+        }
+        assertEquals(0, core.holdCount.value)
+    }
+
+    @Test
+    fun twoHeldFetchesKeepTheServiceUntilTheLastIsDone() = testScope.runTest {
+        launch { core.keepAlive { delay(10_000) } }
+        launch { core.keepAlive { delay(30_000) } }
+        runCurrent()
+        val service = startService(startedService).get()
+        advanceTimeBy(10_001)
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        advanceTimeBy(20_000)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
     private fun assertRescheduledOn(action: String) = testScope.runTest {
         store.put("a", lastRunAt = now)
         app.sendBroadcast(Intent(action).setPackage(app.packageName))

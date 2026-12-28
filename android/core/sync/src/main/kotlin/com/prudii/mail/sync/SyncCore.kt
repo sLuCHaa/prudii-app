@@ -1,6 +1,7 @@
 package com.prudii.mail.sync
 
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import com.prudii.mail.data.AccountStore
 import com.prudii.mail.data.MailSyncer
@@ -9,6 +10,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Implemented by the Application. Android creates receivers, services and workers itself,
@@ -52,6 +56,32 @@ class SyncCore(
      * [ignoreBefore] (epoch millis) does not count, for instance while the device was switched off.
      */
     suspend fun pausedSince(ignoreBefore: Long): Long? = snapshots.pausedSince(ignoreBefore)
+
+    private val holds = MutableStateFlow(0)
+
+    /** Fetches that want [SyncBurstService] up; it ends when this is back to zero. */
+    internal val holdCount: StateFlow<Int> = holds
+
+    /**
+     * Runs [block], a fetch that was started on the screen or by hand, with a short foreground
+     * service around it, so that Android does not end the process when the app is left. If Android
+     * refuses the service, [block] runs as it did before. The service ends right after [block].
+     */
+    suspend fun <T> keepAlive(block: suspend () -> T): T {
+        holds.update { it + 1 }
+        try {
+            appContext.startForegroundService(Intent(appContext, SyncBurstService::class.java).setAction(ACTION_HOLD))
+        } catch (e: IllegalStateException) { // includes ForegroundServiceStartNotAllowedException
+            Log.w(TAG, "Hold service refused: ${e.javaClass.simpleName}")
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Hold service refused: ${e.javaClass.simpleName}")
+        }
+        try {
+            return block()
+        } finally {
+            holds.update { it - 1 }
+        }
+    }
 
     /** Logs that Android refused the service, once for each account that had to wait for it. */
     internal suspend fun logRefusedStart(trigger: String) {

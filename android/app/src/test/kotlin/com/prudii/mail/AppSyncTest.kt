@@ -277,6 +277,16 @@ class AppSyncTest : ProtoTestBase() {
     }
 
     @Test
+    fun aFetchByHandRunsInsideAShortService() {
+        addAccount("a")
+        while (shadowOf(app).nextStartedService != null) Unit
+        app.imap.answer = { awaitCancellation() }
+        sync.fetch("a")
+        val starts = generateSequence { shadowOf(app).nextStartedService }.toList()
+        assertTrue(starts.any { it.component?.className == SyncBurstService::class.java.name && it.action != null })
+    }
+
+    @Test
     fun aServerThatWantsABreakIsNotAskedAgainByHand() {
         app.pop3.answer = { Pop3Listing.InUse }
         addAccount("p", POP3)
