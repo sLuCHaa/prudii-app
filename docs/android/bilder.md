@@ -6,8 +6,9 @@ Pfade ohne Angabe liegen unter `android/`. Kürzel: `VM` = `feature/reader/…/R
 
 ## Stand
 
-- Analyse und Entwurf sind fertig. **Es ist noch kein Code geändert, kein Test und kein Build gelaufen.**
-- Nächster Schritt: Etappe 1.
+- Analyse und Entwurf sind fertig. **Etappe 1 ist gebaut und lokal committet** (`core/rules`: `PictureType`, `PictureUrl`, `OwnPictures`, `PictureSource`, `HtmlSanitizer.scan(html, allowRemote, pictures)`, `CleanMail.missing`, `HtmlSanitizer.NOPIC_CLASS`; Tests `PictureTypeTest`, `PictureUrlTest`, `OwnPicturesTest`, `HtmlSanitizerPicturesTest`). `testDebugUnitTest lintDebug assembleDebug assembleSchnell` grün.
+- Noch nicht in Etappe 1: Anruf von `scan` mit `pictures` (kommt in Etappe 3), Anbindung der Aufrufer, CSS für `.prudii-nopic`.
+- Nächster Schritt: Etappe 2.
 - Alle unten genannten Dateien sind ausgewertet und müssen nicht noch einmal ganz gelesen werden.
 - Graph-Projekt: `C-Users-Admin-orca-workspaces-prudii-app-seabass` (Wurzel des Worktrees, neu indexiert).
 
