@@ -759,6 +759,12 @@ class GraphSyncerTest {
         assertEquals("inbox-graph-refused-403", cause)
     }
 
+    @Test fun aRefusedInboxNamesGraphsErrorCode() {
+        box.add("INBOX", NOW - DAY)
+        val (_, cause) = causeOf { box.hook = { if (it == "delta:INBOX") throw GraphRefusedException(400, "ErrorInvalidRequest", "attachments") } }
+        assertEquals("inbox-graph-refused-400-attachments-errorinvalidrequest", cause)
+    }
+
     @Test fun aDeadTokenAndABusyServerAreToldApart() {
         assertEquals("graph-unreachable", causeOf { tokens.result = TokenResult.Offline }.second)
         tokens.result = TokenResult.Ok("token")

@@ -352,6 +352,6 @@ internal fun GraphException.causeWord(): String = when (this) {
     is GraphBusyException -> "graph-busy"
     is GraphUnavailableException -> "graph-" + trouble.name + if (reached) "-reached" else ""
     is GraphGoneException -> "graph-gone"
-    is GraphRefusedException -> "graph-refused-$code"
+    is GraphRefusedException -> "graph-refused-$code" + (call?.let { "-$it" } ?: "") + (graphCode?.let { "-$it" } ?: "")
     is GraphStatusException -> "graph-status-$code"
 }
