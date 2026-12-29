@@ -69,6 +69,7 @@
 <table>
   <tr>
     <td align="center"><img src="screenshots/compose.png" alt="Composing a message in Prudii Mail" width="540" /></td>
+    <td align="center"><img src="screenshots/android.png" alt="Prudii Mail on Android" width="270" /></td>
   </tr>
 </table>
 
