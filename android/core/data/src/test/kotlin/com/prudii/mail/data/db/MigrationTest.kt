@@ -236,6 +236,29 @@ class MigrationTest {
         db.close()
     }
 
+    @Test fun migrate7To8MarksOutlookMailsWithoutPartsIncomplete() {
+        val name = context.getDatabasePath("migrate8.db").path
+        helper.createDatabase(name, 7).apply {
+            execSQL("INSERT INTO accounts (id, kind, name, color, position) VALUES ('o', 'OUTLOOK', 'name', 5, 0)")
+            execSQL("INSERT INTO accounts (id, kind, name, color, position) VALUES ('i', 'IMAP', 'name', 5, 1)")
+            execSQL("INSERT INTO folders (id, accountId, path, name, role, selectable) VALUES (1, 'o', 'INBOX', 'Inbox', 'INBOX', 1)")
+            execSQL("INSERT INTO folders (id, accountId, path, name, role, selectable) VALUES (2, 'i', 'INBOX', 'Inbox', 'INBOX', 1)")
+            // 1: Outlook, no parts. 2: Outlook with a file. 3: Outlook with an inline part only. 4: IMAP, no parts.
+            val rows = listOf(Triple(1, "o", "[]" to "[]"), Triple(2, "o", """[{"n":"a.pdf","b":3}]""" to "[]"),
+                Triple(3, "o", "[]" to """[{"n":"l.png","b":3}]"""), Triple(4, "i", "[]" to "[]"))
+            rows.forEach { (id, account, parts) ->
+                execSQL(
+                    "INSERT INTO mails (id, accountId, folderId, remoteId, messageId, gmailId, subject, fromName, fromAddress, recipients, receivedAt, preview, read, starred, attachments, inlineParts, complete, unannounced, replyTo, headers, `references`) " +
+                        "VALUES ($id, '$account', ${if (account == "o") 1 else 2}, 'r$id', NULL, NULL, 's', 'f', 'f@example.test', 't', $id, 'p', 0, 0, '${parts.first}', '${parts.second}', 1, 0, '[]', '{}', '[]')",
+                )
+            }
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 8, true, MIGRATION_7_8)
+        db.query("SELECT id FROM mails WHERE complete = 0 ORDER BY id").use { c -> assertEquals(1, c.count); c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.close()
+    }
+
     @Test fun openDatabaseMigrates() = runBlocking {
         helper.createDatabase(context.getDatabasePath("prudii.db").path, 1).apply { seedVersion1(this); close() }
         val db = openDatabase(context)

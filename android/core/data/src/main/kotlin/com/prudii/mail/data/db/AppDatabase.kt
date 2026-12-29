@@ -17,7 +17,7 @@ import org.json.JSONObject
         AccountEntity::class, FolderEntity::class, MailEntity::class, MailBodyEntity::class, MailFts::class, PendingOpEntity::class, Pop3MailEntity::class,
         DraftEntity::class, DraftFileEntity::class, OutboxEntity::class, OutboxCleanupEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -182,8 +182,21 @@ val MIGRATION_6_7: Migration = object : Migration(6, 7) {
     }
 }
 
+/**
+ * Schema 8: no new column. Outlook mails stored without any part are marked incomplete: an attachment list that Graph
+ * refused (a $select with contentId on the collection) left them so. Opening one fetches it again, once.
+ */
+val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE `mails` SET `complete` = 0 WHERE `attachments` = '[]' AND `inlineParts` = '[]' AND " +
+                "`accountId` IN (SELECT `id` FROM `accounts` WHERE `kind` = 'OUTLOOK')",
+        )
+    }
+}
+
 /** Never falls back to a fresh database: a missing migration must fail loudly. */
 fun openDatabase(context: Context): AppDatabase =
     Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "prudii.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
         .build()
