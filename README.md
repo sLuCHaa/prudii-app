@@ -7,7 +7,7 @@
 <p align="center">
   <strong>Private, tracker-blocking email — native, fast, and entirely yours.</strong>
   <br />
-  For Windows, macOS and Linux — and for Android, coming soon.
+  For Windows, macOS, Linux and Android.
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
 <p align="center">
   <a href="https://github.com/sLuCHaa/prudii-app/releases/latest"><img src="https://img.shields.io/github/v/release/sLuCHaa/prudii-app?label=download&color=1a7fd6" alt="Latest release" /></a>
   <a href="https://github.com/sLuCHaa/prudii-app/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FsLuCHaa%2Fprudii-app%2Fbadges%2Fdownloads.json" alt="Downloads" /></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20(soon)-555" alt="Platforms" />
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-555" alt="Platforms" />
   <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri%20%2B%20React%20%7C%20Kotlin-1a7fd6" alt="Built with" />
   <img src="https://img.shields.io/badge/license-source--available-orange" alt="License" />
   <a href="https://github.com/sponsors/sLuCHaa"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?logo=githubsponsors&logoColor=white" alt="Sponsor" /></a>
@@ -37,7 +37,7 @@
 
 **Prudii keeps your mail where it belongs — on your machine.** No cloud, no telemetry, no trackers watching you read. Just you and your inbox.
 
-Prudii Mail is available for **Windows, macOS and Linux**. A native **Android app** lives in this repo too (`android/`); it isn't released yet — [details below](#-android-app).
+Prudii Mail is available for **Windows, macOS, Linux and Android**. The native **Android app** lives in this repo too (`android/`) — [details below](#-android-app).
 
 Everything in the feature list below is the desktop app unless it says otherwise; what the Android app does is in its own section.
 
@@ -64,7 +64,7 @@ Everything in the feature list below is the desktop app unless it says otherwise
 
 ## 📱 Android app
 
-Prudii Mail for Android is a separate, native app written in Kotlin with Jetpack Compose, built for phones and tablets. **Android release coming soon** — there is no download yet; the link will appear here once the signed APK is on GitHub Releases (with in-app updates).
+Prudii Mail for Android is a separate, native app written in Kotlin with Jetpack Compose, built for phones and tablets, and it needs Android 10 or newer. Download the signed APK from the [`android-stable`](https://github.com/sLuCHaa/prudii-app/releases/tag/android-stable) pre-release — the direct link is [prudii-mail-android.apk](https://github.com/sLuCHaa/prudii-app/releases/download/android-stable/prudii-mail-android.apk), and it stays the same for every version.
 
 What it does today, same promise as the desktop app: your mail goes straight between your phone and your provider, there is no server in the middle.
 
@@ -94,7 +94,7 @@ Download counts are in the badge at the top; every release is on the [Releases](
 |:--:|:--:|:--:|
 | `.exe` · `.msi` | `.dmg` — Apple Silicon **&** Intel | `.deb` · `.rpm` · `.AppImage` |
 
-Installers are **signed & notarized**, and the app **updates itself**. It's free. The Android app is not released yet — Android release coming soon. If you like it, [sponsor me](https://github.com/sponsors/sLuCHaa). If you don't, get something else — no hard feelings.
+Installers are **signed & notarized**, and the app **updates itself**. It's free. Android: [prudii-mail-android.apk](https://github.com/sLuCHaa/prudii-app/releases/download/android-stable/prudii-mail-android.apk) (signed, Android 10 or newer). If you like it, [sponsor me](https://github.com/sponsors/sLuCHaa). If you don't, get something else — no hard feelings.
 
 ## 🧠 Heads up — it's a hobby project
 
