@@ -1,0 +1,3 @@
+Korrekturen für Prudii Mail für Android, vor allem bei Outlook.
+- Behoben: Der Abruf bei Outlook bricht nicht mehr ab, wenn die Liste der Anhänge abgelehnt wird
+- Anhänge und eingebettete Bilder bei Outlook korrigiert (noch nicht an einem echten Konto geprüft)

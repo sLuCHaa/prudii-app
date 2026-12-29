@@ -1,0 +1,3 @@
+Fixes for Prudii Mail for Android, mainly for Outlook.
+- Fixed: fetching from Outlook no longer fails when the attachment list is refused
+- Attachments and embedded pictures for Outlook corrected (not yet checked on a real account)
