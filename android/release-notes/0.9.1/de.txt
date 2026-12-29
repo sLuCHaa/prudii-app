@@ -1,0 +1,5 @@
+Korrekturen und Feinschliff für Prudii Mail für Android.
+- Behoben: Schalter in den Einstellungen reagieren wieder
+- Lesbare Fehlernamen im Abruf-Protokoll
+- Bessere Anzeige eingebetteter Bilder und Anhänge
+- Verbesserte Update-Funktion

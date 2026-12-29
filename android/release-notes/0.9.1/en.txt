@@ -1,0 +1,5 @@
+Fixes and polish for Prudii Mail for Android.
+- Fixed: switches in Settings no longer stop responding
+- Readable error names in the fetch log
+- Better display of embedded pictures and attachments
+- Improved in-app update
