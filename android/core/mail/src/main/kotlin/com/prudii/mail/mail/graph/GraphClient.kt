@@ -67,8 +67,12 @@ class GraphUnavailableException(
 /** HTTP 404. */
 class GraphGoneException : GraphException("graph item gone")
 
-/** Any other 4xx. */
-class GraphRefusedException(val code: Int = 400) : GraphException("graph refused")
+/**
+ * Any other 4xx. [graphCode] is Graph's own error.code (a short word such as ErrorInvalidIdMalformed, kept only if it is
+ * plain letters, digits and underscores); [call] names the request that was refused where that is not the main one.
+ * Neither carries a mail, an address, a token or a link.
+ */
+class GraphRefusedException(val code: Int = 400, val graphCode: String? = null, val call: String? = null) : GraphException("graph refused")
 
 /** The answer of a request that must not be repeated: only the status counts. */
 class GraphStatusException(val code: Int, val retryAfterSeconds: Long?) : GraphException("graph status $code")
@@ -376,10 +380,19 @@ class OkHttpGraphClient internal constructor(
         token: String, ids: List<String>,
     ): List<Pair<List<AttachmentInfo>, List<AttachmentInfo>>> = guard {
         val select = "id,name,size,isInline,contentType,contentId"
-        val parts = batch(token, ids.map { "/me/messages/${segment(it)}/attachments?\$select=$select" })
+        // Without contentId: the property of file parts only, which the list of all kinds of parts may refuse with a 400.
+        val plain = "id,name,size,isInline,contentType"
+        fun urls(ids: List<String>, fields: String) = ids.map { "/me/messages/${segment(it)}/attachments?\$select=$fields" }
+        val parts = batch(token, urls(ids, select)).toMutableList()
+        val refused = parts.indices.filter { failure(parts[it].status, parts[it].retryAfter, parts[it].body) is GraphRefusedException }
+        if (refused.isNotEmpty()) {
+            val again = batch(token, urls(refused.map { ids[it] }, plain))
+            refused.forEachIndexed { n, at -> parts[at] = again[n] }
+        }
         return parts.map { part ->
             val none = emptyList<AttachmentInfo>() to emptyList<AttachmentInfo>()
-            failure(part.status, part.retryAfter, part.body)?.let { if (it is GraphGoneException) return@map none else throw it }
+            // One mail whose parts cannot be listed must not stop the fetch of the folder: it stays without them.
+            failure(part.status, part.retryAfter, part.body, "attachments")?.let { if (it is GraphGoneException || it is GraphRefusedException) return@map none else throw it }
             val list = part.body?.optJSONArray("value") ?: return@map none
             val files = mutableListOf<AttachmentInfo>()
             val inline = mutableListOf<AttachmentInfo>()
@@ -683,19 +696,22 @@ class OkHttpGraphClient internal constructor(
     }
 
     /** The exception for an answer, null for a success. */
-    private fun failure(code: Int, retryAfter: Long?, body: String?): GraphException? = when {
+    private fun failure(code: Int, retryAfter: Long?, body: String?, call: String? = null): GraphException? = when {
         code in 200..299 -> null
         code == 401 -> GraphLoginException()
         code in 400..499 && body != null && errorCode(body).equals("syncStateNotFound", ignoreCase = true) -> DeltaExpiredException()
         code == 404 -> GraphGoneException()
         code == 410 -> DeltaExpiredException()
         code == 429 || code == 503 || code == 504 -> GraphBusyException(retryAfter)
-        code in 400..499 -> GraphRefusedException(code)
+        code in 400..499 -> GraphRefusedException(code, body?.let(::errorCode)?.let(::plainWord), call)
         else -> GraphUnavailableException(ConnectionTrouble.SERVER)
     }
 
-    private fun failure(code: Int, retryAfter: Long?, body: JSONObject?): GraphException? =
-        failure(code, retryAfter, body?.toString())
+    /** Only a plain word may reach the fetch log. */
+    private fun plainWord(text: String) = text.takeIf { it.length in 1..48 && it.all { c -> c.isLetterOrDigit() && c.code < 128 || c == '_' } }
+
+    private fun failure(code: Int, retryAfter: Long?, body: JSONObject?, call: String? = null): GraphException? =
+        failure(code, retryAfter, body?.toString(), call)
 
     /** [ignoreSize]: an action whose answer is not used; a success stays one, however big the answer. */
     private fun check(reply: Reply, ignoreSize: Boolean = false) {

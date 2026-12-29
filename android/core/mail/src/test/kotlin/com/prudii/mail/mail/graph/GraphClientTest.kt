@@ -381,6 +381,37 @@ class GraphClientTest {
     }
 
     @Test
+    fun graphRefusedPartListIsAskedAgainWithoutContentId() = runBlocking {
+        server.enqueue(json("""{"value":[${oneMail.replace("\"hasAttachments\":false", "\"hasAttachments\":true")}],"@odata.deltaLink":"d"}"""))
+        server.enqueue(json("""{"responses":[{"id":"0","status":400,"body":{"error":{"code":"RequestBroken","message":"secret text"}}}]}"""))
+        server.enqueue(json("""{"responses":[{"id":"0","status":200,"body":{"value":[{"id":"att-2","name":"a.pdf","size":10,"isInline":false,"contentType":"application/pdf"}]}}]}"""))
+        val mail = client.delta("t", "f1", null, 0).mails[0].mail
+        assertEquals(listOf("att-2"), mail.attachments.map { it.part })
+        server.takeRequest()
+        assertTrue(JSONObject(server.takeRequest().body!!.utf8()).toString().contains("contentId"))
+        assertTrue(!JSONObject(server.takeRequest().body!!.utf8()).toString().contains("contentId"))
+    }
+
+    @Test
+    fun graphPartListRefusedTwiceDoesNotStopTheFolder() = runBlocking {
+        server.enqueue(json("""{"value":[${oneMail.replace("\"hasAttachments\":false", "\"hasAttachments\":true")}],"@odata.deltaLink":"d"}"""))
+        repeat(2) { server.enqueue(json("""{"responses":[{"id":"0","status":400,"body":{"error":{"code":"RequestBroken"}}}]}""")) }
+        val page = client.delta("t", "f1", null, 0)
+        assertEquals(1, page.mails.size)
+        assertTrue(page.mails[0].mail.attachments.isEmpty())
+    }
+
+    @Test
+    fun aRefusalNamesGraphsErrorCodeButNoText() = runBlocking {
+        server.enqueue(fail(400, """{"error":{"code":"ErrorInvalidRequest","message":"a@example.test"}}"""))
+        val e = assertThrows(GraphRefusedException::class.java) { runBlocking { client.delta("t", "f1", null, 0) } }
+        assertEquals("ErrorInvalidRequest", e.graphCode)
+        server.enqueue(fail(400, """{"error":{"code":"has space or @","message":"x"}}"""))
+        val odd = assertThrows(GraphRefusedException::class.java) { runBlocking { client.delta("t", "f1", null, 0) } }
+        assertEquals(null, odd.graphCode)
+    }
+
+    @Test
     fun graphItemAttachment() = runBlocking {
         server.enqueue(json("""{"value":[${oneMail.replace("\"hasAttachments\":false", "\"hasAttachments\":true")}],"@odata.deltaLink":"d"}"""))
         server.enqueue(

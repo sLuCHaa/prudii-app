@@ -38,8 +38,8 @@ suspend fun reportCause(word: String) {
     coroutineContext[TroubleSink]?.cause(word)
 }
 
-private const val CAUSE_LENGTH = 48
+private const val CAUSE_LENGTH = 80
 
-/** A cause that is safe to write into a file that is shared: a-z, 0-9 and . _ - only, at most 48 characters. */
+/** A cause that is safe to write into a file that is shared: a-z, 0-9 and . _ - only, at most 80 characters. */
 fun cleanCause(word: String): String = word.lowercase().map { if (it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '_') it else '-' }
     .joinToString("").take(CAUSE_LENGTH)
