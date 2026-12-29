@@ -23,6 +23,8 @@ data class NewMail(
     val headers: Map<String, String> = emptyMap(),
     /** Pictures the HTML shows by cid:. Never part of [attachments]. */
     val inlineParts: List<AttachmentInfo> = emptyList(),
+    /** The server did not (fully) list the parts: the row stays incomplete and the reader asks again when it is opened. */
+    val partsMissing: Boolean = false,
 )
 data class RemoteFolder(val path: String, val name: String, val role: FolderRole, val selectable: Boolean)
 
@@ -79,7 +81,7 @@ open class MailStore(private val db: AppDatabase) {
                         receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
                         attachments = mail.attachments, threadKey = keyOf(folder.accountId, mail), replyTo = mail.replyTo,
                         headers = limitHeaders(mail.headers), inlineParts = mail.inlineParts,
-                        inReplyTo = mail.inReplyTo, references = mail.references, unannounced = announce && !mail.flags.read,
+                        inReplyTo = mail.inReplyTo, references = mail.references, unannounced = announce && !mail.flags.read, complete = !mail.partsMissing,
                     ),
                 )
                 dao.insertBody(MailBodyEntity(id, mail.subject, "${mail.fromName} ${mail.fromAddress}".trim(), mail.text, mail.html))
@@ -106,7 +108,11 @@ open class MailStore(private val db: AppDatabase) {
             if (known != null) {
                 if (known.folderId != folder.id) dao.moveTo(known.id, folder.id, mail.remoteId, seenAt) else dao.setSeenAt(known.id, seenAt)
                 // The server delivers a known mail when it changed: a draft edited at the PC shows the new text.
-                if (!mail.partial) updateContent(known, mail)
+                if (!mail.partial) {
+                    // A list that failed must not wipe the parts the row has; with none, the row is asked again when opened.
+                    updateContent(known, if (mail.partsMissing) mail.copy(attachments = known.attachments, inlineParts = known.inlineParts) else mail)
+                    if (mail.partsMissing && known.attachments.isEmpty() && known.inlineParts.isEmpty()) dao.setIncomplete(known.id)
+                }
                 val read = if (mail.hasRead) mail.flags.read else known.read
                 val starred = if (mail.hasStar) mail.flags.starred else known.starred
                 if (known.read != read || known.starred != starred) setFlags(known, read, starred)
@@ -120,7 +126,7 @@ open class MailStore(private val db: AppDatabase) {
                         receivedAt = mail.receivedAt, preview = preview(mail.text), read = mail.flags.read, starred = mail.flags.starred,
                         attachments = mail.attachments, seenAt = seenAt, unannounced = announce && !mail.flags.read, threadKey = keyOf(folder.accountId, mail),
                         replyTo = mail.replyTo, headers = limitHeaders(mail.headers), inlineParts = mail.inlineParts,
-                        inReplyTo = mail.inReplyTo, references = mail.references,
+                        inReplyTo = mail.inReplyTo, references = mail.references, complete = !mail.partsMissing,
                     ),
                 )
                 dao.insertBody(MailBodyEntity(id, mail.subject, "${mail.fromName} ${mail.fromAddress}".trim(), mail.text, mail.html))
@@ -176,8 +182,10 @@ open class MailStore(private val db: AppDatabase) {
     suspend fun completeMail(mailId: Long, mail: NewMail) {
         db.withTransaction {
             val known = db.mailDao().byId(mailId) ?: return@withTransaction
-            updateContent(known, mail.copy(subject = mail.subject.ifEmpty { known.subject }))
-            db.mailDao().setComplete(mailId)
+            val kept = if (mail.partsMissing) mail.copy(attachments = known.attachments, inlineParts = known.inlineParts) else mail
+            updateContent(known, kept.copy(subject = mail.subject.ifEmpty { known.subject }))
+            // Parts still not listed: stay incomplete, the next opening asks again.
+            if (!mail.partsMissing) db.mailDao().setComplete(mailId)
         }
     }
 

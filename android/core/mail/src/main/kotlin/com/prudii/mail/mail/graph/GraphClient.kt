@@ -92,6 +92,9 @@ private const val EMPTY_PAGE = 100
 private const val MAX_EMPTY_ROUNDS = 2000
 private const val GRAPH_BASE = "https://graph.microsoft.com"
 private const val IMMUTABLE = "IdType=\"ImmutableId\""
+
+/** contentId exists on microsoft.graph.fileAttachment only; on the attachment collection it needs the type cast. */
+private const val FILE_CONTENT_ID = "microsoft.graph.fileAttachment/contentId"
 private const val MAIL_SELECT =
     "subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,flag,hasAttachments,internetMessageId,body,parentFolderId," +
         "conversationId,replyTo,internetMessageHeaders"
@@ -308,7 +311,7 @@ class OkHttpGraphClient internal constructor(
         if (withFiles.isNotEmpty()) {
             val found = attachments(token, withFiles.map { mails[it].remoteId })
             withFiles.forEachIndexed { n, at ->
-                mails[at] = mails[at].copy(attachments = found[n].first, inlineParts = found[n].second)
+                mails[at] = mails[at].copy(attachments = found[n].files, inlineParts = found[n].inline, partsMissing = found[n].missing)
             }
         }
         return MailPage(
@@ -372,15 +375,23 @@ class OkHttpGraphClient internal constructor(
         starred = item.optJSONObject("flag")?.text("flagStatus") == "flagged",
     )
 
+    /** Parts of one mail: files, inline pictures, and whether the list is known to be incomplete (see [attachments]). */
+    private class PartList(val files: List<AttachmentInfo>, val inline: List<AttachmentInfo>, val missing: Boolean)
+
     /**
-     * Attachments and inline pictures, one pair per id. A part marked inline is inline, also when no cid: of the HTML
+     * Attachments and inline pictures, one entry per id. A part marked inline is inline, also when no cid: of the HTML
      * points to it: the text may name it by file name or not at all. Every other part is an attachment.
+     *
+     * contentId belongs to microsoft.graph.fileAttachment, not to the base type attachment that the collection is typed
+     * as; a plain `$select=contentId` there is answered with 400, so it is asked with the type cast. If a mail's list is
+     * refused anyway it is asked again without contentId. A mail whose list could not be had at all, or only without
+     * contentId while it has inline parts, is flagged [PartList.missing]: the store keeps it incomplete and the reader
+     * asks again when the mail is opened.
      */
     private suspend fun attachments(
         token: String, ids: List<String>,
-    ): List<Pair<List<AttachmentInfo>, List<AttachmentInfo>>> = guard {
-        val select = "id,name,size,isInline,contentType,contentId"
-        // Without contentId: the property of file parts only, which the list of all kinds of parts may refuse with a 400.
+    ): List<PartList> = guard {
+        val select = "id,name,size,isInline,contentType,$FILE_CONTENT_ID"
         val plain = "id,name,size,isInline,contentType"
         fun urls(ids: List<String>, fields: String) = ids.map { "/me/messages/${segment(it)}/attachments?\$select=$fields" }
         val parts = batch(token, urls(ids, select)).toMutableList()
@@ -389,11 +400,12 @@ class OkHttpGraphClient internal constructor(
             val again = batch(token, urls(refused.map { ids[it] }, plain))
             refused.forEachIndexed { n, at -> parts[at] = again[n] }
         }
-        return parts.map { part ->
-            val none = emptyList<AttachmentInfo>() to emptyList<AttachmentInfo>()
-            // One mail whose parts cannot be listed must not stop the fetch of the folder: it stays without them.
-            failure(part.status, part.retryAfter, part.body, "attachments")?.let { if (it is GraphGoneException || it is GraphRefusedException) return@map none else throw it }
-            val list = part.body?.optJSONArray("value") ?: return@map none
+        return parts.mapIndexed { at, part ->
+            // One mail whose parts cannot be listed must not stop the fetch of the folder: it is marked and asked again later.
+            failure(part.status, part.retryAfter, part.body, "attachments")?.let {
+                if (it is GraphGoneException || it is GraphRefusedException) return@mapIndexed PartList(emptyList(), emptyList(), true) else throw it
+            }
+            val list = part.body?.optJSONArray("value") ?: return@mapIndexed PartList(emptyList(), emptyList(), true)
             val files = mutableListOf<AttachmentInfo>()
             val inline = mutableListOf<AttachmentInfo>()
             for (item in (0 until list.length()).map { list.getJSONObject(it) }) {
@@ -409,7 +421,7 @@ class OkHttpGraphClient internal constructor(
                     files += info
                 }
             }
-            files to inline
+            PartList(files, inline, missing = at in refused && inline.isNotEmpty())
         }
     }
 
@@ -509,7 +521,7 @@ class OkHttpGraphClient internal constructor(
         val mail = parseMail(item)
         if (!item.optBoolean("hasAttachments") && !hasPictures(mail.html)) return mail
         val found = attachments(token, listOf(mail.remoteId)).single()
-        mail.copy(attachments = found.first, inlineParts = found.second)
+        mail.copy(attachments = found.files, inlineParts = found.inline, partsMissing = found.missing)
     }
 
     override suspend fun attachment(token: String, messageId: String, attachmentId: String, out: OutputStream) {

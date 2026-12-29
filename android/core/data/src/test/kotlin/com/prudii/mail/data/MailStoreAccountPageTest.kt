@@ -2,6 +2,7 @@ package com.prudii.mail.data
 
 import android.database.sqlite.SQLiteFullException
 import com.prudii.mail.data.db.AppDatabase
+import com.prudii.mail.data.db.AttachmentInfo
 import com.prudii.mail.data.db.FolderRole
 import com.prudii.mail.data.db.OpType
 import com.prudii.mail.data.db.folder
@@ -39,6 +40,34 @@ class MailStoreAccountPageTest {
         assertEquals(two.id, row.folderId)
         assertEquals(20L, row.seenAt)
         assertEquals(1, db.pendingOpDao().countForMail(id))
+    }
+
+    @Test fun aMailWhoseListOfPartsFailedStaysIncompleteAndIsCompletedByTheNextFetch() = runBlocking {
+        db.account("a")
+        val one = store.folder(db, "a", "one")
+        val part = AttachmentInfo("a.pdf", 10, part = "p1", mime = "application/pdf")
+        store.putAccountPage(one, listOf(remote("A").copy(partsMissing = true)), 1)
+        val id = db.mailDao().byRemote(one.id, "A")!!.id
+        assertTrue(!db.mailDao().byId(id)!!.complete)
+        // Asked again, failed again: still incomplete, nothing invented.
+        store.completeMail(id, remote("A").copy(partsMissing = true))
+        assertTrue(!db.mailDao().byId(id)!!.complete)
+        // Asked again, the list comes.
+        store.completeMail(id, remote("A").copy(attachments = listOf(part)))
+        val row = db.mailDao().byId(id)!!
+        assertTrue(row.complete)
+        assertEquals(listOf(part), row.attachments)
+    }
+
+    @Test fun aFailedListInALaterDeltaDoesNotWipeKnownParts() = runBlocking {
+        db.account("a")
+        val one = store.folder(db, "a", "one")
+        val part = AttachmentInfo("a.pdf", 10, part = "p1", mime = "application/pdf")
+        store.putAccountPage(one, listOf(remote("A").copy(attachments = listOf(part))), 1)
+        val id = db.mailDao().byRemote(one.id, "A")!!.id
+        store.putAccountPage(one, listOf(remote("A").copy(partsMissing = true)), 2)
+        assertEquals(listOf(part), db.mailDao().byId(id)!!.attachments)
+        assertTrue(db.mailDao().byId(id)!!.complete)
     }
 
     @Test fun flagOnlyDeltaItemKeepsTheContent() = runBlocking {

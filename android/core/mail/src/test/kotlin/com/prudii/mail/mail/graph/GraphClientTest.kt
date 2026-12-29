@@ -6,7 +6,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
+import mockwebserver3.RecordedRequest
 import mockwebserver3.MockWebServer
 import okhttp3.Call
 import okhttp3.EventListener
@@ -399,6 +401,74 @@ class GraphClientTest {
         val page = client.delta("t", "f1", null, 0)
         assertEquals(1, page.mails.size)
         assertTrue(page.mails[0].mail.attachments.isEmpty())
+        // Not silently: the row is marked, so that the store keeps it incomplete and opening it asks again.
+        assertTrue(page.mails[0].mail.partsMissing)
+    }
+
+    /**
+     * Graph as it answers: the collection is typed as the base type attachment, so a bare contentId in $select is a 400
+     * (the property exists on microsoft.graph.fileAttachment only); with the type cast the list comes, contentId included.
+     */
+    private fun strictGraph(batches: MutableList<String>) {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.url.encodedPath.endsWith("/\$batch")) {
+                    val requests = JSONObject(request.body!!.utf8()).getJSONArray("requests")
+                    val answers = org.json.JSONArray()
+                    for (i in 0 until requests.length()) {
+                        val url = requests.getJSONObject(i).getString("url")
+                        batches += url
+                        val select = url.substringAfter("\$select=").split(',')
+                        val answer = JSONObject().put("id", requests.getJSONObject(i).getString("id"))
+                        if ("contentId" in select) {
+                            answer.put("status", 400).put("body", JSONObject("""{"error":{"code":"RequestBroken","message":"Could not find a property named 'contentId' on type 'microsoft.graph.attachment'."}}"""))
+                        } else {
+                            val withId = "microsoft.graph.fileAttachment/contentId" in select
+                            val inline = JSONObject("""{"id":"att-1","name":"logo.png","size":800,"isInline":true,"contentType":"image/png"}""")
+                            if (withId) inline.put("contentId", "<logo1@example.test>")
+                            answer.put("status", 200).put("body", JSONObject().put("value", org.json.JSONArray().put(inline)
+                                .put(JSONObject("""{"id":"att-2","name":"a.pdf","size":10,"isInline":false,"contentType":"application/pdf"}"""))))
+                        }
+                        answers.put(answer)
+                    }
+                    return json(JSONObject().put("responses", answers).toString())
+                }
+                val html = oneMail.replace("<p>Hello</p>", "<img src=\\\"cid:logo1@example.test\\\">")
+                return json("""{"value":[$html],"@odata.deltaLink":"d"}""")
+            }
+        }
+    }
+
+    @Test
+    fun graphPartListIsAskedWithTheTypeCastAndComesAtOnce() = runBlocking {
+        val asked = mutableListOf<String>()
+        strictGraph(asked)
+        val mail = client.delta("t", "f1", null, 0).mails[0].mail
+        assertEquals(1, asked.size)
+        assertTrue(asked.single(), "microsoft.graph.fileAttachment/contentId" in asked.single().substringAfter("\$select=").split(','))
+        assertEquals("logo1@example.test", mail.inlineParts.single().contentId)
+        assertEquals(listOf("att-2"), mail.attachments.map { it.part })
+        assertFalse(mail.partsMissing)
+    }
+
+    @Test
+    fun aListThatCameOnlyWithoutContentIdIsMarkedBecauseItHasInlineParts() = runBlocking {
+        // The old, bare request is refused by the strict fake: the second ask (without contentId) saves the files only.
+        val asked = mutableListOf<String>()
+        strictGraph(asked)
+        val old = object : Dispatcher() {
+            val inner = server.dispatcher
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                // Graph in doubt: it refuses also the cast.
+                val body = request.body?.utf8().orEmpty()
+                return if ("fileAttachment" in body) json("""{"responses":[{"id":"0","status":400,"body":{"error":{"code":"RequestBroken"}}}]}""") else inner.dispatch(request)
+            }
+        }
+        server.dispatcher = old
+        val mail = client.delta("t", "f1", null, 0).mails[0].mail
+        assertEquals(listOf("att-2"), mail.attachments.map { it.part })
+        assertEquals(listOf("att-1"), mail.inlineParts.map { it.part })
+        assertTrue(mail.partsMissing)
     }
 
     @Test
