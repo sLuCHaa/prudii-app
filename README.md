@@ -64,7 +64,7 @@ Everything in the feature list below is the desktop app unless it says otherwise
 
 ## 📱 Android app
 
-Prudii Mail for Android is a separate, native app written in Kotlin with Jetpack Compose, built for phones and tablets, and it needs Android 10 or newer. Download the signed APK from the [`android-stable`](https://github.com/sLuCHaa/prudii-app/releases/tag/android-stable) pre-release — the direct link is [prudii-mail-android.apk](https://github.com/sLuCHaa/prudii-app/releases/download/android-stable/prudii-mail-android.apk), and it stays the same for every version.
+Prudii Mail for Android is a separate, native app written in Kotlin with Jetpack Compose, built for phones and tablets, and it needs Android 10 or newer. Download the signed APK from the [`android-stable`](https://github.com/sLuCHaa/prudii-app/releases/tag/android-stable) pre-release — the direct link is [prudii-mail-android.apk](https://github.com/sLuCHaa/prudii-app/releases/download/android-stable/prudii-mail-android.apk), and it stays the same for every version. Step-by-step install notes, including the Samsung Auto Blocker, are in [docs/android/installieren.md](docs/android/installieren.md) (German and English).
 
 What it does today, same promise as the desktop app: your mail goes straight between your phone and your provider, there is no server in the middle.
 
