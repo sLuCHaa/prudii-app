@@ -29,6 +29,7 @@ import { UpdatePanel } from "./UpdatePanel";
 import { VacationSection } from "./VacationSection";
 import { Switch } from "../ui/Switch";
 import { SettingsGroup, SettingsBlock, SettingsRow } from "./SettingsGroup";
+import { SeasonsSettings } from "./SeasonsSettings";
 import { getVersion } from "@tauri-apps/api/app";
 import { Button, IconButton } from "../ui/Button";
 import { TabButton } from "../ui/TabButton";
@@ -861,6 +862,11 @@ export function SettingsPanel() {
                         control={<Switch checked={localSettings.use_system_font} onChange={(v) => updateLocalSetting("use_system_font", v)} />}
                       />
                     </SettingsGroup>
+
+                    <SeasonsSettings
+                      settings={localSettings}
+                      onChange={(key, value) => updateLocalSetting(key, value as never)}
+                    />
 
                     <SettingsGroup title={t("settings.language.title")} icon={<Globe className="w-4 h-4" />}>
                       <SettingsBlock description={t("settings.language.description")}>

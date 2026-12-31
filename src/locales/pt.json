@@ -475,6 +475,27 @@
     "searchingServer": "Buscando também no servidor de e-mail…"
   },
   "settings": {
+    "seasons": {
+      "title": "Estações",
+      "enabled": "Efeitos de estação",
+      "enabledDesc": "Pequena decoração conforme a estação. Desativado por padrão.",
+      "mode": "Estação",
+      "modeAuto": "Automática",
+      "modeAutoToday": "Automática: hoje é {{season}}",
+      "spring": "Primavera",
+      "summer": "Verão",
+      "autumn": "Outono",
+      "winter": "Inverno",
+      "intensity": "Intensidade",
+      "subtle": "Discreta",
+      "normal": "Normal",
+      "lots": "Muita",
+      "pointer": "Interação com o mouse",
+      "pointerDesc": "Vento, afastar a neve, estourar bolhas",
+      "sidebarObject": "Objeto na barra lateral",
+      "sidebarObjectDesc": "Globo de neve, monte de folhas, vaso de flores, pote de vaga-lumes",
+      "hint": "A decoração fica sobre a janela principal e não captura cliques. Nada cai nem voa sobre a lista de e-mails."
+    },
     "title": "Configurações",
     "discardTitle": "Alterações não salvas",
     "discardMessage": "Suas alterações ainda não foram salvas. Descartá-las?",

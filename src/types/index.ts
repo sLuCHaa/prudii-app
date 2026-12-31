@@ -1,3 +1,5 @@
+import type { Intensity, SeasonMode } from "@/lib/seasons/types";
+
 export type AccountProvider = "google" | "microsoft" | "apple" | "fastmail" | "protonmail" | "webde" | "gmx" | "custom";
 export type SmtpSecurity = "starttls" | "ssl";
 
@@ -164,6 +166,11 @@ export interface AppSettings {
   compose_docked: boolean;
   /** Reading size of mail content in percent: 100, 115, 130 or 150. */
   mail_text_size: number;
+  seasons_enabled: boolean;
+  seasons_mode: SeasonMode;
+  seasons_intensity: Intensity;
+  seasons_pointer: boolean;
+  seasons_sidebar_object: boolean;
 }
 
 export interface CategoryReason {

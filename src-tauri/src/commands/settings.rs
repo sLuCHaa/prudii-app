@@ -3,6 +3,14 @@ use crate::models::{normalize_mail_text_size, AppSettings};
 use tauri::State;
 use tauri_plugin_autostart::ManagerExt;
 
+fn normalize_choice(value: String, allowed: &[&str], default: &str) -> String {
+    if allowed.contains(&value.as_str()) {
+        value
+    } else {
+        default.to_string()
+    }
+}
+
 #[tauri::command(async)]
 pub fn get_app_settings(db: State<'_, Database>) -> Result<AppSettings, String> {
     super::catch_panic(|| {
@@ -64,6 +72,19 @@ pub fn get_app_settings(db: State<'_, Database>) -> Result<AppSettings, String> 
             hide_starred_in_inbox: get_bool(crate::inbox_view::SETTING, false),
             compose_docked: get_bool("compose_docked", false),
             mail_text_size: normalize_mail_text_size(get_u32("mail_text_size", 100)),
+            seasons_enabled: get_bool("seasons_enabled", false),
+            seasons_mode: normalize_choice(
+                get_string("seasons_mode", "auto"),
+                &["auto", "spring", "summer", "autumn", "winter"],
+                "auto",
+            ),
+            seasons_intensity: normalize_choice(
+                get_string("seasons_intensity", "normal"),
+                &["subtle", "normal", "lots"],
+                "normal",
+            ),
+            seasons_pointer: get_bool("seasons_pointer", true),
+            seasons_sidebar_object: get_bool("seasons_sidebar_object", true),
         })
     })
 }
@@ -102,6 +123,19 @@ pub fn update_app_settings(
         set_setting(&conn, "use_system_font", settings.use_system_font)?;
         set_setting(&conn, crate::inbox_view::SETTING, settings.hide_starred_in_inbox)?;
         set_setting(&conn, "compose_docked", settings.compose_docked)?;
+        set_setting(&conn, "seasons_enabled", settings.seasons_enabled)?;
+        set_setting(&conn, "seasons_pointer", settings.seasons_pointer)?;
+        set_setting(&conn, "seasons_sidebar_object", settings.seasons_sidebar_object)?;
+        for (key, value) in [
+            ("seasons_mode", &settings.seasons_mode),
+            ("seasons_intensity", &settings.seasons_intensity),
+        ] {
+            conn.execute(
+                "INSERT OR REPLACE INTO app_settings (key, value) VALUES (?1, ?2)",
+                rusqlite::params![key, value],
+            )
+            .map_err(|e| e.to_string())?;
+        }
 
         conn.execute(
             "INSERT OR REPLACE INTO app_settings (key, value) VALUES (?1, ?2)",

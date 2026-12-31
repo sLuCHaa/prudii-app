@@ -719,6 +719,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     hide_starred_in_inbox: false,
     compose_docked: false,
     mail_text_size: 100,
+    seasons_enabled: false,
+    seasons_mode: "auto",
+    seasons_intensity: "normal",
+    seasons_pointer: true,
+    seasons_sidebar_object: true,
   },
   appSettingsLoaded: false,
   setAppSettings: (appSettings) => {

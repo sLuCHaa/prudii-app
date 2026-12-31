@@ -475,6 +475,27 @@
     "searchingServer": "Suche auch auf dem Mailserver …"
   },
   "settings": {
+    "seasons": {
+      "title": "Jahreszeiten",
+      "enabled": "Jahreszeiten-Effekte",
+      "enabledDesc": "Kleine Dekoration je nach Jahreszeit. Standard: aus.",
+      "mode": "Jahreszeit",
+      "modeAuto": "Automatisch",
+      "modeAutoToday": "Automatisch: heute {{season}}",
+      "spring": "Frühling",
+      "summer": "Sommer",
+      "autumn": "Herbst",
+      "winter": "Winter",
+      "intensity": "Stärke",
+      "subtle": "Dezent",
+      "normal": "Normal",
+      "lots": "Viel",
+      "pointer": "Maus-Interaktion",
+      "pointerDesc": "Wind, Schnee wegwischen, Seifenblasen platzen lassen",
+      "sidebarObject": "Objekt in der Seitenleiste",
+      "sidebarObjectDesc": "Schneekugel, Laubhaufen, Blumentopf, Glühwürmchen-Glas",
+      "hint": "Die Dekoration liegt über dem Hauptfenster und fängt keine Klicks ab. Über der Mailliste fällt oder fliegt nichts."
+    },
     "title": "Einstellungen",
     "discardTitle": "Ungespeicherte Änderungen",
     "discardMessage": "Deine Änderungen wurden noch nicht gespeichert. Verwerfen?",

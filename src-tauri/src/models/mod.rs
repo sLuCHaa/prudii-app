@@ -166,6 +166,14 @@ fn default_true() -> bool {
     true
 }
 
+fn default_seasons_mode() -> String {
+    "auto".to_string()
+}
+
+fn default_seasons_intensity() -> String {
+    "normal".to_string()
+}
+
 pub const MAIL_TEXT_SIZES: [u32; 4] = [100, 115, 130, 150];
 
 pub fn default_mail_text_size() -> u32 {
@@ -217,6 +225,16 @@ pub struct AppSettings {
     pub compose_docked: bool,
     #[serde(default = "default_mail_text_size")]
     pub mail_text_size: u32,
+    #[serde(default)]
+    pub seasons_enabled: bool,
+    #[serde(default = "default_seasons_mode")]
+    pub seasons_mode: String,
+    #[serde(default = "default_seasons_intensity")]
+    pub seasons_intensity: String,
+    #[serde(default = "default_true")]
+    pub seasons_pointer: bool,
+    #[serde(default = "default_true")]
+    pub seasons_sidebar_object: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -577,5 +595,10 @@ mod mail_text_size_tests {
             "use_system_font":false,"compose_font":"prudii","compose_font_size":11,"mail_sort":"date_desc","thread_view":"classic"}"#;
         let settings: AppSettings = serde_json::from_str(json).unwrap();
         assert_eq!(settings.mail_text_size, 100);
+        assert!(!settings.seasons_enabled);
+        assert_eq!(settings.seasons_mode, "auto");
+        assert_eq!(settings.seasons_intensity, "normal");
+        assert!(settings.seasons_pointer);
+        assert!(settings.seasons_sidebar_object);
     }
 }

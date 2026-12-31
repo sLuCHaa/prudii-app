@@ -475,6 +475,27 @@
     "searchingServer": "Also searching on the mail server…"
   },
   "settings": {
+    "seasons": {
+      "title": "Seasons",
+      "enabled": "Seasonal effects",
+      "enabledDesc": "Small decoration that follows the season. Off by default.",
+      "mode": "Season",
+      "modeAuto": "Automatic",
+      "modeAutoToday": "Automatic: today it is {{season}}",
+      "spring": "Spring",
+      "summer": "Summer",
+      "autumn": "Autumn",
+      "winter": "Winter",
+      "intensity": "Intensity",
+      "subtle": "Subtle",
+      "normal": "Normal",
+      "lots": "Lots",
+      "pointer": "Mouse interaction",
+      "pointerDesc": "Wind, wiping snow away, popping bubbles",
+      "sidebarObject": "Object in the sidebar",
+      "sidebarObjectDesc": "Snow globe, leaf pile, flower pot, firefly jar",
+      "hint": "The decoration sits above the main window and never catches clicks. Nothing falls or flies over the mail list."
+    },
     "title": "Settings",
     "discardTitle": "Unsaved changes",
     "discardMessage": "Your changes have not been saved yet. Discard them?",

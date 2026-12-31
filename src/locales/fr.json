@@ -475,6 +475,27 @@
     "searchingServer": "Recherche aussi sur le serveur de messagerie…"
   },
   "settings": {
+    "seasons": {
+      "title": "Saisons",
+      "enabled": "Effets de saison",
+      "enabledDesc": "Petite décoration selon la saison. Désactivé par défaut.",
+      "mode": "Saison",
+      "modeAuto": "Automatique",
+      "modeAutoToday": "Automatique : aujourd'hui, c'est {{season}}",
+      "spring": "Printemps",
+      "summer": "Été",
+      "autumn": "Automne",
+      "winter": "Hiver",
+      "intensity": "Intensité",
+      "subtle": "Discrète",
+      "normal": "Normale",
+      "lots": "Forte",
+      "pointer": "Interaction avec la souris",
+      "pointerDesc": "Vent, balayer la neige, éclater des bulles",
+      "sidebarObject": "Objet dans la barre latérale",
+      "sidebarObjectDesc": "Boule à neige, tas de feuilles, pot de fleurs, bocal de lucioles",
+      "hint": "La décoration se trouve au-dessus de la fenêtre principale et ne capte aucun clic. Rien ne tombe ni ne vole au-dessus de la liste des e-mails."
+    },
     "title": "Paramètres",
     "discardTitle": "Modifications non enregistrées",
     "discardMessage": "Vos modifications n'ont pas encore été enregistrées. Les abandonner ?",

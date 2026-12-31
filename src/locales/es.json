@@ -475,6 +475,27 @@
     "searchingServer": "Buscando también en el servidor de correo…"
   },
   "settings": {
+    "seasons": {
+      "title": "Estaciones",
+      "enabled": "Efectos de temporada",
+      "enabledDesc": "Pequeña decoración según la estación. Desactivado por defecto.",
+      "mode": "Estación",
+      "modeAuto": "Automática",
+      "modeAutoToday": "Automática: hoy es {{season}}",
+      "spring": "Primavera",
+      "summer": "Verano",
+      "autumn": "Otoño",
+      "winter": "Invierno",
+      "intensity": "Intensidad",
+      "subtle": "Sutil",
+      "normal": "Normal",
+      "lots": "Mucha",
+      "pointer": "Interacción con el ratón",
+      "pointerDesc": "Viento, apartar la nieve, reventar pompas",
+      "sidebarObject": "Objeto en la barra lateral",
+      "sidebarObjectDesc": "Bola de nieve, montón de hojas, maceta, tarro de luciérnagas",
+      "hint": "La decoración está sobre la ventana principal y no intercepta clics. Sobre la lista de correos no cae ni vuela nada."
+    },
     "title": "Configuración",
     "discardTitle": "Cambios sin guardar",
     "discardMessage": "Tus cambios aún no se han guardado. ¿Descartarlos?",
