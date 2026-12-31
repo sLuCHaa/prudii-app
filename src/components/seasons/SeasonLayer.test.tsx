@@ -66,4 +66,11 @@ describe("seasons mount", () => {
     act(() => root.render(<SeasonSlot />));
     expect(host.querySelector("[data-season-slot] button")).not.toBeNull();
   });
+
+  it("SeasonSlot reserves space for the leaf pile in autumn", () => {
+    setEnabled(true);
+    useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, seasons_mode: "autumn" } }));
+    act(() => root.render(<SeasonSlot />));
+    expect(host.querySelector("[data-season-slot]")).not.toBeNull();
+  });
 });

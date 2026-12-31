@@ -1,9 +1,10 @@
 import type { ComponentType } from "react";
 import type { OccasionId, SeasonId } from "../../lib/seasons/types";
+import { AutumnSpace } from "./objects/AutumnSpace";
 import { SnowGlobe } from "./objects/SnowGlobe";
 import { useSeasonState } from "./useSeasonState";
 
-export const SLOT_OBJECTS: Partial<Record<SeasonId, ComponentType>> = { winter: SnowGlobe };
+export const SLOT_OBJECTS: Partial<Record<SeasonId, ComponentType>> = { winter: SnowGlobe, autumn: AutumnSpace };
 export const SLOT_EXTRAS: Partial<Record<OccasionId, ComponentType>> = {};
 
 export function SeasonSlot() {
