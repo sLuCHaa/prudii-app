@@ -44,10 +44,14 @@ export function SeasonLayer() {
     engine.setState({ enabled: true });
 
     const win = getCurrentWindow();
+    let focused = true;
+    const setFocused = (f: boolean) => {
+      focused = f;
+      engine.setState({ focused: f });
+      if (f) measure();
+    };
     win
-      .onFocusChanged(({ payload }) => {
-        engine.setState({ focused: payload });
-      })
+      .onFocusChanged(({ payload }) => setFocused(payload))
       .then((off) => {
         if (disposed) off();
         else focusOff = off;
@@ -56,8 +60,8 @@ export function SeasonLayer() {
     const syncFocus = () =>
       win
         .isFocused()
-        .then((focused) => {
-          if (!disposed) engine.setState({ focused });
+        .then((f) => {
+          if (!disposed) setFocused(f);
         })
         .catch(() => {});
     void syncFocus();
@@ -69,7 +73,7 @@ export function SeasonLayer() {
     const ro = new ResizeObserver(measure);
     ro.observe(document.body);
     const poll = window.setInterval(() => {
-      if (!document.hidden) measure();
+      if (!document.hidden && focused) measure();
     }, GEOMETRY_POLL_MS);
 
     return () => {

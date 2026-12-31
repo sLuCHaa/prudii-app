@@ -1,3 +1,4 @@
+import { seasonBus } from "./bus";
 import { MAX_DPR, MAX_DT } from "./config";
 import { paletteFor } from "./palette";
 import { PointerTracker } from "./pointer";
@@ -88,6 +89,7 @@ export class SeasonEngine {
 
   destroy(): void {
     this.stop();
+    seasonBus.setActive(true);
     for (const old of this.effects) old.dispose?.();
     this.effects = [];
     this.pointer = null;
@@ -95,6 +97,7 @@ export class SeasonEngine {
 
   private sync(): void {
     const run = shouldRun({ ...this.state, hasEffects: this.effects.length > 0 });
+    seasonBus.setActive(run);
     if (run && this.rafId === null) {
       this.lastT = null;
       this.rafId = this.raf(this.frame);
