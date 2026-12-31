@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoOccasion, autoSeason, easterSunday, resolveSeason } from "./calendar";
+import { autoOccasion, autoSeason, easterSunday, fireworksWindow, resolveSeason } from "./calendar";
 
 describe("calendar", () => {
   it("computes easter sunday", () => {
@@ -31,5 +31,15 @@ describe("calendar", () => {
   it("resolves a fixed mode and auto", () => {
     expect(resolveSeason("summer", new Date(2026, 11, 31))).toBe("summer");
     expect(resolveSeason("auto", new Date(2026, 11, 31))).toBe("winter");
+  });
+});
+
+describe("fireworksWindow", () => {
+  it("runs from 31 Dec 18:00 to 1 Jan 12:00", () => {
+    expect(fireworksWindow(new Date(2026, 11, 31, 17, 59))).toBe(false);
+    expect(fireworksWindow(new Date(2026, 11, 31, 18, 0))).toBe(true);
+    expect(fireworksWindow(new Date(2027, 0, 1, 11, 59))).toBe(true);
+    expect(fireworksWindow(new Date(2027, 0, 1, 12, 0))).toBe(false);
+    expect(fireworksWindow(new Date(2026, 5, 15, 20, 0))).toBe(false);
   });
 });

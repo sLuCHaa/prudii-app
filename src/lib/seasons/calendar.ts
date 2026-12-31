@@ -41,3 +41,10 @@ export function autoOccasion(d: Date): OccasionId {
 export function resolveSeason(mode: SeasonMode, d: Date): SeasonId {
   return mode === "auto" ? autoSeason(d) : mode;
 }
+
+export function fireworksWindow(d: Date): boolean {
+  const m = d.getMonth();
+  const day = d.getDate();
+  if (m === 11 && day === 31) return d.getHours() >= 18;
+  return m === 0 && day === 1 && d.getHours() < 12;
+}
