@@ -172,6 +172,7 @@ export interface AppSettings {
   seasons_pointer: boolean;
   seasons_sidebar_object: boolean;
   seasons_send_plane: boolean;
+  seasons_empty_scene: boolean;
 }
 
 export interface CategoryReason {

@@ -472,7 +472,19 @@
     "globe": "Schneekugel schütteln",
     "pot": "Blüten pusten",
     "jarFireflies": "Glühwürmchen freilassen",
-    "jarBubbles": "Seifenblasen pusten"
+    "jarBubbles": "Seifenblasen pusten",
+    "empty": {
+      "title": "Alles erledigt",
+      "winter": "Alles erledigt – Zeit für einen Schneemann.",
+      "summer": "Alles erledigt – ab an den Strand.",
+      "autumn": "Alles erledigt – der Kürbis hält Wache.",
+      "spring": "Alles erledigt – das Beet blüht.",
+      "halloween": "Alles erledigt – nichts Gruseliges mehr da.",
+      "labelWinter": "Schneemann",
+      "labelSummer": "Sandburg",
+      "labelAutumn": "Kürbis",
+      "labelSpring": "Blumenbeet"
+    }
   },
   "search": {
     "placeholder": "E-Mails durchsuchen...",
@@ -502,7 +514,9 @@
       "sidebarObjectDesc": "Schneekugel, Laubhaufen, Blumentopf, Glühwürmchen-Glas",
       "plane": "Papierflieger beim Senden",
       "planeDesc": "Ein kleiner Flieger startet nach dem Senden und landet in Gesendet",
-      "hint": "Die Dekoration liegt über dem Hauptfenster und fängt keine Klicks ab. Über der Mailliste fällt oder fliegt nichts."
+      "emptyScene": "Szene im leeren Posteingang",
+      "emptySceneDesc": "Statt des Häkchens baut sich eine kleine Szene der Jahreszeit auf",
+      "hint": "Die Dekoration liegt über dem Hauptfenster und fängt keine Klicks ab. Über der Mailliste fällt oder fliegt nichts, nur der Papierflieger nach dem Senden fliegt darüber."
     },
     "title": "Einstellungen",
     "discardTitle": "Ungespeicherte Änderungen",

@@ -472,7 +472,19 @@
     "globe": "Shake the snow globe",
     "pot": "Blow blossoms from the flower pot",
     "jarFireflies": "Release the fireflies",
-    "jarBubbles": "Blow soap bubbles"
+    "jarBubbles": "Blow soap bubbles",
+    "empty": {
+      "title": "All done",
+      "winter": "All done – time for a snowman.",
+      "summer": "All done – off to the beach.",
+      "autumn": "All done – the pumpkin keeps watch.",
+      "spring": "All done – the flower bed is in bloom.",
+      "halloween": "All done – nothing spooky left.",
+      "labelWinter": "Snowman",
+      "labelSummer": "Sandcastle",
+      "labelAutumn": "Pumpkin",
+      "labelSpring": "Flower bed"
+    }
   },
   "search": {
     "placeholder": "Search emails...",
@@ -502,7 +514,9 @@
       "sidebarObjectDesc": "Snow globe, leaf pile, flower pot, firefly jar",
       "plane": "Paper plane when sending",
       "planeDesc": "A small plane takes off after sending and lands in Sent",
-      "hint": "The decoration sits above the main window and never catches clicks. Nothing falls or flies over the mail list."
+      "emptyScene": "Scene in an empty inbox",
+      "emptySceneDesc": "A small scene of the season builds up instead of the check mark",
+      "hint": "The decoration sits above the main window and never catches clicks. Nothing falls or flies over the mail list, except the paper plane after sending."
     },
     "title": "Settings",
     "discardTitle": "Unsaved changes",

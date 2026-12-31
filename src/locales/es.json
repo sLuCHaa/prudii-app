@@ -472,7 +472,19 @@
     "globe": "Agitar la bola de nieve",
     "pot": "Soplar flores de la maceta",
     "jarFireflies": "Liberar las luciérnagas",
-    "jarBubbles": "Soplar pompas de jabón"
+    "jarBubbles": "Soplar pompas de jabón",
+    "empty": {
+      "title": "Todo listo",
+      "winter": "Todo listo: hora de un muñeco de nieve.",
+      "summer": "Todo listo: a la playa.",
+      "autumn": "Todo listo: la calabaza vigila.",
+      "spring": "Todo listo: el parterre está en flor.",
+      "halloween": "Todo listo: no queda nada de miedo.",
+      "labelWinter": "Muñeco de nieve",
+      "labelSummer": "Castillo de arena",
+      "labelAutumn": "Calabaza",
+      "labelSpring": "Parterre"
+    }
   },
   "search": {
     "placeholder": "Buscar correos...",
@@ -502,7 +514,9 @@
       "sidebarObjectDesc": "Bola de nieve, montón de hojas, maceta, tarro de luciérnagas",
       "plane": "Avión de papel al enviar",
       "planeDesc": "Un avioncito despega al enviar y aterriza en Enviados",
-      "hint": "La decoración está sobre la ventana principal y no intercepta clics. Sobre la lista de correos no cae ni vuela nada."
+      "emptyScene": "Escena en la bandeja vacía",
+      "emptySceneDesc": "Se arma una pequeña escena de la estación en lugar de la marca de verificación",
+      "hint": "La decoración está sobre la ventana principal y no intercepta clics. Sobre la lista de correos no cae ni vuela nada, salvo el avión de papel tras enviar."
     },
     "title": "Configuración",
     "discardTitle": "Cambios sin guardar",

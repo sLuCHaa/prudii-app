@@ -472,7 +472,19 @@
     "globe": "Secouer la boule à neige",
     "pot": "Souffler les fleurs du pot",
     "jarFireflies": "Libérer les lucioles",
-    "jarBubbles": "Souffler des bulles de savon"
+    "jarBubbles": "Souffler des bulles de savon",
+    "empty": {
+      "title": "Tout est fait",
+      "winter": "Tout est fait : c'est l'heure du bonhomme de neige.",
+      "summer": "Tout est fait : direction la plage.",
+      "autumn": "Tout est fait : la citrouille veille.",
+      "spring": "Tout est fait : le parterre fleurit.",
+      "halloween": "Tout est fait : plus rien d'effrayant.",
+      "labelWinter": "Bonhomme de neige",
+      "labelSummer": "Château de sable",
+      "labelAutumn": "Citrouille",
+      "labelSpring": "Parterre"
+    }
   },
   "search": {
     "placeholder": "Rechercher dans les emails...",
@@ -502,7 +514,9 @@
       "sidebarObjectDesc": "Boule à neige, tas de feuilles, pot de fleurs, bocal de lucioles",
       "plane": "Avion en papier à l'envoi",
       "planeDesc": "Un petit avion décolle après l'envoi et atterrit dans Envoyés",
-      "hint": "La décoration se trouve au-dessus de la fenêtre principale et ne capte aucun clic. Rien ne tombe ni ne vole au-dessus de la liste des e-mails."
+      "emptyScene": "Scène dans la boîte vide",
+      "emptySceneDesc": "Une petite scène de saison se construit à la place de la coche",
+      "hint": "La décoration se trouve au-dessus de la fenêtre principale et ne capte aucun clic. Rien ne tombe ni ne vole au-dessus de la liste des e-mails, sauf l'avion en papier après l'envoi."
     },
     "title": "Paramètres",
     "discardTitle": "Modifications non enregistrées",

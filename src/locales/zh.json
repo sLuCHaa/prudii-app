@@ -471,7 +471,19 @@
     "globe": "摇晃雪景球",
     "pot": "从花盆里吹出花瓣",
     "jarFireflies": "放飞萤火虫",
-    "jarBubbles": "吹肥皂泡"
+    "jarBubbles": "吹肥皂泡",
+    "empty": {
+      "title": "全部完成",
+      "winter": "全部完成——该堆雪人了。",
+      "summer": "全部完成——去海边吧。",
+      "autumn": "全部完成——南瓜在站岗。",
+      "spring": "全部完成——花坛盛开。",
+      "halloween": "全部完成——没有吓人的东西了。",
+      "labelWinter": "雪人",
+      "labelSummer": "沙堡",
+      "labelAutumn": "南瓜",
+      "labelSpring": "花坛"
+    }
   },
   "search": {
     "placeholder": "搜索邮件...",
@@ -501,7 +513,9 @@
       "sidebarObjectDesc": "雪球、落叶堆、花盆、萤火虫罐",
       "plane": "发送时的纸飞机",
       "planeDesc": "发送后纸飞机起飞，并降落在“已发送”",
-      "hint": "装饰层位于主窗口之上，不会拦截点击。邮件列表上方不会有任何飘落或飞行的东西。"
+      "emptyScene": "空收件箱中的场景",
+      "emptySceneDesc": "显示当季的小场景，而不是对勾",
+      "hint": "装饰层位于主窗口之上，不会拦截点击。邮件列表上方不会有任何飘落或飞行的东西，只有发送后的纸飞机会飞过。"
     },
     "title": "设置",
     "discardTitle": "未保存的更改",
