@@ -1672,6 +1672,12 @@
         "title": "Mots de passe et jetons chiffrés",
         "text": "Sous macOS et Linux, les mots de passe et les jetons de connexion sont désormais stockés chiffrés."
       }
+    },
+    "v1_10_0": {
+      "seasons": {
+        "title": "Saisons",
+        "text": "Décor saisonnier facultatif, comme la neige, les feuilles ou les fleurs. À activer dans les réglages, désactivé par défaut."
+      }
     }
   },
   "calendar": {

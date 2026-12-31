@@ -1672,6 +1672,12 @@
         "title": "Senhas e tokens criptografados",
         "text": "No macOS e no Linux, senhas e tokens de login agora são guardados criptografados."
       }
+    },
+    "v1_10_0": {
+      "seasons": {
+        "title": "Estações",
+        "text": "Decoração opcional conforme a estação, como neve, folhas ou flores. Ative nas Definições; vem desativada por predefinição."
+      }
     }
   },
   "calendar": {

@@ -1672,6 +1672,12 @@
         "title": "Contraseñas y tokens cifrados",
         "text": "En macOS y Linux, las contraseñas y los tokens de inicio de sesión ahora se guardan cifrados."
       }
+    },
+    "v1_10_0": {
+      "seasons": {
+        "title": "Estaciones",
+        "text": "Decoración opcional según la estación, como nieve, hojas o flores. Se activa en Ajustes y viene desactivada por defecto."
+      }
     }
   },
   "calendar": {

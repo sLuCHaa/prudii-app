@@ -1672,6 +1672,12 @@
         "title": "Passwörter und Tokens verschlüsselt",
         "text": "Auf macOS und Linux werden Passwörter und Anmelde-Tokens jetzt verschlüsselt gespeichert."
       }
+    },
+    "v1_10_0": {
+      "seasons": {
+        "title": "Jahreszeiten",
+        "text": "Optionale Dekoration passend zur Jahreszeit, etwa Schnee, Laub oder Blüten. In den Einstellungen einschaltbar, standardmäßig aus."
+      }
     }
   },
   "calendar": {
