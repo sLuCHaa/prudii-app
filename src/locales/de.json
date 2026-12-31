@@ -500,6 +500,8 @@
       "pointerDesc": "Wind, Schnee wegwischen, Seifenblasen platzen lassen",
       "sidebarObject": "Objekt in der Seitenleiste",
       "sidebarObjectDesc": "Schneekugel, Laubhaufen, Blumentopf, Glühwürmchen-Glas",
+      "plane": "Papierflieger beim Senden",
+      "planeDesc": "Ein kleiner Flieger startet nach dem Senden und landet in Gesendet",
       "hint": "Die Dekoration liegt über dem Hauptfenster und fängt keine Klicks ab. Über der Mailliste fällt oder fliegt nichts."
     },
     "title": "Einstellungen",

@@ -89,7 +89,7 @@ export function SeasonLayer() {
       engine.setPointer(null);
     }
     const ids = activeEffects({ season, occasion, dark, settings, available: availableEffects() });
-    engine.setEffects(ids.flatMap((id) => EFFECT_FACTORIES[id]?.() ?? []));
+    engine.setEffects(ids.filter((id) => !(reducedMotion && id === "plane")).flatMap((id) => EFFECT_FACTORIES[id]?.() ?? []));
   }, [enabled, season, occasion, dark, reducedMotion, intensity, pointer, settings]);
 
   useEffect(() => {

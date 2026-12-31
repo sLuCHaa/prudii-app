@@ -500,6 +500,8 @@
       "pointerDesc": "Vento, afastar a neve, estourar bolhas",
       "sidebarObject": "Objeto na barra lateral",
       "sidebarObjectDesc": "Globo de neve, monte de folhas, vaso de flores, pote de vaga-lumes",
+      "plane": "Avião de papel ao enviar",
+      "planeDesc": "Um aviãozinho decola ao enviar e pousa em Enviados",
       "hint": "A decoração fica sobre a janela principal e não captura cliques. Nada cai nem voa sobre a lista de e-mails."
     },
     "title": "Configurações",

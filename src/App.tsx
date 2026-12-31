@@ -35,6 +35,7 @@ import { useConnectivity } from "./hooks/useConnectivity";
 import { useMailExportEvents } from "./hooks/useMailExportEvents";
 import { backfillBodies, bootstrapState, getAppSettings, checkLicenseStartup, getStartupMailto, getStartupCompose, checkSnoozedMails, listComposeAutosaves, deleteComposeAutosave, getSystemAccentColor } from "./lib/tauri";
 import { useTeamNotifier } from "./hooks/useTeam";
+import { seasonBus } from "./lib/seasons/bus";
 import { isAccentHex, effectiveAccentHex } from "./lib/accents";
 import { parseMailSort } from "./lib/mailSort";
 import { checkForUpdate } from "./lib/updater";
@@ -521,7 +522,14 @@ function AppInner() {
       if (useAppStore.getState().appSettings.notification_sound) playSentSound();
       addToast("success", t("undoSend.messageSent"), message);
     };
-    const unlistenSent = listen("mail-sent", () => sentFeedback());
+    const unlistenSent = listen("mail-sent", () => {
+      sentFeedback();
+      const sent = document.querySelector('[data-season-anchor="sent"]')?.getBoundingClientRect();
+      seasonBus.emit("plane", {
+        from: { x: window.innerWidth - 40, y: window.innerHeight - 40, w: 0, h: 0 },
+        to: sent ? { x: sent.left, y: sent.top, w: sent.width, h: sent.height } : null,
+      });
+    });
     const unlistenScheduled = listen<{ scheduled_at: string }>("mail-scheduled", (event) => {
       addToast(
         "success",

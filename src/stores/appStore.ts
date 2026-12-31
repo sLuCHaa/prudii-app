@@ -724,6 +724,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     seasons_intensity: "normal",
     seasons_pointer: true,
     seasons_sidebar_object: true,
+    seasons_send_plane: true,
   },
   appSettingsLoaded: false,
   setAppSettings: (appSettings) => {

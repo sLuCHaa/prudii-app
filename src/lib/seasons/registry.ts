@@ -3,6 +3,7 @@ import { createBubbles } from "./effects/bubbles";
 import { createButterfly } from "./effects/butterfly";
 import { createFireflies } from "./effects/fireflies";
 import { createLeaves } from "./effects/leaves";
+import { createPlane } from "./effects/plane";
 import { createShootingStar } from "./effects/shootingStar";
 import { createSnow } from "./effects/snow";
 import type { Effect, EffectId, OccasionId, SeasonId } from "./types";
@@ -15,6 +16,7 @@ export const EFFECT_FACTORIES: Partial<Record<EffectId, () => Effect>> = {
   bubbles: createBubbles,
   fireflies: createFireflies,
   shootingStar: createShootingStar,
+  plane: createPlane,
 };
 export const availableEffects = (): EffectId[] => Object.keys(EFFECT_FACTORIES) as EffectId[];
 
@@ -33,7 +35,7 @@ export function activeEffects(i: {
   season: SeasonId;
   occasion: OccasionId;
   dark: boolean;
-  settings: Pick<AppSettings, "seasons_enabled" | "seasons_pointer">;
+  settings: Pick<AppSettings, "seasons_enabled" | "seasons_pointer" | "seasons_send_plane">;
   available: EffectId[];
 }): EffectId[] {
   if (!i.settings.seasons_enabled) return [];
@@ -44,6 +46,7 @@ export function activeEffects(i: {
     if (e.needsPointer && !i.settings.seasons_pointer) continue;
     out.push(e.id);
   }
+  if (i.settings.seasons_send_plane) out.push("plane");
   if (i.occasion === "halloween") out.push("spider");
   if (i.occasion === "newyear") out.push("fireworks");
   return out.filter((id) => i.available.includes(id));

@@ -235,6 +235,8 @@ pub struct AppSettings {
     pub seasons_pointer: bool,
     #[serde(default = "default_true")]
     pub seasons_sidebar_object: bool,
+    #[serde(default = "default_true")]
+    pub seasons_send_plane: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -600,5 +602,6 @@ mod mail_text_size_tests {
         assert_eq!(settings.seasons_intensity, "normal");
         assert!(settings.seasons_pointer);
         assert!(settings.seasons_sidebar_object);
+        assert!(settings.seasons_send_plane);
     }
 }

@@ -23,7 +23,7 @@ describe("fireflies", () => {
   });
 
   it("not active in light theme", () => {
-    const i = { season: "summer" as const, occasion: "none" as const, settings: { seasons_enabled: true, seasons_pointer: true }, available: ["fireflies" as const, "shootingStar" as const] };
+    const i = { season: "summer" as const, occasion: "none" as const, settings: { seasons_enabled: true, seasons_pointer: true, seasons_send_plane: false }, available: ["fireflies" as const, "shootingStar" as const] };
     expect(activeEffects({ ...i, dark: false })).toEqual([]);
     expect(activeEffects({ ...i, dark: true })).toEqual(["fireflies", "shootingStar"]);
   });

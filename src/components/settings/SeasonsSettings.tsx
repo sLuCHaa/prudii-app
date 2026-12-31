@@ -8,7 +8,9 @@ import { resolveSeason } from "../../lib/seasons/calendar";
 import type { Intensity, SeasonMode } from "../../lib/seasons/types";
 import type { AppSettings } from "../../types";
 
-export const SEASON_EXTRA_ROWS: { key: keyof AppSettings; titleKey: string; descKey?: string }[] = [];
+export const SEASON_EXTRA_ROWS: { key: keyof AppSettings; titleKey: string; descKey?: string }[] = [
+  { key: "seasons_send_plane", titleKey: "settings.seasons.plane", descKey: "settings.seasons.planeDesc" },
+];
 
 const MODES: SeasonMode[] = ["auto", "spring", "summer", "autumn", "winter"];
 const INTENSITIES: Intensity[] = ["subtle", "normal", "lots"];

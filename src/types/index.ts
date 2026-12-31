@@ -171,6 +171,7 @@ export interface AppSettings {
   seasons_intensity: Intensity;
   seasons_pointer: boolean;
   seasons_sidebar_object: boolean;
+  seasons_send_plane: boolean;
 }
 
 export interface CategoryReason {

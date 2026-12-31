@@ -500,6 +500,8 @@
       "pointerDesc": "Wind, wiping snow away, popping bubbles",
       "sidebarObject": "Object in the sidebar",
       "sidebarObjectDesc": "Snow globe, leaf pile, flower pot, firefly jar",
+      "plane": "Paper plane when sending",
+      "planeDesc": "A small plane takes off after sending and lands in Sent",
       "hint": "The decoration sits above the main window and never catches clicks. Nothing falls or flies over the mail list."
     },
     "title": "Settings",

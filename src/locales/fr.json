@@ -500,6 +500,8 @@
       "pointerDesc": "Vent, balayer la neige, éclater des bulles",
       "sidebarObject": "Objet dans la barre latérale",
       "sidebarObjectDesc": "Boule à neige, tas de feuilles, pot de fleurs, bocal de lucioles",
+      "plane": "Avion en papier à l'envoi",
+      "planeDesc": "Un petit avion décolle après l'envoi et atterrit dans Envoyés",
       "hint": "La décoration se trouve au-dessus de la fenêtre principale et ne capte aucun clic. Rien ne tombe ni ne vole au-dessus de la liste des e-mails."
     },
     "title": "Paramètres",
