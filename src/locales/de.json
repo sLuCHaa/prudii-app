@@ -471,6 +471,7 @@
   "seasons": {
     "globe": "Schneekugel schütteln",
     "pot": "Blüten pusten",
+    "egg": "Ein Osterei",
     "jarFireflies": "Glühwürmchen freilassen",
     "jarBubbles": "Seifenblasen pusten",
     "empty": {
@@ -516,6 +517,8 @@
       "planeDesc": "Ein kleiner Flieger startet nach dem Senden und landet in Gesendet",
       "emptyScene": "Szene im leeren Posteingang",
       "emptySceneDesc": "Statt des Häkchens baut sich eine kleine Szene der Jahreszeit auf",
+      "occasions": "Anlässe",
+      "occasionsDesc": "Halloween, Silvester und Ostern bekommen eine eigene Kleinigkeit",
       "hint": "Die Dekoration liegt über dem Hauptfenster und fängt keine Klicks ab. Über der Mailliste fällt oder fliegt nichts, nur der Papierflieger nach dem Senden fliegt darüber."
     },
     "title": "Einstellungen",

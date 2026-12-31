@@ -87,6 +87,7 @@ pub fn get_app_settings(db: State<'_, Database>) -> Result<AppSettings, String> 
             seasons_sidebar_object: get_bool("seasons_sidebar_object", true),
             seasons_send_plane: get_bool("seasons_send_plane", true),
             seasons_empty_scene: get_bool("seasons_empty_scene", true),
+            seasons_occasions: get_bool("seasons_occasions", true),
         })
     })
 }
@@ -130,6 +131,7 @@ pub fn update_app_settings(
         set_setting(&conn, "seasons_sidebar_object", settings.seasons_sidebar_object)?;
         set_setting(&conn, "seasons_send_plane", settings.seasons_send_plane)?;
         set_setting(&conn, "seasons_empty_scene", settings.seasons_empty_scene)?;
+        set_setting(&conn, "seasons_occasions", settings.seasons_occasions)?;
         for (key, value) in [
             ("seasons_mode", &settings.seasons_mode),
             ("seasons_intensity", &settings.seasons_intensity),

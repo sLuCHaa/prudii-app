@@ -44,7 +44,7 @@ export function useSeasonState(): SeasonState {
   return {
     enabled: settings.seasons_enabled,
     season: resolveSeason(settings.seasons_mode, now),
-    occasion: autoOccasion(now),
+    occasion: settings.seasons_occasions ? autoOccasion(now) : "none",
     dark,
     reducedMotion,
     intensity: settings.seasons_intensity,

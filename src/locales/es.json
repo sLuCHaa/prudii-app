@@ -471,6 +471,7 @@
   "seasons": {
     "globe": "Agitar la bola de nieve",
     "pot": "Soplar flores de la maceta",
+    "egg": "Un huevo de Pascua",
     "jarFireflies": "Liberar las luciérnagas",
     "jarBubbles": "Soplar pompas de jabón",
     "empty": {
@@ -516,6 +517,8 @@
       "planeDesc": "Un avioncito despega al enviar y aterriza en Enviados",
       "emptyScene": "Escena en la bandeja vacía",
       "emptySceneDesc": "Se arma una pequeña escena de la estación en lugar de la marca de verificación",
+      "occasions": "Ocasiones",
+      "occasionsDesc": "Halloween, Nochevieja y Pascua tienen un detalle propio",
       "hint": "La decoración está sobre la ventana principal y no intercepta clics. Sobre la lista de correos no cae ni vuela nada, salvo el avión de papel tras enviar."
     },
     "title": "Configuración",

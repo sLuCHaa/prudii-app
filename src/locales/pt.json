@@ -471,6 +471,7 @@
   "seasons": {
     "globe": "Agitar a bola de neve",
     "pot": "Soprar flores do vaso",
+    "egg": "Um ovo de Páscoa",
     "jarFireflies": "Soltar os vaga-lumes",
     "jarBubbles": "Soprar bolhas de sabão",
     "empty": {
@@ -516,6 +517,8 @@
       "planeDesc": "Um aviãozinho decola ao enviar e pousa em Enviados",
       "emptyScene": "Cena na caixa vazia",
       "emptySceneDesc": "Uma pequena cena da estação surge no lugar do visto",
+      "occasions": "Ocasiões",
+      "occasionsDesc": "Halloween, Ano Novo e Páscoa ganham um detalhe próprio",
       "hint": "A decoração fica sobre a janela principal e não captura cliques. Nada cai nem voa sobre a lista de e-mails, exceto o aviãozinho de papel após o envio."
     },
     "title": "Configurações",

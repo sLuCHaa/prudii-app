@@ -471,6 +471,7 @@
   "seasons": {
     "globe": "Shake the snow globe",
     "pot": "Blow blossoms from the flower pot",
+    "egg": "An Easter egg",
     "jarFireflies": "Release the fireflies",
     "jarBubbles": "Blow soap bubbles",
     "empty": {
@@ -516,6 +517,8 @@
       "planeDesc": "A small plane takes off after sending and lands in Sent",
       "emptyScene": "Scene in an empty inbox",
       "emptySceneDesc": "A small scene of the season builds up instead of the check mark",
+      "occasions": "Occasions",
+      "occasionsDesc": "Halloween, New Year's Eve and Easter get a small touch of their own",
       "hint": "The decoration sits above the main window and never catches clicks. Nothing falls or flies over the mail list, except the paper plane after sending."
     },
     "title": "Settings",
