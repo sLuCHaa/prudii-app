@@ -7,8 +7,10 @@ import { useAppStore } from "../../stores/appStore";
 import { SeasonLayer } from "./SeasonLayer";
 import { SeasonSlot } from "./SeasonSlot";
 
+const isFocused = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
+
 vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: () => ({ onFocusChanged: () => Promise.resolve(() => {}) }),
+  getCurrentWindow: () => ({ onFocusChanged: () => Promise.resolve(() => {}), isFocused }),
 }));
 
 class RO {
@@ -45,6 +47,13 @@ describe("seasons mount", () => {
     const canvas = host.querySelector("canvas") as HTMLCanvasElement;
     expect(canvas.style.pointerEvents).toBe("none");
     expect(canvas.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("SeasonLayer asks the window for its focus when it starts", () => {
+    isFocused.mockClear();
+    setEnabled(true);
+    act(() => root.render(<SeasonLayer />));
+    expect(isFocused).toHaveBeenCalledTimes(1);
   });
 
   it("renders nothing when disabled", () => {

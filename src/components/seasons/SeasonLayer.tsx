@@ -43,13 +43,26 @@ export function SeasonLayer() {
     onVisibility();
     engine.setState({ enabled: true });
 
-    getCurrentWindow()
-      .onFocusChanged(({ payload }) => engine.setState({ focused: payload }))
+    const win = getCurrentWindow();
+    win
+      .onFocusChanged(({ payload }) => {
+        engine.setState({ focused: payload });
+      })
       .then((off) => {
         if (disposed) off();
         else focusOff = off;
       })
       .catch(() => {});
+    const syncFocus = () =>
+      win
+        .isFocused()
+        .then((focused) => {
+          if (!disposed) engine.setState({ focused });
+        })
+        .catch(() => {});
+    void syncFocus();
+    window.addEventListener("focus", syncFocus);
+    window.addEventListener("blur", syncFocus);
 
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", onVisibility);
@@ -62,6 +75,8 @@ export function SeasonLayer() {
     return () => {
       disposed = true;
       focusOff?.();
+      window.removeEventListener("focus", syncFocus);
+      window.removeEventListener("blur", syncFocus);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibility);
       ro.disconnect();
