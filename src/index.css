@@ -17,6 +17,7 @@
 
 /* ─── Design Tokens ─── */
 :root {
+  --z-seasons: 35;
   /* Colors */
   --c-bg:          #FFFFFF;
   --c-bg-secondary:#FAFAFA;

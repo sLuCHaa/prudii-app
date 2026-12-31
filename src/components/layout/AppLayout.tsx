@@ -19,6 +19,7 @@ import { WelcomeScreen } from "../accounts/WelcomeScreen";
 import { useAppStore } from "../../stores/appStore";
 import { openComposeWindow, scheduleSpareCompose } from "../../lib/composeWindow";
 import { composeTarget } from "../../lib/composePlacement";
+import { SeasonLayer } from "../seasons/SeasonLayer";
 import { ComposeDock } from "../compose/ComposeDock";
 import type { ComposeInitData } from "../compose/ComposeModal";
 import { useAccounts } from "../../hooks/useAccounts";
@@ -254,7 +255,7 @@ export function AppLayout() {
                 </div>
               ) : (
                 <>
-                  <div style={{ width: mailListWidth }} className="shrink-0 border-r border-border bg-bg">
+                  <div style={{ width: mailListWidth }} data-season-block="" className="shrink-0 border-r border-border bg-bg">
                     <MailList />
                   </div>
 
@@ -280,6 +281,7 @@ export function AppLayout() {
         )}
       </div>
 
+      <SeasonLayer />
       {dockedCompose && <ComposeDock data={dockedCompose} onClosed={closeDockedCompose} />}
       <AnimatePresence>{showAccountWizard && <AccountWizard />}</AnimatePresence>
       <AnimatePresence>{showSettings && <SettingsPanel />}</AnimatePresence>

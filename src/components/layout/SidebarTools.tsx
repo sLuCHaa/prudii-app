@@ -103,7 +103,7 @@ export function SidebarTools({ rail = false }: { rail?: boolean }) {
 
   return (
     <>
-      <div className="grid grid-cols-4 gap-0.5 px-2 py-1.5 border-t border-border">{buttons}</div>
+      <div data-season-ledge="tools" className="grid grid-cols-4 gap-0.5 px-2 py-1.5 border-t border-border">{buttons}</div>
       {taskDialog}
     </>
   );

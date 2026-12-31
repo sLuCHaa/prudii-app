@@ -40,6 +40,7 @@ import { SyncLineContext, useSyncLine, useSyncLineSource } from "../../hooks/use
 import { isMailDrag, readMailDrag } from "../../lib/mailDrag";
 import { Tooltip } from "../ui/Tooltip";
 import { SidebarTools } from "./SidebarTools";
+import { SeasonSlot } from "../seasons/SeasonSlot";
 import { takesCopy } from "../../lib/moveTargets";
 import { copyToOtherAccount } from "../../lib/copyMail";
 import { useMailDeleteGuard } from "../../hooks/useMailDeleteGuard";
@@ -792,7 +793,7 @@ export function AccountSection({ account, collapsed }: { account: AccountType; c
         </button>
       </div>
     ) : (
-      <div className="relative">
+      <div className="relative" data-season-anchor={folder.folder_type === "sent" ? "sent" : undefined}>
       <CardButton
         ref={(el) => setFolderRef(folder.id, el)}
         selected={selectedFolderId === folder.id && !activeCategory}
@@ -1593,6 +1594,8 @@ export function Sidebar() {
           </div>
         )}
       </Scroller>
+
+      <SeasonSlot />
 
       <SidebarTools />
 

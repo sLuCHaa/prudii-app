@@ -546,6 +546,7 @@ ${BASE_STYLES}${tight ? "\n  body { padding: 4px 0; }" : ""}
   return (
     <>
       <iframe
+        data-season-calm=""
         ref={iframeRef}
         srcDoc={awaitsAttachments ? undefined : srcDoc}
         sandbox="allow-same-origin allow-scripts"
@@ -1230,7 +1231,7 @@ const MessageCard = memo(function MessageCard({ mail, isLatest, singleMail, defa
   }
 
   return (
-    <div className={`bg-surface border border-border rounded-xl overflow-hidden transition-shadow shadow-card-soft inset-shadow-edge ${
+    <div data-season-ledge="card" className={`bg-surface border border-border rounded-xl overflow-hidden transition-shadow shadow-card-soft inset-shadow-edge ${
       isDraft ? "ring-2 ring-warning/40" : !singleMail && isLatest ? "ring-2 ring-accent/30" : ""
     }`}>
       <div
@@ -1984,7 +1985,8 @@ export function ThreadView({ mail }: ThreadViewProps) {
   return (
     <div className="relative isolate flex flex-col h-full bg-bg-secondary">
       <ReadingAmbient />
-      <div className="@container px-5 py-2 bg-surface border-b border-border">
+      <div className="@container relative px-5 py-2 bg-surface border-b border-border">
+        <span data-season-ledge="toolbar" data-season-inset="0" aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0" />
         <div className="flex justify-end gap-3 items-center">
           <div className="flex flex-nowrap items-center gap-0.5 shrink-0">
             <Tooltip label={t("mailDetail.reply")} shortcut="Mod+R">
