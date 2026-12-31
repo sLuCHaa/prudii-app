@@ -53,11 +53,18 @@ describe("seasons mount", () => {
     expect(host.querySelector("canvas")).toBeNull();
   });
 
-  it("SeasonSlot renders nothing without object", () => {
+  it("SeasonSlot renders nothing when the object is switched off", () => {
+    setEnabled(true);
+    useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, seasons_mode: "summer", seasons_sidebar_object: false } }));
+    act(() => root.render(<SeasonSlot />));
+    expect(host.querySelector("[data-season-slot]")).toBeNull();
+  });
+
+  it("SeasonSlot shows the jar in summer", () => {
     setEnabled(true);
     useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, seasons_mode: "summer" } }));
     act(() => root.render(<SeasonSlot />));
-    expect(host.querySelector("[data-season-slot]")).toBeNull();
+    expect(host.querySelector("[data-season-slot] button")).not.toBeNull();
   });
 
   it("SeasonSlot shows the snow globe in winter", () => {

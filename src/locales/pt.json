@@ -470,7 +470,9 @@
   },
   "seasons": {
     "globe": "Agitar a bola de neve",
-    "pot": "Soprar flores do vaso"
+    "pot": "Soprar flores do vaso",
+    "jarFireflies": "Soltar os vaga-lumes",
+    "jarBubbles": "Soprar bolhas de sabão"
   },
   "search": {
     "placeholder": "Buscar emails...",

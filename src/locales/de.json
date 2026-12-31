@@ -470,7 +470,9 @@
   },
   "seasons": {
     "globe": "Schneekugel schütteln",
-    "pot": "Blüten pusten"
+    "pot": "Blüten pusten",
+    "jarFireflies": "Glühwürmchen freilassen",
+    "jarBubbles": "Seifenblasen pusten"
   },
   "search": {
     "placeholder": "E-Mails durchsuchen...",

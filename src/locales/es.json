@@ -470,7 +470,9 @@
   },
   "seasons": {
     "globe": "Agitar la bola de nieve",
-    "pot": "Soplar flores de la maceta"
+    "pot": "Soplar flores de la maceta",
+    "jarFireflies": "Liberar las luciérnagas",
+    "jarBubbles": "Soplar pompas de jabón"
   },
   "search": {
     "placeholder": "Buscar correos...",

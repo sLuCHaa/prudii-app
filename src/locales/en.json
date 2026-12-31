@@ -470,7 +470,9 @@
   },
   "seasons": {
     "globe": "Shake the snow globe",
-    "pot": "Blow blossoms from the flower pot"
+    "pot": "Blow blossoms from the flower pot",
+    "jarFireflies": "Release the fireflies",
+    "jarBubbles": "Blow soap bubbles"
   },
   "search": {
     "placeholder": "Search emails...",

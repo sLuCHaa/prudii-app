@@ -1,6 +1,9 @@
 import type { AppSettings } from "../../types";
+import { createBubbles } from "./effects/bubbles";
 import { createButterfly } from "./effects/butterfly";
+import { createFireflies } from "./effects/fireflies";
 import { createLeaves } from "./effects/leaves";
+import { createShootingStar } from "./effects/shootingStar";
 import { createSnow } from "./effects/snow";
 import type { Effect, EffectId, OccasionId, SeasonId } from "./types";
 
@@ -9,6 +12,9 @@ export const EFFECT_FACTORIES: Partial<Record<EffectId, () => Effect>> = {
   leaves: () => createLeaves("leaf"),
   petals: () => createLeaves("petal"),
   butterfly: createButterfly,
+  bubbles: createBubbles,
+  fireflies: createFireflies,
+  shootingStar: createShootingStar,
 };
 export const availableEffects = (): EffectId[] => Object.keys(EFFECT_FACTORIES) as EffectId[];
 

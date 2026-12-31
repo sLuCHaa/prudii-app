@@ -470,7 +470,9 @@
   },
   "seasons": {
     "globe": "Secouer la boule à neige",
-    "pot": "Souffler les fleurs du pot"
+    "pot": "Souffler les fleurs du pot",
+    "jarFireflies": "Libérer les lucioles",
+    "jarBubbles": "Souffler des bulles de savon"
   },
   "search": {
     "placeholder": "Rechercher dans les emails...",

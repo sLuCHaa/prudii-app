@@ -469,7 +469,9 @@
   },
   "seasons": {
     "globe": "摇晃雪景球",
-    "pot": "从花盆里吹出花瓣"
+    "pot": "从花盆里吹出花瓣",
+    "jarFireflies": "放飞萤火虫",
+    "jarBubbles": "吹肥皂泡"
   },
   "search": {
     "placeholder": "搜索邮件...",
