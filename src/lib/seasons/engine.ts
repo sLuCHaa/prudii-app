@@ -54,14 +54,17 @@ export class SeasonEngine {
 
   setGeometry(g: SceneGeometry): void {
     this.geo = g;
+    this.paintStatic();
   }
 
   setPalette(dark: boolean): void {
     this.palette = paletteFor(dark);
+    this.paintStatic();
   }
 
   setIntensity(i: Intensity): void {
     this.intensity = i;
+    this.paintStatic();
   }
 
   setPointer(p: PointerTracker | null): void {
@@ -75,6 +78,7 @@ export class SeasonEngine {
     this.canvas.width = Math.round(w * d);
     this.canvas.height = Math.round(h * d);
     this.g?.setTransform(d, 0, 0, d, 0, 0);
+    this.paintStatic();
   }
 
   isRunning(): boolean {
@@ -95,7 +99,34 @@ export class SeasonEngine {
     } else if (!run) {
       this.stop();
       this.g?.clearRect(0, 0, this.w, this.h);
+      this.paintStatic();
     }
+  }
+
+  private paintStatic(): void {
+    const g = this.g;
+    const s = this.state;
+    if (!g || this.rafId !== null || !s.enabled || !s.reducedMotion || s.hidden) return;
+    g.clearRect(0, 0, this.w, this.h);
+    const ctx = this.ctx(0, 0);
+    for (const e of this.effects) {
+      if (!e.staticFrame) continue;
+      this.clipped(g, e, () => e.staticFrame?.(g, ctx));
+    }
+  }
+
+  private clipped(g: CanvasRenderingContext2D, e: Effect, paint: () => void): void {
+    const block = this.geo.block;
+    const clip = !e.event && block.length > 0;
+    if (clip) {
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, this.w, this.h);
+      for (const r of block) g.rect(r.x, r.y, r.w, r.h);
+      g.clip("evenodd");
+    }
+    paint();
+    if (clip) g.restore();
   }
 
   private stop(): void {
@@ -130,18 +161,6 @@ export class SeasonEngine {
     for (const e of this.effects) e.step(ctx);
     if (!g) return;
     g.clearRect(0, 0, this.w, this.h);
-    const block = this.geo.block;
-    for (const e of this.effects) {
-      const clip = !e.event && block.length > 0;
-      if (clip) {
-        g.save();
-        g.beginPath();
-        g.rect(0, 0, this.w, this.h);
-        for (const r of block) g.rect(r.x, r.y, r.w, r.h);
-        g.clip("evenodd");
-      }
-      e.draw(g, ctx);
-      if (clip) g.restore();
-    }
+    for (const e of this.effects) this.clipped(g, e, () => e.draw(g, ctx));
   }
 }

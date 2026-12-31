@@ -101,6 +101,22 @@ describe("SeasonEngine", () => {
   });
 });
 
+describe("static frame", () => {
+  it("paints once without a frame loop under reduced motion", () => {
+    const { canvas } = fakeCanvas();
+    const r = fakeRaf();
+    const engine = new SeasonEngine(canvas, { raf: r.raf, caf: r.caf });
+    const painted = vi.fn();
+    const e = { ...fakeEffect(), staticFrame: painted };
+    engine.setState({ reducedMotion: true });
+    engine.setEffects([e]);
+    expect(painted).toHaveBeenCalledTimes(1);
+    expect(r.raf).not.toHaveBeenCalled();
+    engine.setState({ reducedMotion: false });
+    expect(r.raf).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("budget", () => {
   it("scales with intensity", () => {
     expect(budget(80, "lots")).toBe(160);

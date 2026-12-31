@@ -56,6 +56,7 @@ export interface Effect {
   event?: true;
   step(ctx: FrameCtx): void;
   draw(g: CanvasRenderingContext2D, ctx: FrameCtx): void;
+  staticFrame?(g: CanvasRenderingContext2D, ctx: FrameCtx): void;
   count(): number;
   reset(): void;
 }

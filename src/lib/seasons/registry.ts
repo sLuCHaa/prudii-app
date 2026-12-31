@@ -1,7 +1,10 @@
 import type { AppSettings } from "../../types";
+import { createSnow } from "./effects/snow";
 import type { Effect, EffectId, OccasionId, SeasonId } from "./types";
 
-export const EFFECT_FACTORIES: Partial<Record<EffectId, () => Effect>> = {};
+export const EFFECT_FACTORIES: Partial<Record<EffectId, () => Effect>> = {
+  snow: createSnow,
+};
 export const availableEffects = (): EffectId[] => Object.keys(EFFECT_FACTORIES) as EffectId[];
 
 const BY_SEASON: Record<SeasonId, { id: EffectId; darkOnly?: boolean; lightOnly?: boolean; needsPointer?: boolean }[]> = {
