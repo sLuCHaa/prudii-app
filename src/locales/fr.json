@@ -469,7 +469,8 @@
     "toRecipient": "À : {{name}}"
   },
   "seasons": {
-    "globe": "Secouer la boule à neige"
+    "globe": "Secouer la boule à neige",
+    "pot": "Souffler les fleurs du pot"
   },
   "search": {
     "placeholder": "Rechercher dans les emails...",

@@ -59,4 +59,5 @@ export interface Effect {
   staticFrame?(g: CanvasRenderingContext2D, ctx: FrameCtx): void;
   count(): number;
   reset(): void;
+  dispose?(): void;
 }

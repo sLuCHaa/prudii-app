@@ -43,6 +43,7 @@ export class SeasonEngine {
   }
 
   setEffects(e: Effect[]): void {
+    for (const old of this.effects) if (!e.includes(old)) old.dispose?.();
     this.effects = e;
     this.sync();
   }
@@ -87,6 +88,7 @@ export class SeasonEngine {
 
   destroy(): void {
     this.stop();
+    for (const old of this.effects) old.dispose?.();
     this.effects = [];
     this.pointer = null;
   }

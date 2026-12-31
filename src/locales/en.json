@@ -469,7 +469,8 @@
     "toRecipient": "To: {{name}}"
   },
   "seasons": {
-    "globe": "Shake the snow globe"
+    "globe": "Shake the snow globe",
+    "pot": "Blow blossoms from the flower pot"
   },
   "search": {
     "placeholder": "Search emails...",

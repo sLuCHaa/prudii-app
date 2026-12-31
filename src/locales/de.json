@@ -469,7 +469,8 @@
     "toRecipient": "An: {{name}}"
   },
   "seasons": {
-    "globe": "Schneekugel schütteln"
+    "globe": "Schneekugel schütteln",
+    "pot": "Blüten pusten"
   },
   "search": {
     "placeholder": "E-Mails durchsuchen...",

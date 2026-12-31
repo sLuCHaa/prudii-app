@@ -469,7 +469,8 @@
     "toRecipient": "Para: {{name}}"
   },
   "seasons": {
-    "globe": "Agitar a bola de neve"
+    "globe": "Agitar a bola de neve",
+    "pot": "Soprar flores do vaso"
   },
   "search": {
     "placeholder": "Buscar emails...",

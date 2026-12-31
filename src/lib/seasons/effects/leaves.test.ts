@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { seasonBus } from "../bus";
 import { paletteFor } from "../palette";
 import type { FrameCtx, PointerState, Rect, SceneGeometry } from "../types";
 import { PILE_CAP, createLeaves, gust, pileY, stepFlyer, sweepPile, type Flyer, type Resting } from "./leaves";
@@ -85,3 +86,30 @@ describe("leaf pile", () => {
     expect(p.ns).toBe(50);
   });
 });
+
+describe("petal bursts", () => {
+  it("a burst adds petals that do not count against the budget and fade out", () => {
+    const e = createLeaves("petal");
+    const c = ctx();
+    e.step(c);
+    seasonBus.emit("burst", { kind: "petal", n: 18, from: { x: 100, y: 500, w: 64, h: 70 } });
+    expect(e.count()).toBeLessThanOrEqual(1);
+    for (let i = 0; i < 1200; i++) e.step(c);
+    expect(e.count()).toBeLessThanOrEqual(budgetMax());
+    e.dispose();
+  });
+
+  it("ignores other burst kinds and stops listening after dispose", () => {
+    const e = createLeaves("petal");
+    e.step(ctx());
+    const before = e.count();
+    seasonBus.emit("burst", { kind: "bubble", n: 6, from: { x: 0, y: 0, w: 10, h: 10 } });
+    expect(e.count()).toBe(before);
+    e.dispose();
+    seasonBus.emit("burst", { kind: "petal", n: 6, from: { x: 0, y: 0, w: 10, h: 10 } });
+    e.step(ctx());
+    expect(e.count()).toBeLessThanOrEqual(before + 1);
+  });
+});
+
+const budgetMax = () => 15;

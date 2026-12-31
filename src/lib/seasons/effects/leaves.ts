@@ -1,5 +1,7 @@
 import { CALM_ALPHA, budget } from "../config";
 import { inCalm } from "../geometry";
+import { seasonBus } from "../bus";
+import { PETAL_COLORS } from "../palette";
 import type { Effect, FrameCtx, Intensity, PointerState, Rect } from "../types";
 
 const BASE = 15;
@@ -26,6 +28,8 @@ export interface Flyer {
   c: string;
   sh: 0 | 1;
   ns: number;
+  burst?: boolean;
+  fade?: number;
 }
 
 export interface Resting {
@@ -37,7 +41,10 @@ export interface Resting {
   sh: 0 | 1;
 }
 
-export type LeavesEffect = Effect & { pileCount(): number };
+export type LeavesEffect = Effect & { pileCount(): number; dispose(): void };
+
+const BURST_FADE_AFTER = 400;
+const BURST_FADE_STEP = 0.02;
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
@@ -131,6 +138,16 @@ function leafPath(g: CanvasRenderingContext2D, sh: number, s: number): void {
   }
 }
 
+export function burstPetals(from: Rect, n: number): Flyer[] {
+  const out: Flyer[] = [];
+  for (let k = 0; k < n; k++) {
+    const p = mkFlyer("petal", from.x + from.w / 2 + rnd(-8, 8), from.y + 18, PETAL_COLORS);
+    Object.assign(p, { vx: rnd(-2.5, 2.5), vy: -rnd(2, 4.5), t: 0, burst: true, fade: 1 });
+    out.push(p);
+  }
+  return out;
+}
+
 function drawOne(g: CanvasRenderingContext2D, p: Flyer, petal: boolean, alpha: number): void {
   g.save();
   g.translate(p.x, p.y);
@@ -162,6 +179,7 @@ export function createLeaves(kind: "leaf" | "petal"): LeavesEffect {
   let fliers: Flyer[] = [];
   let pile: Resting[] = [];
   let primed = false;
+  let off: (() => void) | null = null;
 
   const prime = (slot: Rect, colors: string[], cap: number) => {
     primed = true;
@@ -179,8 +197,13 @@ export function createLeaves(kind: "leaf" | "petal"): LeavesEffect {
       const slot = petal ? null : geo.slot;
       const cap = PILE_CAP[ctx.intensity];
       if (slot && !primed) prime(slot, colors, cap);
+      if (petal && !off) {
+        off = seasonBus.on("burst", (b) => {
+          if (b.kind === "petal") fliers.push(...burstPetals(b.from, b.n));
+        });
+      }
 
-      if (fliers.length < budget(BASE, ctx.intensity) && Math.random() < SPAWN_CHANCE) {
+      if (fliers.filter((p) => !p.burst).length < budget(BASE, ctx.intensity) && Math.random() < SPAWN_CHANCE) {
         const overSide = slot !== null && Math.random() < 0.4;
         const x = overSide ? rnd(slot.x, slot.x + slot.w) : rnd(petal ? -10 : 0, w);
         fliers.push(mkFlyer(kind, x, petal ? -10 : -16, colors));
@@ -192,6 +215,10 @@ export function createLeaves(kind: "leaf" | "petal"): LeavesEffect {
       for (const p of fliers) {
         if (mi) gust(p, mi, dt);
         stepFlyer(p, wind, dt);
+        if (p.burst && p.t > BURST_FADE_AFTER) {
+          p.fade = (p.fade ?? 1) - BURST_FADE_STEP * dt;
+          if (p.fade <= 0) continue;
+        }
         if (
           slot && p.ns <= 0 && p.vy > 0 && pile.length < cap &&
           p.x > slot.x + 12 && p.x < slot.x + slot.w - 12 && p.y >= pileY(slot, pile.length, p.x)
@@ -214,11 +241,15 @@ export function createLeaves(kind: "leaf" | "petal"): LeavesEffect {
           drawOne(g, p, false, 1);
         }
       }
-      for (const p of fliers) drawOne(g, p, petal, inCalm(ctx.geo, p.x, p.y) ? CALM_ALPHA : 1);
+      for (const p of fliers) drawOne(g, p, petal, (inCalm(ctx.geo, p.x, p.y) ? CALM_ALPHA : 1) * (p.fade ?? 1));
       g.globalAlpha = 1;
     },
-    count: () => fliers.length,
+    count: () => fliers.filter((p) => !p.burst).length,
     pileCount: () => pile.length,
+    dispose() {
+      off?.();
+      off = null;
+    },
     reset() {
       fliers = [];
       pile = [];

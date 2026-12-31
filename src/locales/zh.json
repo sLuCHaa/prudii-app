@@ -468,7 +468,8 @@
     "toRecipient": "收件人：{{name}}"
   },
   "seasons": {
-    "globe": "摇晃雪景球"
+    "globe": "摇晃雪景球",
+    "pot": "从花盆里吹出花瓣"
   },
   "search": {
     "placeholder": "搜索邮件...",
