@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { newSpider, stepSpider } from "./spider";
-import type { PointerState } from "../types";
+import { anchorOf, newSpider, stepSpider } from "./spider";
+import type { Ledge, PointerState, SceneGeometry } from "../types";
 
 const anchor = { x: 400, y: 50 };
 const ptr = (x: number, y: number): PointerState => ({ x, y, vx: 0, vy: 0, speed: 0, inside: true, idleMs: 0 });
@@ -32,5 +32,12 @@ describe("spider", () => {
     stepSpider(s, null, anchor, 1);
     expect(s.up).toBe(0);
     expect(s.len).toBeGreaterThan(95);
+  });
+
+  it("hangs from the toolbar ledge below the card's right side", () => {
+    const ledge = (id: string, x: number, y: number, w: number): Ledge => ({ id, x, y, w, n: 2, h: new Float32Array(2) });
+    const geo = { ledges: [ledge("card", 308, 120, 584), ledge("toolbar", 300, 64, 600)], calm: [], block: [], slot: null, anchors: {} } as SceneGeometry;
+    expect(anchorOf(geo, 1200)).toEqual({ x: 308 + 584 * 0.78, y: 64 });
+    expect(anchorOf({ ...geo, ledges: [ledge("card", 308, 120, 584)] }, 1200)).toBeNull();
   });
 });

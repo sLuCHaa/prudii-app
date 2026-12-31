@@ -1,4 +1,4 @@
-import type { Effect, Point, PointerState } from "../types";
+import type { Effect, Point, PointerState, SceneGeometry } from "../types";
 
 export interface Spider { len: number; up: number; t: number }
 
@@ -60,10 +60,10 @@ export function drawSpider(g: CanvasRenderingContext2D, s: Spider, anchor: Point
   g.restore();
 }
 
-function anchorOf(geo: { anchors: Record<string, { x: number; y: number; w: number; h: number }> }, w: number): Point | null {
-  const bar = geo.anchors.toolbar;
+export function anchorOf(geo: SceneGeometry, w: number): Point | null {
+  const bar = geo.ledges.find((l) => l.id === "toolbar");
   if (!bar) return null;
-  const card = geo.anchors.card;
+  const card = geo.ledges.find((l) => l.id === "card");
   return { x: card ? card.x + card.w * 0.78 : w * 0.78, y: bar.y };
 }
 
