@@ -1672,6 +1672,12 @@
         "title": "Passwords and tokens encrypted",
         "text": "On macOS and Linux, passwords and sign-in tokens are now stored encrypted."
       }
+    },
+    "v1_10_0": {
+      "seasons": {
+        "title": "Seasons",
+        "text": "Optional seasonal decoration, such as snow, leaves or blossoms. Turn it on under Settings. It is off by default."
+      }
     }
   },
   "calendar": {
