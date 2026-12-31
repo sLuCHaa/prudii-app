@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useAppStore } from "../../stores/appStore";
 import { SeasonLayer } from "./SeasonLayer";
-import { SLOT_OBJECTS, SeasonSlot } from "./SeasonSlot";
+import { SeasonSlot } from "./SeasonSlot";
 
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({ onFocusChanged: () => Promise.resolve(() => {}) }),
@@ -55,8 +55,15 @@ describe("seasons mount", () => {
 
   it("SeasonSlot renders nothing without object", () => {
     setEnabled(true);
-    expect(Object.keys(SLOT_OBJECTS)).toHaveLength(0);
+    useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, seasons_mode: "summer" } }));
     act(() => root.render(<SeasonSlot />));
     expect(host.querySelector("[data-season-slot]")).toBeNull();
+  });
+
+  it("SeasonSlot shows the snow globe in winter", () => {
+    setEnabled(true);
+    useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, seasons_mode: "winter" } }));
+    act(() => root.render(<SeasonSlot />));
+    expect(host.querySelector("[data-season-slot] button")).not.toBeNull();
   });
 });

@@ -15,6 +15,12 @@
 @font-face { font-family: 'Synonym'; font-weight: 600; font-style: normal; font-display: swap; src: url('./assets/fonts/synonym/synonym-600.woff2') format('woff2'); }
 @font-face { font-family: 'Synonym'; font-weight: 700; font-style: normal; font-display: swap; src: url('./assets/fonts/synonym/synonym-700.woff2') format('woff2'); }
 
+.seasons-wob { animation: seasons-wob 0.5s ease; }
+@keyframes seasons-wob { 25% { transform: rotate(-7deg); } 60% { transform: rotate(5deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .seasons-wob { animation: none; }
+}
+
 /* ─── Design Tokens ─── */
 :root {
   --z-seasons: 35;

@@ -468,6 +468,9 @@
     },
     "toRecipient": "To: {{name}}"
   },
+  "seasons": {
+    "globe": "Shake the snow globe"
+  },
   "search": {
     "placeholder": "Search emails...",
     "emptyTitle": "No results",

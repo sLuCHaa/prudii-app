@@ -468,6 +468,9 @@
     },
     "toRecipient": "À : {{name}}"
   },
+  "seasons": {
+    "globe": "Secouer la boule à neige"
+  },
   "search": {
     "placeholder": "Rechercher dans les emails...",
     "emptyTitle": "Aucun résultat",

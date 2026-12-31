@@ -474,6 +474,9 @@
     },
     "toRecipient": "Кому: {{name}}"
   },
+  "seasons": {
+    "globe": "Встряхнуть снежный шар"
+  },
   "search": {
     "placeholder": "Поиск писем...",
     "emptyTitle": "Нет результатов",

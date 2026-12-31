@@ -468,6 +468,9 @@
     },
     "toRecipient": "An: {{name}}"
   },
+  "seasons": {
+    "globe": "Schneekugel schütteln"
+  },
   "search": {
     "placeholder": "E-Mails durchsuchen...",
     "emptyTitle": "Keine Ergebnisse",

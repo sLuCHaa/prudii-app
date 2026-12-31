@@ -467,6 +467,9 @@
     },
     "toRecipient": "收件人：{{name}}"
   },
+  "seasons": {
+    "globe": "摇晃雪景球"
+  },
   "search": {
     "placeholder": "搜索邮件...",
     "emptyTitle": "无结果",

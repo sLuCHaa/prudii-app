@@ -468,6 +468,9 @@
     },
     "toRecipient": "Para: {{name}}"
   },
+  "seasons": {
+    "globe": "Agitar a bola de neve"
+  },
   "search": {
     "placeholder": "Buscar emails...",
     "emptyTitle": "Sem resultados",
