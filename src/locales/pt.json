@@ -519,6 +519,8 @@
       "emptySceneDesc": "Uma pequena cena da estação surge no lugar do visto",
       "occasions": "Ocasiões",
       "occasionsDesc": "Halloween, Ano Novo e Páscoa ganham um detalhe próprio",
+      "hats": "Chapéus para a caixa de entrada",
+      "hatsDesc": "Um pequeno acessório da estação fica sobre o ícone da caixa de entrada",
       "hint": "A decoração fica sobre a janela principal e não captura cliques. Nada cai nem voa sobre a lista de e-mails, exceto o aviãozinho de papel após o envio."
     },
     "title": "Configurações",

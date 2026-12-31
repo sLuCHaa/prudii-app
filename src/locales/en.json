@@ -519,6 +519,8 @@
       "emptySceneDesc": "A small scene of the season builds up instead of the check mark",
       "occasions": "Occasions",
       "occasionsDesc": "Halloween, New Year's Eve and Easter get a small touch of their own",
+      "hats": "Hats for the inbox",
+      "hatsDesc": "A small seasonal accessory sits on the inbox icon",
       "hint": "The decoration sits above the main window and never catches clicks. Nothing falls or flies over the mail list, except the paper plane after sending."
     },
     "title": "Settings",

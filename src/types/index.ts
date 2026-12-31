@@ -174,6 +174,7 @@ export interface AppSettings {
   seasons_send_plane: boolean;
   seasons_empty_scene: boolean;
   seasons_occasions: boolean;
+  seasons_folder_hats: boolean;
 }
 
 export interface CategoryReason {

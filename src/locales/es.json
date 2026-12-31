@@ -519,6 +519,8 @@
       "emptySceneDesc": "Se arma una pequeña escena de la estación en lugar de la marca de verificación",
       "occasions": "Ocasiones",
       "occasionsDesc": "Halloween, Nochevieja y Pascua tienen un detalle propio",
+      "hats": "Gorros para la bandeja de entrada",
+      "hatsDesc": "Un pequeño accesorio de temporada se posa en el icono de la bandeja de entrada",
       "hint": "La decoración está sobre la ventana principal y no intercepta clics. Sobre la lista de correos no cae ni vuela nada, salvo el avión de papel tras enviar."
     },
     "title": "Configuración",

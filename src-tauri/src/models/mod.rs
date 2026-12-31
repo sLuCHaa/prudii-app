@@ -241,6 +241,8 @@ pub struct AppSettings {
     pub seasons_empty_scene: bool,
     #[serde(default = "default_true")]
     pub seasons_occasions: bool,
+    #[serde(default = "default_true")]
+    pub seasons_folder_hats: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -609,5 +611,6 @@ mod mail_text_size_tests {
         assert!(settings.seasons_send_plane);
         assert!(settings.seasons_empty_scene);
         assert!(settings.seasons_occasions);
+        assert!(settings.seasons_folder_hats);
     }
 }

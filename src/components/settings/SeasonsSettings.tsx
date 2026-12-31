@@ -12,6 +12,7 @@ export const SEASON_EXTRA_ROWS: { key: keyof AppSettings; titleKey: string; desc
   { key: "seasons_send_plane", titleKey: "settings.seasons.plane", descKey: "settings.seasons.planeDesc" },
   { key: "seasons_empty_scene", titleKey: "settings.seasons.emptyScene", descKey: "settings.seasons.emptySceneDesc" },
   { key: "seasons_occasions", titleKey: "settings.seasons.occasions", descKey: "settings.seasons.occasionsDesc" },
+  { key: "seasons_folder_hats", titleKey: "settings.seasons.hats", descKey: "settings.seasons.hatsDesc" },
 ];
 
 const MODES: SeasonMode[] = ["auto", "spring", "summer", "autumn", "winter"];
