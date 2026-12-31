@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, useRef } from "react";
 import { CategorySidebarEntries } from "../categories/CategorySidebarEntries";
 import { createPortal } from "react-dom";
 import { FileText, AlertOctagon, Folder, Plus, ChevronDown, ChevronRight, FolderPlus, Download, Pencil, HardDrive, Cloud, X, Check, Clock, CalendarClock, PanelLeftClose, PanelLeftOpen, AlertCircle, Palette, RefreshCw, RotateCcw, Settings, UserCheck, Archive, Flag, Inbox, Send, Star, StarIcon, Trash2, TrashIcon } from "../icons";
+import { InboxIcon } from "../seasons/FolderHat";
 import gsap from "gsap";
 import { prefersReducedMotion } from "../motion/tokens";
 import { DROP_FLIGHT_MS, noteDropTarget } from "../motion/dropFlight";
@@ -40,6 +41,7 @@ import { SyncLineContext, useSyncLine, useSyncLineSource } from "../../hooks/use
 import { isMailDrag, readMailDrag } from "../../lib/mailDrag";
 import { Tooltip } from "../ui/Tooltip";
 import { SidebarTools } from "./SidebarTools";
+import { SeasonSlot } from "../seasons/SeasonSlot";
 import { takesCopy } from "../../lib/moveTargets";
 import { copyToOtherAccount } from "../../lib/copyMail";
 import { useMailDeleteGuard } from "../../hooks/useMailDeleteGuard";
@@ -96,7 +98,7 @@ function SidebarTitle() {
 }
 
 const FOLDER_ICONS: Record<FolderType, React.ReactNode> = {
-  inbox: <Inbox className="w-4 h-4" />,
+  inbox: <InboxIcon />,
   sent: <Send className="w-4 h-4" />,
   drafts: <FileText className="w-4 h-4" />,
   trash: <TrashIcon size={16} />,
@@ -792,7 +794,7 @@ export function AccountSection({ account, collapsed }: { account: AccountType; c
         </button>
       </div>
     ) : (
-      <div className="relative">
+      <div className="relative" data-season-anchor={folder.folder_type === "sent" ? "sent" : undefined}>
       <CardButton
         ref={(el) => setFolderRef(folder.id, el)}
         selected={selectedFolderId === folder.id && !activeCategory}
@@ -1030,7 +1032,7 @@ function CombinedFoldersSection({ collapsed }: { collapsed: boolean }) {
   if (accounts.length < 2) return null;
 
   const combinedFolders: { type: string; label: string; icon: React.ReactNode }[] = [
-    { type: "inbox", label: t("sidebar.allInboxes"), icon: <Inbox className="w-4 h-4" /> },
+    { type: "inbox", label: t("sidebar.allInboxes"), icon: <InboxIcon /> },
     { type: "sent", label: t("sidebar.allSent"), icon: <Send className="w-4 h-4" /> },
     { type: "drafts", label: t("sidebar.allDrafts"), icon: <FileText className="w-4 h-4" /> },
     { type: "trash", label: t("sidebar.allTrash"), icon: <TrashIcon size={16} /> },
@@ -1263,7 +1265,7 @@ function ViewsSection({ collapsed }: { collapsed: boolean }) {
     {
       id: "all-inboxes",
       label: t("sidebar.allInboxes"),
-      icon: <Inbox className="w-4 h-4" />,
+      icon: <InboxIcon />,
       onClick: () => setShowAllInboxes(!showAllInboxes || !!activeCategory),
       isActive: showAllInboxes && !activeCategory,
       show: showAllInboxesView,
@@ -1593,6 +1595,8 @@ export function Sidebar() {
           </div>
         )}
       </Scroller>
+
+      <SeasonSlot />
 
       <SidebarTools />
 

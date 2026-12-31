@@ -468,6 +468,25 @@
     },
     "toRecipient": "À : {{name}}"
   },
+  "seasons": {
+    "globe": "Secouer la boule à neige",
+    "pot": "Souffler les fleurs du pot",
+    "egg": "Un œuf de Pâques",
+    "jarFireflies": "Libérer les lucioles",
+    "jarBubbles": "Souffler des bulles de savon",
+    "empty": {
+      "title": "Tout est fait",
+      "winter": "Tout est fait : c'est l'heure du bonhomme de neige.",
+      "summer": "Tout est fait : direction la plage.",
+      "autumn": "Tout est fait : la citrouille veille.",
+      "spring": "Tout est fait : le parterre fleurit.",
+      "halloween": "Tout est fait : plus rien d'effrayant.",
+      "labelWinter": "Bonhomme de neige",
+      "labelSummer": "Château de sable",
+      "labelAutumn": "Citrouille",
+      "labelSpring": "Parterre"
+    }
+  },
   "search": {
     "placeholder": "Rechercher dans les emails...",
     "emptyTitle": "Aucun résultat",
@@ -475,6 +494,35 @@
     "searchingServer": "Recherche aussi sur le serveur de messagerie…"
   },
   "settings": {
+    "seasons": {
+      "title": "Saisons",
+      "enabled": "Effets de saison",
+      "enabledDesc": "Petite décoration selon la saison. Désactivé par défaut.",
+      "mode": "Saison",
+      "modeAuto": "Automatique",
+      "modeAutoToday": "Automatique : aujourd'hui, c'est {{season}}",
+      "spring": "Printemps",
+      "summer": "Été",
+      "autumn": "Automne",
+      "winter": "Hiver",
+      "intensity": "Intensité",
+      "subtle": "Discrète",
+      "normal": "Normale",
+      "lots": "Forte",
+      "pointer": "Interaction avec la souris",
+      "pointerDesc": "Vent, balayer la neige, éclater des bulles",
+      "sidebarObject": "Objet dans la barre latérale",
+      "sidebarObjectDesc": "Boule à neige, tas de feuilles, pot de fleurs, bocal de lucioles",
+      "plane": "Avion en papier à l'envoi",
+      "planeDesc": "Un petit avion décolle après l'envoi et atterrit dans Envoyés",
+      "emptyScene": "Scène dans la boîte vide",
+      "emptySceneDesc": "Une petite scène de saison se construit à la place de la coche",
+      "occasions": "Occasions",
+      "occasionsDesc": "Halloween, la Saint-Sylvestre et Pâques ont leur petite touche",
+      "hats": "Chapeaux pour la boîte de réception",
+      "hatsDesc": "Un petit accessoire de saison orne l’icône de la boîte de réception",
+      "hint": "La décoration se trouve au-dessus de la fenêtre principale et ne capte aucun clic. Rien ne tombe ni ne vole au-dessus de la liste des e-mails, sauf l'avion en papier après l'envoi."
+    },
     "title": "Paramètres",
     "discardTitle": "Modifications non enregistrées",
     "discardMessage": "Vos modifications n'ont pas encore été enregistrées. Les abandonner ?",

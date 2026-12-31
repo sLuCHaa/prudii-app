@@ -113,6 +113,7 @@ export function ComposeButton({ collapsed = false }: { collapsed?: boolean }) {
 
   return (
     <button
+      data-season-ledge="compose"
       disabled={!hasAccounts}
       className={`relative flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-control font-medium text-sm ${hasAccounts ? ACTIVE : INACTIVE}`}
       onClick={handleClick}

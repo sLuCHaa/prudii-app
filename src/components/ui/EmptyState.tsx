@@ -9,6 +9,8 @@ import { SPRING_BOUNCY, ENTRANCE, prefersReducedMotion } from "../motion/tokens"
 import { getArchivedToday, getInboxZeroStreak } from "../../lib/achievements";
 import { DaylightSky, useAtmosphereLine } from "../motion/DaylightSky";
 import { countSearchableMails } from "../../lib/tauri";
+import { EmptyScene } from "../seasons/EmptyScene";
+import { useSeasonState } from "../seasons/useSeasonState";
 
 interface EmptyStateProps {
   icon?: React.ReactNode;
@@ -69,21 +71,29 @@ export function InboxZeroState() {
   const archived = getArchivedToday();
   const streak = getInboxZeroStreak();
   const line = useAtmosphereLine("inboxZero");
+  const st = useSeasonState();
+  const scene = st.enabled && st.settings.seasons_empty_scene;
 
   return (
     <div className="relative flex-1 min-h-[320px] overflow-hidden">
       <DaylightSky />
       <div className="relative z-10 flex flex-col items-center justify-center text-center h-full py-16 px-6">
-        <motion.div
-          initial={{ scale: 0.6, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={SPRING_BOUNCY}
-          className="mb-4 w-16 h-16 rounded-full bg-success/10 text-success flex items-center justify-center"
-        >
-          <Sprout className="w-8 h-8" />
-        </motion.div>
-        <h2 className="text-xl font-heading font-bold">{t("emptyState.inboxZeroTitle")}</h2>
-        <p className="text-sm text-text-secondary mt-2">{line ?? t("emptyState.inboxZeroDesc")}</p>
+        {scene ? (
+          <EmptyScene season={st.season} occasion={st.occasion} />
+        ) : (
+          <>
+            <motion.div
+              initial={{ scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={SPRING_BOUNCY}
+              className="mb-4 w-16 h-16 rounded-full bg-success/10 text-success flex items-center justify-center"
+            >
+              <Sprout className="w-8 h-8" />
+            </motion.div>
+            <h2 className="text-xl font-heading font-bold">{t("emptyState.inboxZeroTitle")}</h2>
+            <p className="text-sm text-text-secondary mt-2">{line ?? t("emptyState.inboxZeroDesc")}</p>
+          </>
+        )}
         {archived > 0 && (
           <div className="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-success/10 text-success">
             <span className="text-lg font-bold">

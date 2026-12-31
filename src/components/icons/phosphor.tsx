@@ -84,6 +84,7 @@ import {
   ImageSquareIcon,
   InfoIcon,
   KeyIcon,
+  LeafIcon,
   LinkSimpleBreakIcon,
   LinkSimpleIcon,
   ListBulletsIcon,
@@ -259,6 +260,7 @@ export const Inbox = duotone(TrayIcon, "Inbox");
 export const Info = duotone(InfoIcon, "Info");
 export const Italic = duotone(TextItalicIcon, "Italic");
 export const Key = duotone(KeyIcon, "Key");
+export const Leaf = duotone(LeafIcon, "Leaf");
 export const KeyRound = duotone(KeyIcon, "KeyRound");
 export const Languages = duotone(TranslateIcon, "Languages");
 export const LayoutGrid = duotone(SquaresFourIcon, "LayoutGrid");

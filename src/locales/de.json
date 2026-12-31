@@ -468,6 +468,25 @@
     },
     "toRecipient": "An: {{name}}"
   },
+  "seasons": {
+    "globe": "Schneekugel schütteln",
+    "pot": "Blüten pusten",
+    "egg": "Ein Osterei",
+    "jarFireflies": "Glühwürmchen freilassen",
+    "jarBubbles": "Seifenblasen pusten",
+    "empty": {
+      "title": "Alles erledigt",
+      "winter": "Alles erledigt – Zeit für einen Schneemann.",
+      "summer": "Alles erledigt – ab an den Strand.",
+      "autumn": "Alles erledigt – der Kürbis hält Wache.",
+      "spring": "Alles erledigt – das Beet blüht.",
+      "halloween": "Alles erledigt – nichts Gruseliges mehr da.",
+      "labelWinter": "Schneemann",
+      "labelSummer": "Sandburg",
+      "labelAutumn": "Kürbis",
+      "labelSpring": "Blumenbeet"
+    }
+  },
   "search": {
     "placeholder": "E-Mails durchsuchen...",
     "emptyTitle": "Keine Ergebnisse",
@@ -475,6 +494,35 @@
     "searchingServer": "Suche auch auf dem Mailserver …"
   },
   "settings": {
+    "seasons": {
+      "title": "Jahreszeiten",
+      "enabled": "Jahreszeiten-Effekte",
+      "enabledDesc": "Kleine Dekoration je nach Jahreszeit. Standard: aus.",
+      "mode": "Jahreszeit",
+      "modeAuto": "Automatisch",
+      "modeAutoToday": "Automatisch: heute {{season}}",
+      "spring": "Frühling",
+      "summer": "Sommer",
+      "autumn": "Herbst",
+      "winter": "Winter",
+      "intensity": "Stärke",
+      "subtle": "Dezent",
+      "normal": "Normal",
+      "lots": "Viel",
+      "pointer": "Maus-Interaktion",
+      "pointerDesc": "Wind, Schnee wegwischen, Seifenblasen platzen lassen",
+      "sidebarObject": "Objekt in der Seitenleiste",
+      "sidebarObjectDesc": "Schneekugel, Laubhaufen, Blumentopf, Glühwürmchen-Glas",
+      "plane": "Papierflieger beim Senden",
+      "planeDesc": "Ein kleiner Flieger startet nach dem Senden und landet in Gesendet",
+      "emptyScene": "Szene im leeren Posteingang",
+      "emptySceneDesc": "Statt des Häkchens baut sich eine kleine Szene der Jahreszeit auf",
+      "occasions": "Anlässe",
+      "occasionsDesc": "Halloween, Silvester und Ostern bekommen eine eigene Kleinigkeit",
+      "hats": "Mützen für den Posteingang",
+      "hatsDesc": "Ein kleines Accessoire der Jahreszeit sitzt auf dem Posteingang-Symbol",
+      "hint": "Die Dekoration liegt über dem Hauptfenster und fängt keine Klicks ab. Über der Mailliste fällt oder fliegt nichts, nur der Papierflieger nach dem Senden fliegt darüber."
+    },
     "title": "Einstellungen",
     "discardTitle": "Ungespeicherte Änderungen",
     "discardMessage": "Deine Änderungen wurden noch nicht gespeichert. Verwerfen?",

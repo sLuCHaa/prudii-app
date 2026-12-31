@@ -468,6 +468,25 @@
     },
     "toRecipient": "Para: {{name}}"
   },
+  "seasons": {
+    "globe": "Agitar la bola de nieve",
+    "pot": "Soplar flores de la maceta",
+    "egg": "Un huevo de Pascua",
+    "jarFireflies": "Liberar las luciérnagas",
+    "jarBubbles": "Soplar pompas de jabón",
+    "empty": {
+      "title": "Todo listo",
+      "winter": "Todo listo: hora de un muñeco de nieve.",
+      "summer": "Todo listo: a la playa.",
+      "autumn": "Todo listo: la calabaza vigila.",
+      "spring": "Todo listo: el parterre está en flor.",
+      "halloween": "Todo listo: no queda nada de miedo.",
+      "labelWinter": "Muñeco de nieve",
+      "labelSummer": "Castillo de arena",
+      "labelAutumn": "Calabaza",
+      "labelSpring": "Parterre"
+    }
+  },
   "search": {
     "placeholder": "Buscar correos...",
     "emptyTitle": "Sin resultados",
@@ -475,6 +494,35 @@
     "searchingServer": "Buscando también en el servidor de correo…"
   },
   "settings": {
+    "seasons": {
+      "title": "Estaciones",
+      "enabled": "Efectos de temporada",
+      "enabledDesc": "Pequeña decoración según la estación. Desactivado por defecto.",
+      "mode": "Estación",
+      "modeAuto": "Automática",
+      "modeAutoToday": "Automática: hoy es {{season}}",
+      "spring": "Primavera",
+      "summer": "Verano",
+      "autumn": "Otoño",
+      "winter": "Invierno",
+      "intensity": "Intensidad",
+      "subtle": "Sutil",
+      "normal": "Normal",
+      "lots": "Mucha",
+      "pointer": "Interacción con el ratón",
+      "pointerDesc": "Viento, apartar la nieve, reventar pompas",
+      "sidebarObject": "Objeto en la barra lateral",
+      "sidebarObjectDesc": "Bola de nieve, montón de hojas, maceta, tarro de luciérnagas",
+      "plane": "Avión de papel al enviar",
+      "planeDesc": "Un avioncito despega al enviar y aterriza en Enviados",
+      "emptyScene": "Escena en la bandeja vacía",
+      "emptySceneDesc": "Se arma una pequeña escena de la estación en lugar de la marca de verificación",
+      "occasions": "Ocasiones",
+      "occasionsDesc": "Halloween, Nochevieja y Pascua tienen un detalle propio",
+      "hats": "Gorros para la bandeja de entrada",
+      "hatsDesc": "Un pequeño accesorio de temporada se posa en el icono de la bandeja de entrada",
+      "hint": "La decoración está sobre la ventana principal y no intercepta clics. Sobre la lista de correos no cae ni vuela nada, salvo el avión de papel tras enviar."
+    },
     "title": "Configuración",
     "discardTitle": "Cambios sin guardar",
     "discardMessage": "Tus cambios aún no se han guardado. ¿Descartarlos?",

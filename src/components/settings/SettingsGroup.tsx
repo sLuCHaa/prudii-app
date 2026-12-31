@@ -34,7 +34,7 @@ export function SettingsBlock({ description, children, className }: {
   );
 }
 
-export function SettingsRow({ title, description, icon, control, as, onClick, titleId, className, children }: {
+export function SettingsRow({ title, description, icon, control, as, onClick, titleId, className, disabled, children }: {
   title: ReactNode;
   description?: ReactNode;
   icon?: ReactNode;
@@ -43,6 +43,7 @@ export function SettingsRow({ title, description, icon, control, as, onClick, ti
   onClick?: () => void;
   titleId?: string;
   className?: string;
+  disabled?: boolean;
   children?: ReactNode;
 }) {
   const body = (
@@ -56,10 +57,13 @@ export function SettingsRow({ title, description, icon, control, as, onClick, ti
       {control}
     </>
   );
-  if (control && as !== "div") return <label className={cn("settings-row", className)}>{body}</label>;
+  const rowClass = cn("settings-row", disabled ? "opacity-50" : undefined, className);
+  const ariaDisabled = disabled ? true : undefined;
+  if (control && as !== "div") return <label className={rowClass} aria-disabled={ariaDisabled}>{body}</label>;
   return (
     <div
-      className={cn("settings-row", className)}
+      className={rowClass}
+      aria-disabled={ariaDisabled}
       data-clickable={onClick ? "" : undefined}
       onClick={onClick}
       role={onClick ? "button" : undefined}

@@ -467,6 +467,25 @@
     },
     "toRecipient": "收件人：{{name}}"
   },
+  "seasons": {
+    "globe": "摇晃雪景球",
+    "pot": "从花盆里吹出花瓣",
+    "egg": "一枚复活节彩蛋",
+    "jarFireflies": "放飞萤火虫",
+    "jarBubbles": "吹肥皂泡",
+    "empty": {
+      "title": "全部完成",
+      "winter": "全部完成——该堆雪人了。",
+      "summer": "全部完成——去海边吧。",
+      "autumn": "全部完成——南瓜在站岗。",
+      "spring": "全部完成——花坛盛开。",
+      "halloween": "全部完成——没有吓人的东西了。",
+      "labelWinter": "雪人",
+      "labelSummer": "沙堡",
+      "labelAutumn": "南瓜",
+      "labelSpring": "花坛"
+    }
+  },
   "search": {
     "placeholder": "搜索邮件...",
     "emptyTitle": "无结果",
@@ -474,6 +493,35 @@
     "searchingServer": "同时在邮件服务器上搜索…"
   },
   "settings": {
+    "seasons": {
+      "title": "季节",
+      "enabled": "季节特效",
+      "enabledDesc": "随季节变化的小装饰。默认关闭。",
+      "mode": "季节",
+      "modeAuto": "自动",
+      "modeAutoToday": "自动：今天是{{season}}",
+      "spring": "春天",
+      "summer": "夏天",
+      "autumn": "秋天",
+      "winter": "冬天",
+      "intensity": "强度",
+      "subtle": "轻微",
+      "normal": "正常",
+      "lots": "丰富",
+      "pointer": "鼠标互动",
+      "pointerDesc": "风、扫开积雪、戳破泡泡",
+      "sidebarObject": "侧边栏小物件",
+      "sidebarObjectDesc": "雪球、落叶堆、花盆、萤火虫罐",
+      "plane": "发送时的纸飞机",
+      "planeDesc": "发送后纸飞机起飞，并降落在“已发送”",
+      "emptyScene": "空收件箱中的场景",
+      "emptySceneDesc": "显示当季的小场景，而不是对勾",
+      "occasions": "节日",
+      "occasionsDesc": "万圣节、跨年夜和复活节各有一点小心思",
+      "hats": "收件箱的小帽子",
+      "hatsDesc": "收件箱图标上戴一顶应季的小帽子",
+      "hint": "装饰层位于主窗口之上，不会拦截点击。邮件列表上方不会有任何飘落或飞行的东西，只有发送后的纸飞机会飞过。"
+    },
     "title": "设置",
     "discardTitle": "未保存的更改",
     "discardMessage": "您的更改尚未保存。要放弃吗？",

@@ -468,6 +468,25 @@
     },
     "toRecipient": "Para: {{name}}"
   },
+  "seasons": {
+    "globe": "Agitar a bola de neve",
+    "pot": "Soprar flores do vaso",
+    "egg": "Um ovo de Páscoa",
+    "jarFireflies": "Soltar os vaga-lumes",
+    "jarBubbles": "Soprar bolhas de sabão",
+    "empty": {
+      "title": "Tudo feito",
+      "winter": "Tudo feito: hora de um boneco de neve.",
+      "summer": "Tudo feito: rumo à praia.",
+      "autumn": "Tudo feito: a abóbora vigia.",
+      "spring": "Tudo feito: o canteiro está em flor.",
+      "halloween": "Tudo feito: nada assustador por aqui.",
+      "labelWinter": "Boneco de neve",
+      "labelSummer": "Castelo de areia",
+      "labelAutumn": "Abóbora",
+      "labelSpring": "Canteiro"
+    }
+  },
   "search": {
     "placeholder": "Buscar emails...",
     "emptyTitle": "Sem resultados",
@@ -475,6 +494,35 @@
     "searchingServer": "Buscando também no servidor de e-mail…"
   },
   "settings": {
+    "seasons": {
+      "title": "Estações",
+      "enabled": "Efeitos de estação",
+      "enabledDesc": "Pequena decoração conforme a estação. Desativado por padrão.",
+      "mode": "Estação",
+      "modeAuto": "Automática",
+      "modeAutoToday": "Automática: hoje é {{season}}",
+      "spring": "Primavera",
+      "summer": "Verão",
+      "autumn": "Outono",
+      "winter": "Inverno",
+      "intensity": "Intensidade",
+      "subtle": "Discreta",
+      "normal": "Normal",
+      "lots": "Muita",
+      "pointer": "Interação com o mouse",
+      "pointerDesc": "Vento, afastar a neve, estourar bolhas",
+      "sidebarObject": "Objeto na barra lateral",
+      "sidebarObjectDesc": "Globo de neve, monte de folhas, vaso de flores, pote de vaga-lumes",
+      "plane": "Avião de papel ao enviar",
+      "planeDesc": "Um aviãozinho decola ao enviar e pousa em Enviados",
+      "emptyScene": "Cena na caixa vazia",
+      "emptySceneDesc": "Uma pequena cena da estação surge no lugar do visto",
+      "occasions": "Ocasiões",
+      "occasionsDesc": "Halloween, Ano Novo e Páscoa ganham um detalhe próprio",
+      "hats": "Chapéus para a caixa de entrada",
+      "hatsDesc": "Um pequeno acessório da estação fica sobre o ícone da caixa de entrada",
+      "hint": "A decoração fica sobre a janela principal e não captura cliques. Nada cai nem voa sobre a lista de e-mails, exceto o aviãozinho de papel após o envio."
+    },
     "title": "Configurações",
     "discardTitle": "Alterações não salvas",
     "discardMessage": "Suas alterações ainda não foram salvas. Descartá-las?",

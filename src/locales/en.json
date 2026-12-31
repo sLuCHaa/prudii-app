@@ -468,6 +468,25 @@
     },
     "toRecipient": "To: {{name}}"
   },
+  "seasons": {
+    "globe": "Shake the snow globe",
+    "pot": "Blow blossoms from the flower pot",
+    "egg": "An Easter egg",
+    "jarFireflies": "Release the fireflies",
+    "jarBubbles": "Blow soap bubbles",
+    "empty": {
+      "title": "All done",
+      "winter": "All done – time for a snowman.",
+      "summer": "All done – off to the beach.",
+      "autumn": "All done – the pumpkin keeps watch.",
+      "spring": "All done – the flower bed is in bloom.",
+      "halloween": "All done – nothing spooky left.",
+      "labelWinter": "Snowman",
+      "labelSummer": "Sandcastle",
+      "labelAutumn": "Pumpkin",
+      "labelSpring": "Flower bed"
+    }
+  },
   "search": {
     "placeholder": "Search emails...",
     "emptyTitle": "No results",
@@ -475,6 +494,35 @@
     "searchingServer": "Also searching on the mail server…"
   },
   "settings": {
+    "seasons": {
+      "title": "Seasons",
+      "enabled": "Seasonal effects",
+      "enabledDesc": "Small decoration that follows the season. Off by default.",
+      "mode": "Season",
+      "modeAuto": "Automatic",
+      "modeAutoToday": "Automatic: today it is {{season}}",
+      "spring": "Spring",
+      "summer": "Summer",
+      "autumn": "Autumn",
+      "winter": "Winter",
+      "intensity": "Intensity",
+      "subtle": "Subtle",
+      "normal": "Normal",
+      "lots": "Lots",
+      "pointer": "Mouse interaction",
+      "pointerDesc": "Wind, wiping snow away, popping bubbles",
+      "sidebarObject": "Object in the sidebar",
+      "sidebarObjectDesc": "Snow globe, leaf pile, flower pot, firefly jar",
+      "plane": "Paper plane when sending",
+      "planeDesc": "A small plane takes off after sending and lands in Sent",
+      "emptyScene": "Scene in an empty inbox",
+      "emptySceneDesc": "A small scene of the season builds up instead of the check mark",
+      "occasions": "Occasions",
+      "occasionsDesc": "Halloween, New Year's Eve and Easter get a small touch of their own",
+      "hats": "Hats for the inbox",
+      "hatsDesc": "A small seasonal accessory sits on the inbox icon",
+      "hint": "The decoration sits above the main window and never catches clicks. Nothing falls or flies over the mail list, except the paper plane after sending."
+    },
     "title": "Settings",
     "discardTitle": "Unsaved changes",
     "discardMessage": "Your changes have not been saved yet. Discard them?",
